@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <random>
 
 namespace mv {
 
@@ -328,6 +329,28 @@ float BaseHeight(glm::vec2 c, float w, float d, float yaw)
 // Yaw so a building's door (local +Z) faces the given direction.
 float FacingYaw(glm::vec2 dir) { return std::atan2(dir.x, dir.y); }
 
+// A small grove of trees the player can fell, at the edge of the village nearest the castle.
+// The spots are kept clear of the ordinary (scenery) trees.
+std::vector<glm::vec4> PlanGrove(std::vector<Clearing>& clearings)
+{
+    // Its own random numbers, so the rest of the scenery comes out the same as before.
+    std::mt19937 rng(4242u);
+    auto R = [&](float lo, float hi) { return std::uniform_real_distribution<float>(lo, hi)(rng); };
+    const glm::vec2 center = kGroveCenter;
+    std::vector<glm::vec4> trees;
+    for (int i = 0; i < 400 && trees.size() < 6; ++i) {
+        const float a = R(0.0f, 2.0f * kPi);
+        const float r = R(0.0f, 11.0f);
+        const float x = center.x + std::cos(a) * r, z = center.y + std::sin(a) * r;
+        if (RoadDistance(x, z) < 6.0f || CliffDistance(x, z) < 8.0f || !IsClear(clearings, x, z, 3.0f)) {
+            continue;
+        }
+        trees.emplace_back(x, Ground(x, z), z, R(6.5f, 8.5f));
+        clearings.push_back({{x, z}, 2.0f});
+    }
+    return trees;
+}
+
 void BuildVillage(PropBuilder& b, std::vector<Clearing>& clearings)
 {
     using State = PropBuilder::HouseState;
@@ -532,6 +555,9 @@ TutorialCastleScene BuildTutorialCastle()
     std::vector<FireLight> fires;
     auto collision = std::make_unique<CollisionWorld>(TerrainHeight, glm::vec2(-kWorldHalfSize), glm::vec2(kWorldHalfSize));
     PropBuilder builder(lighting, fires, *collision, 1337u);
+    // Every tree is built on its own so it can be cut down.
+    std::vector<PropBuilder::TreeSpec> trees;
+    builder.SetTreeSink(&trees);
 
     BuildTerrainAndSea(builder);
     BuildCurtainWalls(builder);
@@ -542,7 +568,11 @@ TutorialCastleScene BuildTutorialCastle()
 
     std::vector<Clearing> clearings;
     BuildVillage(builder, clearings);
+    std::vector<glm::vec4> grove = PlanGrove(clearings);
     BuildNature(builder, clearings);
+    for (const glm::vec4& t : grove) {
+        builder.BroadleafTree(glm::vec3(t), t.w);
+    }
 
     const std::size_t triangles = builder.Mesh().TriangleCount();
     MV_INFO("Tutorial area built: {} triangles, {} vertices, {} fires, {} collision shapes", triangles, builder.Mesh().VertexCount(), fires.size(),
@@ -556,6 +586,8 @@ TutorialCastleScene BuildTutorialCastle()
     scene.spawnPosition = glm::vec3(RoadCenterX(z), Ground(RoadCenterX(z), z), z);
     scene.spawnYawDegrees = 90.0f; // facing north, toward the castle gate
     scene.triangleCount = triangles;
+    scene.trees = std::move(trees);
+    MV_INFO("{} trees", scene.trees.size());
 
     // Minimap landmarks. Badges are about 8 m across on the map, so keep them well apart.
     // Names are working titles until the area's lore is settled.

@@ -75,6 +75,18 @@ public:
         return false;
     }
 
+    // Ticks an objective off (or back on). Returns true if it changed.
+    bool SetObjectiveDone(const std::string& id, std::size_t index, bool done)
+    {
+        for (Quest& q : m_quests) {
+            if (q.id == id && index < q.objectives.size() && q.objectives[index].done != done) {
+                q.objectives[index].done = done;
+                return true;
+            }
+        }
+        return false;
+    }
+
     const std::vector<Quest>& All() const { return m_quests; }
 
 private:

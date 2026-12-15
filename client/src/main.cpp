@@ -44,6 +44,15 @@ mv::ClientOptions ParseOptions(int argc, char* argv[])
             options.openQuestLog = true;
         } else if (arg == "--xp" && i + 1 < argc) {
             options.startXp = std::strtoll(argv[++i], nullptr, 10);
+        } else if (arg == "--item" && i + 2 < argc) {
+            options.items.emplace_back(argv[i + 1], std::atoi(argv[i + 2]));
+            i += 2;
+        } else if (arg == "--chop") {
+            options.chop = true;
+        } else if (arg == "--bag") {
+            options.openBag = true;
+        } else if (arg == "--skills") {
+            options.openSkills = true;
         } else if (arg == "--settings") {
             options.openSettings = true;
         } else if (arg == "--questhint") {

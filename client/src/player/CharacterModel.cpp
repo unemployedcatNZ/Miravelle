@@ -49,6 +49,12 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
             b.AddBox(Transform({0.02f, 0.30f, -0.17f}, {0.12f, 0.7f, 0.06f}, 0.0f, 0.0f, 0.55f), kLeather); // quiver strap
             b.AddBox({0, 0.32f, -0.2f}, {0.3f, 0.45f, 0.14f}, kLeather);           // travel pack
         }
+        if (look.apron) {
+            const float front = look.female ? 0.135f : 0.145f;
+            b.AddBox({0, 0.36f, front}, {0.26f, 0.22f, 0.02f}, look.cloth);   // bib
+            b.AddBox({0, -0.02f, front + 0.01f}, {0.4f, 0.42f, 0.02f}, look.cloth); // skirt of the apron
+            b.AddBox({0, 0.07f, 0.0f}, {0.44f * (look.female ? 0.95f : 1.0f), 0.05f, 0.29f}, look.cloth); // ties
+        }
         if (look.armour) {
             const float front = look.female ? 0.14f : 0.145f;
             b.AddBox({0, 0.22f, front}, {0.32f * wide, 0.62f, 0.02f}, look.tabard);    // tabard, front
@@ -68,7 +74,13 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         b.AddBox({0, 0.22f, -0.12f}, {0.27f, 0.22f, 0.06f}, kHair);
         b.AddBox({-0.06f, 0.2f, 0.14f}, {0.04f, 0.03f, 0.01f}, {0.02f, 0.02f, 0.02f, 1.0f}); // eyes
         b.AddBox({0.06f, 0.2f, 0.14f}, {0.04f, 0.03f, 0.01f}, {0.02f, 0.02f, 0.02f, 1.0f});
-        if (look.female) {
+        if (look.headscarf) {
+            // A cloth over the head, knotted at the back; hair shows at the front.
+            b.AddBox({0, 0.33f, -0.02f}, {0.29f, 0.09f, 0.3f}, look.cloth);
+            b.AddBox({0, 0.24f, -0.13f}, {0.29f, 0.2f, 0.07f}, look.cloth);
+            b.AddBox({0, 0.17f, -0.18f}, {0.08f, 0.08f, 0.05f}, look.cloth); // knot
+            b.AddBox({0, 0.105f, 0.14f}, {0.07f, 0.02f, 0.01f}, {0.45f, 0.18f, 0.15f, 1.0f}); // lips
+        } else if (look.female) {
             // Long hair: falling to the shoulders at the back, framing the face at the sides,
             // and a braid down the back.
             b.AddBox({0, 0.12f, -0.13f}, {0.28f, 0.36f, 0.07f}, kHair);
@@ -101,6 +113,23 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         b.AddBox({0, -0.80f, 0.03f}, {0.19f, 0.3f, 0.26f}, kLeather); // boot
         m_leg.emplace(b.Build());
     }
+    // A stone axe, held in the right hand (arm space: the hand is at y = -0.62).
+    {
+        MeshBuilder b;
+        b.AddBox({0, -0.63f, 0.2f}, {0.05f, 0.05f, 0.7f}, {0.42f, 0.27f, 0.13f, 1.0f});  // haft
+        b.AddBox({0, -0.72f, 0.48f}, {0.07f, 0.22f, 0.17f}, {0.5f, 0.49f, 0.46f, 1.0f}); // stone head
+        b.AddBox({0, -0.8f, 0.48f}, {0.05f, 0.06f, 0.2f}, {0.62f, 0.61f, 0.58f, 1.0f});  // edge
+        b.AddBox({0, -0.63f, 0.48f}, {0.075f, 0.07f, 0.08f}, {0.3f, 0.18f, 0.09f, 1.0f}); // lashing
+        m_axe.emplace(b.Build());
+    }
+}
+
+void CharacterModel::SetChopping(bool chopping)
+{
+    if (chopping && !m_chopping) {
+        m_chopCycle = 0.0f;
+    }
+    m_chopping = chopping;
 }
 
 void CharacterModel::Animate(float speed, bool grounded, float dt)
@@ -111,6 +140,17 @@ void CharacterModel::Animate(float speed, bool grounded, float dt)
 
     // Steps per second grow with speed, so feet roughly match the ground.
     m_phase += dt * (2.0f + speed * 1.15f);
+
+    // Axe swings: a blow lands 70% of the way through each one.
+    m_chopBlend += ((m_chopping ? 1.0f : 0.0f) - m_chopBlend) * std::min(1.0f, dt * 8.0f);
+    if (m_chopping) {
+        const float before = m_chopCycle;
+        m_chopCycle += dt / kChopSeconds;
+        if (before < 0.7f && m_chopCycle >= 0.7f) {
+            ++m_chopsLanded;
+        }
+        m_chopCycle = std::fmod(m_chopCycle, 1.0f);
+    }
     if (m_stride < 0.02f) {
         m_phase = std::fmod(m_phase, glm::two_pi<float>());
     }
@@ -137,9 +177,31 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
         const float s = static_cast<float>(side);
         // Arms swing opposite to the legs; in the air they lift outward.
         const glm::mat4 shoulder = glm::translate(torso, {s * kShoulderX, kShoulderY - kHipY, 0});
-        glm::mat4 arm = glm::rotate(shoulder, s * swing * 0.8f - m_airborne * 0.5f, glm::vec3(1, 0, 0));
-        arm = glm::rotate(arm, s * (0.06f + m_airborne * 0.4f), glm::vec3(0, 0, 1));
+        float pitch = s * swing * 0.8f - m_airborne * 0.5f;
+        float roll = s * (0.06f + m_airborne * 0.4f);
+        if (m_chopBlend > 0.001f) {
+            // Both hands on the haft: draw back over the head, then bring it down hard.
+            const float f = m_chopCycle;
+            float chop;
+            if (f < 0.55f) {
+                const float k = f / 0.55f;
+                chop = -1.3f - 1.6f * (k * k * (3.0f - 2.0f * k));
+            } else if (f < 0.7f) {
+                const float k = (f - 0.55f) / 0.15f;
+                chop = -2.9f + 1.8f * k * k;
+            } else {
+                const float k = (f - 0.7f) / 0.3f;
+                chop = -1.1f - 0.2f * k;
+            }
+            pitch = glm::mix(pitch, chop, m_chopBlend);
+            roll = glm::mix(roll, -s * 0.3f, m_chopBlend); // hands together
+        }
+        glm::mat4 arm = glm::rotate(shoulder, pitch, glm::vec3(1, 0, 0));
+        arm = glm::rotate(arm, roll, glm::vec3(0, 0, 1));
         out.push_back({&*m_arm, arm});
+        if (side < 0 && m_chopBlend > 0.5f) {
+            out.push_back({&*m_axe, arm});
+        }
 
         // Legs; in the air one tucks up.
         const glm::mat4 hip = glm::translate(hips, {s * kHipX, 0, 0});

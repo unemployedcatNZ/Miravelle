@@ -34,6 +34,8 @@ struct TutorialCastleScene {
     float spawnYawDegrees = 90.0f;
     std::vector<MapLandmark> landmarks; // icons for the minimap and world map
     std::string mapTitle;
+    // Every tree, each built on its own so the player can cut it down.
+    std::vector<PropBuilder::TreeSpec> trees;
     std::size_t triangleCount = 0;
 };
 

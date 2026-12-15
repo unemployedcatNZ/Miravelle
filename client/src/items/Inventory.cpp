@@ -1,0 +1,91 @@
+#include "Inventory.h"
+
+#include <algorithm>
+#include <vector>
+
+namespace mv {
+
+const ItemDef* FindItem(const std::string& id)
+{
+    static const std::vector<ItemDef> items = {
+        {"stone_axe", "Stone Axe", "A sharpened stone lashed to a wooden haft. Good enough for felling trees.", ItemIcon::StoneAxe, false},
+        {"logs", "Logs", "Freshly cut logs. Someone will be glad of these.", ItemIcon::Logs, true},
+    };
+    for (const ItemDef& item : items) {
+        if (item.id == id) {
+            return &item;
+        }
+    }
+    return nullptr;
+}
+
+int Inventory::Add(const std::string& item, int count)
+{
+    const ItemDef* def = FindItem(item);
+    if (!def || count <= 0) {
+        return 0;
+    }
+    int added = 0;
+    if (def->stackable) {
+        for (Slot& slot : m_slots) {
+            if (slot.item == item) {
+                slot.count += count;
+                return count;
+            }
+        }
+        for (Slot& slot : m_slots) {
+            if (slot.item.empty()) {
+                slot = {item, count};
+                return count;
+            }
+        }
+        return 0;
+    }
+    for (Slot& slot : m_slots) {
+        if (added == count) {
+            break;
+        }
+        if (slot.item.empty()) {
+            slot = {item, 1};
+            ++added;
+        }
+    }
+    return added;
+}
+
+int Inventory::Remove(const std::string& item, int count)
+{
+    int removed = 0;
+    for (Slot& slot : m_slots) {
+        if (removed == count) {
+            break;
+        }
+        if (slot.item == item) {
+            const int take = std::min(slot.count, count - removed);
+            slot.count -= take;
+            removed += take;
+            if (slot.count == 0) {
+                slot = {};
+            }
+        }
+    }
+    return removed;
+}
+
+int Inventory::Count(const std::string& item) const
+{
+    int total = 0;
+    for (const Slot& slot : m_slots) {
+        if (slot.item == item) {
+            total += slot.count;
+        }
+    }
+    return total;
+}
+
+int Inventory::FreeSlots() const
+{
+    return static_cast<int>(std::count_if(m_slots.begin(), m_slots.end(), [](const Slot& s) { return s.item.empty(); }));
+}
+
+} // namespace mv

@@ -23,6 +23,9 @@ struct CharacterAppearance {
     glm::vec4 tabard{0.32f, 0.06f, 0.05f, 1.0f};
     bool beard = false;
     bool female = false; // narrower frame, long braided hair
+    bool apron = false;     // a maid's apron over the front
+    bool headscarf = false; // hair tied up under a cloth
+    glm::vec4 cloth{0.86f, 0.82f, 0.72f, 1.0f}; // apron and headscarf colour
 };
 
 // A simple placeholder character built from boxes, with a procedural walk cycle.
@@ -34,6 +37,13 @@ public:
     // speed: horizontal speed in m/s. grounded: false while jumping or falling.
     void Animate(float speed, bool grounded, float deltaSeconds);
 
+    // Swinging an axe two-handed (shown in their hands) instead of the usual stance.
+    void SetChopping(bool chopping);
+    bool IsChopping() const { return m_chopping; }
+    // Counts axe blows that have landed, for the game to react to each one.
+    int ChopsLanded() const { return m_chopsLanded; }
+    static constexpr float kChopSeconds = 1.2f; // one swing
+
     // Adds this character's parts, placed at `feet` and turned to `yaw` (radians, 0 faces +Z).
     void AppendDrawItems(const glm::vec3& feet, float yaw, std::vector<DrawItem>& out) const;
 
@@ -42,6 +52,11 @@ private:
     std::optional<Mesh> m_head;
     std::optional<Mesh> m_arm;
     std::optional<Mesh> m_leg;
+    std::optional<Mesh> m_axe;
+    bool m_chopping = false;
+    float m_chopBlend = 0.0f; // 0 = normal pose, 1 = chopping
+    float m_chopCycle = 0.0f; // 0..1 through a swing
+    int m_chopsLanded = 0;
     float m_phase = 0.0f;
     float m_stride = 0.0f;  // 0 = standing still, 1 = full stride
     float m_airborne = 0.0f;

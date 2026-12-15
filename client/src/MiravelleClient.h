@@ -5,10 +5,15 @@
 #include "player/WaypointMarker.h"
 #include "npc/Npc.h"
 #include "quest/Quest.h"
+#include "items/Inventory.h"
+#include "skills/Skills.h"
 #include "ui/DialogueBox.h"
 #include "ui/MenuBar.h"
 #include "ui/QuestJournal.h"
 #include "ui/SettingsWindow.h"
+#include "ui/BagWindow.h"
+#include "ui/SkillsWindow.h"
+#include "world/ChoppableTree.h"
 #include "settings/GameSettings.h"
 #include "miravelle/shared/progression/Experience.h"
 #include "world/TutorialCastle.h"
@@ -52,6 +57,12 @@ struct ClientOptions {
     bool openSettings = false;
     // Developer option: --xp <amount> (starts the character with this much experience)
     long long startXp = 0;
+    // Developer options: --item <id> <count> (puts items in the bag), --bag, --skills (open those panels on start)
+    std::vector<std::pair<std::string, int>> items;
+    bool openBag = false;
+    bool openSkills = false;
+    // Developer option: --chop (walks to the nearest tree in the grove and starts chopping)
+    bool chop = false;
 };
 
 // The Miravelle game client.
@@ -111,6 +122,25 @@ private:
     void ToggleQuestJournal();
     void ToggleSettings();
     void ApplySettings();
+
+    // Items, skills and gathering (MiravelleClientGathering.cpp).
+    void SpawnTrees();
+    int PickTree(glm::vec2 pixel) const; // index into m_trees, or -1
+    void GoChop(int tree);
+    void StartChopping(int tree);
+    void StopChopping();
+    void UpdateGathering(float deltaSeconds);
+    int GiveItem(const std::string& item, int count, const std::string& message = {});
+    void UnlockSkill(const std::string& skill);
+    void GainSkillXp(const std::string& skill, std::int64_t amount);
+    void ToggleBag();
+    void ToggleSkills();
+    bool HandleSidePanelEvent(const SDL_Event& event); // true if the Bag or Skills used it
+    void DrawSidePanels(int screenWidth, int screenHeight);
+    // A line of text in the message feed above the XP bar ("You get some logs.").
+    void ShowMessage(std::string text, glm::vec4 color = {0.95f, 0.92f, 0.82f, 1.0f});
+    void DrawMessages(int screenWidth, int screenHeight);
+    void UpdateQuestObjectives();
     glm::vec2 CursorPixels() const;
 
     ClientOptions m_options;
@@ -144,6 +174,22 @@ private:
     std::string m_settingsPath;
     float m_questLogHintTime = -1.0f; // "Use [Q] to open the Quest Log", shown once after the first quest; negative when hidden
     bool m_questLogHintShown = false;
+
+    Inventory m_bag;
+    SkillBook m_skills;
+    std::unique_ptr<BagWindow> m_bagWindow;
+    std::unique_ptr<SkillsWindow> m_skillsWindow;
+    std::vector<ChoppableTree> m_trees;
+    int m_chopTarget = -1;   // walking over to chop this tree
+    int m_choppingTree = -1; // chopping this tree now
+    int m_chopsSeen = 0;     // blows landed so far, from the model
+    int m_blowsOnTree = 0;   // blows on the current tree
+    struct Message {
+        std::string text;
+        glm::vec4 color;
+        float time; // when it was shown
+    };
+    std::deque<Message> m_messages;
 
     CameraMode m_mode = CameraMode::Player;
     FlyCamera m_flyCamera;

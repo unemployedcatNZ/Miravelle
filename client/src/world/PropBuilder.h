@@ -6,6 +6,7 @@
 
 #include <glm/glm.hpp>
 
+#include <functional>
 #include <random>
 #include <vector>
 
@@ -22,6 +23,19 @@ struct FireLight {
 class PropBuilder {
 public:
     PropBuilder(SceneLighting& lighting, std::vector<FireLight>& fires, CollisionWorld& collision, unsigned seed);
+
+    // A tree built on its own (so it can be cut down) instead of into the combined mesh.
+    // The mesh is built around the origin, with the foot of the trunk at (0, 0, 0).
+    struct TreeSpec {
+        glm::vec3 base;
+        float height;
+        float trunkRadius;
+        bool dead; // a burnt, leafless tree
+        MeshBuilder mesh;
+    };
+    // While set, trees go to this list (with no collision; the game adds that) rather than into
+    // the combined mesh. The shapes and random numbers used are exactly the same either way.
+    void SetTreeSink(std::vector<TreeSpec>* sink) { m_treeSink = sink; }
 
     MeshBuilder& Mesh() { return m_mb; }
     CollisionWorld& Collision() { return m_collision; }
@@ -97,6 +111,12 @@ private:
     std::vector<FireLight>& m_fires;
     CollisionWorld& m_collision;
     std::mt19937 m_rng;
+
+    // Builds one tree on its own (see SetTreeSink). Returns false when trees go into the combined mesh.
+    bool CaptureTree(const glm::vec3& base, float trunkRadius, bool dead, const std::function<void()>& build);
+    std::vector<TreeSpec>* m_treeSink = nullptr;
+    bool m_capturingTree = false;
+    float m_lastTreeHeight = 0.0f;
 };
 
 } // namespace mv

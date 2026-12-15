@@ -87,6 +87,31 @@ void MenuBar::DrawIcon(Canvas& canvas, Icon icon, glm::vec2 c, float size, bool 
         canvas.Rect({c.x + size * 0.12f, max.y - size * 0.06f}, {c.x + size * 0.18f, max.y + size * 0.1f}, kRedInk, size * 0.015f);
         break;
     }
+    case Icon::Skills: {
+        // A shield bearing three rising bars: getting better at things.
+        const glm::vec4 face = lit ? glm::vec4(0.46f, 0.12f, 0.08f, 1.0f) : glm::vec4(0.38f, 0.1f, 0.07f, 1.0f);
+        const glm::vec4 edge(0.2f, 0.12f, 0.06f, 1.0f);
+        canvas.Rect(c + glm::vec2(-0.27f, -0.32f) * size, c + glm::vec2(0.27f, 0.14f) * size, face, size * 0.06f, 1.5f, lit ? kGold : kGilt);
+        canvas.Rect(c + glm::vec2(-0.2f, 0.08f) * size, c + glm::vec2(0.2f, 0.26f) * size, face, size * 0.16f, 1.5f, lit ? kGold : kGilt);
+        canvas.Rect(c + glm::vec2(-0.19f, 0.02f) * size, c + glm::vec2(0.19f, 0.18f) * size, face, size * 0.1f); // hide the seam
+        const glm::vec4 bar = lit ? kGold : kGilt;
+        canvas.Rect(c + glm::vec2(-0.15f, 0.0f) * size, c + glm::vec2(-0.07f, 0.1f) * size, bar, size * 0.015f, 1.0f, edge);
+        canvas.Rect(c + glm::vec2(-0.04f, -0.1f) * size, c + glm::vec2(0.04f, 0.1f) * size, bar, size * 0.015f, 1.0f, edge);
+        canvas.Rect(c + glm::vec2(0.07f, -0.22f) * size, c + glm::vec2(0.15f, 0.1f) * size, bar, size * 0.015f, 1.0f, edge);
+        break;
+    }
+    case Icon::Bag: {
+        // A leather pouch, drawn tight at the neck with a cord.
+        const glm::vec4 hide = lit ? glm::vec4(0.55f, 0.34f, 0.16f, 1.0f) : glm::vec4(0.46f, 0.28f, 0.13f, 1.0f);
+        const glm::vec4 edge(0.2f, 0.12f, 0.06f, 1.0f);
+        canvas.Rect(c + glm::vec2(-0.27f, -0.1f) * size, c + glm::vec2(0.27f, 0.33f) * size, hide, size * 0.2f, 1.5f, edge); // body
+        canvas.Rect(c + glm::vec2(-0.12f, -0.24f) * size, c + glm::vec2(0.12f, -0.06f) * size, hide, size * 0.05f, 1.5f, edge); // neck
+        canvas.Rect(c + glm::vec2(-0.17f, -0.32f) * size, c + glm::vec2(0.17f, -0.22f) * size, hide, size * 0.05f, 1.5f, edge); // frilled top
+        canvas.Rect(c + glm::vec2(-0.15f, -0.12f) * size, c + glm::vec2(0.15f, -0.07f) * size, lit ? kGold : kGilt, size * 0.02f); // cord
+        canvas.Rect(c + glm::vec2(0.1f, -0.1f) * size, c + glm::vec2(0.14f, 0.06f) * size, lit ? kGold : kGilt, size * 0.02f); // cord end
+        canvas.Rect(c + glm::vec2(-0.16f, 0.02f) * size, c + glm::vec2(-0.08f, 0.22f) * size, {1.0f, 0.9f, 0.7f, 0.12f}, size * 0.04f); // shine
+        break;
+    }
     case Icon::Settings: {
         // A cog: eight teeth around a wheel with a hole in the middle.
         const glm::vec4 metal = lit ? glm::vec4(0.86f, 0.72f, 0.45f, 1.0f) : glm::vec4(0.7f, 0.58f, 0.36f, 1.0f);

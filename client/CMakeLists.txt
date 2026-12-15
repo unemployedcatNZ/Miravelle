@@ -9,6 +9,13 @@ add_executable(miravelle_client
     src/ui/DialogueBox.cpp
     src/ui/QuestJournal.cpp
     src/ui/MenuBar.cpp
+    src/ui/SidePanel.cpp
+    src/ui/BagWindow.cpp
+    src/ui/SkillsWindow.cpp
+    src/ui/Icons.cpp
+    src/items/Inventory.cpp
+    src/world/ChoppableTree.cpp
+    src/MiravelleClientGathering.cpp
     src/ui/SettingsWindow.cpp
     src/settings/GameSettings.cpp
     src/world/PropBuilder.cpp

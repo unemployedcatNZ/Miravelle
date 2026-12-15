@@ -15,7 +15,7 @@ namespace mv {
 // (the Quest Log for now). A button can be highlighted to draw a new player's eye to it.
 class MenuBar {
 public:
-    enum class Icon { QuestLog, Settings };
+    enum class Icon { QuestLog, Settings, Skills, Bag };
 
     struct Button {
         std::string id;
@@ -36,6 +36,10 @@ public:
     bool Contains(glm::vec2 pixel) const;
     // Screen rectangle of a button, as drawn last frame (for pointing tips at it).
     bool ButtonRect(const std::string& id, glm::vec2& min, glm::vec2& max) const;
+
+    // The bar's screen rectangle, as drawn last frame.
+    glm::vec2 BarMin() const { return m_barMin; }
+    glm::vec2 BarMax() const { return m_barMax; }
 
     void Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 mouse, float time);
 

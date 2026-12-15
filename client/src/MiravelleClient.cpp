@@ -69,9 +69,14 @@ void MiravelleClient::OnStart()
     const Uint64 start = SDL_GetTicks();
     m_scene = std::make_unique<TutorialCastleScene>(BuildTutorialCastle());
 
+    SpawnTrees();
+    // The minimap photographs the area once from above, trees and all.
     m_minimap = std::make_unique<Minimap>();
-    m_minimap->Capture(*m_renderer, m_scene->lighting, {{&m_scene->mesh, glm::mat4(1.0f)}}, glm::vec2(-tutorial::kWorldHalfSize),
-        glm::vec2(tutorial::kWorldHalfSize));
+    std::vector<DrawItem> mapItems{{&m_scene->mesh, glm::mat4(1.0f)}};
+    for (const ChoppableTree& tree : m_trees) {
+        tree.AppendDrawItems(mapItems);
+    }
+    m_minimap->Capture(*m_renderer, m_scene->lighting, mapItems, glm::vec2(-tutorial::kWorldHalfSize), glm::vec2(tutorial::kWorldHalfSize));
     SpawnNpcs();
     m_pathfinder = std::make_unique<Pathfinder>(*m_scene->collision, m_motor);
     m_minimap->landmarks = m_scene->landmarks;
@@ -93,8 +98,12 @@ void MiravelleClient::OnStart()
     m_hintTitleFont = Font::Load(AssetsDirectory() + "fonts/Cinzel.ttf", 28.0f);
     m_hintFont = Font::Load(AssetsDirectory() + "fonts/EBGaramond.ttf", 23.0f);
     m_menuBar = std::make_unique<MenuBar>(AssetsDirectory());
+    m_menuBar->Add({"skills", "Skills", "K", MenuBar::Icon::Skills});
     m_menuBar->Add({"quests", "Quest Log", "Q", MenuBar::Icon::QuestLog});
+    m_menuBar->Add({"bag", "Bag", "B", MenuBar::Icon::Bag});
     m_menuBar->Add({"settings", "Settings", "Esc", MenuBar::Icon::Settings});
+    m_bagWindow = std::make_unique<BagWindow>(AssetsDirectory());
+    m_skillsWindow = std::make_unique<SkillsWindow>(AssetsDirectory());
     m_settingsWindow = std::make_unique<SettingsWindow>(AssetsDirectory());
     m_settingsPath = GameSettings::DefaultPath();
     m_settings.Load(m_settingsPath);
@@ -107,10 +116,23 @@ void MiravelleClient::OnStart()
         duty.location = "The Castle";
         duty.description = "Kyron, who commands what remains of the garrison, met me at the castle gate. The defenders are short of every hand "
                            "they had, and he has asked me to report to Lieutenant Kylia in the courtyard beyond the gate.";
-        duty.completedText = "I reported to Lieutenant Kylia in the courtyard. I am under the lieutenant's command now, and orders will follow soon.";
+        duty.completedText = "I reported to Lieutenant Kylia in the courtyard. My first orders: help Carla, a maid who stayed behind in the village to the east.";
         duty.objectives = {{"Report to Lieutenant Kylia in the castle courtyard."}};
         duty.xpReward = 100;
         m_quests.Add(std::move(duty));
+    }
+    {
+        Quest logs;
+        logs.id = "logs_for_carla";
+        logs.title = "Logs for Carla";
+        logs.giver = "Carla the Maid";
+        logs.location = "Abandoned Village";
+        logs.description = "Carla, a maid who stayed behind when the village emptied, keeps the fires going for the garrison. "
+                           "She gave me a stone axe and asked me to cut down a tree and bring her the logs.";
+        logs.completedText = "I felled my first tree and brought the logs to Carla. She told me to keep the axe; I'll need it.";
+        logs.objectives = {{"Cut down a tree with your Stone Axe."}, {"Bring the logs to Carla the Maid."}};
+        logs.xpReward = 150;
+        m_quests.Add(std::move(logs));
     }
     MV_INFO("Scene ready in {} ms", SDL_GetTicks() - start);
 
@@ -131,6 +153,33 @@ void MiravelleClient::OnStart()
     }
     for (const auto& [id, stage] : m_options.questStage) {
         m_quests.SetStage(id, stage == "complete" ? QuestStage::Complete : QuestStage::Active);
+        if (id == "logs_for_carla") { // as if Carla had given us the axe
+            m_quests.SetStage("report_for_duty", QuestStage::Complete);
+            m_skills.Find("lumbering")->unlocked = true;
+            m_bag.Add("stone_axe");
+        }
+    }
+    for (const auto& [item, count] : m_options.items) {
+        m_bag.Add(item, count);
+        if (item == "stone_axe") {
+            m_skills.Find("lumbering")->unlocked = true;
+        }
+    }
+    if (m_options.chop && !m_trees.empty()) {
+        int nearest = 0;
+        for (int i = 1; i < static_cast<int>(m_trees.size()); ++i) {
+            if (glm::distance(m_trees[static_cast<std::size_t>(i)].Base(), m_player.position) <
+                glm::distance(m_trees[static_cast<std::size_t>(nearest)].Base(), m_player.position)) {
+                nearest = i;
+            }
+        }
+        GoChop(nearest);
+    }
+    if (m_options.openBag) {
+        ToggleBag();
+    }
+    if (m_options.openSkills) {
+        ToggleSkills();
     }
     if (m_options.startXp > 0) {
         m_experience = Experience(m_options.startXp);
@@ -259,6 +308,26 @@ void MiravelleClient::SpawnNpcs()
     kylia.model.emplace(officer);
     m_npcs.push_back(std::move(kylia));
 
+    // Carla the Maid keeps house in the village square, looking out toward the lane from the castle.
+    Npc carla;
+    carla.name = "Carla the Maid";
+    const glm::vec2 cp = tutorial::kVillageCenter + glm::vec2(10.0f, -1.0f);
+    carla.position = glm::vec3(cp.x, m_scene->collision->GroundHeight(cp.x, cp.y, 1000.0f, 0.0f), cp.y);
+    carla.yaw = carla.restingYaw = glm::half_pi<float>(); // facing west, toward the castle road
+    CharacterAppearance maid;
+    maid.travelPack = false;
+    maid.female = true;
+    maid.apron = true;
+    maid.headscarf = true;
+    maid.skin = {0.7f, 0.52f, 0.4f, 1.0f};
+    maid.hair = {0.25f, 0.16f, 0.09f, 1.0f};
+    maid.tunic = {0.3f, 0.24f, 0.2f, 1.0f};    // plain brown dress
+    maid.trousers = {0.26f, 0.2f, 0.17f, 1.0f};
+    maid.leather = {0.22f, 0.14f, 0.08f, 1.0f};
+    maid.cloth = {0.86f, 0.83f, 0.74f, 1.0f};
+    carla.model.emplace(maid);
+    m_npcs.push_back(std::move(carla));
+
     // NPCs are solid: you walk around them, not through them.
     for (const Npc& npc : m_npcs) {
         m_scene->collision->AddCylinder({npc.position.x, npc.position.z}, Npc::kRadius - 0.05f, npc.position.y, npc.position.y + Npc::kHeight);
@@ -381,10 +450,38 @@ std::vector<std::string> MiravelleClient::DialogueFor(const Npc& npc) const
             return {
                 "Kyron sent you? Then stand straight when you speak to me.",
                 "Lieutenant Kylia, of what is left of the castle guard. We held these walls for nine days. Most of my soldiers are still out there.",
-                "You are under my command now. Consider yourself on duty, recruit. Rest a moment. I will have orders for you soon.",
+                "You are under my command now, recruit, and here are your first orders.",
+                "Carla, a maid, stayed behind when the village to the east emptied. She keeps our fires going, and she needs a strong back. Go and help her.",
             };
         case QuestStage::Complete:
-            return {"You have your orders, recruit, or you will soon. Keep your eyes on the walls."};
+            if (m_quests.Stage("logs_for_carla") == QuestStage::Complete) {
+                return {"Carla says you swing an axe well enough. Good. Rest while you can, recruit."};
+            }
+            return {"Carla is waiting for you in the village to the east, recruit. Off you go."};
+        }
+    }
+    if (npc.name == "Carla the Maid") {
+        if (duty != QuestStage::Complete) {
+            return {"Oh! A new face. You'll want to see the soldiers up at the castle first, dear. They'll not thank me for keeping you."};
+        }
+        switch (m_quests.Stage("logs_for_carla")) {
+        case QuestStage::NotStarted:
+            return {
+                "The lieutenant sent you? Bless her. I'm Carla. I kept house for the families here, before the siege came and they all fled.",
+                "Somebody has to keep the fires going for the soldiers, and every woodpile in the village is burned or buried.",
+                "Here, take this. It's only a stone axe, but it'll bite. There are good trees just past the houses, on the castle side of the village.",
+                "Cut one down and bring me the logs. And mind your fingers, dear.",
+            };
+        case QuestStage::Active:
+            if (m_bag.Has("logs")) {
+                return {
+                    "Oh, lovely! Those will keep the fires burning a good while.",
+                    "You've a knack for it. Keep that axe, you'll want it again before long.",
+                };
+            }
+            return {"The trees are just past the houses, on the castle side of the village. Click on one to start chopping, then bring me the logs."};
+        case QuestStage::Complete:
+            return {"Thank you again, dear. Those logs are already crackling away."};
         }
     }
     return {"..."};
@@ -407,6 +504,22 @@ void MiravelleClient::FinishConversation(const Npc& npc)
         const Quest* quest = m_quests.Find("report_for_duty");
         ShowBanner("Quest complete", quest->title, quest->xpReward > 0 ? std::format("+{} XP", quest->xpReward) : std::string());
         GainExperience(quest->xpReward, quest->title);
+    } else if (npc.name == "Carla the Maid" && duty == QuestStage::Complete) {
+        const Quest* quest = m_quests.Find("logs_for_carla");
+        const QuestStage logs = quest->stage;
+        if (logs == QuestStage::NotStarted) {
+            m_quests.SetStage("logs_for_carla", QuestStage::Active);
+            ShowBanner("Quest started", quest->title, std::format("Reward: {} XP", quest->xpReward));
+            GiveItem("stone_axe", 1, "Carla hands you a Stone Axe.");
+            m_menuBar->Find("bag")->highlighted = true;
+            UnlockSkill("lumbering");
+        } else if (logs == QuestStage::Active && m_bag.Has("logs")) {
+            const int given = m_bag.Remove("logs", m_bag.Count("logs"));
+            ShowMessage(given == 1 ? "You give Carla the logs." : std::format("You give Carla {} logs.", given));
+            m_quests.SetStage("logs_for_carla", QuestStage::Complete);
+            ShowBanner("Quest complete", quest->title, std::format("+{} XP", quest->xpReward));
+            GainExperience(quest->xpReward, quest->title);
+        }
     }
 }
 
@@ -418,6 +531,15 @@ const char* MiravelleClient::QuestMarkerFor(const Npc& npc) const
     }
     if (npc.name == "Lieutenant Kylia" && duty == QuestStage::Active) {
         return "?";
+    }
+    if (npc.name == "Carla the Maid" && duty == QuestStage::Complete) {
+        const QuestStage logs = m_quests.Stage("logs_for_carla");
+        if (logs == QuestStage::NotStarted) {
+            return "!";
+        }
+        if (logs == QuestStage::Active && m_bag.Has("logs")) {
+            return "?";
+        }
     }
     return "";
 }
@@ -574,8 +696,7 @@ void MiravelleClient::DrawExperienceBar(int screenWidth, int screenHeight)
     }
     // A slim bar along the bottom of the screen, left of the menu bar, with the level in a badge.
     const float w = static_cast<float>(screenWidth), h = static_cast<float>(screenHeight);
-    glm::vec2 menuMin, menuMax;
-    const float right = (m_menuBar->ButtonRect("quests", menuMin, menuMax) ? menuMin.x - 8.0f : w - 160.0f) - 24.0f;
+    const float right = (m_menuBar->BarMin().x > 0.0f ? m_menuBar->BarMin().x : w - 260.0f) - 18.0f;
     const float badge = 36.0f;
     const glm::vec2 badgeCenter(18.0f + badge * 0.5f, h - 18.0f - badge * 0.5f);
     const float barLeft = badgeCenter.x + badge * 0.5f - 4.0f;
@@ -674,7 +795,14 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
     if (!m_hudFont) {
         return;
     }
-    const int hovered = (GetWindow().IsMouseCaptured() || m_dialogue->Contains(CursorPixels()) || m_menuBar->Contains(CursorPixels()) || m_journal->Contains(CursorPixels()) || m_settingsWindow->Contains(CursorPixels())) ? -1 : PickNpc(CursorPixels());
+    const int hovered = (GetWindow().IsMouseCaptured() || m_dialogue->Contains(CursorPixels()) || m_menuBar->Contains(CursorPixels()) || m_journal->Contains(CursorPixels()) || m_settingsWindow->Contains(CursorPixels()) ||
+                          m_bagWindow->Contains(CursorPixels()) || m_skillsWindow->Contains(CursorPixels()))
+        ? -1
+        : PickNpc(CursorPixels());
+    const bool overUi = GetWindow().IsMouseCaptured() || m_dialogue->Contains(CursorPixels()) || m_menuBar->Contains(CursorPixels()) ||
+                        m_journal->Contains(CursorPixels()) || m_settingsWindow->Contains(CursorPixels()) || m_bagWindow->Contains(CursorPixels()) ||
+                        m_skillsWindow->Contains(CursorPixels());
+    const int hoveredTree = hovered < 0 && !overUi ? PickTree(CursorPixels()) : -1;
     m_canvas->Begin(screenWidth, screenHeight);
     for (int i = 0; i < static_cast<int>(m_npcs.size()); ++i) {
         const Npc& n = m_npcs[static_cast<std::size_t>(i)];
@@ -701,9 +829,9 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
                 {1.0f, 0.82f, 0.2f, 1.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, 2.0f);
         }
     }
-    // "Talk to Kyron" beside the cursor while hovering an NPC.
-    if (hovered >= 0) {
-        const std::string text = "Talk to " + m_npcs[static_cast<std::size_t>(hovered)].name;
+    // "Talk to Kyron" (or "Chop down Tree") beside the cursor while hovering someone or something.
+    if (hovered >= 0 || hoveredTree >= 0) {
+        const std::string text = hovered >= 0 ? "Talk to " + m_npcs[static_cast<std::size_t>(hovered)].name : std::string("Chop down Tree");
         const glm::vec2 at = CursorPixels() + glm::vec2(18.0f, 14.0f);
         const float w = m_hudFont->Measure(text);
         m_canvas->Rect(at - glm::vec2(8.0f, 3.0f), at + glm::vec2(w + 8.0f, m_hudFont->LineHeight() + 3.0f), {0.06f, 0.05f, 0.04f, 0.8f}, 6.0f, 1.0f,
@@ -760,10 +888,17 @@ bool MiravelleClient::MoveToCursor(bool showMarker)
     }
     if (showMarker) { // a fresh click (not steering with the button held) can pick an NPC
         if (const int npc = PickNpc(pixel); npc >= 0) {
+            StopChopping();
             TalkTo(npc);
             return true;
         }
+        if (const int tree = PickTree(pixel); tree >= 0) {
+            m_talkTarget = -1;
+            GoChop(tree);
+            return true;
+        }
     }
+    StopChopping(); // walking off somewhere else
     if (auto hit = PickWorld(pixel)) {
         m_talkTarget = -1;
         SetDestination(*hit, showMarker);
@@ -841,6 +976,10 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
         const std::string button = m_menuBar->ButtonAt(CursorPixels());
         if (button == "quests") {
             ToggleQuestJournal();
+        } else if (button == "bag") {
+            ToggleBag();
+        } else if (button == "skills") {
+            ToggleSkills();
         } else if (button == "settings") {
             ToggleSettings();
         }
@@ -860,6 +999,10 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             m_settingsWindow->Close();
             return;
         }
+    }
+    // The Bag and Skills panels take clicks on themselves.
+    if (!m_worldMap->IsOpen() && !m_journal->IsOpen() && HandleSidePanelEvent(event)) {
+        return;
     }
     // The Quest Log takes clicks on itself, and Esc closes it.
     if (m_journal->IsOpen()) {
@@ -892,7 +1035,7 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             }
             const bool onMinimap = m_minimap->ScreenToWorld(pixel, window.PixelWidth(), window.PixelHeight(), {}).has_value();
             if (MoveToCursor(true)) {
-                m_holdingMove = !onMinimap && m_talkTarget < 0 && m_talkingTo < 0;
+                m_holdingMove = !onMinimap && m_talkTarget < 0 && m_talkingTo < 0 && m_chopTarget < 0 && m_choppingTree < 0;
                 // Clicking away from the person you're talking to ends the conversation.
                 if (m_talkingTo >= 0 && m_destination) {
                     m_dialogue->Close();
@@ -938,6 +1081,9 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             // Esc closes whatever is open (handled above); with nothing open, it opens Settings.
             if (m_journal->IsOpen()) {
                 m_journal->Close();
+            } else if (m_bagWindow->IsOpen() || m_skillsWindow->IsOpen()) {
+                m_bagWindow->Close();
+                m_skillsWindow->Close();
             } else if (m_mode == CameraMode::Player) {
                 ToggleSettings();
             }
@@ -950,6 +1096,10 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             ToggleWorldMap();
         } else if (event.key.key == SDLK_Q && !event.key.repeat && m_mode == CameraMode::Player) {
             ToggleQuestJournal();
+        } else if (event.key.key == SDLK_B && !event.key.repeat && m_mode == CameraMode::Player) {
+            ToggleBag();
+        } else if (event.key.key == SDLK_K && !event.key.repeat && m_mode == CameraMode::Player) {
+            ToggleSkills();
         } else if (event.key.key == SDLK_F1 && !event.key.repeat) {
             if (m_mode == CameraMode::Player) {
                 m_mode = CameraMode::Fly;
@@ -983,6 +1133,8 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
     m_clickMarker.Update(deltaSeconds);
     m_waypointMarker.Update(deltaSeconds);
     UpdateNpcs(deltaSeconds);
+    UpdateGathering(deltaSeconds);
+    UpdateQuestObjectives();
 
     m_worldMap->Update(deltaSeconds, {m_player.position.x, m_player.position.z});
     UpdateWaypoint();
@@ -1152,6 +1304,9 @@ void MiravelleClient::OnRender()
     for (const Npc& npc : m_npcs) {
         npc.model->AppendDrawItems(npc.position, npc.yaw, items);
     }
+    for (const ChoppableTree& tree : m_trees) {
+        tree.AppendDrawItems(items);
+    }
 
     // Shadows follow whatever we're looking at.
     m_scene->lighting.shadowCenter = m_mode == CameraMode::Fly ? m_flyCamera.Position() + m_flyCamera.Forward() * 40.0f : m_player.position;
@@ -1174,8 +1329,10 @@ void MiravelleClient::OnRender()
         DrawNpcLabels(view.width, view.height);
         DrawQuestHud(view.width, view.height);
         DrawExperienceBar(view.width, view.height);
+        DrawMessages(view.width, view.height);
         m_menuBar->Find("quests")->active = m_journal->IsOpen();
         m_menuBar->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_time);
+        DrawSidePanels(view.width, view.height);
         DrawQuestLogHint(view.width, view.height);
         m_journal->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_quests);
         m_menuBar->Find("settings")->active = m_settingsWindow->IsOpen();

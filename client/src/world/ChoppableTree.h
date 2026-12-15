@@ -1,0 +1,52 @@
+#pragma once
+
+#include "world/PropBuilder.h"
+
+#include "miravelle/engine/render/Mesh.h"
+#include "miravelle/engine/render/Renderer.h"
+#include "miravelle/shared/world/CollisionWorld.h"
+
+#include <glm/glm.hpp>
+
+#include <optional>
+#include <vector>
+
+namespace mv {
+
+// A tree the player can cut down with an axe. It falls, leaves a stump, and grows back a while later.
+class ChoppableTree {
+public:
+    enum class State { Standing, Falling, Felled };
+
+    // Makes the tree from its shapes (see PropBuilder::SetTreeSink) and adds its trunk to the collision world.
+    ChoppableTree(const PropBuilder::TreeSpec& spec, unsigned seed, CollisionWorld& collision);
+
+    // Fells the tree, toppling away from `from` (where the woodcutter stands).
+    void Fell(glm::vec2 from);
+    void Update(float deltaSeconds);
+
+    // Distance along a ray to the tree (trunk and lower canopy), or a negative number on a miss.
+    float RayHit(const glm::vec3& origin, const glm::vec3& direction) const;
+
+    State GetState() const { return m_state; }
+    bool CanChop() const { return m_state == State::Standing && m_grow >= 1.0f; }
+    const glm::vec3& Base() const { return m_base; }
+    float TrunkRadius() const { return m_trunkRadius; }
+    float Height() const { return m_height; }
+
+    void AppendDrawItems(std::vector<DrawItem>& out) const;
+
+    static constexpr float kRegrowSeconds = 45.0f;
+
+private:
+    glm::vec3 m_base;
+    float m_height;
+    float m_trunkRadius;
+    std::optional<Mesh> m_tree, m_stump;
+    State m_state = State::Standing;
+    float m_timer = 0.0f;
+    float m_grow = 1.0f; // 0..1 while growing back
+    glm::vec2 m_fallDirection{0.0f, 1.0f};
+};
+
+} // namespace mv

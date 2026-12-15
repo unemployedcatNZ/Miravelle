@@ -1,0 +1,64 @@
+#include "Icons.h"
+
+namespace mv {
+
+namespace {
+
+const glm::vec4 kOutline{0.12f, 0.07f, 0.03f, 1.0f};
+const glm::vec4 kWood{0.5f, 0.32f, 0.16f, 1.0f};
+const glm::vec4 kWoodLight{0.72f, 0.53f, 0.3f, 1.0f};
+const glm::vec4 kStone{0.58f, 0.57f, 0.54f, 1.0f};
+const glm::vec4 kStoneLight{0.78f, 0.77f, 0.73f, 1.0f};
+const glm::vec4 kBinding{0.33f, 0.2f, 0.1f, 1.0f};
+
+void StoneAxe(Canvas& c, glm::vec2 p, float s)
+{
+    // The haft, upright, and a chipped stone head lashed to the top.
+    c.Rect(p + glm::vec2(-0.06f, -0.38f) * s, p + glm::vec2(0.06f, 0.42f) * s, kWood, 0.05f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.04f, -0.34f) * s, p + glm::vec2(-0.01f, 0.38f) * s, kWoodLight, 0.02f * s);
+    c.Rect(p + glm::vec2(-0.36f, -0.42f) * s, p + glm::vec2(0.1f, -0.1f) * s, kStone, 0.12f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.33f, -0.39f) * s, p + glm::vec2(-0.16f, -0.3f) * s, kStoneLight, 0.05f * s);
+    c.Rect(p + glm::vec2(-0.09f, -0.28f) * s, p + glm::vec2(0.09f, -0.2f) * s, kBinding, 0.02f * s, 1.0f, kOutline);
+    c.Rect(p + glm::vec2(-0.09f, -0.17f) * s, p + glm::vec2(0.09f, -0.11f) * s, kBinding, 0.02f * s, 1.0f, kOutline);
+}
+
+void Logs(Canvas& c, glm::vec2 p, float s)
+{
+    // Three logs in a pile, cut ends showing on the right.
+    auto log = [&](glm::vec2 at) {
+        const glm::vec2 half(0.3f * s, 0.11f * s);
+        c.Rect(at - half, at + half, kWood, 0.1f * s, 1.2f, kOutline);
+        c.Rect(at - half + glm::vec2(0.04f * s, 0.03f * s), at + glm::vec2(0.18f * s, -0.05f * s), glm::vec4(0.62f, 0.42f, 0.22f, 1.0f), 0.03f * s);
+        const glm::vec2 end(at.x + 0.27f * s, at.y);
+        c.Rect(end - 0.1f * s, end + 0.1f * s, kWoodLight, 0.1f * s, 1.2f, kOutline);
+        c.Rect(end - 0.035f * s, end + 0.035f * s, kWood, 0.035f * s);
+    };
+    log(p + glm::vec2(-0.1f, 0.22f) * s);
+    log(p + glm::vec2(-0.02f, 0.0f) * s);
+    log(p + glm::vec2(-0.12f, -0.22f) * s);
+}
+
+} // namespace
+
+void DrawItemIcon(Canvas& canvas, ItemIcon icon, glm::vec2 center, float size)
+{
+    switch (icon) {
+    case ItemIcon::StoneAxe:
+        StoneAxe(canvas, center, size);
+        break;
+    case ItemIcon::Logs:
+        Logs(canvas, center, size);
+        break;
+    }
+}
+
+void DrawSkillIcon(Canvas& canvas, const std::string& skill, glm::vec2 center, float size)
+{
+    if (skill == "lumbering") {
+        // A felled log with the axe stood over it.
+        Logs(canvas, center + glm::vec2(0.0f, 0.16f) * size, size * 0.7f);
+        StoneAxe(canvas, center + glm::vec2(0.1f, -0.08f) * size, size * 0.75f);
+    }
+}
+
+} // namespace mv

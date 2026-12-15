@@ -789,10 +789,29 @@ void PropBuilder::CropRows(const glm::vec3& corner, float yaw, float width, floa
 // Nature
 // =============================================================================================
 
+bool PropBuilder::CaptureTree(const glm::vec3& base, float trunkRadius, bool dead, const std::function<void()>& build)
+{
+    if (!m_treeSink || m_capturingTree) {
+        return false;
+    }
+    m_capturingTree = true;
+    MeshBuilder combined = std::move(m_mb);
+    m_mb = MeshBuilder{};
+    build(); // the same tree, at the origin
+    m_treeSink->push_back({base, m_lastTreeHeight, trunkRadius, dead, std::move(m_mb)});
+    m_mb = std::move(combined);
+    m_capturingTree = false;
+    return true;
+}
+
 void PropBuilder::DeadTree(const glm::vec3& base)
 {
+    if (CaptureTree(base, 0.26f, true, [&] { DeadTree(glm::vec3(0.0f)); })) {
+        return;
+    }
     const glm::vec4 bark = Lit(kCharredWood * R(0.9f, 1.4f));
     const float height = R(4.0f, 8.0f);
+    m_lastTreeHeight = height;
     const glm::vec3 top = base + glm::vec3(R(-0.8f, 0.8f), height, R(-0.8f, 0.8f));
     Log(base - glm::vec3(0, 0.5f, 0), top, R(0.2f, 0.32f), bark, 6);
     const int branches = static_cast<int>(R(2.0f, 5.0f));
@@ -803,12 +822,18 @@ void PropBuilder::DeadTree(const glm::vec3& base)
         const float len = R(1.2f, 2.8f) * (1.1f - t * 0.5f);
         Log(start, start + glm::vec3(std::cos(a) * len, R(0.4f, 1.4f), std::sin(a) * len), 0.09f, bark, 5);
     }
-    m_collision.AddCylinder({base.x, base.z}, 0.3f, base.y - 0.5f, base.y + height);
+    if (!m_capturingTree) {
+        m_collision.AddCylinder({base.x, base.z}, 0.3f, base.y - 0.5f, base.y + height);
+    }
 }
 
 void PropBuilder::PineTree(const glm::vec3& base, float height)
 {
     const float trunkRadius = 0.15f + height * 0.012f;
+    if (CaptureTree(base, trunkRadius, false, [&] { PineTree(glm::vec3(0.0f), height); })) {
+        return;
+    }
+    m_lastTreeHeight = height;
     Log(base - glm::vec3(0, 0.4f, 0), base + glm::vec3(0, height * 0.45f, 0), trunkRadius, Lit(glm::vec3(0.09f, 0.06f, 0.04f) * R(0.8f, 1.2f)), 6);
 
     const glm::vec3 green = glm::vec3(0.03f, 0.065f, 0.035f) * R(0.75f, 1.3f);
@@ -821,13 +846,19 @@ void PropBuilder::PineTree(const glm::vec3& base, float height)
         m_mb.AddCone(Transform(base + glm::vec3(0, layerBase + layerHeight * 0.5f, 0), {radius * 2.0f, layerHeight, radius * 2.0f}, R(0, kPi)), 8,
             Lit(green * (0.85f + 0.15f * t)));
     }
-    m_collision.AddCylinder({base.x, base.z}, trunkRadius + 0.15f, base.y - 0.5f, base.y + height);
+    if (!m_capturingTree) {
+        m_collision.AddCylinder({base.x, base.z}, trunkRadius + 0.15f, base.y - 0.5f, base.y + height);
+    }
 }
 
 void PropBuilder::BroadleafTree(const glm::vec3& base, float height)
 {
-    const glm::vec4 bark = Lit(glm::vec3(0.10f, 0.075f, 0.05f) * R(0.8f, 1.2f));
     const float trunkRadius = 0.18f + height * 0.018f;
+    if (CaptureTree(base, trunkRadius, false, [&] { BroadleafTree(glm::vec3(0.0f), height); })) {
+        return;
+    }
+    const glm::vec4 bark = Lit(glm::vec3(0.10f, 0.075f, 0.05f) * R(0.8f, 1.2f));
+    m_lastTreeHeight = height;
     const glm::vec3 top = base + glm::vec3(R(-0.4f, 0.4f), height * 0.6f, R(-0.4f, 0.4f));
     Log(base - glm::vec3(0, 0.4f, 0), top, trunkRadius, bark, 7);
 
@@ -844,7 +875,9 @@ void PropBuilder::BroadleafTree(const glm::vec3& base, float height)
         }
         m_mb.AddSphere(Transform(c, glm::vec3(size, size * R(0.75f, 0.95f), size), R(0, kPi)), 4, 7, Lit(green * R(0.85f, 1.15f)));
     }
-    m_collision.AddCylinder({base.x, base.z}, trunkRadius + 0.15f, base.y - 0.5f, base.y + height * 0.6f);
+    if (!m_capturingTree) {
+        m_collision.AddCylinder({base.x, base.z}, trunkRadius + 0.15f, base.y - 0.5f, base.y + height * 0.6f);
+    }
 }
 
 void PropBuilder::Bush(const glm::vec3& base, float size)

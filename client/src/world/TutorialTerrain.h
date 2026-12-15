@@ -17,6 +17,8 @@ constexpr float kIslandRadius = 158.0f;
 // The abandoned village.
 const glm::vec2 kVillageCenter{-118.0f, -42.0f};
 constexpr float kVillageRadius = 48.0f;
+// A grove of trees for felling, on the castle side of the village.
+const glm::vec2 kGroveCenter{-80.0f, -48.0f};
 
 struct Crater {
     float x, z, radius;
