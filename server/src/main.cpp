@@ -2,10 +2,18 @@
 
 #include "miravelle/shared/Log.h"
 #include "miravelle/shared/Version.h"
+#include "miravelle/shared/world/TutorialTerrain.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <exception>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <stdexcept>
+#include <string_view>
 #include <thread>
 
 #ifdef _WIN32
@@ -56,21 +64,81 @@ void InstallStopHandlers()
 }
 #endif
 
+struct Options {
+    mv::ServerConfig config;
+    std::string worldFile = "assets/world/velthymyr.collision";
+};
+
+Options ParseOptions(int argc, char* argv[])
+{
+    Options options;
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view arg = argv[i];
+        if (arg == "--port" && i + 1 < argc) {
+            options.config.port = static_cast<std::uint16_t>(std::atoi(argv[++i]));
+        } else if (arg == "--max-players" && i + 1 < argc) {
+            options.config.maxPlayers = static_cast<std::size_t>(std::max(1, std::atoi(argv[++i])));
+        } else if (arg == "--world" && i + 1 < argc) {
+            options.worldFile = argv[++i];
+        } else if (arg == "--dev") {
+            options.config.allowSpawnRequests = true;
+        } else {
+            MV_WARN("Unknown argument '{}'", arg);
+        }
+    }
+    return options;
+}
+
+// The island's solid shapes, exported by the client (Miravelle.exe --export-collision). Looked for in the
+// working folder, then beside the server program.
+std::unique_ptr<mv::CollisionWorld> LoadWorld(const std::string& file, const char* argv0)
+{
+    namespace fs = std::filesystem;
+    fs::path path = file;
+    if (!fs::exists(path) && path.is_relative()) {
+        path = fs::absolute(argv0).parent_path() / file;
+    }
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        throw std::runtime_error("Couldn't open the world file " + path.string());
+    }
+    const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    using namespace mv::tutorial;
+    auto world = std::make_unique<mv::CollisionWorld>(TerrainHeight, glm::vec2(-kWorldHalfSize), glm::vec2(kWorldHalfSize));
+    if (!world->LoadShapes(bytes)) {
+        throw std::runtime_error("The world file " + path.string() + " is damaged or not a world file");
+    }
+    MV_INFO("Loaded {} ({} shapes)", path.string(), world->ShapeCount());
+    return world;
+}
+
 } // namespace
 
-int main()
+int main(int argc, char* argv[])
 {
     mv::log::Init("server");
     MV_INFO("{} world server v{}", mv::kGameName, mv::kVersion);
 
     int exitCode = 0;
     try {
-        mv::WorldServer server(mv::ServerConfig{});
-        g_server.store(&server);
+        const Options options = ParseOptions(argc, argv);
+        mv::net::WorldRules rules;
+        rules.spawn = mv::tutorial::SpawnPoint();
+        rules.killHeight = mv::tutorial::kSeaLevel + 1.0f;
+        if (options.config.allowSpawnRequests) {
+            MV_INFO("Developer mode: clients may choose where they start");
+        }
+
+        auto server = std::make_unique<mv::WorldServer>(options.config, LoadWorld(options.worldFile, argv[0]), rules);
+        if (!server->Start()) {
+            throw std::runtime_error("Couldn't start listening for players");
+        }
+        g_server.store(server.get());
         InstallStopHandlers();
 
-        server.Run();
+        server->Run();
         g_server.store(nullptr);
+        server.reset();
     } catch (const std::exception& e) {
         MV_FATAL("Fatal error: {}", e.what());
         exitCode = 1;

@@ -17,6 +17,8 @@
 #include "settings/GameSettings.h"
 #include "miravelle/shared/progression/Experience.h"
 #include "world/TutorialCastle.h"
+#include "net/NetSession.h"
+#include "miravelle/shared/net/Movement.h"
 
 #include "miravelle/engine/Application.h"
 #include "miravelle/engine/FlyCamera.h"
@@ -29,8 +31,10 @@
 #include "miravelle/shared/world/Pathfinder.h"
 
 #include <deque>
+#include <map>
 #include <memory>
 #include <optional>
+#include <string>
 
 namespace mv {
 
@@ -63,6 +67,15 @@ struct ClientOptions {
     bool openSkills = false;
     // Developer option: --chop (walks to the nearest tree in the grove and starts chopping)
     bool chop = false;
+
+    // The world server to join: --server host[:port]. --offline plays without one.
+    std::string serverHost = "127.0.0.1";
+    std::uint16_t serverPort = net::kDefaultPort;
+    bool offline = false;
+    // --name <name>: the character's name (until there are accounts and character creation)
+    std::string name;
+    // Developer option: --export-collision <file> (writes the island's solid shapes for the server, then quits)
+    std::string exportCollision;
 };
 
 // The Miravelle game client.
@@ -87,6 +100,7 @@ private:
     void UpdatePlayer(float deltaSeconds);
     void UpdateFlyCamera(float deltaSeconds);
     void Respawn();
+    void FaceSpawn(); // turns the character and camera as at the start, and forgets any route
     void UpdateTitle(float deltaSeconds);
     void ToggleWorldMap();
     void UpdateWaypoint();
@@ -142,6 +156,18 @@ private:
     void DrawMessages(int screenWidth, int screenHeight);
     void UpdateQuestObjectives();
     glm::vec2 CursorPixels() const;
+
+    // Online play (MiravelleClientNetwork.cpp).
+    void StartNetwork();
+    void UpdateNetwork(float deltaSeconds);
+    void MovePlayer(const MoveInput& input, float deltaSeconds); // predicted when online
+    void UpdateRemoteCharacters(float deltaSeconds);
+    void AppendRemoteDrawItems(std::vector<DrawItem>& items) const;
+    void DrawRemoteLabels(int screenWidth, int screenHeight);
+    void DrawConnectionStatus(int screenWidth, int screenHeight);
+    bool ExportCollision(const std::string& path) const;
+    glm::vec3 PlayerDrawPosition() const { return m_player.position + m_drawOffset; }
+    static double LocalClock();
 
     ClientOptions m_options;
     std::unique_ptr<Renderer> m_renderer;
@@ -217,6 +243,18 @@ private:
     float m_holdTimer = 0.0f;       // time since the marker was last refreshed while holding
     float m_stuckTimer = 0.0f;
     glm::vec2 m_stuckCheckPosition{0.0f};
+
+    NetSession m_net;
+    net::Predictor m_predictor;
+    net::WorldRules m_rules;
+    std::uint64_t m_worldHash = 0;
+    glm::vec3 m_drawOffset{0.0f}; // eases away the difference when the server corrects our position
+    struct RemoteCharacter {
+        std::string name;
+        std::optional<CharacterModel> model;
+        net::EntityState shown;
+    };
+    std::map<std::uint32_t, RemoteCharacter> m_remoteCharacters; // other players near us
 
     float m_time = 0.0f;
     float m_titleTimer = 0.0f;

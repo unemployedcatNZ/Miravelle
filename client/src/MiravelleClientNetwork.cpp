@@ -1,0 +1,239 @@
+// Online play: joining the world server, predicting our own movement, and showing other players.
+
+#include "MiravelleClient.h"
+
+#include "miravelle/shared/Log.h"
+#include "miravelle/shared/world/TutorialTerrain.h"
+
+#include <SDL3/SDL.h>
+
+#include <chrono>
+#include <cmath>
+#include <format>
+#include <fstream>
+
+namespace mv {
+
+namespace {
+
+constexpr float kRemoteLabelDistance = 60.0f;
+constexpr float kCorrectionEaseRate = 10.0f; // how quickly a server correction is eased away (per second)
+const glm::vec4 kNoticeColor{0.75f, 0.85f, 1.0f, 1.0f};
+
+} // namespace
+
+double MiravelleClient::LocalClock()
+{
+    using Clock = std::chrono::steady_clock;
+    static const Clock::time_point start = Clock::now();
+    return std::chrono::duration<double>(Clock::now() - start).count();
+}
+
+void MiravelleClient::StartNetwork()
+{
+    m_rules.spawn = m_scene->spawnPosition;
+    m_rules.killHeight = tutorial::kSeaLevel + 1.0f;
+    m_worldHash = m_scene->collision->ShapesHash();
+    if (m_options.offline) {
+        MV_INFO("Playing offline");
+        return;
+    }
+    NetSession::Settings settings;
+    settings.host = m_options.serverHost;
+    settings.port = m_options.serverPort;
+    settings.name = m_options.name;
+    MV_INFO("Joining the world server at {}:{}", settings.host, settings.port);
+    m_net.Start(settings);
+}
+
+bool MiravelleClient::ExportCollision(const std::string& path) const
+{
+    const std::vector<std::uint8_t> bytes = m_scene->collision->SaveShapes();
+    std::ofstream out(path, std::ios::binary);
+    out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    if (!out) {
+        MV_ERROR("Couldn't write {}", path);
+        return false;
+    }
+    MV_INFO("Wrote {} collision shapes to {} (hash {:016x})", m_scene->collision->ShapeCount(), path, m_scene->collision->ShapesHash());
+    return true;
+}
+
+void MiravelleClient::UpdateNetwork(float deltaSeconds)
+{
+    const double now = LocalClock();
+    NetSession::Events events = m_net.Poll(now, glm::vec2(m_player.position.x, m_player.position.z));
+    for (std::string& notice : events.notices) {
+        ShowMessage(std::move(notice), m_net.GetStatus() == NetSession::Status::Refused ? glm::vec4(1.0f, 0.6f, 0.5f, 1.0f) : kNoticeColor);
+    }
+
+    if (events.welcome) {
+        const net::Welcome& welcome = *events.welcome;
+        if (welcome.worldHash != m_worldHash) {
+            MV_WARN("Our world ({:016x}) differs from the server's ({:016x}); re-export it with --export-collision", m_worldHash, welcome.worldHash);
+            ShowMessage("This game's world doesn't match the server's, so movement may stutter.", {1.0f, 0.6f, 0.5f, 1.0f});
+        }
+        // The server decides where we are.
+        if (glm::distance(welcome.state.position, m_player.position) > 0.5f) {
+            m_destination.reset();
+            m_route.clear();
+        }
+        m_player = welcome.state;
+        if (welcome.resumed) {
+            m_playerYaw = welcome.yaw;
+        }
+        m_predictor.Reset(welcome.lastSequence);
+        m_drawOffset = glm::vec3(0.0f);
+    }
+
+    if (events.playerState && m_net.Joined()) {
+        const glm::vec3 before = m_player.position;
+        const net::Predictor::Correction correction =
+            m_predictor.Reconcile(*events.playerState, m_player, *m_scene->collision, m_rules, m_motor);
+        if (correction.applied) {
+            if (correction.teleported) {
+                m_drawOffset = glm::vec3(0.0f);
+                if (glm::distance(before, m_player.position) > net::Predictor::kSnapDistance) {
+                    MV_INFO("The server moved us to {:.1f}, {:.1f}", m_player.position.x, m_player.position.z);
+                    FaceSpawn();
+                }
+            } else {
+                m_drawOffset += correction.offset;
+                if (glm::length(correction.offset) > 0.05f) {
+                    MV_DEBUG("Server corrected us by {:.2f} m", glm::length(correction.offset));
+                }
+            }
+        }
+    }
+    m_drawOffset *= std::exp(-deltaSeconds * kCorrectionEaseRate);
+
+    m_net.SendMovement(now, m_predictor.Pending());
+}
+
+void MiravelleClient::MovePlayer(const MoveInput& input, float deltaSeconds)
+{
+    if (!m_net.Joined()) {
+        StepCharacter(m_player, input, *m_scene->collision, deltaSeconds, m_motor);
+        // Fell off the cliffs into the sea: back to the start.
+        if (m_player.position.y < m_rules.killHeight) {
+            MV_INFO("Fell into the sea; respawning");
+            Respawn();
+        }
+        return;
+    }
+
+    // Online: move now, and keep each step to send to the server and to replay when it answers.
+    net::MoveCommand command;
+    command.direction = input.direction;
+    command.speed = input.speed;
+    command.yaw = m_playerYaw;
+    command.action = m_choppingTree >= 0 ? net::Action::Chopping : net::Action::None;
+    const glm::vec3 before = m_player.position;
+    float remaining = deltaSeconds;
+    bool first = true;
+    while (remaining > 1e-6f) {
+        command.deltaSeconds = std::min(remaining, net::kMaxCommandSeconds);
+        command.jump = input.jump && first;
+        m_predictor.Step(m_player, command, *m_scene->collision, m_rules, m_motor);
+        remaining -= command.deltaSeconds;
+        first = false;
+    }
+    if (glm::distance(before, m_player.position) > net::Predictor::kSnapDistance) {
+        MV_INFO("Fell into the sea; respawning");
+        m_drawOffset = glm::vec3(0.0f);
+        FaceSpawn();
+    }
+}
+
+void MiravelleClient::UpdateRemoteCharacters(float deltaSeconds)
+{
+    const auto& remotes = m_net.Remotes();
+    for (auto it = m_remoteCharacters.begin(); it != m_remoteCharacters.end();) {
+        it = remotes.contains(it->first) ? std::next(it) : m_remoteCharacters.erase(it);
+    }
+    const double renderTime = m_net.RenderTime(LocalClock());
+    for (const auto& [id, remote] : remotes) {
+        auto [it, added] = m_remoteCharacters.try_emplace(id);
+        RemoteCharacter& character = it->second;
+        if (added) {
+            CharacterAppearance look;
+            look.female = (remote.appearance & net::kAppearanceFemale) != 0;
+            look.tunic = {0.20f, 0.16f, 0.10f, 1.0f}; // other travellers wear brown, so they stand apart from you
+            character.model.emplace(look);
+            character.name = remote.name;
+        }
+        remote.snapshots.Sample(renderTime, character.shown);
+        character.model->SetChopping(character.shown.action == net::Action::Chopping);
+        character.model->Animate(character.shown.speed, character.shown.grounded, deltaSeconds);
+    }
+}
+
+void MiravelleClient::AppendRemoteDrawItems(std::vector<DrawItem>& items) const
+{
+    for (const auto& [id, character] : m_remoteCharacters) {
+        character.model->AppendDrawItems(character.shown.position, character.shown.yaw, items);
+    }
+}
+
+void MiravelleClient::DrawRemoteLabels(int screenWidth, int screenHeight)
+{
+    if (!m_hudFont || !m_settings.showNames || m_remoteCharacters.empty()) {
+        return;
+    }
+    m_canvas->Begin(screenWidth, screenHeight);
+    for (const auto& [id, character] : m_remoteCharacters) {
+        const glm::vec3 head = character.shown.position + glm::vec3(0.0f, Npc::kHeight + 0.35f, 0.0f);
+        if (glm::distance(character.shown.position, m_player.position) > kRemoteLabelDistance) {
+            continue;
+        }
+        const glm::vec4 clip = m_lastViewProj * glm::vec4(head, 1.0f);
+        if (clip.w <= 0.1f) {
+            continue;
+        }
+        const glm::vec2 ndc = glm::vec2(clip) / clip.w;
+        const glm::vec2 p((ndc.x * 0.5f + 0.5f) * static_cast<float>(screenWidth), (0.5f - ndc.y * 0.5f) * static_cast<float>(screenHeight));
+        const float w = m_hudFont->Measure(character.name);
+        // Players' names are pale blue; NPCs' are yellow.
+        m_canvas->TextHalo(*m_hudFont, {p.x - w * 0.5f, p.y - m_hudFont->LineHeight()}, character.name, {0.72f, 0.86f, 1.0f, 1.0f},
+            {0.0f, 0.0f, 0.0f, 1.0f}, 1.4f);
+    }
+    m_canvas->End();
+}
+
+void MiravelleClient::DrawConnectionStatus(int screenWidth, int screenHeight)
+{
+    if (!m_hudFont || m_options.offline) {
+        return;
+    }
+    std::string text;
+    glm::vec4 dot;
+    switch (m_net.GetStatus()) {
+    case NetSession::Status::Joined:
+        text = std::format("Online  {} ms", m_net.PingMs());
+        dot = {0.45f, 0.85f, 0.4f, 1.0f};
+        break;
+    case NetSession::Status::Connecting:
+        text = "Offline (looking for the server)";
+        dot = {0.6f, 0.6f, 0.6f, 1.0f};
+        break;
+    case NetSession::Status::Reconnecting:
+        text = "Reconnecting...";
+        dot = {0.95f, 0.7f, 0.25f, 1.0f};
+        break;
+    case NetSession::Status::Refused:
+        text = "Can't join: " + m_net.RefusedReason();
+        dot = {0.95f, 0.35f, 0.3f, 1.0f};
+        break;
+    case NetSession::Status::Offline:
+        text = "Offline";
+        dot = {0.6f, 0.6f, 0.6f, 1.0f};
+        break;
+    }
+    m_canvas->Begin(screenWidth, screenHeight);
+    const glm::vec2 at(16.0f, 12.0f);
+    m_canvas->Rect(at + glm::vec2(0.0f, 5.0f), at + glm::vec2(10.0f, 15.0f), dot, 5.0f);
+    m_canvas->TextHalo(*m_hudFont, at + glm::vec2(16.0f, 0.0f), text, {0.92f, 0.9f, 0.84f, 0.9f}, {0.0f, 0.0f, 0.0f, 0.8f}, 1.2f);
+    m_canvas->End();
+}
+
+} // namespace mv

@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <span>
 #include <vector>
 
 namespace mv {
@@ -40,6 +41,13 @@ public:
     const glm::vec2& MaxBounds() const { return m_max; }
     std::size_t ShapeCount() const { return m_shapes.size(); }
 
+    // The solid shapes as bytes, so the server can load exactly what the client built (the ground is code, not data).
+    std::vector<std::uint8_t> SaveShapes() const;
+    // Adds the shapes from SaveShapes(). Returns false (adding nothing) if the data is not a shape file.
+    bool LoadShapes(std::span<const std::uint8_t> data);
+    // A fingerprint of the shapes; client and server compare these to be sure they share one world.
+    std::uint64_t ShapesHash() const;
+
 private:
     struct Shape {
         glm::vec2 center;
@@ -52,6 +60,7 @@ private:
         bool cylinder;
     };
 
+    void AddShape(const Shape& s);
     void Insert(std::uint32_t index, glm::vec2 boundsMin, glm::vec2 boundsMax);
     void Gather(glm::vec2 boundsMin, glm::vec2 boundsMax, std::vector<std::uint32_t>& out) const;
     static bool Contains(const Shape& s, glm::vec2 p, float margin);

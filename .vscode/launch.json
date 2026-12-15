@@ -15,6 +15,7 @@
       "type": "cppvsdbg",
       "request": "launch",
       "program": "${workspaceFolder}/build/debug/bin/MiravelleServer.exe",
+      "args": ["--dev"],
       "cwd": "${workspaceFolder}/build/debug/bin",
       "console": "integratedTerminal",
       "preLaunchTask": "Build (Debug)"
@@ -33,6 +34,7 @@
       "type": "cppvsdbg",
       "request": "launch",
       "program": "${workspaceFolder}/build/debug/bin/MiravelleServer.exe",
+      "args": ["--dev"],
       "cwd": "${workspaceFolder}/build/debug/bin",
       "console": "integratedTerminal",
       "presentation": { "hidden": true }

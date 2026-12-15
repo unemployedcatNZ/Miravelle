@@ -1,6 +1,6 @@
 #include "TutorialCastle.h"
 
-#include "world/TutorialTerrain.h"
+#include "miravelle/shared/world/TutorialTerrain.h"
 
 #include "miravelle/shared/Log.h"
 
@@ -582,8 +582,7 @@ TutorialCastleScene BuildTutorialCastle()
     }
 
     TutorialCastleScene scene{builder.Mesh().Build(), lighting, fires, std::move(collision)};
-    const float z = -80.0f;
-    scene.spawnPosition = glm::vec3(RoadCenterX(z), Ground(RoadCenterX(z), z), z);
+    scene.spawnPosition = SpawnPoint();
     scene.spawnYawDegrees = 90.0f; // facing north, toward the castle gate
     scene.triangleCount = triangles;
     scene.trees = std::move(trees);

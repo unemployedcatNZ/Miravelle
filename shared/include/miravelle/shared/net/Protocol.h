@@ -1,0 +1,152 @@
+#pragma once
+
+// Every message the client and the world server send each other.
+//
+// Raise kProtocolVersion whenever a message changes shape: a client and server with different
+// versions refuse to talk (the client is told to update) instead of misreading each other.
+
+#include "miravelle/shared/net/ByteStream.h"
+#include "miravelle/shared/world/CharacterMotor.h"
+
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace mv::net {
+
+inline constexpr std::uint32_t kProtocolVersion = 1;
+inline constexpr std::uint16_t kDefaultPort = 27500;
+inline constexpr int kTickRate = 20; // server simulation and update rate (per second)
+
+inline constexpr std::size_t kMaxNameLength = 20;
+inline constexpr std::size_t kMaxCommandsPerInput = 48;
+inline constexpr std::size_t kMaxEntitiesPerSnapshot = 48;
+
+// ENet channels. Reliable messages arrive once, in order; unreliable ones may be lost, and late ones are dropped.
+enum class Channel : std::uint8_t { Reliable = 0, Unreliable = 1 };
+inline constexpr std::size_t kChannelCount = 2;
+
+enum class MessageType : std::uint8_t {
+    Hello = 1,   // client -> server, first message after connecting
+    Welcome,     // server -> client, you're in
+    Reject,      // server -> client, you're not (then disconnects)
+    Input,       // client -> server, movement commands
+    PlayerState, // server -> client, where the server has you after your commands
+    Snapshot,    // server -> client, other characters near you
+    EntityEnter, // server -> client, someone came into view
+    EntityLeave, // server -> client, someone went out of view (or logged off)
+    Goodbye,     // either way: leaving on purpose (logging out, or being removed)
+};
+
+enum class RejectReason : std::uint8_t { VersionMismatch = 1, ServerFull, BadRequest };
+
+// What a character is doing, for others to see.
+enum class Action : std::uint8_t { None = 0, Chopping = 1 };
+
+// Bit flags in Hello::appearance and EntityEnter::appearance.
+inline constexpr std::uint8_t kAppearanceFemale = 1;
+
+struct Hello {
+    std::uint32_t protocolVersion = kProtocolVersion;
+    std::string gameVersion;
+    std::string name;
+    std::uint64_t resumeToken = 0; // from an earlier Welcome, to pick up the same character after a dropped connection
+    std::optional<glm::vec2> spawn; // developer servers only: where to start
+    std::uint8_t appearance = 0;
+};
+
+struct Welcome {
+    std::uint32_t playerId = 0;
+    std::uint64_t resumeToken = 0;
+    std::uint16_t tickRate = kTickRate;
+    std::uint64_t worldHash = 0; // CollisionWorld::ShapesHash() of the server's world
+    bool resumed = false;        // true: the character was kept from an earlier connection
+    std::uint32_t lastSequence = 0; // number your movement commands on from here
+    std::string name;
+    CharacterState state;
+    float yaw = 0.0f;
+};
+
+struct Reject {
+    RejectReason reason = RejectReason::BadRequest;
+    std::string message; // shown to the player
+};
+
+// One frame of movement, exactly as the client simulated it. The server runs the same commands, in the same order,
+// through the same code, so both end up in the same place unless something (lag, cheating) gets in the way.
+struct MoveCommand {
+    std::uint32_t sequence = 0;
+    float deltaSeconds = 0.0f;
+    glm::vec2 direction{0.0f}; // world XZ, length 0..1
+    float speed = 0.0f;
+    bool jump = false;
+    float yaw = 0.0f; // which way the character faces (cosmetic)
+    Action action = Action::None;
+};
+
+struct Input {
+    std::vector<MoveCommand> commands; // oldest first; the newest few are repeated each time in case packets are lost
+};
+
+struct PlayerState {
+    std::uint32_t serverTick = 0;
+    std::uint32_t lastSequence = 0; // the newest of your commands the server has run (0: none yet)
+    CharacterState state;
+    bool respawned = false; // the server moved you (fell in the sea): don't smooth the jump
+};
+
+struct EntityState {
+    std::uint32_t id = 0;
+    glm::vec3 position{0.0f};
+    float yaw = 0.0f;
+    float speed = 0.0f; // horizontal, m/s, for the walk animation
+    bool grounded = true;
+    Action action = Action::None;
+};
+
+struct Snapshot {
+    std::uint32_t serverTick = 0;
+    std::vector<EntityState> entities;
+};
+
+struct EntityEnter {
+    std::string name;
+    std::uint8_t appearance = 0;
+    EntityState state;
+};
+
+struct EntityLeave {
+    std::uint32_t id = 0;
+};
+
+struct Goodbye {
+    std::string reason;
+};
+
+std::vector<std::uint8_t> Encode(const Hello& m);
+std::vector<std::uint8_t> Encode(const Welcome& m);
+std::vector<std::uint8_t> Encode(const Reject& m);
+std::vector<std::uint8_t> Encode(const Input& m);
+std::vector<std::uint8_t> Encode(const PlayerState& m);
+std::vector<std::uint8_t> Encode(const Snapshot& m);
+std::vector<std::uint8_t> Encode(const EntityEnter& m);
+std::vector<std::uint8_t> Encode(const EntityLeave& m);
+std::vector<std::uint8_t> Encode(const Goodbye& m);
+
+// The type of a received message, or nothing if it's empty or unknown.
+std::optional<MessageType> PeekType(std::span<const std::uint8_t> data);
+
+// Each returns false if the data is not a well-formed message of that type.
+bool Decode(std::span<const std::uint8_t> data, Hello& m);
+bool Decode(std::span<const std::uint8_t> data, Welcome& m);
+bool Decode(std::span<const std::uint8_t> data, Reject& m);
+bool Decode(std::span<const std::uint8_t> data, Input& m);
+bool Decode(std::span<const std::uint8_t> data, PlayerState& m);
+bool Decode(std::span<const std::uint8_t> data, Snapshot& m);
+bool Decode(std::span<const std::uint8_t> data, EntityEnter& m);
+bool Decode(std::span<const std::uint8_t> data, EntityLeave& m);
+bool Decode(std::span<const std::uint8_t> data, Goodbye& m);
+
+} // namespace mv::net

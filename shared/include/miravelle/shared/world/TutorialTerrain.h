@@ -39,6 +39,9 @@ float RoadDistance(float x, float z);
 
 bool InCourtyard(float x, float z);
 
+// Where new characters start: on the main road south of the castle gate, facing north.
+glm::vec3 SpawnPoint();
+
 // Value noise in 0..1, for placing things naturally.
 float Fbm(float x, float z, int octaves);
 

@@ -1,19 +1,29 @@
 find_package(spdlog CONFIG REQUIRED)
 find_package(glm CONFIG REQUIRED)
+find_package(unofficial-enet CONFIG REQUIRED)
 
 add_library(miravelle_shared STATIC
     src/Log.cpp
     src/world/CollisionWorld.cpp
     src/world/CharacterMotor.cpp
     src/world/Pathfinder.cpp
+    src/world/TutorialTerrain.cpp
     src/text/TextField.cpp
     src/text/TextSearch.cpp
     src/progression/Experience.cpp
+    src/net/Protocol.cpp
+    src/net/Transport.cpp
+    src/net/Movement.cpp
+    src/net/Interpolation.cpp
+    src/net/Interest.cpp
 )
 add_library(Miravelle::Shared ALIAS miravelle_shared)
 
 target_include_directories(miravelle_shared PUBLIC include)
-target_link_libraries(miravelle_shared PUBLIC spdlog::spdlog glm::glm)
+target_link_libraries(miravelle_shared PUBLIC spdlog::spdlog glm::glm PRIVATE unofficial::enet::enet)
+if(WIN32)
+    target_link_libraries(miravelle_shared PRIVATE ws2_32 winmm)
+endif()
 target_compile_definitions(miravelle_shared PUBLIC
     MIRAVELLE_VERSION="${PROJECT_VERSION}"
     GLM_FORCE_SILENT_WARNINGS

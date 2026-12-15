@@ -1,0 +1,383 @@
+#include "TestFramework.h"
+
+#include "WorldServer.h"
+
+#include "miravelle/shared/net/Interest.h"
+#include "miravelle/shared/net/Interpolation.h"
+#include "miravelle/shared/net/Movement.h"
+#include "miravelle/shared/net/Protocol.h"
+#include "miravelle/shared/net/Transport.h"
+#include "miravelle/shared/world/CollisionWorld.h"
+
+#include <chrono>
+#include <cmath>
+#include <functional>
+#include <limits>
+#include <thread>
+
+using namespace mv;
+
+namespace {
+
+std::unique_ptr<CollisionWorld> FlatWorld()
+{
+    auto world = std::make_unique<CollisionWorld>([](float, float) { return 0.0f; }, glm::vec2(-200.0f), glm::vec2(200.0f));
+    world->AddBox({10.0f, 1.0f, 0.0f}, {2.0f, 2.0f, 6.0f}); // a wall to bump into
+    world->AddCylinder({-5.0f, 5.0f}, 1.0f, 0.0f, 0.3f);    // a low step to climb
+    return world;
+}
+
+net::MoveCommand Walk(glm::vec2 direction, float dt = 1.0f / 60.0f)
+{
+    net::MoveCommand c;
+    c.deltaSeconds = dt;
+    c.direction = direction;
+    c.speed = 6.0f;
+    return c;
+}
+
+// Runs the server and pumps the client until `done` or about 3 seconds pass.
+bool PumpUntil(WorldServer& server, net::NetClient& client, std::vector<net::NetEvent>& received, const std::function<bool()>& done)
+{
+    for (int i = 0; i < 600; ++i) {
+        server.Tick();
+        client.Poll(received);
+        if (done()) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return false;
+}
+
+template <typename T>
+std::optional<T> Find(const std::vector<net::NetEvent>& events, net::MessageType type)
+{
+    for (auto it = events.rbegin(); it != events.rend(); ++it) {
+        T message;
+        if (it->type == net::NetEvent::Type::Received && net::PeekType(it->data) == type && net::Decode(it->data, message)) {
+            return message;
+        }
+    }
+    return std::nullopt;
+}
+
+net::WorldRules Rules()
+{
+    net::WorldRules rules;
+    rules.spawn = {0.0f, 0.0f, 0.0f};
+    rules.killHeight = -20.0f;
+    return rules;
+}
+
+} // namespace
+
+MV_TEST("Messages survive encoding and decoding")
+{
+    net::Hello hello;
+    hello.gameVersion = "0.1.0";
+    hello.name = "Aldric";
+    hello.resumeToken = 0x1234567890ABCDEFull;
+    hello.spawn = glm::vec2(3.5f, -7.0f);
+    hello.appearance = net::kAppearanceFemale;
+    net::Hello h2;
+    MV_CHECK(net::Decode(net::Encode(hello), h2));
+    MV_CHECK(h2.name == "Aldric" && h2.resumeToken == hello.resumeToken && h2.spawn == hello.spawn && h2.appearance == 1);
+
+    net::Input input;
+    for (std::uint32_t i = 1; i <= 3; ++i) {
+        net::MoveCommand c = Walk({0.6f, 0.8f});
+        c.sequence = i;
+        c.jump = i == 2;
+        c.yaw = 1.25f;
+        c.action = net::Action::Chopping;
+        input.commands.push_back(c);
+    }
+    net::Input i2;
+    MV_CHECK(net::Decode(net::Encode(input), i2));
+    MV_CHECK(i2.commands.size() == 3 && i2.commands[1].jump && !i2.commands[0].jump && i2.commands[2].sequence == 3);
+    MV_CHECK(std::abs(i2.commands[0].yaw - 1.25f) < 0.001f && i2.commands[0].action == net::Action::Chopping);
+
+    net::Snapshot snapshot;
+    snapshot.serverTick = 99;
+    snapshot.entities.push_back({7, {1.0f, 2.0f, 3.0f}, 0.5f, 4.0f, false, net::Action::None});
+    net::Snapshot s2;
+    MV_CHECK(net::Decode(net::Encode(snapshot), s2));
+    MV_CHECK(s2.serverTick == 99 && s2.entities.size() == 1 && s2.entities[0].id == 7 && s2.entities[0].position == glm::vec3(1, 2, 3));
+    MV_CHECK(!s2.entities[0].grounded && std::abs(s2.entities[0].speed - 4.0f) < 0.06f);
+}
+
+MV_TEST("Damaged messages are rejected, not misread")
+{
+    std::vector<std::uint8_t> bytes = net::Encode(net::Welcome{});
+    net::Welcome w;
+    for (std::size_t cut = 0; cut < bytes.size(); ++cut) {
+        MV_CHECK(!net::Decode(std::span(bytes.data(), cut), w));
+    }
+    bytes.push_back(0); // trailing junk
+    MV_CHECK(!net::Decode(bytes, w));
+    net::Hello h;
+    MV_CHECK(!net::Decode(net::Encode(net::Goodbye{"hi"}), h)); // wrong type
+    MV_CHECK(!net::PeekType(std::vector<std::uint8_t>{200}).has_value());
+
+    net::PlayerState state;
+    state.state.position.x = std::numeric_limits<float>::quiet_NaN();
+    net::PlayerState s2;
+    MV_CHECK(!net::Decode(net::Encode(state), s2));
+}
+
+MV_TEST("Collision shapes save and load exactly")
+{
+    const auto world = FlatWorld();
+    const std::vector<std::uint8_t> bytes = world->SaveShapes();
+    CollisionWorld copy([](float, float) { return 0.0f; }, glm::vec2(-200.0f), glm::vec2(200.0f));
+    MV_CHECK(copy.LoadShapes(bytes));
+    MV_CHECK(copy.ShapeCount() == world->ShapeCount() && copy.ShapesHash() == world->ShapesHash());
+    MV_CHECK(copy.GroundHeight(-5.0f, 5.0f, 1.0f, 0.55f) == world->GroundHeight(-5.0f, 5.0f, 1.0f, 0.55f));
+
+    CollisionWorld other([](float, float) { return 0.0f; }, glm::vec2(-200.0f), glm::vec2(200.0f));
+    MV_CHECK(!other.LoadShapes(std::vector<std::uint8_t>(bytes.begin(), bytes.end() - 1)));
+    MV_CHECK(other.ShapeCount() == 0);
+    MV_CHECK(other.ShapesHash() != world->ShapesHash());
+}
+
+MV_TEST("Commands are clamped to what's allowed")
+{
+    net::MoveCommand c = Walk({3.0f, 4.0f}, 5.0f);
+    c.speed = 100.0f;
+    const net::MoveCommand s = net::Sanitized(c);
+    MV_CHECK(std::abs(glm::length(s.direction) - 1.0f) < 1e-5f);
+    MV_CHECK(s.speed == net::kMaxMoveSpeed && s.deltaSeconds == net::kMaxCommandSeconds);
+    c.deltaSeconds = std::numeric_limits<float>::quiet_NaN();
+    c.direction.x = std::numeric_limits<float>::infinity();
+    const net::MoveCommand n = net::Sanitized(c);
+    MV_CHECK(n.deltaSeconds == 0.0f && n.direction == glm::vec2(0.0f));
+}
+
+MV_TEST("Prediction agrees with the server when nothing interferes")
+{
+    const auto world = FlatWorld();
+    const net::WorldRules rules = Rules();
+    net::Predictor predictor;
+    CharacterState client;
+    CharacterState server;
+    std::uint32_t serverLast = 0;
+    for (int i = 0; i < 120; ++i) {
+        net::MoveCommand c = Walk({1.0f, 0.0f}, (i % 3 + 1) / 120.0f); // uneven frame times, into the wall
+        c.jump = i == 10;
+        const net::MoveCommand sent = predictor.Step(client, c, *world, rules);
+        // The server runs it later; acknowledge every 7 commands.
+        net::SimulateMove(server, sent, *world, rules);
+        serverLast = sent.sequence;
+        if (i % 7 == 6) {
+            net::PlayerState ack{0, serverLast, server, false};
+            const auto correction = predictor.Reconcile(ack, client, *world, rules);
+            MV_CHECK(correction.applied && glm::length(correction.offset) < 1e-6f);
+        }
+    }
+    MV_CHECK(client.position == server.position);
+    MV_CHECK(client.position.x < 9.0f); // stopped by the wall
+}
+
+MV_TEST("Prediction replays unconfirmed steps after a correction")
+{
+    const auto world = FlatWorld();
+    const net::WorldRules rules = Rules();
+    net::Predictor predictor;
+    CharacterState client;
+    for (int i = 0; i < 30; ++i) {
+        predictor.Step(client, Walk({0.0f, 1.0f}), *world, rules);
+    }
+    // The server says that after command 10 we were 1 m further east than we thought.
+    CharacterState server;
+    for (int i = 0; i < 10; ++i) {
+        net::SimulateMove(server, net::Sanitized(Walk({0.0f, 1.0f})), *world, rules);
+    }
+    server.position.x += 1.0f;
+    const glm::vec3 before = client.position;
+    const auto correction = predictor.Reconcile({0, 10, server, false}, client, *world, rules);
+    MV_CHECK(correction.applied && !correction.teleported);
+    MV_CHECK(std::abs(client.position.x - (before.x + 1.0f)) < 1e-4f);
+    MV_CHECK(std::abs(client.position.z - before.z) < 1e-4f); // the 20 unconfirmed steps were replayed
+    MV_CHECK(glm::length(correction.offset + glm::vec3(1, 0, 0)) < 1e-4f);
+    MV_CHECK(predictor.Pending().size() == 20);
+
+    // An older answer arriving late is ignored.
+    MV_CHECK(!predictor.Reconcile({0, 5, CharacterState{}, false}, client, *world, rules).applied);
+}
+
+MV_TEST("Other characters are drawn between snapshots")
+{
+    net::SnapshotBuffer buffer;
+    net::EntityState e;
+    MV_CHECK(!buffer.Sample(0.0, e));
+    net::EntityState a, b;
+    a.position = {0, 0, 0};
+    a.yaw = 3.0f;
+    b.position = {10, 0, 0};
+    b.yaw = -3.0f; // across the +-pi seam: should turn the short way
+    buffer.Push(1.0, a);
+    buffer.Push(2.0, b);
+    buffer.Push(1.5, a); // late: ignored
+    MV_CHECK(buffer.Sample(1.5, e) && std::abs(e.position.x - 5.0f) < 1e-5f);
+    MV_CHECK(std::abs(std::abs(e.yaw) - 3.1416f) < 0.01f);
+    MV_CHECK(buffer.Sample(0.0, e) && e.position.x == 0.0f);
+    MV_CHECK(buffer.Sample(9.0, e) && e.position.x == 10.0f);
+
+    net::ServerClock clock;
+    clock.Observe(100.0, 1.0);
+    MV_CHECK(std::abs(clock.Now(1.0) - 100.0) < 1e-9);
+    clock.Observe(100.05, 1.08); // arrived 30 ms late: barely moves the estimate
+    MV_CHECK(std::abs(clock.Now(1.0) - 100.0) < 0.002);
+}
+
+MV_TEST("Players only hear about characters near them")
+{
+    net::InterestGrid grid;
+    std::unordered_map<std::uint32_t, glm::vec2> positions{{1, {0, 0}}, {2, {50, 0}}, {3, {110, 0}}, {4, {-300, 40}}};
+    for (const auto& [id, p] : positions) grid.Insert(id, p);
+    std::unordered_set<std::uint32_t> known;
+    auto change = net::UpdateInterest(1, positions[1], grid, positions, known);
+    MV_CHECK(change.entered.size() == 1 && known.contains(2) && !known.contains(1) && !known.contains(3));
+
+    // 2 walks to 110 m: still in view (under the leave radius). 3 is at 110 but was never in view: stays out.
+    positions[2] = {110, 0};
+    grid.Clear();
+    for (const auto& [id, p] : positions) grid.Insert(id, p);
+    change = net::UpdateInterest(1, positions[1], grid, positions, known);
+    MV_CHECK(change.entered.empty() && change.left.empty() && known.contains(2) && !known.contains(3));
+
+    positions[2] = {130, 0};
+    positions.erase(4);
+    grid.Clear();
+    for (const auto& [id, p] : positions) grid.Insert(id, p);
+    change = net::UpdateInterest(1, positions[1], grid, positions, known);
+    MV_CHECK(change.left.size() == 1 && change.left[0] == 2 && known.empty());
+}
+
+MV_TEST("A client joins a real server, moves, and is confirmed")
+{
+    ServerConfig config;
+    config.port = 27591;
+    WorldServer server(config, FlatWorld(), Rules());
+    MV_CHECK(server.Start());
+
+    net::NetClient client;
+    MV_CHECK(client.Connect("127.0.0.1", config.port));
+    std::vector<net::NetEvent> received;
+    MV_CHECK(PumpUntil(server, client, received, [&] { return client.IsConnected(); }));
+
+    net::Hello hello;
+    hello.name = "  Test   Walker!! ";
+    client.Send(net::Channel::Reliable, net::Encode(hello));
+    MV_CHECK(PumpUntil(server, client, received, [&] { return Find<net::Welcome>(received, net::MessageType::Welcome).has_value(); }));
+    const net::Welcome welcome = *Find<net::Welcome>(received, net::MessageType::Welcome);
+    MV_CHECK(welcome.name == "Test Walker" && welcome.resumeToken != 0 && !welcome.resumed);
+
+    // Walk east into the wall for half a second, predicting as we go.
+    const auto world = FlatWorld();
+    net::Predictor predictor;
+    predictor.Reset(welcome.lastSequence);
+    CharacterState me = welcome.state;
+    for (int i = 0; i < 30; ++i) {
+        predictor.Step(me, Walk({1.0f, 0.0f}), *world, Rules());
+    }
+    net::Input input;
+    input.commands.assign(predictor.Pending().begin(), predictor.Pending().end());
+    client.Send(net::Channel::Unreliable, net::Encode(input));
+    received.clear();
+    MV_CHECK(PumpUntil(server, client, received, [&] {
+        const auto state = Find<net::PlayerState>(received, net::MessageType::PlayerState);
+        return state && state->lastSequence == 30;
+    }));
+    const net::PlayerState state = *Find<net::PlayerState>(received, net::MessageType::PlayerState);
+    MV_CHECK(state.state.position == me.position); // exactly where we predicted
+    MV_CHECK(predictor.Reconcile(state, me, *world, Rules()).applied && predictor.Pending().empty());
+
+    // Commands asking for more time than has passed are held back (no speeding up).
+    input.commands.clear();
+    for (int i = 0; i < 40; ++i) {
+        net::MoveCommand c = Walk({0.0f, 1.0f}, 0.1f);
+        c.sequence = 31 + static_cast<std::uint32_t>(i);
+        input.commands.push_back(c);
+    }
+    client.Send(net::Channel::Unreliable, net::Encode(input));
+    received.clear();
+    for (int i = 0; i < 3; ++i) {
+        server.Tick();
+        client.Poll(received);
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    PumpUntil(server, client, received, [&] { return Find<net::PlayerState>(received, net::MessageType::PlayerState).has_value(); });
+    const auto held = Find<net::PlayerState>(received, net::MessageType::PlayerState);
+    MV_CHECK(held && held->lastSequence < 31 + 15); // 4 s of movement can't run in a fraction of a second
+
+    // Dropping the connection keeps the character; reconnecting with the token carries on.
+    client.Disconnect();
+    for (int i = 0; i < 20 && server.ConnectedCount() > 0; ++i) {
+        server.Tick();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    MV_CHECK(server.ConnectedCount() == 0 && server.PlayerCount() == 1);
+
+    net::NetClient again;
+    MV_CHECK(again.Connect("127.0.0.1", config.port));
+    received.clear();
+    MV_CHECK(PumpUntil(server, again, received, [&] { return again.IsConnected(); }));
+    hello.resumeToken = welcome.resumeToken;
+    again.Send(net::Channel::Reliable, net::Encode(hello));
+    MV_CHECK(PumpUntil(server, again, received, [&] { return Find<net::Welcome>(received, net::MessageType::Welcome).has_value(); }));
+    const net::Welcome back = *Find<net::Welcome>(received, net::MessageType::Welcome);
+    MV_CHECK(back.resumed && back.playerId == welcome.playerId && back.lastSequence >= 30);
+    MV_CHECK(back.state.position.x > me.position.x - 0.01f);
+
+    // Logging out removes the character straight away.
+    again.Send(net::Channel::Reliable, net::Encode(net::Goodbye{"bye"}));
+    for (int i = 0; i < 50 && server.PlayerCount() > 0; ++i) {
+        server.Tick();
+        again.Poll(received);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    MV_CHECK(server.PlayerCount() == 0);
+}
+
+MV_TEST("Two players see each other, and an outdated client is turned away")
+{
+    ServerConfig config;
+    config.port = 27592;
+    config.allowSpawnRequests = true;
+    WorldServer server(config, FlatWorld(), Rules());
+    MV_CHECK(server.Start());
+
+    net::NetClient a, b, old;
+    std::vector<net::NetEvent> ra, rb, ro;
+    MV_CHECK(a.Connect("127.0.0.1", config.port) && b.Connect("127.0.0.1", config.port) && old.Connect("127.0.0.1", config.port));
+    for (int i = 0; i < 400 && !(a.IsConnected() && b.IsConnected() && old.IsConnected()); ++i) {
+        server.Tick();
+        a.Poll(ra), b.Poll(rb), old.Poll(ro);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    net::Hello ha;
+    ha.name = "Ana";
+    ha.spawn = glm::vec2(20.0f, 20.0f);
+    net::Hello hb;
+    hb.name = "Bo";
+    hb.spawn = glm::vec2(30.0f, 20.0f);
+    hb.appearance = net::kAppearanceFemale;
+    net::Hello ho;
+    ho.protocolVersion = net::kProtocolVersion + 7;
+    a.Send(net::Channel::Reliable, net::Encode(ha));
+    b.Send(net::Channel::Reliable, net::Encode(hb));
+    old.Send(net::Channel::Reliable, net::Encode(ho));
+
+    for (int i = 0; i < 400; ++i) {
+        server.Tick();
+        a.Poll(ra), b.Poll(rb), old.Poll(ro);
+        if (Find<net::EntityEnter>(ra, net::MessageType::EntityEnter) && Find<net::Reject>(ro, net::MessageType::Reject)) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    const auto seen = Find<net::EntityEnter>(ra, net::MessageType::EntityEnter);
+    MV_CHECK(seen && seen->name == "Bo" && seen->appearance == net::kAppearanceFemale);
+    MV_CHECK(seen && std::abs(seen->state.position.x - 30.0f) < 0.01f); // started where asked (developer server)
+    const auto rejected = Find<net::Reject>(ro, net::MessageType::Reject);
+    MV_CHECK(rejected && rejected->reason == net::RejectReason::VersionMismatch);
+    MV_CHECK(server.PlayerCount() == 2);
+}

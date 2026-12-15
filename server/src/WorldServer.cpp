@@ -1,31 +1,68 @@
 #include "WorldServer.h"
 
 #include "miravelle/shared/Log.h"
+#include "miravelle/shared/Version.h"
+#include "miravelle/shared/net/Interest.h"
 
+#include <algorithm>
 #include <chrono>
 #include <thread>
 
 namespace mv {
 
-WorldServer::WorldServer(const ServerConfig& config)
+namespace {
+
+// Lets a client run a little ahead of the server's clock (network jitter) but not bank time to speed up later.
+constexpr double kMaxTimeBudget = 0.5;
+constexpr double kStartingTimeBudget = 0.25;
+// More queued than this (seconds of movement) means the client is far ahead or misbehaving: drop the backlog.
+constexpr double kMaxQueuedSeconds = 2.0;
+
+} // namespace
+
+WorldServer::WorldServer(const ServerConfig& config, std::unique_ptr<CollisionWorld> world, const net::WorldRules& rules)
     : m_config(config)
+    , m_world(std::move(world))
+    , m_rules(rules)
+    , m_random(std::random_device{}())
 {
+    m_worldHash = m_world->ShapesHash();
+}
+
+WorldServer::~WorldServer()
+{
+    // Tell everyone we're going, rather than letting them time out.
+    const std::vector<std::uint8_t> bye = net::Encode(net::Goodbye{"The server is shutting down."});
+    for (const auto& [peer, id] : m_peerToPlayer) {
+        m_net.Send(peer, net::Channel::Reliable, bye);
+        m_net.Disconnect(peer);
+    }
+    m_net.Flush();
+}
+
+bool WorldServer::Start()
+{
+    if (!m_net.Listen(m_config.port, m_config.maxPlayers + 16)) {
+        MV_ERROR("Couldn't open port {} (is another server already running?)", m_config.port);
+        return false;
+    }
+    MV_INFO("Listening on UDP port {} (protocol {}, world {} shapes, hash {:016x})", m_config.port, net::kProtocolVersion,
+        m_world->ShapeCount(), m_worldHash);
+    return true;
 }
 
 void WorldServer::Run()
 {
     using Clock = std::chrono::steady_clock;
 
-    const auto tickInterval = std::chrono::duration_cast<Clock::duration>(
-        std::chrono::duration<double>(1.0 / m_config.tickRate));
-    const double tickSeconds = 1.0 / m_config.tickRate;
+    const auto tickInterval = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / m_config.tickRate));
 
     m_running.store(true);
     MV_INFO("World server running at {} ticks/second. Press Ctrl+C to stop.", m_config.tickRate);
 
     auto nextTick = Clock::now();
     while (m_running.load()) {
-        Tick(tickSeconds);
+        Tick();
 
         nextTick += tickInterval;
         const auto now = Clock::now();
@@ -39,14 +76,319 @@ void WorldServer::Run()
     MV_INFO("World server stopped after {} ticks", m_tickCount);
 }
 
-void WorldServer::Tick(double /*deltaSeconds*/)
+void WorldServer::Tick()
 {
+    const double tickSeconds = 1.0 / m_config.tickRate;
     ++m_tickCount;
+    m_time += tickSeconds;
 
-    // Heartbeat every 10 seconds so we can see the server is alive.
-    if (m_tickCount % (static_cast<std::uint64_t>(m_config.tickRate) * 10) == 0) {
-        MV_INFO("Heartbeat: uptime {}s", m_tickCount / static_cast<std::uint64_t>(m_config.tickRate));
+    m_events.clear();
+    m_net.Poll(m_events);
+    for (const net::NetEvent& event : m_events) {
+        HandleEvent(event);
     }
+
+    // Connections that never introduced themselves.
+    for (auto it = m_awaitingHello.begin(); it != m_awaitingHello.end();) {
+        if (m_time - it->second > m_config.helloTimeoutSeconds) {
+            MV_INFO("Connection {} said nothing; closing it", it->first);
+            m_net.Disconnect(it->first);
+            it = m_awaitingHello.erase(it);
+        } else {
+            ++it;
+        }
+    }
+
+    // Characters whose players didn't come back in time.
+    std::vector<std::uint32_t> expired;
+    for (auto& [id, player] : m_players) {
+        if (player.peer == 0 && m_time > player.lingerUntil) {
+            expired.push_back(id);
+        }
+    }
+    for (const std::uint32_t id : expired) {
+        RemovePlayer(id, "didn't reconnect in time");
+    }
+
+    for (auto& [id, player] : m_players) {
+        if (player.peer != 0) {
+            player.timeBudget = std::min(player.timeBudget + tickSeconds, kMaxTimeBudget);
+            RunCommands(player);
+        }
+    }
+
+    SendUpdates();
+    m_net.Flush();
+
+    // Heartbeat every minute so we can see the server is alive.
+    if (m_tickCount % (static_cast<std::uint64_t>(m_config.tickRate) * 60) == 0) {
+        MV_INFO("Heartbeat: uptime {}s, {} connected, {} characters in the world", m_tickCount / static_cast<std::uint64_t>(m_config.tickRate),
+            ConnectedCount(), PlayerCount());
+    }
+}
+
+void WorldServer::HandleEvent(const net::NetEvent& event)
+{
+    switch (event.type) {
+    case net::NetEvent::Type::Connected:
+        MV_INFO("Connection {} from {}", event.peer, m_net.Address(event.peer));
+        m_awaitingHello[event.peer] = m_time;
+        break;
+
+    case net::NetEvent::Type::Disconnected: {
+        m_awaitingHello.erase(event.peer);
+        const auto it = m_peerToPlayer.find(event.peer);
+        if (it == m_peerToPlayer.end()) {
+            break;
+        }
+        Player& player = m_players.at(it->second);
+        m_peerToPlayer.erase(it);
+        // Keep the character for a while: if the player reconnects, they carry on where they were.
+        player.peer = 0;
+        player.queue.clear();
+        player.action = net::Action::None;
+        player.lingerUntil = m_time + m_config.resumeGraceSeconds;
+        MV_INFO("{} (player {}) lost connection; keeping them for {:.0f}s", player.name, player.id, m_config.resumeGraceSeconds);
+        break;
+    }
+
+    case net::NetEvent::Type::Received: {
+        const auto type = net::PeekType(event.data);
+        const auto playerIt = m_peerToPlayer.find(event.peer);
+        Player* player = playerIt == m_peerToPlayer.end() ? nullptr : &m_players.at(playerIt->second);
+        if (!type) {
+            break;
+        }
+        if (*type == net::MessageType::Hello && !player) {
+            net::Hello hello;
+            if (net::Decode(event.data, hello)) {
+                HandleHello(event.peer, hello);
+            } else {
+                Reject(event.peer, net::RejectReason::BadRequest, "The server couldn't understand the game.");
+            }
+        } else if (*type == net::MessageType::Input && player) {
+            net::Input input;
+            if (net::Decode(event.data, input)) {
+                HandleInput(*player, input);
+            }
+        } else if (*type == net::MessageType::Goodbye && player) {
+            const std::uint32_t id = player->id;
+            m_peerToPlayer.erase(event.peer);
+            m_net.Disconnect(event.peer);
+            RemovePlayer(id, "logged out");
+        }
+        // Anything else is ignored: a well-behaved client never sends it.
+        break;
+    }
+    }
+}
+
+void WorldServer::HandleHello(std::uint32_t peer, const net::Hello& hello)
+{
+    m_awaitingHello.erase(peer);
+
+    if (hello.protocolVersion != net::kProtocolVersion) {
+        MV_INFO("Connection {} has protocol {} (we have {}); turning it away", peer, hello.protocolVersion, net::kProtocolVersion);
+        Reject(peer, net::RejectReason::VersionMismatch,
+            hello.protocolVersion < net::kProtocolVersion ? "Your game is out of date. Please update Miravelle to play on this server."
+                                                          : "This server is running an older version of Miravelle than your game.");
+        return;
+    }
+
+    net::Welcome welcome;
+    Player* player = nullptr;
+
+    // Coming back after a dropped connection?
+    if (hello.resumeToken != 0) {
+        for (auto& [id, p] : m_players) {
+            if (p.resumeToken == hello.resumeToken) {
+                player = &p;
+                break;
+            }
+        }
+    }
+    if (player) {
+        if (player->peer != 0) { // the old connection hasn't timed out yet; this one replaces it
+            m_peerToPlayer.erase(player->peer);
+            m_net.Disconnect(player->peer);
+        }
+        welcome.resumed = true;
+        MV_INFO("{} (player {}) reconnected", player->name, player->id);
+    } else {
+        if (m_players.size() >= m_config.maxPlayers) {
+            Reject(peer, net::RejectReason::ServerFull, "The world is full. Please try again in a little while.");
+            return;
+        }
+        const std::uint32_t id = m_nextPlayerId++;
+        player = &m_players[id];
+        player->id = id;
+        player->name = CleanName(hello.name, id);
+        player->appearance = hello.appearance;
+        player->resumeToken = m_random() | 1; // never 0, which means "none"
+        player->state.position = m_rules.spawn;
+        if (hello.spawn && m_config.allowSpawnRequests) {
+            const glm::vec2 s = glm::clamp(*hello.spawn, m_world->MinBounds(), m_world->MaxBounds());
+            player->state.position = glm::vec3(s.x, m_world->GroundHeight(s.x, s.y, 1000.0f, 0.0f), s.y);
+        }
+        player->yaw = 0.0f;
+        MV_INFO("{} (player {}) joined from {} (game v{})", player->name, id, m_net.Address(peer), hello.gameVersion);
+    }
+
+    player->peer = peer;
+    player->queue.clear();
+    player->lastQueued = player->lastRun;
+    player->timeBudget = kStartingTimeBudget;
+    player->respawned = false;
+    player->known.clear(); // a new connection knows nobody yet
+    m_peerToPlayer[peer] = player->id;
+
+    welcome.playerId = player->id;
+    welcome.resumeToken = player->resumeToken;
+    welcome.tickRate = static_cast<std::uint16_t>(m_config.tickRate);
+    welcome.worldHash = m_worldHash;
+    welcome.lastSequence = player->lastRun;
+    welcome.name = player->name;
+    welcome.state = player->state;
+    welcome.yaw = player->yaw;
+    m_net.Send(peer, net::Channel::Reliable, net::Encode(welcome));
+}
+
+void WorldServer::HandleInput(Player& player, const net::Input& input)
+{
+    for (const net::MoveCommand& command : input.commands) {
+        if (command.sequence > player.lastQueued) {
+            player.queue.push_back(net::Sanitized(command));
+            player.lastQueued = command.sequence;
+        }
+    }
+}
+
+void WorldServer::RunCommands(Player& player)
+{
+    double queued = 0.0;
+    for (const net::MoveCommand& c : player.queue) {
+        queued += c.deltaSeconds;
+    }
+    if (queued > kMaxQueuedSeconds) {
+        MV_WARN("{} sent {:.1f}s of movement at once; dropping it", player.name, queued);
+        player.queue.clear();
+        return;
+    }
+
+    // Run commands only as fast as real time passes, so a client can't move faster by sending more of them.
+    while (!player.queue.empty() && player.queue.front().deltaSeconds <= player.timeBudget + 1e-6) {
+        const net::MoveCommand command = player.queue.front();
+        player.queue.pop_front();
+        player.timeBudget -= command.deltaSeconds;
+        if (net::SimulateMove(player.state, command, *m_world, m_rules)) {
+            player.respawned = true;
+            MV_INFO("{} fell into the sea; back to the start", player.name);
+        }
+        player.lastRun = command.sequence;
+        player.yaw = command.yaw;
+        player.action = command.action;
+    }
+}
+
+net::EntityState WorldServer::EntityOf(const Player& player) const
+{
+    net::EntityState e;
+    e.id = player.id;
+    e.position = player.state.position;
+    e.yaw = player.yaw;
+    e.speed = glm::length(glm::vec2(player.state.velocity.x, player.state.velocity.z));
+    e.grounded = player.state.grounded;
+    e.action = player.action;
+    return e;
+}
+
+void WorldServer::SendUpdates()
+{
+    net::InterestGrid grid;
+    std::unordered_map<std::uint32_t, glm::vec2> positions;
+    for (const auto& [id, player] : m_players) {
+        const glm::vec2 p(player.state.position.x, player.state.position.z);
+        grid.Insert(id, p);
+        positions[id] = p;
+    }
+
+    const auto tick = static_cast<std::uint32_t>(m_tickCount);
+    for (auto& [id, player] : m_players) {
+        if (player.peer == 0) {
+            continue;
+        }
+        const net::InterestChange change = net::UpdateInterest(id, positions[id], grid, positions, player.known);
+        for (const std::uint32_t gone : change.left) {
+            m_net.Send(player.peer, net::Channel::Reliable, net::Encode(net::EntityLeave{gone}));
+        }
+        for (const std::uint32_t other : change.entered) {
+            const Player& o = m_players.at(other);
+            net::EntityEnter enter;
+            enter.name = o.name;
+            enter.appearance = o.appearance;
+            enter.state = EntityOf(o);
+            m_net.Send(player.peer, net::Channel::Reliable, net::Encode(enter));
+        }
+
+        // Everyone in view, a packet at a time.
+        net::Snapshot snapshot;
+        snapshot.serverTick = tick;
+        for (const std::uint32_t other : player.known) {
+            snapshot.entities.push_back(EntityOf(m_players.at(other)));
+            if (snapshot.entities.size() == net::kMaxEntitiesPerSnapshot) {
+                m_net.Send(player.peer, net::Channel::Unreliable, net::Encode(snapshot));
+                snapshot.entities.clear();
+            }
+        }
+        if (!snapshot.entities.empty() || player.known.empty()) {
+            m_net.Send(player.peer, net::Channel::Unreliable, net::Encode(snapshot));
+        }
+
+        net::PlayerState state;
+        state.serverTick = tick;
+        state.lastSequence = player.lastRun;
+        state.state = player.state;
+        state.respawned = player.respawned;
+        player.respawned = false;
+        // Respawns must arrive, so the client doesn't keep predicting from the cliff edge.
+        m_net.Send(player.peer, state.respawned ? net::Channel::Reliable : net::Channel::Unreliable, net::Encode(state));
+    }
+}
+
+void WorldServer::Reject(std::uint32_t peer, net::RejectReason reason, const std::string& message)
+{
+    m_net.Send(peer, net::Channel::Reliable, net::Encode(net::Reject{reason, message}));
+    m_net.Disconnect(peer);
+}
+
+void WorldServer::RemovePlayer(std::uint32_t id, const char* why)
+{
+    const auto it = m_players.find(id);
+    if (it == m_players.end()) {
+        return;
+    }
+    MV_INFO("{} (player {}) left the world: {}", it->second.name, id, why);
+    if (it->second.peer != 0) {
+        m_peerToPlayer.erase(it->second.peer);
+    }
+    m_players.erase(it); // others are told when their interest next updates
+}
+
+std::string WorldServer::CleanName(const std::string& requested, std::uint32_t id) const
+{
+    // Plain letters, digits, spaces, hyphens and apostrophes; no leading, trailing or doubled spaces.
+    std::string name;
+    for (const char c : requested) {
+        const bool letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '\'';
+        if (letter) {
+            name += c;
+        } else if (c == ' ' && !name.empty() && name.back() != ' ') {
+            name += ' ';
+        }
+        if (name.size() >= net::kMaxNameLength) break;
+    }
+    while (!name.empty() && name.back() == ' ') name.pop_back();
+    return name.empty() ? "Traveller " + std::to_string(id) : name;
 }
 
 } // namespace mv

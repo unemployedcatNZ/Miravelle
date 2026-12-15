@@ -1,0 +1,98 @@
+#pragma once
+
+#include "miravelle/shared/net/Interpolation.h"
+#include "miravelle/shared/net/Protocol.h"
+#include "miravelle/shared/net/Transport.h"
+
+#include <cstdint>
+#include <deque>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace mv {
+
+// The client's connection to the world server: joining, staying joined (reconnecting after a drop),
+// sending our movement, and keeping track of the other characters the server tells us about.
+class NetSession {
+public:
+    enum class Status {
+        Offline,      // not using a server (--offline), or gave up
+        Connecting,   // trying to reach the server
+        Joined,       // in the world
+        Reconnecting, // lost the connection; trying to get back to the same character
+        Refused,      // the server turned us away (e.g. the game needs updating); not retrying
+    };
+
+    struct Settings {
+        std::string host = "127.0.0.1";
+        std::uint16_t port = net::kDefaultPort;
+        std::string name;
+        std::uint8_t appearance = 0;
+    };
+
+    // A character the server has told us about.
+    struct Remote {
+        std::string name;
+        std::uint8_t appearance = 0;
+        net::SnapshotBuffer snapshots;
+    };
+
+    // What happened since the last Poll that the game should react to.
+    struct Events {
+        std::optional<net::Welcome> welcome;         // we're in (or back in)
+        std::optional<net::PlayerState> playerState; // the newest word on where the server has us
+        std::vector<std::string> notices;            // things to tell the player
+        bool lostConnection = false;
+    };
+
+    ~NetSession();
+
+    // Starts connecting. `spawn` is where we'd like to start (only developer servers honour it).
+    void Start(const Settings& settings);
+    // Says goodbye to the server (so it removes our character now) and disconnects.
+    void Shutdown();
+
+    // Reads everything the server sent. `localTime` is a steady clock in seconds; `spawn` is sent if we have to rejoin.
+    Events Poll(double localTime, std::optional<glm::vec2> spawn);
+    // Sends our unconfirmed movement commands (newest last). Throttled to a steady rate; call every frame.
+    void SendMovement(double localTime, const std::deque<net::MoveCommand>& pending);
+
+    Status GetStatus() const { return m_status; }
+    bool Joined() const { return m_status == Status::Joined; }
+    std::uint32_t PlayerId() const { return m_playerId; }
+    std::uint32_t PingMs() const { return m_client.RoundTripMs(); }
+    const std::string& Host() const { return m_settings.host; }
+    const std::string& RefusedReason() const { return m_refusedReason; }
+
+    const std::map<std::uint32_t, Remote>& Remotes() const { return m_remotes; }
+    // The moment (server seconds) other characters should be drawn at now.
+    double RenderTime(double localTime) const { return m_clock.Now(localTime) - net::kInterpolationDelay; }
+
+    static constexpr double kRetrySeconds = 3.0;
+    static constexpr double kSendInterval = 1.0 / 30.0;
+
+private:
+    void Connect(double localTime);
+    void SendHello(std::optional<glm::vec2> spawn);
+    void HandleMessage(const std::vector<std::uint8_t>& data, double localTime, Events& events);
+
+    Settings m_settings;
+    net::NetClient m_client;
+    Status m_status = Status::Offline;
+    bool m_everJoined = false;
+    bool m_attempting = false;
+    bool m_toldUnreachable = false;
+    double m_nextAttempt = 0.0;
+    double m_lastSend = -1.0;
+    std::uint32_t m_playerId = 0;
+    std::uint64_t m_resumeToken = 0;
+    std::string m_refusedReason;
+    std::map<std::uint32_t, Remote> m_remotes;
+    net::ServerClock m_clock;
+    double m_tickSeconds = 1.0 / net::kTickRate;
+    std::vector<net::NetEvent> m_events;
+};
+
+} // namespace mv

@@ -1,19 +1,43 @@
 #pragma once
 
+#include "miravelle/shared/net/Movement.h"
+#include "miravelle/shared/net/Protocol.h"
+#include "miravelle/shared/net/Transport.h"
+#include "miravelle/shared/world/CollisionWorld.h"
+
 #include <atomic>
 #include <cstdint>
+#include <deque>
+#include <map>
+#include <memory>
+#include <random>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace mv {
 
 struct ServerConfig {
-    int tickRate = 20; // simulation updates per second
+    int tickRate = net::kTickRate; // simulation updates per second
+    std::uint16_t port = net::kDefaultPort;
+    std::size_t maxPlayers = 200;
+    // Developer servers only (--dev): let clients choose where they start, for the client's --spawn option.
+    bool allowSpawnRequests = false;
+    // A character whose connection drops stays in the world this long, so the player can reconnect to it.
+    double resumeGraceSeconds = 60.0;
+    // A connection that doesn't say Hello in this time is closed.
+    double helloTimeoutSeconds = 5.0;
 };
 
 // The authoritative world server. It owns the true state of the world;
 // clients only send requests and display what the server tells them.
 class WorldServer {
 public:
-    explicit WorldServer(const ServerConfig& config);
+    WorldServer(const ServerConfig& config, std::unique_ptr<CollisionWorld> world, const net::WorldRules& rules);
+    ~WorldServer();
+
+    // Opens the port. Returns false if it's already in use.
+    bool Start();
 
     // Runs the fixed-rate simulation loop until Stop() is called.
     void Run();
@@ -21,12 +45,57 @@ public:
     // Safe to call from a signal handler or another thread.
     void Stop() { m_running.store(false); }
 
+    // One step of the world: network in, simulation, network out. Run() calls this; tests can too.
+    void Tick();
+
+    std::size_t PlayerCount() const { return m_players.size(); } // including ones waiting to reconnect
+    std::size_t ConnectedCount() const { return m_peerToPlayer.size(); }
+    double Time() const { return m_time; }
+
 private:
-    void Tick(double deltaSeconds);
+    struct Player {
+        std::uint32_t id = 0;
+        std::uint32_t peer = 0; // 0 while disconnected (waiting to be resumed)
+        std::string name;
+        std::uint8_t appearance = 0;
+        std::uint64_t resumeToken = 0;
+        CharacterState state;
+        float yaw = 0.0f;
+        net::Action action = net::Action::None;
+        std::deque<net::MoveCommand> queue; // commands received, not yet run
+        std::uint32_t lastQueued = 0;       // newest sequence received
+        std::uint32_t lastRun = 0;          // newest sequence run
+        double timeBudget = 0.0;            // seconds of movement they may still run (stops speeding up time)
+        bool respawned = false;             // since the last PlayerState
+        double lingerUntil = 0.0;
+        std::unordered_set<std::uint32_t> known; // characters this player has been told about
+    };
+
+    void HandleEvent(const net::NetEvent& event);
+    void HandleHello(std::uint32_t peer, const net::Hello& hello);
+    void HandleInput(Player& player, const net::Input& input);
+    void Reject(std::uint32_t peer, net::RejectReason reason, const std::string& message);
+    void RemovePlayer(std::uint32_t id, const char* why);
+    void RunCommands(Player& player);
+    void SendUpdates();
+    net::EntityState EntityOf(const Player& player) const;
+    std::string CleanName(const std::string& requested, std::uint32_t id) const;
 
     ServerConfig m_config;
+    std::unique_ptr<CollisionWorld> m_world;
+    net::WorldRules m_rules;
+    std::uint64_t m_worldHash = 0;
+    net::NetServer m_net;
     std::atomic<bool> m_running{false};
     std::uint64_t m_tickCount = 0;
+    double m_time = 0.0;
+    std::mt19937_64 m_random;
+
+    std::map<std::uint32_t, Player> m_players;                     // by player id
+    std::unordered_map<std::uint32_t, std::uint32_t> m_peerToPlayer; // connection -> player id
+    std::unordered_map<std::uint32_t, double> m_awaitingHello;     // connection -> when it connected
+    std::uint32_t m_nextPlayerId = 1;
+    std::vector<net::NetEvent> m_events;
 };
 
 } // namespace mv

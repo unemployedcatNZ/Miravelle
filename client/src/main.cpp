@@ -8,6 +8,7 @@
 
 #include <cstdlib>
 #include <exception>
+#include <string>
 #include <string_view>
 
 namespace {
@@ -57,6 +58,23 @@ mv::ClientOptions ParseOptions(int argc, char* argv[])
             options.openSettings = true;
         } else if (arg == "--questhint") {
             options.questHint = true;
+        } else if (arg == "--server" && i + 1 < argc) {
+            // host or host:port
+            const std::string_view value = argv[++i];
+            const std::size_t colon = value.rfind(':');
+            if (colon != std::string_view::npos) {
+                options.serverHost = std::string(value.substr(0, colon));
+                options.serverPort = static_cast<std::uint16_t>(std::atoi(std::string(value.substr(colon + 1)).c_str()));
+            } else {
+                options.serverHost = std::string(value);
+            }
+        } else if (arg == "--offline") {
+            options.offline = true;
+        } else if (arg == "--name" && i + 1 < argc) {
+            options.name = argv[++i];
+        } else if (arg == "--export-collision" && i + 1 < argc) {
+            options.exportCollision = argv[++i];
+            options.offline = true;
         } else if (arg == "--quest" && i + 2 < argc) {
             options.questStage.emplace_back(argv[i + 1], argv[i + 2]);
             i += 2;

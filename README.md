@@ -7,9 +7,10 @@ A 3D fantasy MMORPG on a custom C++ engine. In Miravelle, your decisions change 
 | Folder    | What it is |
 |-----------|------------|
 | `engine/` | Our custom engine: window, rendering, input |
-| `shared/` | Code used by both client and server: logging, version, and later network messages and game rules |
+| `shared/` | Code used by both client and server: network messages, movement rules, collision, logging |
 | `client/` | The game players download (`Miravelle.exe`) |
 | `server/` | The authoritative world server (`MiravelleServer.exe`) |
+| `assets/` | Fonts and world data, copied next to the programs on every build |
 | `cmake/`  | Shared build settings |
 | `scripts/`| Build helpers |
 
@@ -19,7 +20,7 @@ A 3D fantasy MMORPG on a custom C++ engine. In Miravelle, your decisions change 
 - Visual Studio 2022 or newer (or the Build Tools) with the **Desktop development with C++** workload. Only its compiler is used; development happens in VS Code.
 - VS Code with the **C/C++** extension (`ms-vscode.cpptools`)
 
-Libraries (SDL3, glad, spdlog) are installed automatically by vcpkg on the first build.
+Libraries (SDL3, glad, glm, spdlog, stb, ENet) are installed automatically by vcpkg on the first build.
 
 ## Build and run in VS Code
 
@@ -29,9 +30,33 @@ Libraries (SDL3, glad, spdlog) are installed automatically by vcpkg on the first
   - **Server**: starts the world server
   - **Server + Client**: both at once
 
+## Playing online
+
+The client joins the world server at `127.0.0.1:27500` by default. Start the server first (or use **Server + Client**);
+if the client can't reach it, it plays offline and keeps trying in the background.
+
+| Program | Option | What it does |
+|---------|--------|--------------|
+| Client | `--server host[:port]` | Join a different server |
+| Client | `--offline` | Play without a server |
+| Client | `--name <name>` | Your character's name (until there are accounts) |
+| Server | `--port <port>` | Listen on another UDP port (default 27500) |
+| Server | `--max-players <n>` | Cap the number of characters in the world |
+| Server | `--dev` | Developer server: lets the client's `--spawn` choose where you start |
+
+The server moves characters itself, using the island's solid shapes from `assets/world/velthymyr.collision`.
+That file is made by the client. **After changing anything solid in the world, export it again:**
+
+```powershell
+build/debug/bin/Miravelle.exe --export-collision assets/world/velthymyr.collision
+```
+
+If the client and server worlds differ, the client says so when it joins and writes a warning to its log.
+
 ## Tests
 
-`build/debug/bin/miravelle_tests.exe` runs the automated tests (currently character movement and collision).
+`build/debug/bin/miravelle_tests.exe` runs the automated tests: movement, collision, pathfinding, experience, network
+messages, prediction, interest management, and a real server and client talking over the network.
 
 ## Build from a terminal
 

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <utility>
 
 namespace mv {
@@ -28,9 +29,7 @@ void CollisionWorld::AddBox(const glm::vec3& center, const glm::vec3& size, floa
     s.top = center.y + size.y * 0.5f;
     s.cylinder = false;
 
-    const float reach = glm::length(s.halfExtents);
-    m_shapes.push_back(s);
-    Insert(static_cast<std::uint32_t>(m_shapes.size() - 1), s.center - glm::vec2(reach), s.center + glm::vec2(reach));
+    AddShape(s);
 }
 
 void CollisionWorld::AddCylinder(const glm::vec2& center, float radius, float bottom, float top)
@@ -41,8 +40,81 @@ void CollisionWorld::AddCylinder(const glm::vec2& center, float radius, float bo
     s.bottom = bottom;
     s.top = top;
     s.cylinder = true;
+    AddShape(s);
+}
+
+void CollisionWorld::AddShape(const Shape& s)
+{
+    const float reach = s.cylinder ? s.radius : glm::length(s.halfExtents);
     m_shapes.push_back(s);
-    Insert(static_cast<std::uint32_t>(m_shapes.size() - 1), center - glm::vec2(radius), center + glm::vec2(radius));
+    Insert(static_cast<std::uint32_t>(m_shapes.size() - 1), s.center - glm::vec2(reach), s.center + glm::vec2(reach));
+}
+
+namespace {
+
+constexpr char kShapeMagic[8] = {'M', 'V', 'C', 'O', 'L', '1', 0, 0};
+constexpr std::size_t kFloatsPerShape = 13;
+
+void PutFloat(std::vector<std::uint8_t>& out, float v)
+{
+    const auto* b = reinterpret_cast<const std::uint8_t*>(&v);
+    out.insert(out.end(), b, b + 4);
+}
+
+} // namespace
+
+std::vector<std::uint8_t> CollisionWorld::SaveShapes() const
+{
+    std::vector<std::uint8_t> out(kShapeMagic, kShapeMagic + 8);
+    const auto count = static_cast<std::uint32_t>(m_shapes.size());
+    const auto* c = reinterpret_cast<const std::uint8_t*>(&count);
+    out.insert(out.end(), c, c + 4);
+    for (const Shape& s : m_shapes) {
+        for (const float v : {s.center.x, s.center.y, s.axisX.x, s.axisX.y, s.axisZ.x, s.axisZ.y, s.halfExtents.x, s.halfExtents.y, s.radius,
+                 s.bottom, s.top, 0.0f, 0.0f}) {
+            PutFloat(out, v);
+        }
+        out.push_back(s.cylinder ? 1 : 0);
+    }
+    return out;
+}
+
+bool CollisionWorld::LoadShapes(std::span<const std::uint8_t> data)
+{
+    constexpr std::size_t kShapeBytes = kFloatsPerShape * 4 + 1;
+    if (data.size() < 12 || !std::equal(kShapeMagic, kShapeMagic + 8, data.begin())) {
+        return false;
+    }
+    std::uint32_t count = 0;
+    std::memcpy(&count, data.data() + 8, 4);
+    if (data.size() != 12 + static_cast<std::size_t>(count) * kShapeBytes) {
+        return false;
+    }
+    const std::uint8_t* p = data.data() + 12;
+    for (std::uint32_t i = 0; i < count; ++i, p += kShapeBytes) {
+        float f[kFloatsPerShape];
+        std::memcpy(f, p, sizeof(f));
+        Shape s{};
+        s.center = {f[0], f[1]};
+        s.axisX = {f[2], f[3]};
+        s.axisZ = {f[4], f[5]};
+        s.halfExtents = {f[6], f[7]};
+        s.radius = f[8];
+        s.bottom = f[9];
+        s.top = f[10];
+        s.cylinder = p[kFloatsPerShape * 4] != 0;
+        AddShape(s);
+    }
+    return true;
+}
+
+std::uint64_t CollisionWorld::ShapesHash() const
+{
+    std::uint64_t h = 1469598103934665603ull; // FNV-1a
+    for (const std::uint8_t b : SaveShapes()) {
+        h = (h ^ b) * 1099511628211ull;
+    }
+    return h;
 }
 
 void CollisionWorld::Insert(std::uint32_t index, glm::vec2 bmin, glm::vec2 bmax)

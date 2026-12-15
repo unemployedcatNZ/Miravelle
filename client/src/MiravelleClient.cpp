@@ -1,6 +1,6 @@
 #include "MiravelleClient.h"
 
-#include "world/TutorialTerrain.h"
+#include "miravelle/shared/world/TutorialTerrain.h"
 
 #include "miravelle/shared/Log.h"
 #include "miravelle/shared/Version.h"
@@ -135,6 +135,11 @@ void MiravelleClient::OnStart()
         m_quests.Add(std::move(logs));
     }
     MV_INFO("Scene ready in {} ms", SDL_GetTicks() - start);
+    if (!m_options.exportCollision.empty()) {
+        ExportCollision(m_options.exportCollision);
+        RequestQuit();
+        return;
+    }
 
     Respawn();
     if (m_options.spawn) {
@@ -205,6 +210,8 @@ void MiravelleClient::OnStart()
         m_flyCamera.LookAt(m_options.cameraLookAt.value_or(*m_options.cameraPosition + glm::vec3(0, 0, 1)));
     }
 
+    StartNetwork();
+
     MV_INFO("Controls: left click to move (hold to steer) | arrow keys or right-drag to turn camera | wheel zoom | Space jump | Shift walk | Esc settings | F1 fly camera");
 }
 
@@ -212,6 +219,12 @@ void MiravelleClient::Respawn()
 {
     m_player = CharacterState{};
     m_player.position = m_scene->spawnPosition;
+    m_drawOffset = glm::vec3(0.0f);
+    FaceSpawn();
+}
+
+void MiravelleClient::FaceSpawn()
+{
     m_playerYaw = glm::radians(90.0f - m_scene->spawnYawDegrees); // character yaw: 0 faces +Z
     m_orbitCamera.SetYawDegrees(m_scene->spawnYawDegrees);
     m_destination.reset();
@@ -1124,6 +1137,7 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
 {
     m_time += deltaSeconds;
 
+    UpdateNetwork(deltaSeconds);
     if (m_mode == CameraMode::Player) {
         UpdatePlayer(deltaSeconds);
     } else {
@@ -1133,6 +1147,7 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
     m_clickMarker.Update(deltaSeconds);
     m_waypointMarker.Update(deltaSeconds);
     UpdateNpcs(deltaSeconds);
+    UpdateRemoteCharacters(deltaSeconds);
     UpdateGathering(deltaSeconds);
     UpdateQuestObjectives();
 
@@ -1239,13 +1254,7 @@ void MiravelleClient::UpdatePlayer(float deltaSeconds)
     input.direction = direction * speedScale;
     input.speed = keys[SDL_SCANCODE_LSHIFT] ? kWalkSpeed : kRunSpeed;
     input.jump = m_jumpQueued;
-    StepCharacter(m_player, input, *m_scene->collision, deltaSeconds, m_motor);
-
-    // Fell off the cliffs into the sea: back to the start.
-    if (m_player.position.y < tutorial::kSeaLevel + 1.0f) {
-        MV_INFO("Fell into the sea; respawning");
-        Respawn();
-    }
+    MovePlayer(input, deltaSeconds);
 
     // Turn the character smoothly toward the way it's moving.
     const float speed = glm::length(glm::vec2(m_player.velocity.x, m_player.velocity.z));
@@ -1255,7 +1264,7 @@ void MiravelleClient::UpdatePlayer(float deltaSeconds)
     }
     m_playerModel.Animate(speed, m_player.grounded, deltaSeconds);
 
-    m_orbitCamera.Update(m_player.position + glm::vec3(0.0f, 1.62f, 0.0f), deltaSeconds, &tutorial::TerrainHeight);
+    m_orbitCamera.Update(PlayerDrawPosition() + glm::vec3(0.0f, 1.62f, 0.0f), deltaSeconds, &tutorial::TerrainHeight);
 }
 
 void MiravelleClient::UpdateFlyCamera(float deltaSeconds)
@@ -1295,7 +1304,7 @@ void MiravelleClient::OnRender()
     // In first person, hide the body so it doesn't block the view (it still casts a shadow).
     const bool firstPerson = m_mode == CameraMode::Player && m_orbitCamera.IsFirstPerson();
     const std::size_t firstCharacterItem = items.size();
-    m_playerModel.AppendDrawItems(m_player.position, m_playerYaw, items);
+    m_playerModel.AppendDrawItems(PlayerDrawPosition(), m_playerYaw, items);
     for (std::size_t i = firstCharacterItem; i < items.size(); ++i) {
         items[i].visible = !firstPerson;
     }
@@ -1304,6 +1313,7 @@ void MiravelleClient::OnRender()
     for (const Npc& npc : m_npcs) {
         npc.model->AppendDrawItems(npc.position, npc.yaw, items);
     }
+    AppendRemoteDrawItems(items);
     for (const ChoppableTree& tree : m_trees) {
         tree.AppendDrawItems(items);
     }
@@ -1326,7 +1336,9 @@ void MiravelleClient::OnRender()
     } else {
         m_minimap->Draw(view.width, view.height, {m_player.position.x, m_player.position.z}, m_playerYaw, destination, m_time);
         DrawWaypointHud(view.width);
+        DrawRemoteLabels(view.width, view.height);
         DrawNpcLabels(view.width, view.height);
+        DrawConnectionStatus(view.width, view.height);
         DrawQuestHud(view.width, view.height);
         DrawExperienceBar(view.width, view.height);
         DrawMessages(view.width, view.height);
@@ -1344,6 +1356,7 @@ void MiravelleClient::OnRender()
 void MiravelleClient::OnShutdown()
 {
     MV_INFO("Client shutting down");
+    m_net.Shutdown();
     m_minimap.reset();
     m_scene.reset();
     m_renderer.reset();

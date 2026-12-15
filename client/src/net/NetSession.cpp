@@ -1,0 +1,195 @@
+#include "net/NetSession.h"
+
+#include "miravelle/shared/Log.h"
+#include "miravelle/shared/Version.h"
+
+namespace mv {
+
+NetSession::~NetSession() { Shutdown(); }
+
+void NetSession::Start(const Settings& settings)
+{
+    m_settings = settings;
+    m_status = Status::Connecting;
+    m_nextAttempt = 0.0;
+}
+
+void NetSession::Shutdown()
+{
+    if (m_client.IsConnected() && m_status == Status::Joined) {
+        m_client.Send(net::Channel::Reliable, net::Encode(net::Goodbye{"Logging out"}));
+    }
+    m_client.Disconnect();
+    if (m_status != Status::Refused) {
+        m_status = Status::Offline;
+    }
+}
+
+void NetSession::Connect(double localTime)
+{
+    m_attempting = m_client.Connect(m_settings.host, m_settings.port);
+    if (!m_attempting) {
+        MV_WARN("Couldn't start connecting to {}:{}", m_settings.host, m_settings.port);
+        m_nextAttempt = localTime + kRetrySeconds;
+    }
+}
+
+void NetSession::SendHello(std::optional<glm::vec2> spawn)
+{
+    net::Hello hello;
+    hello.gameVersion = std::string(kVersion);
+    hello.name = m_settings.name;
+    hello.resumeToken = m_resumeToken;
+    hello.spawn = spawn;
+    hello.appearance = m_settings.appearance;
+    m_client.Send(net::Channel::Reliable, net::Encode(hello));
+}
+
+NetSession::Events NetSession::Poll(double localTime, std::optional<glm::vec2> spawn)
+{
+    Events events;
+    if (m_status == Status::Offline || m_status == Status::Refused) {
+        return events;
+    }
+
+    // Not connected and not waiting on an attempt: try (again).
+    if ((m_status == Status::Connecting || m_status == Status::Reconnecting) && !m_attempting && !m_client.IsConnected() &&
+        localTime >= m_nextAttempt) {
+        Connect(localTime);
+    }
+
+    m_events.clear();
+    m_client.Poll(m_events);
+    for (const net::NetEvent& event : m_events) {
+        switch (event.type) {
+        case net::NetEvent::Type::Connected:
+            m_attempting = false;
+            MV_INFO("Connected to {}:{}; joining", m_settings.host, m_settings.port);
+            SendHello(spawn);
+            break;
+        case net::NetEvent::Type::Disconnected:
+            m_attempting = false;
+            m_nextAttempt = localTime + kRetrySeconds;
+            if (m_status == Status::Refused) {
+                break;
+            }
+            if (m_status == Status::Joined) {
+                MV_WARN("Lost connection to the server");
+                events.notices.push_back("Lost connection to the server. Reconnecting...");
+                events.lostConnection = true;
+                m_status = Status::Reconnecting;
+                m_remotes.clear();
+                m_clock.Reset();
+                m_nextAttempt = localTime + 1.0;
+            } else if (!m_toldUnreachable) {
+                m_toldUnreachable = true;
+                MV_INFO("No answer from {}:{}; will keep trying", m_settings.host, m_settings.port);
+                events.notices.push_back("Can't reach the world server. Playing offline until it answers.");
+            }
+            break;
+        case net::NetEvent::Type::Received:
+            HandleMessage(event.data, localTime, events);
+            break;
+        }
+    }
+    return events;
+}
+
+void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double localTime, Events& events)
+{
+    const auto type = net::PeekType(data);
+    if (!type) {
+        return;
+    }
+    switch (*type) {
+    case net::MessageType::Welcome: {
+        net::Welcome welcome;
+        if (!net::Decode(data, welcome)) break;
+        const bool back = m_everJoined;
+        m_status = Status::Joined;
+        m_everJoined = true;
+        m_playerId = welcome.playerId;
+        m_resumeToken = welcome.resumeToken;
+        m_tickSeconds = 1.0 / std::max<int>(1, welcome.tickRate);
+        m_remotes.clear();
+        MV_INFO("Joined the world as {} (player {}){}", welcome.name, welcome.playerId, welcome.resumed ? ", carrying on where we were" : "");
+        events.notices.push_back(back ? (welcome.resumed ? "Reconnected." : "Reconnected, but the server had already let your character go.")
+                                      : "Connected to the world server.");
+        events.welcome = std::move(welcome);
+        break;
+    }
+    case net::MessageType::Reject: {
+        net::Reject reject;
+        if (!net::Decode(data, reject)) break;
+        MV_WARN("The server turned us away: {}", reject.message);
+        m_status = Status::Refused;
+        m_refusedReason = reject.message;
+        events.notices.push_back(reject.message);
+        m_client.Disconnect();
+        break;
+    }
+    case net::MessageType::PlayerState: {
+        net::PlayerState state;
+        if (net::Decode(data, state) && (!events.playerState || state.lastSequence >= events.playerState->lastSequence)) {
+            events.playerState = state;
+        }
+        break;
+    }
+    case net::MessageType::Snapshot: {
+        net::Snapshot snapshot;
+        if (!net::Decode(data, snapshot)) break;
+        const double serverTime = snapshot.serverTick * m_tickSeconds;
+        m_clock.Observe(serverTime, localTime);
+        for (const net::EntityState& e : snapshot.entities) {
+            if (const auto it = m_remotes.find(e.id); it != m_remotes.end()) {
+                it->second.snapshots.Push(serverTime, e);
+            }
+        }
+        break;
+    }
+    case net::MessageType::EntityEnter: {
+        net::EntityEnter enter;
+        if (!net::Decode(data, enter) || enter.state.id == m_playerId) break;
+        Remote& remote = m_remotes[enter.state.id];
+        remote.name = enter.name;
+        remote.appearance = enter.appearance;
+        remote.snapshots = {};
+        // Place them now; snapshots take over from here.
+        remote.snapshots.Push(m_clock.Synced() ? m_clock.Now(localTime) - net::kInterpolationDelay - m_tickSeconds : 0.0, enter.state);
+        break;
+    }
+    case net::MessageType::EntityLeave: {
+        net::EntityLeave leave;
+        if (net::Decode(data, leave)) {
+            m_remotes.erase(leave.id);
+        }
+        break;
+    }
+    case net::MessageType::Goodbye: {
+        net::Goodbye bye;
+        if (net::Decode(data, bye)) {
+            MV_WARN("The server said goodbye: {}", bye.reason);
+            events.notices.push_back(bye.reason);
+        }
+        break;
+    }
+    case net::MessageType::Hello:
+    case net::MessageType::Input:
+        break; // only servers receive these
+    }
+}
+
+void NetSession::SendMovement(double localTime, const std::deque<net::MoveCommand>& pending)
+{
+    if (m_status != Status::Joined || pending.empty() || localTime - m_lastSend < kSendInterval) {
+        return;
+    }
+    m_lastSend = localTime;
+    net::Input input;
+    const std::size_t first = pending.size() > net::kMaxCommandsPerInput ? pending.size() - net::kMaxCommandsPerInput : 0;
+    input.commands.assign(pending.begin() + static_cast<std::ptrdiff_t>(first), pending.end());
+    m_client.Send(net::Channel::Unreliable, net::Encode(input));
+    m_client.Flush();
+}
+
+} // namespace mv

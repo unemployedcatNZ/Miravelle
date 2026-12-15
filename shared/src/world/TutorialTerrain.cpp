@@ -1,4 +1,4 @@
-#include "TutorialTerrain.h"
+#include "miravelle/shared/world/TutorialTerrain.h"
 
 #include <algorithm>
 #include <cmath>
@@ -105,6 +105,12 @@ float RoadCenterX(float z) { return std::sin(z * 0.021f) * 7.0f; }
 float RoadDistance(float x, float z) { return std::min(MainRoadDistance(x, z), LaneDistance(x, z)); }
 
 bool InCourtyard(float x, float z) { return std::abs(x) < 29.0f && std::abs(z) < 29.0f; }
+
+glm::vec3 SpawnPoint()
+{
+    const float z = -80.0f;
+    return {RoadCenterX(z), TerrainHeight(RoadCenterX(z), z), z};
+}
 
 float CliffDistance(float x, float z)
 {

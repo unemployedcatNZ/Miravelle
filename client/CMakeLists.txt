@@ -16,11 +16,12 @@ add_executable(miravelle_client
     src/items/Inventory.cpp
     src/world/ChoppableTree.cpp
     src/MiravelleClientGathering.cpp
+    src/MiravelleClientNetwork.cpp
+    src/net/NetSession.cpp
     src/ui/SettingsWindow.cpp
     src/settings/GameSettings.cpp
     src/world/PropBuilder.cpp
     src/world/TutorialCastle.cpp
-    src/world/TutorialTerrain.cpp
 )
 
 target_include_directories(miravelle_client PRIVATE src)
