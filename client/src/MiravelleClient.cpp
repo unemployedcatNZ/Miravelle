@@ -66,6 +66,7 @@ void MiravelleClient::OnStart()
     m_minimap->Capture(*m_renderer, m_scene->lighting, {{&m_scene->mesh, glm::mat4(1.0f)}}, glm::vec2(-tutorial::kWorldHalfSize),
         glm::vec2(tutorial::kWorldHalfSize));
     m_pathfinder = std::make_unique<Pathfinder>(*m_scene->collision, m_motor);
+    m_minimap->landmarks = m_scene->landmarks;
     MV_INFO("Scene ready in {} ms", SDL_GetTicks() - start);
 
     Respawn();

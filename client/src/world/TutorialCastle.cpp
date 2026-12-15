@@ -552,6 +552,16 @@ TutorialCastleScene BuildTutorialCastle()
     scene.spawnPosition = glm::vec3(RoadCenterX(z), Ground(RoadCenterX(z), z), z);
     scene.spawnYawDegrees = 90.0f; // facing north, toward the castle gate
     scene.triangleCount = triangles;
+
+    // Minimap landmarks. Badges are about 8 m across on the map, so keep them well apart.
+    scene.landmarks = {
+        {{0.0f, 0.0f}, MapIcon::Castle},
+        {kVillageCenter + glm::vec2(4.0f, 14.0f), MapIcon::Village},
+        {kVillageCenter + glm::vec2(2.0f, -6.0f), MapIcon::Market},
+        {{-152.0f, -66.0f}, MapIcon::Chapel},
+        {{-170.0f, -64.0f}, MapIcon::Graveyard},
+        {{RoadCenterX(-120.0f), -120.0f}, MapIcon::Camp},
+    };
     return scene;
 }
 

@@ -4,6 +4,7 @@
 
 #include "miravelle/engine/render/Mesh.h"
 #include "miravelle/engine/render/Renderer.h"
+#include "miravelle/engine/ui/Minimap.h"
 #include "miravelle/shared/world/CollisionWorld.h"
 
 #include <glm/glm.hpp>
@@ -30,6 +31,7 @@ struct TutorialCastleScene {
     std::unique_ptr<CollisionWorld> collision;
     glm::vec3 spawnPosition{0.0f};
     float spawnYawDegrees = 90.0f;
+    std::vector<MapLandmark> landmarks; // icons for the minimap
     std::size_t triangleCount = 0;
 };
 

@@ -11,11 +11,27 @@
 
 namespace mv {
 
-// A round, north-up minimap in the top-right corner of the screen.
+// Landmark symbols shown on the minimap. Values match the shader.
+enum class MapIcon : int {
+    Castle = 0,
+    Village = 1,
+    Chapel = 2,
+    Graveyard = 3,
+    Well = 4,
+    Camp = 5,
+    Market = 6,
+};
+
+struct MapLandmark {
+    glm::vec2 position; // world XZ
+    MapIcon icon;
+};
+
+// A round minimap in the top-right corner of the screen.
 //
 // The whole area is photographed from above once (Capture); each frame the part around the
 // player is drawn with a player arrow and an optional destination marker.
-// Directions: screen up = world +Z (north), screen right = world -X.
+// The map turns with the camera (upDirection); landmark icons stay upright.
 class Minimap {
 public:
     explicit Minimap(int textureSize = 1024);
@@ -38,6 +54,9 @@ public:
     float viewRadius = 85.0f; // metres from the centre to the edge
     // True when the pixel (top-left origin) is on the red north marker on the frame.
     bool HitsNorthMarker(glm::vec2 pixel, int screenWidth, int screenHeight) const;
+
+    static constexpr int kMaxLandmarks = 32;
+    std::vector<MapLandmark> landmarks;
 
     glm::vec2 upDirection{0.0f, 1.0f}; // world XZ direction shown at the top of the map (camera forward)
 

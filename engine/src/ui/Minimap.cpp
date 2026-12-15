@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 
 namespace mv {
 
@@ -33,6 +34,8 @@ uniform vec3 uTarget;    // destination in map space; z = 1 when there is one
 uniform float uTime;
 uniform vec2 uRight;     // world XZ direction of map right
 uniform vec2 uUp;        // world XZ direction of map up
+uniform int uIconCount;
+uniform vec3 uIcons[32]; // map-space position and icon type
 
 // Signed distance to a triangle (for the player arrow).
 float Triangle(vec2 p, vec2 a, vec2 b, vec2 c)
@@ -49,6 +52,51 @@ float Triangle(vec2 p, vec2 a, vec2 b, vec2 c)
     return -sqrt(d.x) * sign(d.y);
 }
 
+float Box(vec2 p, vec2 halfSize)
+{
+    vec2 d = abs(p) - halfSize;
+    return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+}
+
+// Signed distance to an icon's symbol, in badge units (badge radius = 1). Also gives its colour.
+float Symbol(int type, vec2 u, out vec3 color)
+{
+    if (type == 0) { // castle: a tower with battlements
+        color = vec3(0.95, 0.78, 0.35);
+        float d = Box(u - vec2(0.0, -0.2), vec2(0.5, 0.32));
+        d = min(d, Box(u - vec2(-0.4, 0.25), vec2(0.1, 0.16)));
+        d = min(d, Box(u - vec2(0.0, 0.25), vec2(0.1, 0.16)));
+        d = min(d, Box(u - vec2(0.4, 0.25), vec2(0.1, 0.16)));
+        return max(d, -Box(u - vec2(0.0, -0.36), vec2(0.13, 0.17))); // gate
+    }
+    if (type == 1) { // village: a house
+        color = vec3(0.92, 0.72, 0.5);
+        float d = Box(u - vec2(0.0, -0.22), vec2(0.36, 0.28));
+        return min(d, Triangle(u, vec2(0.0, 0.55), vec2(-0.55, 0.05), vec2(0.55, 0.05)));
+    }
+    if (type == 2) { // chapel: a cross
+        color = vec3(0.95, 0.95, 0.9);
+        return min(Box(u, vec2(0.11, 0.55)), Box(u - vec2(0.0, 0.17), vec2(0.38, 0.11)));
+    }
+    if (type == 3) { // graveyard: a headstone
+        color = vec3(0.72, 0.74, 0.78);
+        float d = min(Box(u - vec2(0.0, -0.15), vec2(0.32, 0.35)), length(u - vec2(0.0, 0.2)) - 0.32);
+        return max(d, -u.y - 0.5);
+    }
+    if (type == 4) { // well: a ring of water
+        color = vec3(0.35, 0.7, 1.0);
+        return min(abs(length(u) - 0.38) - 0.11, length(u) - 0.12);
+    }
+    if (type == 5) { // camp: a tent
+        color = vec3(0.9, 0.45, 0.35);
+        float d = Triangle(u, vec2(0.0, 0.5), vec2(-0.55, -0.42), vec2(0.55, -0.42));
+        return max(d, -Triangle(u, vec2(0.0, 0.02), vec2(-0.16, -0.43), vec2(0.16, -0.43)));
+    }
+    // market: a coin
+    color = vec3(1.0, 0.85, 0.3);
+    return max(length(u) - 0.45, -(abs(length(u) - 0.25) - 0.05));
+}
+
 void main()
 {
     float pixel = 2.0 / uRect.z; // one pixel in map units
@@ -62,6 +110,22 @@ void main()
     vec2 uv = clip.xy * 0.5 + 0.5;
     vec3 col = (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) ? vec3(0.02, 0.03, 0.04) : texture(uMap, uv).rgb;
     col *= mix(1.15, 0.75, smoothstep(0.55, 0.92, r)); // brighter middle, darker rim
+
+    // Landmarks: a dark badge with a symbol, kept upright while the map turns.
+    const float badge = 0.095;
+    for (int i = 0; i < uIconCount; ++i) {
+        int type = int(uIcons[i].z + 0.5);
+        float size = badge * (type == 0 ? 1.35 : 1.0); // the castle is the big landmark
+        vec2 u = (p - uIcons[i].xy) / size;
+        if (dot(u, u) > 1.6) continue;
+        float bd = length(u) - 1.0;
+        col = mix(col, vec3(0.0), (1.0 - smoothstep(0.0, 0.25, bd)) * 0.35); // soft shadow
+        col = mix(col, vec3(0.08, 0.07, 0.06), 1.0 - smoothstep(0.0, pixel / size, bd));
+        col = mix(col, vec3(0.5, 0.4, 0.25), (1.0 - smoothstep(0.0, pixel / size, abs(bd + 0.06) - 0.05)) * 0.9);
+        vec3 iconColor;
+        float sd = Symbol(type, u * 1.25, iconColor);
+        col = mix(col, iconColor, 1.0 - smoothstep(0.0, 1.25 * pixel / size, sd));
+    }
 
     // Destination: a pulsing blue dot with a ring.
     if (uTarget.z > 0.5) {
@@ -195,6 +259,18 @@ void Minimap::Draw(int screenWidth, int screenHeight, glm::vec2 playerXZ, float 
     m_shader->Set("uTarget", target);
     m_shader->Set("uTime", time);
     m_shader->Set("uRight", right);
+    // Only landmarks within the map circle (with room for the badge) are drawn.
+    int iconCount = 0;
+    for (const MapLandmark& landmark : landmarks) {
+        const glm::vec2 m = toMap(landmark.position - playerXZ);
+        if (glm::length(m) > 0.83f || iconCount >= kMaxLandmarks) {
+            continue;
+        }
+        const std::string name = "uIcons[" + std::to_string(iconCount) + "]";
+        m_shader->Set(name.c_str(), glm::vec3(m, static_cast<float>(landmark.icon)));
+        ++iconCount;
+    }
+    m_shader->Set("uIconCount", iconCount);
     m_shader->Set("uUp", up);
     glBindTextureUnit(0, m_texture);
     glBindVertexArray(m_vao);
