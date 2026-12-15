@@ -1,0 +1,102 @@
+#pragma once
+
+#include "miravelle/engine/render/MeshBuilder.h"
+#include "miravelle/engine/render/Renderer.h"
+#include "miravelle/shared/world/CollisionWorld.h"
+
+#include <glm/glm.hpp>
+
+#include <random>
+#include <vector>
+
+namespace mv {
+
+struct FireLight {
+    std::size_t lightIndex = 0; // index into SceneLighting::pointLights
+    glm::vec3 baseColor{1.0f};
+    float phase = 0.0f;
+};
+
+// Builds an area from simple shapes: castle walls, houses, trees, props.
+// Everything goes into one combined mesh; solid things are also added to the collision world.
+class PropBuilder {
+public:
+    PropBuilder(SceneLighting& lighting, std::vector<FireLight>& fires, CollisionWorld& collision, unsigned seed);
+
+    MeshBuilder& Mesh() { return m_mb; }
+    CollisionWorld& Collision() { return m_collision; }
+
+    // --- Randomness and colour --------------------------------------------------------------
+    float R(float a, float b);
+    bool Chance(float p) { return R(0.0f, 1.0f) < p; }
+    glm::vec4 StoneColor(float soot = 0.0f);
+    glm::vec4 WoodColor(float charred = 0.0f);
+
+    // --- Basic pieces ---------------------------------------------------------------------
+    static glm::mat4 Between(const glm::vec3& a, const glm::vec3& b, float sx, float sz);
+    void Beam(const glm::vec3& a, const glm::vec3& b, float width, const glm::vec4& color);
+    void Log(const glm::vec3& a, const glm::vec3& b, float radius, const glm::vec4& color, int segments = 7);
+    // A box you can't walk through (or can stand on, if low enough).
+    void SolidBox(const glm::vec3& center, const glm::vec3& size, const glm::vec4& color, float yaw = 0.0f);
+    void Rock(const glm::vec3& center, float size, float soot = 0.0f, bool solid = false);
+    void RubblePile(const glm::vec3& center, float radius, int count, float soot = 0.3f);
+    void ScorchMark(float x, float z, float radius);
+
+    // --- Fortifications -------------------------------------------------------------------
+    struct Breach {
+        float t0, t1;     // portion of the wall (0..1) that is damaged
+        float minH, maxH; // height range of what's left
+    };
+    void Wall(glm::vec2 a, glm::vec2 b, float thickness, float height, glm::vec2 outward,
+        const std::vector<Breach>& breaches = {}, bool merlons = true, float soot = 0.3f);
+
+    enum class Roof { None, Slate, Burned };
+    // Round tower built from a ring of blocks. ruin: 0 = intact top, 1 = mostly collapsed.
+    void Tower(glm::vec2 center, float radius, float height, float ruin, Roof roof, float soot = 0.15f);
+
+    // --- Fire -----------------------------------------------------------------------------
+    void Fire(const glm::vec3& base, float scale, float lightRadius = 16.0f);
+
+    // --- Props ----------------------------------------------------------------------------
+    void Barrel(const glm::vec3& base, bool toppled, float charred = 0.0f);
+    void Crate(const glm::vec3& base, float size, float charred = 0.0f);
+    void Cart(const glm::vec3& pos, float yaw, float charred, bool missingWheel);
+    void Tent(const glm::vec3& base, bool collapsed, float charred);
+    void Stake(const glm::vec3& base, const glm::vec3& lean, float length, float charred);
+    void Arrow(const glm::vec3& tip, const glm::vec3& dir);
+    void Ladder(const glm::vec3& bottom, const glm::vec3& top, float width, float charred);
+    void Banner(const glm::vec3& top, float length, float yaw, float burned);
+    void Shield(const glm::vec3& pos);
+    void Spear(const glm::vec3& groundPos);
+
+    // --- Village --------------------------------------------------------------------------
+    enum class HouseState { Intact, Burned, Collapsed };
+    // A timber-framed cottage. The door is in the local +Z wall; yaw turns the whole house.
+    void House(const glm::vec3& groundCenter, float yaw, float width, float depth, HouseState state);
+    void Chapel(const glm::vec3& groundCenter, float yaw);
+    // A fence from a to b. `broken` is the chance each section is missing.
+    void Fence(const glm::vec3& a, const glm::vec3& b, float broken);
+    void Haystack(const glm::vec3& base);
+    void Woodpile(const glm::vec3& base, float yaw);
+    void MarketStall(const glm::vec3& base, float yaw, bool collapsed);
+    void Well(const glm::vec3& base);
+    void Gravestone(const glm::vec3& base, float yaw);
+    void Scarecrow(const glm::vec3& base);
+    void CropRows(const glm::vec3& corner, float yaw, float width, float length);
+
+    // --- Nature ---------------------------------------------------------------------------
+    void DeadTree(const glm::vec3& base);
+    void PineTree(const glm::vec3& base, float height);
+    void BroadleafTree(const glm::vec3& base, float height);
+    void Bush(const glm::vec3& base, float size);
+    void GrassTuft(const glm::vec3& base);
+
+private:
+    MeshBuilder m_mb;
+    SceneLighting& m_lighting;
+    std::vector<FireLight>& m_fires;
+    CollisionWorld& m_collision;
+    std::mt19937 m_rng;
+};
+
+} // namespace mv

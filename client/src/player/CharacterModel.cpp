@@ -1,0 +1,117 @@
+#include "CharacterModel.h"
+
+#include "miravelle/engine/render/MeshBuilder.h"
+
+#include <glm/gtc/matrix_transform.hpp>
+
+#include <algorithm>
+#include <cmath>
+
+namespace mv {
+
+namespace {
+
+// Joint heights (m above the feet).
+constexpr float kHipY = 0.95f;
+constexpr float kShoulderY = 1.47f;
+constexpr float kNeckY = 1.56f;
+constexpr float kHipX = 0.11f;
+constexpr float kShoulderX = 0.31f;
+
+const glm::vec4 kSkin{0.42f, 0.28f, 0.20f, 1.0f};
+const glm::vec4 kTunic{0.11f, 0.15f, 0.22f, 1.0f};   // travel-worn blue
+const glm::vec4 kLeather{0.17f, 0.10f, 0.06f, 1.0f};
+const glm::vec4 kTrousers{0.12f, 0.10f, 0.08f, 1.0f};
+const glm::vec4 kHair{0.07f, 0.045f, 0.03f, 1.0f};
+const glm::vec4 kMetal{0.20f, 0.20f, 0.22f, 1.0f};
+
+} // namespace
+
+CharacterModel::CharacterModel()
+{
+    // Torso, pivot at the hips. Faces +Z.
+    {
+        MeshBuilder b;
+        b.AddBox({0, 0.30f, 0}, {0.46f, 0.6f, 0.26f}, kTunic);                 // body
+        b.AddBox({0, 0.06f, 0}, {0.50f, 0.12f, 0.29f}, kLeather);              // belt
+        b.AddBox({0, 0.06f, 0.15f}, {0.10f, 0.08f, 0.02f}, kMetal);            // buckle
+        b.AddBox({0, -0.08f, 0}, {0.44f, 0.22f, 0.25f}, kTunic);               // tunic skirt
+        b.AddBox({0, 0.52f, 0}, {0.56f, 0.14f, 0.30f}, kLeather);              // shoulder mantle
+        b.AddBox(Transform({0.02f, 0.30f, -0.17f}, {0.12f, 0.7f, 0.06f}, 0.0f, 0.0f, 0.55f), kLeather); // quiver strap
+        b.AddBox({0, 0.32f, -0.2f}, {0.3f, 0.45f, 0.14f}, kLeather);           // travel pack
+        m_torso.emplace(b.Build());
+    }
+    // Head, pivot at the neck.
+    {
+        MeshBuilder b;
+        b.AddBox({0, 0.03f, 0}, {0.12f, 0.08f, 0.12f}, kSkin);    // neck
+        b.AddBox({0, 0.18f, 0.01f}, {0.24f, 0.27f, 0.26f}, kSkin); // face
+        b.AddBox({0, 0.31f, -0.01f}, {0.27f, 0.08f, 0.29f}, kHair);
+        b.AddBox({0, 0.22f, -0.12f}, {0.27f, 0.22f, 0.06f}, kHair);
+        b.AddBox({-0.06f, 0.2f, 0.14f}, {0.04f, 0.03f, 0.01f}, {0.02f, 0.02f, 0.02f, 1.0f}); // eyes
+        b.AddBox({0.06f, 0.2f, 0.14f}, {0.04f, 0.03f, 0.01f}, {0.02f, 0.02f, 0.02f, 1.0f});
+        m_head.emplace(b.Build());
+    }
+    // Arm, pivot at the shoulder, hanging down.
+    {
+        MeshBuilder b;
+        b.AddBox({0, -0.16f, 0}, {0.14f, 0.34f, 0.15f}, kTunic);
+        b.AddBox({0, -0.44f, 0}, {0.12f, 0.26f, 0.13f}, kLeather); // bracer
+        b.AddBox({0, -0.62f, 0.01f}, {0.10f, 0.11f, 0.11f}, kSkin); // hand
+        m_arm.emplace(b.Build());
+    }
+    // Leg, pivot at the hip.
+    {
+        MeshBuilder b;
+        b.AddBox({0, -0.38f, 0}, {0.18f, 0.66f, 0.2f}, kTrousers);
+        b.AddBox({0, -0.80f, 0.03f}, {0.19f, 0.3f, 0.26f}, kLeather); // boot
+        m_leg.emplace(b.Build());
+    }
+}
+
+void CharacterModel::Animate(float speed, bool grounded, float dt)
+{
+    const float targetStride = std::clamp(speed / 6.0f, 0.0f, 1.0f);
+    m_stride += (targetStride - m_stride) * std::min(1.0f, dt * 10.0f);
+    m_airborne += ((grounded ? 0.0f : 1.0f) - m_airborne) * std::min(1.0f, dt * 12.0f);
+
+    // Steps per second grow with speed, so feet roughly match the ground.
+    m_phase += dt * (2.0f + speed * 1.15f);
+    if (m_stride < 0.02f) {
+        m_phase = std::fmod(m_phase, glm::two_pi<float>());
+    }
+}
+
+void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vector<DrawItem>& out) const
+{
+    const float swing = std::sin(m_phase) * 0.75f * m_stride * (1.0f - m_airborne);
+    const float bob = std::abs(std::sin(m_phase)) * 0.06f * m_stride * (1.0f - m_airborne);
+    const float idleBreath = std::sin(m_phase * 0.6f) * 0.008f * (1.0f - m_stride);
+
+    glm::mat4 root = glm::translate(glm::mat4(1.0f), feet + glm::vec3(0.0f, bob, 0.0f));
+    root = glm::rotate(root, yaw, glm::vec3(0, 1, 0));
+
+    const float lean = 0.08f * m_stride; // lean into the run
+    const glm::mat4 hips = glm::translate(root, {0, kHipY, 0});
+    const glm::mat4 torso = glm::rotate(hips, lean, glm::vec3(1, 0, 0));
+    out.push_back({&*m_torso, glm::translate(torso, {0, idleBreath, 0})});
+
+    const glm::mat4 neck = glm::translate(torso, {0, kNeckY - kHipY + idleBreath, 0});
+    out.push_back({&*m_head, glm::rotate(neck, -lean * 0.7f, glm::vec3(1, 0, 0))});
+
+    for (int side = -1; side <= 1; side += 2) {
+        const float s = static_cast<float>(side);
+        // Arms swing opposite to the legs; in the air they lift outward.
+        const glm::mat4 shoulder = glm::translate(torso, {s * kShoulderX, kShoulderY - kHipY, 0});
+        glm::mat4 arm = glm::rotate(shoulder, s * swing * 0.8f - m_airborne * 0.5f, glm::vec3(1, 0, 0));
+        arm = glm::rotate(arm, s * (0.06f + m_airborne * 0.4f), glm::vec3(0, 0, 1));
+        out.push_back({&*m_arm, arm});
+
+        // Legs; in the air one tucks up.
+        const glm::mat4 hip = glm::translate(hips, {s * kHipX, 0, 0});
+        const float tuck = m_airborne * (side < 0 ? 0.5f : -0.2f);
+        out.push_back({&*m_leg, glm::rotate(hip, -s * swing - tuck, glm::vec3(1, 0, 0))});
+    }
+}
+
+} // namespace mv

@@ -1,0 +1,41 @@
+#pragma once
+
+#include "world/PropBuilder.h"
+
+#include "miravelle/engine/render/Mesh.h"
+#include "miravelle/engine/render/Renderer.h"
+#include "miravelle/shared/world/CollisionWorld.h"
+
+#include <glm/glm.hpp>
+
+#include <memory>
+#include <vector>
+
+namespace mv {
+
+// The tutorial starting area: a war-torn castle on a headland at the edge of the world,
+// with an abandoned village and woodland to the west. Players complete the tutorial here
+// and can never return once they leave.
+//
+// Layout (metres, +Y up):
+//   - Courtyard centred on the origin, curtain walls 60 x 60 m.
+//   - Gatehouse in the south wall (z = -30); the main road runs south past a ruined siege camp.
+//   - Keep in the north half of the courtyard.
+//   - Abandoned village around (-118, -42), reached by a lane leaving the road below the gate.
+//   - Woods to the west and south; sea cliffs just beyond the north wall and to the east.
+struct TutorialCastleScene {
+    Mesh mesh;
+    SceneLighting lighting;
+    std::vector<FireLight> fires;
+    std::unique_ptr<CollisionWorld> collision;
+    glm::vec3 spawnPosition{0.0f};
+    float spawnYawDegrees = 90.0f;
+    std::size_t triangleCount = 0;
+};
+
+TutorialCastleScene BuildTutorialCastle();
+
+// Animates fire flicker. Call once per frame.
+void UpdateFireLights(TutorialCastleScene& scene, float timeSeconds);
+
+} // namespace mv

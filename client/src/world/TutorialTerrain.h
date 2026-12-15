@@ -1,0 +1,38 @@
+#pragma once
+
+#include <glm/glm.hpp>
+
+// Shape and colour of the land in the tutorial area: a headland ending in sea cliffs,
+// with the castle on levelled ground and an abandoned village to the west.
+namespace mv::tutorial {
+
+constexpr float kSeaLevel = -52.0f;
+constexpr float kWorldHalfSize = 420.0f;
+
+// The abandoned village.
+const glm::vec2 kVillageCenter{-118.0f, -42.0f};
+constexpr float kVillageRadius = 48.0f;
+
+struct Crater {
+    float x, z, radius;
+};
+extern const Crater kCraters[8];
+
+float TerrainHeight(float x, float z);
+glm::vec4 TerrainColor(const glm::vec3& position, const glm::vec3& normal);
+
+// Distance (m) to the cliff edge; negative beyond it (over the sea).
+float CliffDistance(float x, float z);
+
+// X position of the main road (it runs north-south up to the castle gate).
+float RoadCenterX(float z);
+
+// Distance (m) to the nearest road or path (main road and the village lanes).
+float RoadDistance(float x, float z);
+
+bool InCourtyard(float x, float z);
+
+// Value noise in 0..1, for placing things naturally.
+float Fbm(float x, float z, int octaves);
+
+} // namespace mv::tutorial

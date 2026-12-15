@@ -6,16 +6,45 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h> // lets SDL provide the correct entry point on each platform
 
+#include <cstdlib>
 #include <exception>
+#include <string_view>
 
-int main(int /*argc*/, char* /*argv*/[])
+namespace {
+
+mv::ClientOptions ParseOptions(int argc, char* argv[])
+{
+    mv::ClientOptions options;
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view arg = argv[i];
+        if (arg == "--camera" && i + 6 < argc) {
+            float v[6];
+            for (float& value : v) {
+                value = std::strtof(argv[++i], nullptr);
+            }
+            options.cameraPosition = glm::vec3(v[0], v[1], v[2]);
+            options.cameraLookAt = glm::vec3(v[3], v[4], v[5]);
+        } else if (arg == "--spawn" && i + 2 < argc) {
+            const float x = std::strtof(argv[++i], nullptr);
+            const float z = std::strtof(argv[++i], nullptr);
+            options.spawn = glm::vec2(x, z);
+        } else {
+            MV_WARN("Unknown argument '{}'", arg);
+        }
+    }
+    return options;
+}
+
+} // namespace
+
+int main(int argc, char* argv[])
 {
     mv::log::Init("client");
     MV_INFO("{} client v{}", mv::kGameName, mv::kVersion);
 
     int exitCode = 0;
     try {
-        mv::MiravelleClient client;
+        mv::MiravelleClient client(ParseOptions(argc, argv));
         exitCode = client.Run();
     } catch (const std::exception& e) {
         MV_FATAL("Fatal error: {}", e.what());

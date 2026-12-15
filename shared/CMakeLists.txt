@@ -1,14 +1,18 @@
 find_package(spdlog CONFIG REQUIRED)
+find_package(glm CONFIG REQUIRED)
 
 add_library(miravelle_shared STATIC
     src/Log.cpp
+    src/world/CollisionWorld.cpp
+    src/world/CharacterMotor.cpp
 )
 add_library(Miravelle::Shared ALIAS miravelle_shared)
 
 target_include_directories(miravelle_shared PUBLIC include)
-target_link_libraries(miravelle_shared PUBLIC spdlog::spdlog)
+target_link_libraries(miravelle_shared PUBLIC spdlog::spdlog glm::glm)
 target_compile_definitions(miravelle_shared PUBLIC
     MIRAVELLE_VERSION="${PROJECT_VERSION}"
+    GLM_FORCE_SILENT_WARNINGS
 )
 
 miravelle_configure_target(miravelle_shared)

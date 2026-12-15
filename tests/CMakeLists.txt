@@ -1,0 +1,9 @@
+add_executable(miravelle_tests
+    main.cpp
+    CharacterMotorTests.cpp
+)
+
+target_link_libraries(miravelle_tests PRIVATE Miravelle::Shared)
+miravelle_configure_target(miravelle_tests)
+
+add_test(NAME miravelle_tests COMMAND miravelle_tests)

@@ -24,9 +24,19 @@ Window::Window(const WindowConfig& config)
 #ifndef NDEBUG
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);
 #endif
+    if (config.msaaSamples > 0) {
+        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);
+        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, config.msaaSamples);
+    }
 
     const SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
     m_window = SDL_CreateWindow(config.title.c_str(), config.width, config.height, flags);
+    if (!m_window && config.msaaSamples > 0) {
+        MV_WARN("Window with {}x anti-aliasing failed ({}); retrying without it", config.msaaSamples, SDL_GetError());
+        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0);
+        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 0);
+        m_window = SDL_CreateWindow(config.title.c_str(), config.width, config.height, flags);
+    }
     if (!m_window) {
         const std::string error = SDL_GetError();
         SDL_Quit();
@@ -89,6 +99,20 @@ bool Window::PollEvent(SDL_Event& event)
 void Window::SwapBuffers()
 {
     SDL_GL_SwapWindow(m_window);
+}
+
+void Window::SetMouseCaptured(bool captured)
+{
+    if (SDL_SetWindowRelativeMouseMode(m_window, captured)) {
+        m_mouseCaptured = captured;
+    } else {
+        MV_WARN("Could not change mouse capture: {}", SDL_GetError());
+    }
+}
+
+void Window::SetTitle(const std::string& title)
+{
+    SDL_SetWindowTitle(m_window, title.c_str());
 }
 
 void Window::UpdatePixelSize()

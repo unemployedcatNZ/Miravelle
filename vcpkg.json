@@ -6,6 +6,7 @@
   "dependencies": [
     "sdl3",
     "glad",
+    "glm",
     "spdlog"
   ]
 }

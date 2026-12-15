@@ -1,0 +1,210 @@
+#include "TutorialTerrain.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <iterator>
+
+namespace mv::tutorial {
+
+const Crater kCraters[8] = {
+    {-20.0f, -60.0f, 5.0f}, {25.0f, -55.0f, 4.0f}, {-48.0f, -22.0f, 6.0f}, {52.0f, -12.0f, 4.5f},
+    {12.0f, -96.0f, 5.0f},  {-62.0f, -72.0f, 4.0f}, {40.0f, -80.0f, 3.5f},  {-38.0f, 12.0f, 3.0f},
+};
+
+namespace {
+
+float Smoothstep(float edge0, float edge1, float x)
+{
+    const float t = std::clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
+
+float Hash(int x, int z)
+{
+    std::uint32_t h = static_cast<std::uint32_t>(x) * 374761393u + static_cast<std::uint32_t>(z) * 668265263u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    h ^= h >> 16;
+    return static_cast<float>(h) / 4294967295.0f;
+}
+
+float ValueNoise(float x, float z)
+{
+    const float fx = std::floor(x);
+    const float fz = std::floor(z);
+    const int ix = static_cast<int>(fx);
+    const int iz = static_cast<int>(fz);
+    float tx = x - fx;
+    float tz = z - fz;
+    tx = tx * tx * (3.0f - 2.0f * tx);
+    tz = tz * tz * (3.0f - 2.0f * tz);
+    const float a = Hash(ix, iz);
+    const float b = Hash(ix + 1, iz);
+    const float c = Hash(ix, iz + 1);
+    const float d = Hash(ix + 1, iz + 1);
+    return glm::mix(glm::mix(a, b, tx), glm::mix(c, d, tx), tz);
+}
+
+// Village lanes, as connected points. The first one leaves the main road west of the gate.
+const glm::vec2 kLaneMain[] = {{-3.0f, -58.0f}, {-55.0f, -50.0f}, {-95.0f, -44.0f}, {-118.0f, -42.0f}, {-155.0f, -33.0f}, {-215.0f, -18.0f}};
+const glm::vec2 kLaneNorth[] = {{-118.0f, -42.0f}, {-121.0f, -18.0f}, {-128.0f, 0.0f}};
+const glm::vec2 kLaneSouth[] = {{-118.0f, -42.0f}, {-113.0f, -66.0f}, {-108.0f, -92.0f}};
+
+float SegmentDistance(glm::vec2 p, glm::vec2 a, glm::vec2 b)
+{
+    const glm::vec2 ab = b - a;
+    const float t = std::clamp(glm::dot(p - a, ab) / glm::dot(ab, ab), 0.0f, 1.0f);
+    return glm::length(p - (a + ab * t));
+}
+
+template <std::size_t N>
+float PolylineDistance(glm::vec2 p, const glm::vec2 (&points)[N])
+{
+    float best = 1e9f;
+    for (std::size_t i = 0; i + 1 < N; ++i) {
+        best = std::min(best, SegmentDistance(p, points[i], points[i + 1]));
+    }
+    return best;
+}
+
+float LaneDistance(float x, float z)
+{
+    const glm::vec2 p(x, z);
+    // Small wobble so lanes don't look ruler-straight.
+    const float wobble = (Fbm(x * 0.05f, z * 0.05f, 2) - 0.5f) * 3.0f;
+    return std::min({PolylineDistance(p, kLaneMain), PolylineDistance(p, kLaneNorth), PolylineDistance(p, kLaneSouth)}) + wobble;
+}
+
+float MainRoadDistance(float x, float z)
+{
+    if (z > -32.0f) {
+        return 1e9f;
+    }
+    return std::abs(x - RoadCenterX(z));
+}
+
+} // namespace
+
+float Fbm(float x, float z, int octaves)
+{
+    float sum = 0.0f;
+    float amp = 0.5f;
+    float norm = 0.0f;
+    for (int i = 0; i < octaves; ++i) {
+        sum += ValueNoise(x, z) * amp;
+        norm += amp;
+        x = x * 2.03f + 17.1f;
+        z = z * 2.03f - 9.7f;
+        amp *= 0.5f;
+    }
+    return sum / norm;
+}
+
+float RoadCenterX(float z) { return std::sin(z * 0.021f) * 7.0f; }
+
+float RoadDistance(float x, float z) { return std::min(MainRoadDistance(x, z), LaneDistance(x, z)); }
+
+bool InCourtyard(float x, float z) { return std::abs(x) < 29.0f && std::abs(z) < 29.0f; }
+
+float CliffDistance(float x, float z)
+{
+    const float e1 = 50.0f - z;
+    const float e2 = 100.0f - x;
+    const float k = 14.0f;
+    const float h = std::clamp(0.5f + 0.5f * (e2 - e1) / k, 0.0f, 1.0f);
+    float e = glm::mix(e2, e1, h) - k * h * (1.0f - h);
+    e += (Fbm(x * 0.025f + 5.0f, z * 0.025f, 3) - 0.5f) * 14.0f;
+    return e;
+}
+
+float TerrainHeight(float x, float z)
+{
+    const float r = std::max(std::abs(x), std::abs(z));
+    float h = (Fbm(x * 0.012f, z * 0.012f, 4) - 0.5f) * 7.0f + (Fbm(x * 0.06f, z * 0.06f, 2) - 0.5f) * 1.2f;
+
+    // Distant hills to the south and west, hidden in the haze.
+    const float far = Smoothstep(160.0f, 400.0f, std::sqrt(x * x + z * z));
+    h += far * Fbm(x * 0.006f + 17.0f, z * 0.006f - 3.0f, 4) * 55.0f;
+
+    // The castle sits on levelled ground.
+    h *= Smoothstep(40.0f, 85.0f, r);
+
+    // The village was built on gentler ground.
+    const float village = glm::length(glm::vec2(x, z) - kVillageCenter);
+    h *= glm::mix(0.3f, 1.0f, Smoothstep(25.0f, 65.0f, village));
+
+    // Roads are worn slightly into the ground.
+    const float road = RoadDistance(x, z);
+    h -= 0.3f * (1.0f - Smoothstep(2.0f, 4.5f, road)) * Smoothstep(36.0f, 42.0f, r);
+
+    // Siege craters.
+    for (const Crater& c : kCraters) {
+        const float d = std::sqrt((x - c.x) * (x - c.x) + (z - c.z) * (z - c.z)) / c.radius;
+        if (d < 1.3f) {
+            h -= 1.4f * std::max(0.0f, 1.0f - d * d);                   // bowl
+            h += 0.35f * std::exp(-((d - 1.0f) * (d - 1.0f)) * 25.0f); // rim
+        }
+    }
+
+    // Cliffs dropping into the sea.
+    const float e = CliffDistance(x, z);
+    h = glm::mix(h, -70.0f, Smoothstep(4.0f, -5.0f, e));
+    return h;
+}
+
+glm::vec4 TerrainColor(const glm::vec3& p, const glm::vec3& normal)
+{
+    const float x = p.x, y = p.y, z = p.z;
+    const float slope = 1.0f - normal.y;
+
+    const float n1 = Fbm(x * 0.05f, z * 0.05f, 3);
+    const float n2 = Fbm(x * 0.3f + 40.0f, z * 0.3f, 2);
+
+    const glm::vec3 deadGrass{0.15f, 0.14f, 0.075f};
+    const glm::vec3 grass{0.075f, 0.11f, 0.04f};
+    const glm::vec3 lushGrass{0.06f, 0.10f, 0.035f};
+    const glm::vec3 dirt{0.19f, 0.15f, 0.10f};
+    const glm::vec3 mud{0.11f, 0.09f, 0.07f};
+    const glm::vec3 ash{0.055f, 0.05f, 0.045f};
+    const glm::vec3 rock{0.23f, 0.22f, 0.21f};
+
+    // The battle scorched the land near the castle; further out, life goes on.
+    const float dist = std::sqrt(x * x + z * z);
+    const float life = Smoothstep(70.0f, 170.0f, dist);
+    glm::vec3 c = glm::mix(deadGrass, dirt, Smoothstep(0.35f, 0.7f, n1));
+    c = glm::mix(c, glm::mix(grass, lushGrass, n2), life * (0.7f + 0.3f * n1));
+    c = glm::mix(c, dirt * 0.9f, Smoothstep(0.62f, 0.8f, n1) * 0.6f); // bare patches
+
+    if (InCourtyard(x, z)) {
+        c = glm::mix(glm::vec3(0.16f, 0.145f, 0.125f), mud, n2 * 0.7f); // trampled flagstones and mud
+    }
+
+    // Village ground: trodden earth around the houses.
+    const float village = glm::length(glm::vec2(x, z) - kVillageCenter);
+    c = glm::mix(c, glm::mix(dirt, grass, n2 * 0.8f), (1.0f - Smoothstep(10.0f, 28.0f, village)) * 0.6f);
+
+    const float road = RoadDistance(x, z);
+    c = glm::mix(c, glm::mix(dirt * 1.1f, mud, n2 * 0.6f), 1.0f - Smoothstep(2.5f, 4.0f, road));
+
+    // Burnt ground, heavier near the castle (and a few raided spots in the village).
+    const float burnNoise = Smoothstep(0.55f, 0.75f, Fbm(x * 0.04f + 3.0f, z * 0.04f + 8.0f, 3));
+    const float burn = burnNoise * std::max(1.0f - Smoothstep(60.0f, 140.0f, dist), 0.5f * (1.0f - Smoothstep(15.0f, 40.0f, village)));
+    c = glm::mix(c, ash, burn * 0.85f);
+
+    for (const Crater& cr : kCraters) {
+        const float d = std::sqrt((x - cr.x) * (x - cr.x) + (z - cr.z) * (z - cr.z)) / cr.radius;
+        c = glm::mix(c, ash * 0.8f, (1.0f - Smoothstep(0.6f, 1.4f, d)) * 0.9f);
+    }
+
+    // Steep ground is bare rock; banded layers in the cliff face.
+    const float band = 0.85f + 0.3f * Fbm(y * 0.35f, x * 0.02f + z * 0.02f, 2);
+    c = glm::mix(c, rock * band, Smoothstep(0.25f, 0.5f, slope));
+
+    // Wet, dark rock near the waterline.
+    c *= glm::mix(0.45f, 1.0f, Smoothstep(kSeaLevel - 2.0f, kSeaLevel + 6.0f, y));
+
+    c *= 0.88f + 0.24f * n2;
+    return glm::vec4(c, 1.0f);
+}
+
+} // namespace mv::tutorial

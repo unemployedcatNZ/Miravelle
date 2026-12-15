@@ -15,3 +15,6 @@ add_subdirectory(shared)   # code used by both client and server
 add_subdirectory(engine)   # our custom engine (window, rendering, input)
 add_subdirectory(client)   # the game players download
 add_subdirectory(server)   # the authoritative world server
+
+enable_testing()
+add_subdirectory(tests)    # automated tests (run: build/<preset>/bin/miravelle_tests.exe)

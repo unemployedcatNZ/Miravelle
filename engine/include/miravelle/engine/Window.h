@@ -13,6 +13,7 @@ struct WindowConfig {
     int width = 1280;
     int height = 720;
     bool vsync = true;
+    int msaaSamples = 4; // anti-aliasing; 0 to disable
 };
 
 // An OS window with an OpenGL 4.6 core context.
@@ -33,6 +34,13 @@ public:
     // Size of the drawable area in pixels (can differ from window size on high-DPI screens).
     int PixelWidth() const { return m_pixelWidth; }
     int PixelHeight() const { return m_pixelHeight; }
+    float AspectRatio() const { return m_pixelHeight > 0 ? static_cast<float>(m_pixelWidth) / static_cast<float>(m_pixelHeight) : 1.0f; }
+
+    // Hides the cursor and reports raw mouse movement (for mouse-look).
+    void SetMouseCaptured(bool captured);
+    bool IsMouseCaptured() const { return m_mouseCaptured; }
+
+    void SetTitle(const std::string& title);
 
 private:
     void UpdatePixelSize();
@@ -41,6 +49,7 @@ private:
     SDL_GLContextState* m_glContext = nullptr;
     int m_pixelWidth = 0;
     int m_pixelHeight = 0;
+    bool m_mouseCaptured = false;
 };
 
 } // namespace mv

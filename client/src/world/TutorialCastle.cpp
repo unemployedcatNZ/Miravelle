@@ -1,0 +1,568 @@
+#include "TutorialCastle.h"
+
+#include "world/TutorialTerrain.h"
+
+#include "miravelle/shared/Log.h"
+
+#include <glm/gtc/constants.hpp>
+
+#include <algorithm>
+#include <cmath>
+
+namespace mv {
+
+using namespace tutorial;
+
+namespace {
+
+constexpr float kPi = glm::pi<float>();
+
+float Ground(float x, float z) { return TerrainHeight(x, z); }
+
+// Places that must stay clear of trees, bushes and grass (buildings, the square, fields).
+struct Clearing {
+    glm::vec2 center;
+    float radius;
+};
+
+bool IsClear(const std::vector<Clearing>& clearings, float x, float z, float margin)
+{
+    for (const Clearing& c : clearings) {
+        const glm::vec2 d = glm::vec2(x, z) - c.center;
+        if (glm::dot(d, d) < (c.radius + margin) * (c.radius + margin)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// =============================================================================================
+// Terrain, sea and cliffs
+// =============================================================================================
+
+void BuildTerrainAndSea(PropBuilder& b)
+{
+    b.Mesh().AddHeightGrid({-kWorldHalfSize, -kWorldHalfSize}, {kWorldHalfSize, kWorldHalfSize}, 336, 336, TerrainHeight, TerrainColor);
+
+    // The sea beyond the cliffs.
+    b.Mesh().AddBox(glm::vec3(0.0f, kSeaLevel - 1.0f, 0.0f), glm::vec3(3000.0f, 2.0f, 3000.0f), glm::vec4(0.018f, 0.04f, 0.055f, 1.0f));
+
+    // Sea stacks at the foot of the cliffs.
+    const glm::vec2 stacks[] = {{30.0f, 85.0f}, {-40.0f, 95.0f}, {125.0f, 30.0f}, {140.0f, -40.0f}, {115.0f, 75.0f}, {-90.0f, 80.0f}};
+    for (const glm::vec2& s : stacks) {
+        const float h = b.R(25.0f, 45.0f);
+        const float w = b.R(6.0f, 12.0f);
+        b.Mesh().AddBox(Transform(glm::vec3(s.x, kSeaLevel + h * 0.5f - 4.0f, s.y), glm::vec3(w, h, w * b.R(0.7f, 1.2f)), b.R(0, kPi)),
+            glm::vec4(0.2f, 0.19f, 0.18f, 1.0f));
+        b.Mesh().AddBox(Transform(glm::vec3(s.x + b.R(-2, 2), kSeaLevel + h - 3.0f, s.y + b.R(-2, 2)), glm::vec3(w * 0.7f, 4.0f, w * 0.6f), b.R(0, kPi), b.R(-0.2f, 0.2f)),
+            glm::vec4(0.22f, 0.21f, 0.2f, 1.0f));
+    }
+}
+
+// =============================================================================================
+// The castle
+// =============================================================================================
+
+void BuildCurtainWalls(PropBuilder& b)
+{
+    using Breach = PropBuilder::Breach;
+    constexpr float H = 9.5f;  // wall height
+    constexpr float T = 3.0f;  // wall thickness
+    constexpr float S = 30.0f; // half-size of the square
+
+    // South wall, either side of the gatehouse. The western half took catapult hits.
+    b.Wall({-26.0f, -S}, {-5.0f, -S}, T, H, {0, -1}, {Breach{0.25f, 0.6f, 5.0f, 7.0f}});
+    b.Wall({5.0f, -S}, {26.0f, -S}, T, H, {0, -1});
+    // East wall: the great breach where the attackers broke in.
+    b.Wall({S, -26.0f}, {S, 26.0f}, T, H, {1, 0}, {Breach{0.33f, 0.6f, 0.0f, 2.2f}});
+    // North wall, at the cliff edge. Part of it has fallen toward the sea.
+    b.Wall({-26.0f, S}, {26.0f, S}, T, H, {0, 1}, {Breach{0.6f, 0.82f, 1.5f, 4.5f}});
+    // West wall: mostly intact.
+    b.Wall({-S, -26.0f}, {-S, 26.0f}, T, H, {-1, 0}, {Breach{0.62f, 0.72f, 6.0f, 7.5f}});
+
+    using Roof = PropBuilder::Roof;
+    b.Tower({-S, -S}, 5.5f, 16.0f, 0.0f, Roof::Slate);
+    b.Tower({-S, S}, 5.5f, 15.0f, 0.0f, Roof::Burned, 0.35f);
+    b.Tower({S, S}, 5.5f, 14.0f, 0.75f, Roof::None, 0.4f); // collapsed
+    b.Tower({S, -S}, 5.5f, 14.5f, 0.2f, Roof::None, 0.25f);
+
+    // Rubble from the breaches and the collapsed tower, spilling both ways.
+    b.RubblePile({S - 4.0f, 0.0f, -1.0f}, 6.0f, 70, 0.4f);
+    b.RubblePile({S + 5.0f, 0.0f, 0.0f}, 7.0f, 80, 0.4f);
+    b.RubblePile({S - 5.0f, 0.0f, S - 5.0f}, 6.0f, 60, 0.5f);
+    b.RubblePile({S + 4.0f, 0.0f, S + 5.0f}, 5.0f, 50, 0.5f);
+    b.RubblePile({10.0f, 0.0f, S + 4.0f}, 5.0f, 45, 0.3f);
+    b.RubblePile({-15.0f, 0.0f, -S - 3.0f}, 3.5f, 30, 0.3f);
+
+    // The tower fire burns on the top floor of the north-west tower.
+    b.Fire({-30.0f, 14.9f, 30.0f}, 1.3f, 22.0f);
+}
+
+void BuildGatehouse(PropBuilder& b)
+{
+    constexpr float z = -30.0f;
+    for (int side = -1; side <= 1; side += 2) {
+        const float x = 7.5f * static_cast<float>(side);
+        b.SolidBox(glm::vec3(x, 6.0f, z), glm::vec3(5.0f, 14.0f, 8.0f), b.StoneColor(0.25f));
+        for (int i = 0; i < 3; ++i) {
+            const float mx = x - 1.7f + 1.7f * static_cast<float>(i);
+            b.Mesh().AddBox(glm::vec3(mx, 13.7f, z - 3.6f), glm::vec3(1.0f, 1.4f, 0.8f), b.StoneColor(0.2f));
+        }
+    }
+    // Arch over the passage, cracked and sagging.
+    b.Mesh().AddBox(Transform(glm::vec3(0.0f, 9.6f, z), glm::vec3(10.0f, 3.2f, 7.0f), 0.0f, 0.0f, 0.03f), b.StoneColor(0.35f));
+    b.Mesh().AddBox(glm::vec3(0.0f, 7.7f, z - 3.0f), glm::vec3(10.0f, 0.6f, 1.0f), b.StoneColor(0.5f));
+
+    // The gate: one door torn off and lying in the mud, the other hanging from a hinge.
+    b.Mesh().AddBox(Transform(glm::vec3(-1.8f, 0.22f, -37.0f), glm::vec3(3.8f, 0.3f, 6.6f), 0.25f), b.WoodColor(0.8f));
+    b.Collision().AddBox(glm::vec3(-1.8f, 0.22f, -37.0f), glm::vec3(3.8f, 0.3f, 6.6f), 0.25f);
+    b.SolidBox(glm::vec3(3.4f, 3.3f, -33.6f), glm::vec3(0.3f, 6.6f, 3.6f), b.WoodColor(0.6f), 0.6f);
+    b.Fire({-1.5f, 0.35f, -37.5f}, 0.9f, 14.0f);
+
+    // Battering ram abandoned in the gateway.
+    b.Log({-2.5f, 0.55f, -42.0f}, {1.5f, 0.6f, -34.5f}, 0.45f, b.WoodColor(0.4f), 10);
+    b.Mesh().AddCone(PropBuilder::Between({1.5f, 0.6f, -34.5f}, {2.0f, 0.62f, -33.6f}, 0.95f, 0.95f), 8, glm::vec4(0.12f, 0.12f, 0.13f, 1.0f));
+}
+
+void BuildKeep(PropBuilder& b)
+{
+    using Breach = PropBuilder::Breach;
+    constexpr float H = 17.0f;
+    constexpr float T = 2.2f;
+    constexpr float x0 = -11.0f, x1 = 11.0f, z0 = 8.0f, z1 = 24.0f;
+
+    b.Wall({x0, z0}, {-1.8f, z0}, T, H, {0, -1}, {}, true, 0.35f);
+    b.Wall({1.8f, z0}, {x1, z0}, T, H, {0, -1}, {Breach{0.55f, 1.0f, 8.0f, 13.0f}}, true, 0.35f);
+    b.Wall({x1, z0}, {x1, z1}, T, H, {1, 0}, {Breach{0.0f, 0.7f, 6.0f, 12.0f}}, true, 0.4f);
+    b.Wall({x0, z1}, {x1, z1}, T, H, {0, 1}, {Breach{0.6f, 1.0f, 9.0f, 14.0f}}, true, 0.35f);
+    b.Wall({x0, z0}, {x0, z1}, T, H, {-1, 0}, {}, true, 0.3f);
+
+    // Wall above the doorway, and its lintel.
+    b.Mesh().AddBox(glm::vec3(0.0f, (5.2f + 15.5f) * 0.5f, z0), glm::vec3(3.8f, 15.5f - 5.2f, T), b.StoneColor(0.5f));
+    b.Mesh().AddBox(glm::vec3(0.0f, 5.0f, z0 - 0.2f), glm::vec3(4.4f, 0.5f, T + 0.4f), b.StoneColor(0.6f));
+
+    // Step up to the door, and the floor.
+    b.SolidBox(glm::vec3(0.0f, 0.15f, z0 - 2.2f), glm::vec3(5.0f, 0.3f, 2.0f), b.StoneColor(0.2f));
+    b.SolidBox(glm::vec3(0.0f, 0.06f, (z0 + z1) * 0.5f), glm::vec3(x1 - x0 - 1.0f, 0.12f, z1 - z0 - 1.0f), glm::vec4(glm::vec3(0.30f, 0.29f, 0.27f) * 0.55f, 1.0f));
+
+    // The roof burned and fell in: blackened beams lying across the hall and leaning on walls.
+    for (int i = 0; i < 9; ++i) {
+        const float z = b.R(z0 + 1.5f, z1 - 1.5f);
+        if (b.Chance(0.4f)) {
+            b.Log({x0 + 1.0f, b.R(8.0f, 15.0f), z}, {b.R(-2.0f, 4.0f), 0.2f, z + b.R(-3.0f, 3.0f)}, 0.25f, b.WoodColor(1.0f));
+        } else {
+            b.Log({b.R(-9.0f, -4.0f), 0.25f, z}, {b.R(3.0f, 9.0f), 0.25f, z + b.R(-4.0f, 4.0f)}, 0.25f, b.WoodColor(1.0f));
+        }
+    }
+    for (float x = -8.0f; x <= 4.0f; x += 4.0f) {
+        b.Beam({x, H - 0.8f, z0 + 0.5f}, {x + b.R(-0.5f, 0.5f), H - 0.8f, z1 - 0.5f}, 0.4f, b.WoodColor(1.0f));
+    }
+    b.RubblePile({7.0f, 0.0f, 13.0f}, 4.0f, 45, 0.6f);
+    b.RubblePile({13.5f, 0.0f, 15.0f}, 4.0f, 40, 0.5f);
+    b.Fire({-3.0f, 0.15f, 17.0f}, 1.5f, 20.0f);
+}
+
+void BuildCourtyard(PropBuilder& b)
+{
+    b.Well({-8.0f, 0.0f, -6.0f});
+
+    // Supply carts: one burning, one abandoned.
+    b.Cart({-14.0f, 0.0f, -18.0f}, 0.4f, 0.9f, true);
+    b.Fire({-14.0f, 0.5f, -18.0f}, 1.1f, 15.0f);
+    b.Cart({16.0f, 0.0f, -20.0f}, -0.9f, 0.15f, false);
+    b.Crate({18.5f, 0.0f, -17.0f}, 1.1f);
+    b.Crate({19.3f, 0.0f, -18.4f}, 0.9f);
+
+    // Barrels and stores along the west wall.
+    for (int i = 0; i < 8; ++i) {
+        b.Barrel({-25.5f + b.R(-0.8f, 0.8f), 0.0f, -8.0f + static_cast<float>(i) * 1.1f}, b.Chance(0.3f), b.Chance(0.3f) ? 0.7f : 0.0f);
+    }
+    for (int i = 0; i < 5; ++i) {
+        b.Crate({-24.0f + b.R(-1.0f, 1.0f), 0.0f, 3.0f + static_cast<float>(i) * 1.3f}, b.R(0.8f, 1.2f), b.R(0.0f, 0.6f));
+    }
+
+    // Smouldering debris in the middle of the yard.
+    b.Fire({10.0f, 0.1f, -8.0f}, 0.7f, 11.0f);
+    b.Fire({26.0f, 1.0f, -1.0f}, 0.8f, 12.0f);
+
+    // Fallen defenders' gear.
+    for (int i = 0; i < 14; ++i) {
+        const glm::vec3 p(b.R(-20.0f, 22.0f), 0.0f, b.R(-24.0f, 2.0f));
+        if (b.Chance(0.5f)) {
+            b.Shield(p);
+        } else {
+            b.Spear(p);
+        }
+    }
+
+    // Torn banners on the inside of the south wall.
+    b.Banner({-20.0f, 9.3f, -28.4f}, 4.5f, 0.0f, 0.0f);
+    b.Banner({-12.0f, 9.3f, -28.4f}, 2.2f, 0.0f, 0.6f);
+    b.Banner({16.0f, 9.3f, -28.4f}, 4.2f, 0.0f, 0.1f);
+
+    for (int i = 0; i < 14; ++i) {
+        b.ScorchMark(b.R(-25.0f, 25.0f), b.R(-25.0f, 5.0f), b.R(0.8f, 2.0f));
+    }
+}
+
+void BuildBattlefield(PropBuilder& b)
+{
+    // Siege ladders still against the south wall.
+    b.Ladder({-18.0f, 0.0f, -34.5f}, {-18.5f, 9.8f, -31.4f}, 0.9f, 0.3f);
+    b.Ladder({20.0f, 0.0f, -34.8f}, {19.6f, 9.6f, -31.4f}, 0.9f, 0.7f);
+    b.Ladder({-10.5f, 0.0f, -36.0f}, {-13.0f, 0.4f, -42.0f}, 0.9f, 0.5f); // knocked down
+
+    // Arrows in the ground before the gate and stuck in the wall.
+    for (int i = 0; i < 90; ++i) {
+        const float x = b.R(-22.0f, 22.0f);
+        const float z = b.R(-58.0f, -33.0f);
+        b.Arrow({x, Ground(x, z) - 0.15f, z}, glm::vec3(b.R(-0.3f, 0.3f), -1.0f, b.R(0.3f, 0.9f)));
+    }
+    for (int i = 0; i < 40; ++i) {
+        const glm::vec3 tip(b.R(-25.0f, 25.0f), b.R(1.0f, 8.5f), -31.4f);
+        if (std::abs(tip.x) < 5.0f) {
+            continue;
+        }
+        b.Arrow(tip, glm::vec3(b.R(-0.3f, 0.3f), b.R(-0.4f, 0.1f), 1.0f));
+    }
+
+    // Banners hanging on the outer face of the gatehouse.
+    b.Banner({-7.5f, 12.5f, -34.1f}, 5.5f, 0.0f, 0.15f);
+    b.Banner({7.5f, 12.5f, -34.1f}, 3.0f, 0.0f, 0.5f);
+
+    // Siege line of sharpened stakes across the approach, broken where roads pass.
+    for (float x = -70.0f; x <= 70.0f; x += 1.3f) {
+        const float z = -72.0f + 0.004f * x * x + b.R(-0.4f, 0.4f);
+        if (RoadDistance(x, z) < 6.0f || b.Chance(0.15f)) {
+            continue;
+        }
+        b.Stake({x, Ground(x, z), z}, glm::vec3(b.R(-0.15f, 0.15f), 0.0f, b.R(0.45f, 0.7f)), b.R(1.8f, 2.6f), b.R(0.35f, 1.0f));
+    }
+
+    // Wrecked catapult.
+    {
+        const glm::vec3 p(-26.0f, Ground(-26.0f, -86.0f), -86.0f);
+        const glm::vec4 wood = b.WoodColor(0.85f);
+        b.Mesh().AddBox(Transform(p + glm::vec3(-1.4f, 0.8f, 0.0f), glm::vec3(0.4f, 0.4f, 6.0f), 0.0f, 0.0f, 0.1f), wood);
+        b.Mesh().AddBox(Transform(p + glm::vec3(1.4f, 0.6f, 0.0f), glm::vec3(0.4f, 0.4f, 6.0f), 0.0f, 0.0f, 0.1f), wood);
+        for (float z : {-2.6f, 0.0f, 2.6f}) {
+            b.Mesh().AddBox(p + glm::vec3(0.0f, 0.75f, z), glm::vec3(3.2f, 0.3f, 0.3f), wood);
+        }
+        b.Beam(p + glm::vec3(-1.4f, 0.8f, -1.0f), p + glm::vec3(-0.2f, 4.0f, 0.2f), 0.35f, wood);
+        b.Beam(p + glm::vec3(1.4f, 0.6f, -1.0f), p + glm::vec3(0.2f, 3.1f, 0.0f), 0.35f, wood); // snapped
+        b.Beam(p + glm::vec3(0.0f, 0.3f, 3.0f), p + glm::vec3(0.8f, 1.6f, -5.0f), 0.4f, wood);  // fallen throwing arm
+        for (int i = 0; i < 3; ++i) {
+            const float zx = i < 2 ? -2.0f : 2.0f;
+            const float side = i == 1 ? 1.0f : -1.0f;
+            b.Mesh().AddCylinder(Transform(p + glm::vec3(1.75f * side, 0.6f, zx), glm::vec3(1.3f, 0.2f, 1.3f), 0.0f, 0.0f, kPi * 0.5f), 12, wood);
+        }
+        b.Collision().AddBox(p + glm::vec3(0.0f, 1.0f, 0.0f), glm::vec3(3.6f, 2.0f, 6.2f));
+        b.Fire(p + glm::vec3(0.3f, 0.6f, 0.5f), 1.2f, 16.0f);
+        b.Rock(p + glm::vec3(4.0f, 0.5f, 3.0f), 1.3f, 0.0f, true); // unused shot
+        b.Rock(p + glm::vec3(4.8f, 0.4f, 1.6f), 1.1f, 0.0f, true);
+    }
+
+    // Ruined siege camp along the road further south.
+    for (int i = 0; i < 11; ++i) {
+        const float z = b.R(-140.0f, -100.0f);
+        const float side = b.Chance(0.5f) ? -1.0f : 1.0f;
+        const float x = RoadCenterX(z) + side * b.R(8.0f, 30.0f);
+        if (RoadDistance(x, z) < 5.0f) {
+            continue;
+        }
+        b.Tent({x, Ground(x, z), z}, b.Chance(0.45f), b.Chance(0.4f) ? b.R(0.5f, 0.9f) : 0.0f);
+    }
+    {
+        const float x = RoadCenterX(-108.0f) + 12.0f;
+        b.Fire({x, Ground(x, -108.0f) + 0.05f, -108.0f}, 0.9f, 14.0f);
+    }
+
+    // Dead, burnt trees on the battlefield.
+    for (int i = 0; i < 40; ++i) {
+        const float x = b.R(-90.0f, 90.0f);
+        const float z = b.R(-150.0f, 40.0f);
+        if (std::max(std::abs(x), std::abs(z)) < 48.0f || RoadDistance(x, z) < 7.0f || CliffDistance(x, z) < 8.0f) {
+            continue;
+        }
+        b.DeadTree({x, Ground(x, z), z});
+    }
+
+    // Loose rocks along the cliff edge.
+    for (int i = 0; i < 120; ++i) {
+        const float x = b.R(-150.0f, 140.0f);
+        const float z = b.R(-150.0f, 90.0f);
+        const float e = CliffDistance(x, z);
+        if (e > 1.0f && e < 7.0f) {
+            const float size = b.R(0.5f, 2.0f);
+            b.Rock({x, Ground(x, z) + 0.2f, z}, size, 0.0f, size > 1.2f);
+        }
+    }
+
+    for (const Crater& c : kCraters) {
+        b.RubblePile({c.x, Ground(c.x, c.z) - 0.6f, c.z}, c.radius * 0.6f, 8, 0.6f);
+    }
+}
+
+// =============================================================================================
+// The abandoned village
+// =============================================================================================
+
+// Lowest ground under a rectangle, so buildings never float.
+float BaseHeight(glm::vec2 c, float w, float d, float yaw)
+{
+    float lowest = Ground(c.x, c.y);
+    const float cs = std::cos(yaw), sn = std::sin(yaw);
+    for (float sx : {-0.5f, 0.5f}) {
+        for (float sz : {-0.5f, 0.5f}) {
+            const float lx = sx * w, lz = sz * d;
+            lowest = std::min(lowest, Ground(c.x + lx * cs + lz * sn, c.y - lx * sn + lz * cs));
+        }
+    }
+    return lowest;
+}
+
+// Yaw so a building's door (local +Z) faces the given direction.
+float FacingYaw(glm::vec2 dir) { return std::atan2(dir.x, dir.y); }
+
+void BuildVillage(PropBuilder& b, std::vector<Clearing>& clearings)
+{
+    using State = PropBuilder::HouseState;
+    struct HouseSpot {
+        glm::vec2 pos;
+        glm::vec2 facing;
+        float w, d;
+        State state;
+    };
+    const glm::vec2 N{0, 1}, S{0, -1}, E{1, 0}, W{-1, 0};
+    const HouseSpot houses[] = {
+        {{-92.0f, -57.0f}, N, 6.0f, 8.0f, State::Intact},
+        {{-100.0f, -31.0f}, S, 5.5f, 7.5f, State::Burned},
+        {{-106.0f, -58.0f}, N, 6.0f, 9.0f, State::Collapsed},
+        {{-131.0f, -54.0f}, N, 6.5f, 8.0f, State::Intact},
+        {{-138.0f, -23.0f}, S, 6.0f, 8.0f, State::Burned},
+        {{-148.0f, -48.0f}, N, 5.5f, 7.0f, State::Intact},
+        {{-162.0f, -18.0f}, S, 6.0f, 8.0f, State::Collapsed},
+        {{-107.0f, -16.0f}, W, 6.0f, 8.0f, State::Intact},
+        {{-136.0f, -5.0f}, E, 5.5f, 7.0f, State::Burned},
+        {{-100.0f, -76.0f}, W, 6.0f, 8.0f, State::Intact},
+        {{-125.0f, -80.0f}, E, 5.5f, 7.5f, State::Burned},
+        {{-175.0f, -40.0f}, E, 6.0f, 8.5f, State::Intact},
+    };
+
+    for (const HouseSpot& h : houses) {
+        const float yaw = FacingYaw(h.facing);
+        const float base = BaseHeight(h.pos, h.w + 1.0f, h.d + 1.0f, yaw);
+        b.House({h.pos.x, base, h.pos.y}, yaw, h.w, h.d, h.state);
+        clearings.push_back({h.pos, std::max(h.w, h.d) * 0.75f + 1.5f});
+
+        // A woodpile or barrels beside most houses.
+        const glm::vec2 side = glm::vec2(h.facing.y, -h.facing.x) * (h.w * 0.5f + 1.4f);
+        const glm::vec2 p = h.pos + side;
+        if (b.Chance(0.5f)) {
+            b.Woodpile({p.x, Ground(p.x, p.y), p.y}, yaw);
+        } else {
+            b.Barrel({p.x, Ground(p.x, p.y), p.y}, b.Chance(0.3f));
+            b.Barrel({p.x + 0.9f, Ground(p.x + 0.9f, p.y + 0.4f), p.y + 0.4f}, false);
+        }
+    }
+
+    // Two houses are still smouldering.
+    b.Fire({-100.0f, BaseHeight({-100.0f, -31.0f}, 6.5f, 8.5f, 0.0f) + 0.2f, -31.5f}, 0.8f, 12.0f);
+    b.Fire({-136.5f, BaseHeight({-136.0f, -5.0f}, 6.5f, 8.0f, 0.0f) + 0.2f, -5.0f}, 0.7f, 11.0f);
+
+    // Garden fences behind some houses.
+    auto fenceRect = [&](glm::vec2 c, glm::vec2 half, float broken) {
+        const glm::vec2 corners[] = {c + glm::vec2(-half.x, -half.y), c + glm::vec2(half.x, -half.y), c + glm::vec2(half.x, half.y),
+            c + glm::vec2(-half.x, half.y)};
+        for (int i = 0; i < 4; ++i) {
+            const glm::vec2 a = corners[i], e = corners[(i + 1) % 4];
+            b.Fence({a.x, 0.0f, a.y}, {e.x, 0.0f, e.y}, broken);
+        }
+    };
+    fenceRect({-92.0f, -68.0f}, {5.0f, 3.5f}, 0.35f);
+    fenceRect({-131.0f, -65.0f}, {5.5f, 4.0f}, 0.5f);
+    fenceRect({-148.0f, -58.0f}, {4.5f, 3.5f}, 0.25f);
+
+    // The village square: a well and market stalls, abandoned mid-trade.
+    const glm::vec2 square = kVillageCenter;
+    b.Well({square.x - 4.0f, Ground(square.x - 4.0f, square.y - 7.0f), square.y - 7.0f});
+    b.MarketStall({square.x + 6.0f, Ground(square.x + 6.0f, square.y - 8.0f), square.y - 8.0f}, FacingYaw(N), false);
+    b.MarketStall({square.x - 9.0f, Ground(square.x - 9.0f, square.y + 7.0f), square.y + 7.0f}, FacingYaw(S), false);
+    b.MarketStall({square.x + 9.0f, Ground(square.x + 9.0f, square.y + 7.0f), square.y + 7.0f}, FacingYaw(S) + 0.3f, true);
+    clearings.push_back({square, 13.0f});
+    b.Cart({-142.0f, Ground(-142.0f, -36.0f), -36.0f}, 0.35f, 0.0f, false);
+    for (int i = 0; i < 6; ++i) {
+        const float x = square.x + b.R(-8.0f, 8.0f), z = square.y + b.R(-5.0f, 5.0f);
+        if (RoadDistance(x, z) > 1.5f) {
+            b.Crate({x, Ground(x, z), z}, b.R(0.6f, 0.9f), b.R(0.0f, 0.3f));
+        }
+    }
+
+    // Chapel and graveyard on the south-west edge of the village.
+    const glm::vec2 chapel{-152.0f, -66.0f};
+    b.Chapel({chapel.x, BaseHeight(chapel, 9.0f, 20.0f, 0.0f), chapel.y}, FacingYaw(N));
+    clearings.push_back({chapel + glm::vec2(0.0f, -1.5f), 12.0f});
+    const glm::vec2 graveyard{-170.0f, -66.0f};
+    for (int row = 0; row < 4; ++row) {
+        for (int col = 0; col < 5; ++col) {
+            if (b.Chance(0.2f)) continue;
+            const float x = graveyard.x - 4.0f + static_cast<float>(col) * 2.0f + b.R(-0.3f, 0.3f);
+            const float z = graveyard.y - 6.0f + static_cast<float>(row) * 3.2f + b.R(-0.3f, 0.3f);
+            b.Gravestone({x, Ground(x, z), z}, b.R(-0.15f, 0.15f));
+        }
+    }
+    fenceRect(graveyard, {6.5f, 8.5f}, 0.2f);
+    clearings.push_back({graveyard, 9.0f});
+
+    // Fields south of the village, with a scarecrow and haystacks.
+    b.CropRows({-128.0f, 0.0f, -112.0f}, 0.0f, 14.0f, 18.0f);
+    b.CropRows({-104.0f, 0.0f, -114.0f}, 0.15f, 12.0f, 16.0f);
+    fenceRect({-121.0f, -103.0f}, {8.0f, 10.0f}, 0.4f);
+    b.Scarecrow({-121.0f, Ground(-121.0f, -102.0f), -102.0f});
+    clearings.push_back({{-121.0f, -103.0f}, 12.0f});
+    clearings.push_back({{-97.0f, -106.0f}, 10.0f});
+    for (const glm::vec2 h : {glm::vec2(-108.0f, -95.0f), glm::vec2(-104.0f, -93.0f), glm::vec2(-135.0f, -96.0f)}) {
+        b.Haystack({h.x, Ground(h.x, h.y), h.y});
+        clearings.push_back({h, 2.5f});
+    }
+}
+
+// =============================================================================================
+// Woods, bushes, grass and boulders
+// =============================================================================================
+
+void BuildNature(PropBuilder& b, const std::vector<Clearing>& clearings)
+{
+    auto blocked = [&](float x, float z, float margin) {
+        return std::max(std::abs(x), std::abs(z)) < 58.0f || RoadDistance(x, z) < 4.5f + margin || CliffDistance(x, z) < 7.0f ||
+               !IsClear(clearings, x, z, margin);
+    };
+
+    // Woodland: dense to the west and south, thinning toward the battlefield.
+    int trees = 0;
+    for (int i = 0; i < 9000 && trees < 1600; ++i) {
+        const float x = b.R(-340.0f, 70.0f);
+        const float z = b.R(-340.0f, 40.0f);
+        if (blocked(x, z, 1.0f)) {
+            continue;
+        }
+        const float dist = std::sqrt(x * x + z * z);
+        const float patches = glm::smoothstep(0.38f, 0.62f, Fbm(x * 0.009f + 11.0f, z * 0.009f - 4.0f, 3));
+        const float woods = std::max(patches, glm::smoothstep(-160.0f, -230.0f, x) * 0.8f);
+        const float nearVillage = glm::length(glm::vec2(x, z) - kVillageCenter) < kVillageRadius ? 0.15f : 1.0f;
+        const float density = woods * glm::smoothstep(70.0f, 150.0f, dist) * nearVillage;
+        if (b.R(0.0f, 1.0f) > density) {
+            continue;
+        }
+        const glm::vec3 p(x, Ground(x, z), z);
+        if (Fbm(x * 0.012f + 50.0f, z * 0.012f, 2) > 0.52f) {
+            b.PineTree(p, b.R(7.0f, 15.0f));
+        } else {
+            b.BroadleafTree(p, b.R(6.0f, 11.0f));
+        }
+        ++trees;
+    }
+
+    // Orchard trees and a few old oaks around the village.
+    for (int i = 0; i < 24; ++i) {
+        const float a = b.R(0.0f, 2.0f * kPi);
+        const float r = b.R(18.0f, kVillageRadius);
+        const float x = kVillageCenter.x + std::cos(a) * r, z = kVillageCenter.y + std::sin(a) * r;
+        if (!blocked(x, z, 1.5f)) {
+            b.BroadleafTree({x, Ground(x, z), z}, b.R(5.0f, 9.0f));
+        }
+    }
+
+    // Bushes, grass and boulders scattered through the greener land.
+    for (int i = 0; i < 900; ++i) {
+        const float x = b.R(-300.0f, 60.0f), z = b.R(-300.0f, 40.0f);
+        if (!blocked(x, z, 0.5f) && glm::length(glm::vec2(x, z)) > 85.0f) {
+            b.Bush({x, Ground(x, z), z}, b.R(0.6f, 1.6f));
+        }
+    }
+    for (int i = 0; i < 9000; ++i) {
+        const float x = b.R(-260.0f, 60.0f), z = b.R(-260.0f, 40.0f);
+        const float dist = glm::length(glm::vec2(x, z));
+        if (dist < 80.0f || RoadDistance(x, z) < 2.5f || CliffDistance(x, z) < 5.0f || !IsClear(clearings, x, z, -1.0f)) {
+            continue;
+        }
+        if (b.R(0.0f, 1.0f) < glm::smoothstep(80.0f, 140.0f, dist) * (0.4f + 0.6f * Fbm(x * 0.05f, z * 0.05f, 2))) {
+            b.GrassTuft({x, Ground(x, z), z});
+        }
+    }
+    for (int i = 0; i < 140; ++i) {
+        const float x = b.R(-330.0f, 70.0f), z = b.R(-330.0f, 40.0f);
+        if (!blocked(x, z, 1.0f)) {
+            const float size = b.R(0.8f, 3.2f);
+            b.Rock({x, Ground(x, z) + size * 0.15f, z}, size, 0.0f, size > 1.2f);
+        }
+    }
+}
+
+// =============================================================================================
+// Lighting
+// =============================================================================================
+
+SceneLighting MakeLighting()
+{
+    // Late evening after the battle: a low, smoky sun in the west and a heavy haze.
+    SceneLighting l;
+    l.sunDirection = glm::normalize(glm::vec3(-0.85f, 0.22f, 0.25f));
+    l.sunColor = glm::vec3(1.25f, 0.62f, 0.32f);
+    l.skyAmbient = glm::vec3(0.13f, 0.12f, 0.15f);
+    l.groundAmbient = glm::vec3(0.05f, 0.04f, 0.035f);
+    l.skyZenith = glm::vec3(0.035f, 0.04f, 0.065f);
+    l.skyHorizon = glm::vec3(0.30f, 0.20f, 0.15f);
+    l.fogDensity = 0.0065f;
+    l.exposure = 0.95f;
+    l.shadowCenter = glm::vec3(0.0f);
+    l.shadowExtent = 70.0f;
+    return l;
+}
+
+} // namespace
+
+TutorialCastleScene BuildTutorialCastle()
+{
+    SceneLighting lighting = MakeLighting();
+    std::vector<FireLight> fires;
+    auto collision = std::make_unique<CollisionWorld>(TerrainHeight, glm::vec2(-kWorldHalfSize), glm::vec2(kWorldHalfSize));
+    PropBuilder builder(lighting, fires, *collision, 1337u);
+
+    BuildTerrainAndSea(builder);
+    BuildCurtainWalls(builder);
+    BuildGatehouse(builder);
+    BuildKeep(builder);
+    BuildCourtyard(builder);
+    BuildBattlefield(builder);
+
+    std::vector<Clearing> clearings;
+    BuildVillage(builder, clearings);
+    BuildNature(builder, clearings);
+
+    const std::size_t triangles = builder.Mesh().TriangleCount();
+    MV_INFO("Tutorial area built: {} triangles, {} vertices, {} fires, {} collision shapes", triangles, builder.Mesh().VertexCount(), fires.size(),
+        collision->ShapeCount());
+    if (lighting.pointLights.size() > static_cast<std::size_t>(Renderer::kMaxPointLights)) {
+        MV_WARN("{} fires but the renderer lights only {}", lighting.pointLights.size(), Renderer::kMaxPointLights);
+    }
+
+    TutorialCastleScene scene{builder.Mesh().Build(), lighting, fires, std::move(collision)};
+    const float z = -80.0f;
+    scene.spawnPosition = glm::vec3(RoadCenterX(z), Ground(RoadCenterX(z), z), z);
+    scene.spawnYawDegrees = 90.0f; // facing north, toward the castle gate
+    scene.triangleCount = triangles;
+    return scene;
+}
+
+void UpdateFireLights(TutorialCastleScene& scene, float timeSeconds)
+{
+    scene.lighting.time = timeSeconds;
+    for (const FireLight& fire : scene.fires) {
+        const float t = timeSeconds + fire.phase;
+        const float flicker = 0.82f + 0.12f * std::sin(t * 9.1f) + 0.07f * std::sin(t * 23.7f + 1.3f) + 0.05f * std::sin(t * 4.3f);
+        scene.lighting.pointLights[fire.lightIndex].color = fire.baseColor * flicker;
+    }
+}
+
+} // namespace mv
