@@ -5,6 +5,7 @@ add_library(miravelle_shared STATIC
     src/Log.cpp
     src/world/CollisionWorld.cpp
     src/world/CharacterMotor.cpp
+    src/world/Pathfinder.cpp
 )
 add_library(Miravelle::Shared ALIAS miravelle_shared)
 

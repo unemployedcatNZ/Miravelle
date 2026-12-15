@@ -10,7 +10,9 @@
 #include "miravelle/engine/render/Renderer.h"
 #include "miravelle/engine/ui/Minimap.h"
 #include "miravelle/shared/world/CharacterMotor.h"
+#include "miravelle/shared/world/Pathfinder.h"
 
+#include <deque>
 #include <memory>
 #include <optional>
 
@@ -28,7 +30,7 @@ struct ClientOptions {
 
 // The Miravelle game client.
 //
-// Controls: left click (or hold) on the ground to walk there; hold the right mouse button and
+// Controls: left click (or hold) on the ground to walk there (routes around obstacles); hold the right mouse button and
 // drag to turn the camera; mouse wheel to zoom; Space to jump; Shift to walk; Esc to stop.
 class MiravelleClient final : public Application {
 public:
@@ -54,6 +56,7 @@ private:
     // Returns true if a destination was set.
     bool MoveToCursor(bool showMarker);
     void SetDestination(const glm::vec3& point, bool showMarker);
+    void PlanRoute();
     std::optional<glm::vec3> PickWorld(glm::vec2 pixel) const;
     glm::vec2 CursorPixels() const;
 
@@ -74,7 +77,12 @@ private:
     float m_playerYaw = 0.0f; // radians, 0 faces +Z
     bool m_jumpQueued = false;
 
-    std::optional<glm::vec3> m_destination;
+    std::unique_ptr<Pathfinder> m_pathfinder;
+    std::optional<glm::vec3> m_destination; // where the player asked to go
+    std::deque<glm::vec3> m_route;          // waypoints still to walk, ending at (or near) the destination
+    glm::vec3 m_plannedFor{0.0f};           // destination the current route was planned for
+    float m_replanTimer = 0.0f;
+    int m_replans = 0;                      // times the route was re-planned after getting stuck
     bool m_holdingMove = false;     // left button held on the world: keep steering to the cursor
     float m_holdTimer = 0.0f;       // time since the marker was last refreshed while holding
     float m_stuckTimer = 0.0f;

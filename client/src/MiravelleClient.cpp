@@ -65,6 +65,7 @@ void MiravelleClient::OnStart()
     m_minimap = std::make_unique<Minimap>();
     m_minimap->Capture(*m_renderer, m_scene->lighting, {{&m_scene->mesh, glm::mat4(1.0f)}}, glm::vec2(-tutorial::kWorldHalfSize),
         glm::vec2(tutorial::kWorldHalfSize));
+    m_pathfinder = std::make_unique<Pathfinder>(*m_scene->collision, m_motor);
     MV_INFO("Scene ready in {} ms", SDL_GetTicks() - start);
 
     Respawn();
@@ -92,6 +93,7 @@ void MiravelleClient::Respawn()
     m_playerYaw = glm::radians(90.0f - m_scene->spawnYawDegrees); // character yaw: 0 faces +Z
     m_orbitCamera.SetYawDegrees(m_scene->spawnYawDegrees);
     m_destination.reset();
+    m_route.clear();
 }
 
 glm::vec2 MiravelleClient::CursorPixels() const
@@ -124,12 +126,32 @@ std::optional<glm::vec3> MiravelleClient::PickWorld(glm::vec2 pixel) const
 void MiravelleClient::SetDestination(const glm::vec3& point, bool showMarker)
 {
     m_destination = point;
-    m_stuckTimer = 0.0f;
-    m_stuckCheckPosition = {m_player.position.x, m_player.position.z};
     if (showMarker) {
         m_clickMarker.Show(point, *m_scene->collision);
         m_holdTimer = 0.0f;
     }
+    // While steering with the button held, only re-plan when the target has moved a fair bit.
+    if (showMarker || m_route.empty() || (m_replanTimer > 0.2f && glm::distance(point, m_plannedFor) > 1.0f)) {
+        m_replans = 0;
+        PlanRoute();
+    }
+}
+
+void MiravelleClient::PlanRoute()
+{
+    m_route.clear();
+    m_replanTimer = 0.0f;
+    m_stuckTimer = 0.0f;
+    m_stuckCheckPosition = {m_player.position.x, m_player.position.z};
+    if (!m_destination) {
+        return;
+    }
+    m_plannedFor = *m_destination;
+    const Uint64 start = SDL_GetPerformanceCounter();
+    const Pathfinder::Result result = m_pathfinder->FindPath(m_player.position, *m_destination);
+    m_route.assign(result.waypoints.begin(), result.waypoints.end());
+    MV_DEBUG("Route: {} waypoints{} ({:.1f} ms)", m_route.size(), result.reachedGoal ? "" : ", goal unreachable",
+        static_cast<double>(SDL_GetPerformanceCounter() - start) * 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency()));
 }
 
 bool MiravelleClient::MoveToCursor(bool showMarker)
@@ -189,6 +211,7 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
     case SDL_EVENT_KEY_DOWN:
         if (event.key.key == SDLK_ESCAPE) {
             m_destination.reset();
+            m_route.clear();
             m_holdingMove = false;
         } else if (event.key.key == SDLK_SPACE && !event.key.repeat) {
             m_jumpQueued = true;
@@ -256,30 +279,45 @@ void MiravelleClient::UpdatePlayer(float deltaSeconds)
         }
     }
 
+    m_replanTimer += deltaSeconds;
+    const glm::vec2 here(m_player.position.x, m_player.position.z);
+
+    // Follow the planned route one waypoint at a time.
     glm::vec2 direction(0.0f);
     float speedScale = 1.0f;
-    if (m_destination) {
-        const glm::vec2 toTarget = glm::vec2(m_destination->x, m_destination->z) - glm::vec2(m_player.position.x, m_player.position.z);
-        const float distance = glm::length(toTarget);
-        if (distance < kArriveDistance) {
-            if (!m_holdingMove) {
-                m_destination.reset();
-            }
-        } else {
-            direction = toTarget / distance;
+    while (!m_route.empty()) {
+        const bool last = m_route.size() == 1;
+        const glm::vec2 toWaypoint = glm::vec2(m_route.front().x, m_route.front().z) - here;
+        const float distance = glm::length(toWaypoint);
+        if (distance < (last ? kArriveDistance : 0.6f)) {
+            m_route.pop_front();
+            continue;
+        }
+        direction = toWaypoint / distance;
+        if (last) {
             speedScale = std::min(1.0f, distance / 0.9f + 0.25f); // ease in on arrival
         }
+        break;
+    }
+    if (m_route.empty() && m_destination && !m_holdingMove) {
+        m_destination.reset(); // arrived (or as close as we can get)
     }
 
-    // Give up if something solid is in the way (until we have path-finding).
-    if (m_destination && !m_holdingMove) {
+    // Shoved off course or blocked by something the planner didn't expect: re-plan, then give up.
+    if (!m_route.empty()) {
         m_stuckTimer += deltaSeconds;
         if (m_stuckTimer > 0.8f) {
-            const glm::vec2 here(m_player.position.x, m_player.position.z);
             if (glm::distance(here, m_stuckCheckPosition) < 0.6f) {
-                MV_DEBUG("Path blocked; stopping");
-                m_destination.reset();
-                direction = glm::vec2(0.0f);
+                if (m_replans < 2) {
+                    ++m_replans;
+                    MV_DEBUG("Stuck; re-planning route");
+                    PlanRoute();
+                } else {
+                    MV_DEBUG("Route blocked; stopping");
+                    m_route.clear();
+                    m_destination.reset();
+                    direction = glm::vec2(0.0f);
+                }
             }
             m_stuckCheckPosition = here;
             m_stuckTimer = 0.0f;
@@ -384,7 +422,7 @@ void MiravelleClient::UpdateTitle(float deltaSeconds)
     }
     const float fps = static_cast<float>(m_framesSinceTitle) / m_titleTimer;
     const glm::vec3 p = m_mode == CameraMode::Fly ? m_flyCamera.Position() : m_player.position;
-    const char* mode = m_mode == CameraMode::Fly ? "Fly camera (F1 to walk)" : "Click to move, right-drag to look (F1 to fly)";
+    const char* mode = m_mode == CameraMode::Fly ? "Fly camera (F1 to walk)" : "Click to move, arrow keys to turn (F1 to fly)";
     GetWindow().SetTitle(std::format("{}  |  {:.0f} FPS  |  pos {:.0f}, {:.0f}, {:.0f}  |  {}", BaseTitle(), fps, p.x, p.y, p.z, mode));
     m_titleTimer = 0.0f;
     m_framesSinceTitle = 0;
