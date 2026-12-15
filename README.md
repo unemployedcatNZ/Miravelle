@@ -29,22 +29,6 @@ Libraries (SDL3, glad, spdlog) are installed automatically by vcpkg on the first
   - **Server**: starts the world server
   - **Server + Client**: both at once
 
-## Client controls
-
-| Input | Action |
-|-------|--------|
-| Left click | Capture mouse to look around |
-| W A S D | Move (relative to the camera) |
-| Space | Jump |
-| Shift | Walk instead of run |
-| Mouse wheel | Zoom; all the way in for first person |
-| F1 | Toggle the free-flying developer camera (Space/E up, Ctrl/Q down, Shift fast) |
-| Esc | Release mouse; press again to quit |
-
-Developer options:
-- `Miravelle.exe --spawn x z` starts the player at a given spot.
-- `Miravelle.exe --camera x y z lookX lookY lookZ` starts in the fly camera at a given spot.
-
 ## Tests
 
 `build/debug/bin/miravelle_tests.exe` runs the automated tests (currently character movement and collision).
