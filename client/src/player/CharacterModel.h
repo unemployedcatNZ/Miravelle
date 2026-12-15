@@ -22,6 +22,7 @@ struct CharacterAppearance {
     bool armour = false;     // steel pauldrons and a tabard over the tunic
     glm::vec4 tabard{0.32f, 0.06f, 0.05f, 1.0f};
     bool beard = false;
+    bool female = false; // narrower frame, long braided hair
 };
 
 // A simple placeholder character built from boxes, with a procedural walk cycle.

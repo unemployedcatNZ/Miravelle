@@ -249,6 +249,7 @@ void MiravelleClient::SpawnNpcs()
     CharacterAppearance officer;
     officer.travelPack = false;
     officer.armour = true;
+    officer.female = true;
     officer.hair = {0.32f, 0.16f, 0.07f, 1.0f}; // auburn
     officer.skin = {0.62f, 0.45f, 0.34f, 1.0f};
     officer.tunic = {0.10f, 0.12f, 0.16f, 1.0f};

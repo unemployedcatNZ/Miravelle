@@ -31,21 +31,31 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
     // Torso, pivot at the hips. Faces +Z.
     {
         MeshBuilder b;
-        b.AddBox({0, 0.30f, 0}, {0.46f, 0.6f, 0.26f}, kTunic);                 // body
-        b.AddBox({0, 0.06f, 0}, {0.50f, 0.12f, 0.29f}, kLeather);              // belt
-        b.AddBox({0, 0.06f, 0.15f}, {0.10f, 0.08f, 0.02f}, kMetal);            // buckle
-        b.AddBox({0, -0.08f, 0}, {0.44f, 0.22f, 0.25f}, kTunic);               // tunic skirt
-        b.AddBox({0, 0.52f, 0}, {0.56f, 0.14f, 0.30f}, kLeather);              // shoulder mantle
+        // A woman's frame is a little narrower through the shoulders and waist.
+        const float wide = look.female ? 0.88f : 1.0f;
+        if (look.female) {
+            b.AddBox({0, 0.36f, 0}, {0.42f, 0.4f, 0.25f}, kTunic);             // chest
+            b.AddBox({0, 0.12f, 0}, {0.36f, 0.2f, 0.22f}, kTunic);             // waist
+            b.AddBox({0, 0.06f, 0}, {0.42f, 0.11f, 0.26f}, kLeather);          // belt
+            b.AddBox({0, -0.09f, 0}, {0.44f, 0.24f, 0.26f}, kTunic);           // tunic skirt, flared at the hips
+        } else {
+            b.AddBox({0, 0.30f, 0}, {0.46f, 0.6f, 0.26f}, kTunic);             // body
+            b.AddBox({0, 0.06f, 0}, {0.50f, 0.12f, 0.29f}, kLeather);          // belt
+            b.AddBox({0, -0.08f, 0}, {0.44f, 0.22f, 0.25f}, kTunic);           // tunic skirt
+        }
+        b.AddBox({0, 0.06f, look.female ? 0.135f : 0.15f}, {0.10f, 0.08f, 0.02f}, kMetal); // buckle
+        b.AddBox({0, 0.52f, 0}, {0.56f * wide, 0.14f, 0.30f}, kLeather);       // shoulder mantle
         if (look.travelPack) {
             b.AddBox(Transform({0.02f, 0.30f, -0.17f}, {0.12f, 0.7f, 0.06f}, 0.0f, 0.0f, 0.55f), kLeather); // quiver strap
             b.AddBox({0, 0.32f, -0.2f}, {0.3f, 0.45f, 0.14f}, kLeather);           // travel pack
         }
         if (look.armour) {
-            b.AddBox({0, 0.22f, 0.145f}, {0.34f, 0.62f, 0.02f}, look.tabard);      // tabard, front
-            b.AddBox({0, 0.22f, -0.145f}, {0.34f, 0.62f, 0.02f}, look.tabard);     // and back
-            b.AddBox({0, 0.30f, 0.16f}, {0.1f, 0.14f, 0.01f}, {0.55f, 0.45f, 0.2f, 1.0f}); // emblem
-            b.AddBox({-0.27f, 0.55f, 0}, {0.2f, 0.12f, 0.3f}, kMetal);             // pauldrons
-            b.AddBox({0.27f, 0.55f, 0}, {0.2f, 0.12f, 0.3f}, kMetal);
+            const float front = look.female ? 0.14f : 0.145f;
+            b.AddBox({0, 0.22f, front}, {0.32f * wide, 0.62f, 0.02f}, look.tabard);    // tabard, front
+            b.AddBox({0, 0.22f, -front}, {0.32f * wide, 0.62f, 0.02f}, look.tabard);   // and back
+            b.AddBox({0, 0.30f, front + 0.015f}, {0.1f, 0.14f, 0.01f}, {0.55f, 0.45f, 0.2f, 1.0f}); // emblem
+            b.AddBox({-0.27f * wide, 0.55f, 0}, {0.2f * wide, 0.12f, 0.3f}, kMetal); // pauldrons
+            b.AddBox({0.27f * wide, 0.55f, 0}, {0.2f * wide, 0.12f, 0.3f}, kMetal);
         }
         m_torso.emplace(b.Build());
     }
@@ -58,6 +68,18 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         b.AddBox({0, 0.22f, -0.12f}, {0.27f, 0.22f, 0.06f}, kHair);
         b.AddBox({-0.06f, 0.2f, 0.14f}, {0.04f, 0.03f, 0.01f}, {0.02f, 0.02f, 0.02f, 1.0f}); // eyes
         b.AddBox({0.06f, 0.2f, 0.14f}, {0.04f, 0.03f, 0.01f}, {0.02f, 0.02f, 0.02f, 1.0f});
+        if (look.female) {
+            // Long hair: falling to the shoulders at the back, framing the face at the sides,
+            // and a braid down the back.
+            b.AddBox({0, 0.12f, -0.13f}, {0.28f, 0.36f, 0.07f}, kHair);
+            b.AddBox({-0.135f, 0.16f, 0.0f}, {0.035f, 0.26f, 0.22f}, kHair);
+            b.AddBox({0.135f, 0.16f, 0.0f}, {0.035f, 0.26f, 0.22f}, kHair);
+            b.AddBox({0, 0.3f, 0.12f}, {0.25f, 0.05f, 0.04f}, kHair); // swept fringe
+            b.AddBox({0, -0.1f, -0.17f}, {0.08f, 0.22f, 0.06f}, kHair); // braid
+            b.AddBox({0, -0.25f, -0.175f}, {0.065f, 0.14f, 0.05f}, kHair);
+            b.AddBox({0, -0.34f, -0.175f}, {0.075f, 0.04f, 0.06f}, look.leather); // tie
+            b.AddBox({0, 0.105f, 0.14f}, {0.07f, 0.02f, 0.01f}, {0.45f, 0.18f, 0.15f, 1.0f}); // lips
+        }
         if (look.beard) {
             b.AddBox({0, 0.08f, 0.1f}, {0.25f, 0.12f, 0.1f}, kHair);
             b.AddBox({0, 0.12f, 0.14f}, {0.12f, 0.04f, 0.02f}, kHair); // moustache
