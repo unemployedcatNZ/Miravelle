@@ -74,6 +74,7 @@ private:
     MotorSettings m_motor;
     CharacterModel m_playerModel;
     ClickMarker m_clickMarker;
+    bool m_snappingNorth = false;   // camera turning to face north after clicking the minimap notch
     float m_playerYaw = 0.0f; // radians, 0 faces +Z
     bool m_jumpQueued = false;
 

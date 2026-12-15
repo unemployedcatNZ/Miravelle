@@ -179,8 +179,13 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         if (event.button.button == SDL_BUTTON_RIGHT) {
             window.SetMouseCaptured(true); // turn the camera while held
+            m_snappingNorth = false;
         } else if (event.button.button == SDL_BUTTON_LEFT && m_mode == CameraMode::Player) {
             const glm::vec2 pixel = CursorPixels();
+            if (m_minimap->HitsNorthMarker(pixel, window.PixelWidth(), window.PixelHeight())) {
+                m_snappingNorth = true; // the compass: turn the camera to face north
+                break;
+            }
             const bool onMinimap = m_minimap->ScreenToWorld(pixel, window.PixelWidth(), window.PixelHeight(), {}).has_value();
             if (MoveToCursor(true)) {
                 m_holdingMove = !onMinimap;
@@ -265,6 +270,19 @@ void MiravelleClient::UpdatePlayer(float deltaSeconds)
         if (keys[SDL_SCANCODE_RIGHT]) turn += 1.0f;
         if (keys[SDL_SCANCODE_UP]) tilt += 1.0f;   // raise camera, look further down
         if (keys[SDL_SCANCODE_DOWN]) tilt -= 1.0f;
+        if (turn != 0.0f) {
+            m_snappingNorth = false; // steering by hand takes over
+        }
+        if (m_snappingNorth) {
+            const float current = m_orbitCamera.YawRadians();
+            const float delta = AngleDelta(current, glm::half_pi<float>()); // orbit yaw 90 faces +Z (north)
+            if (std::abs(delta) < 0.002f) {
+                m_orbitCamera.SetYawDegrees(90.0f);
+                m_snappingNorth = false;
+            } else {
+                m_orbitCamera.SetYawDegrees(glm::degrees(current + delta * std::min(1.0f, deltaSeconds * 10.0f)));
+            }
+        }
         if (turn != 0.0f || tilt != 0.0f) {
             const float toPixels = deltaSeconds / m_orbitCamera.mouseSensitivity;
             m_orbitCamera.Look(turn * kTurnDegreesPerSecond * toPixels, tilt * kTiltDegreesPerSecond * toPixels);

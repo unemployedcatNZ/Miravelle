@@ -36,6 +36,9 @@ public:
     int sizePixels = 230;
     int marginPixels = 18;
     float viewRadius = 85.0f; // metres from the centre to the edge
+    // True when the pixel (top-left origin) is on the red north marker on the frame.
+    bool HitsNorthMarker(glm::vec2 pixel, int screenWidth, int screenHeight) const;
+
     glm::vec2 upDirection{0.0f, 1.0f}; // world XZ direction shown at the top of the map (camera forward)
 
 private:

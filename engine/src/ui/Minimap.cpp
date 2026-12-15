@@ -206,6 +206,19 @@ void Minimap::Draw(int screenWidth, int screenHeight, glm::vec2 playerXZ, float 
     glViewport(0, 0, screenWidth, screenHeight);
 }
 
+bool Minimap::HitsNorthMarker(glm::vec2 pixel, int screenWidth, int screenHeight) const
+{
+    const glm::vec2 origin = Origin(screenWidth, screenHeight);
+    const glm::vec2 gl(pixel.x, static_cast<float>(screenHeight) - pixel.y);
+    const glm::vec2 p = (gl - (origin + glm::vec2(static_cast<float>(sizePixels) * 0.5f))) / (static_cast<float>(sizePixels) * 0.5f);
+
+    // Same placement as the shader: north on the ring, as seen from the current map rotation.
+    const glm::vec2 up = glm::normalize(upDirection);
+    const glm::vec2 right(-up.y, up.x);
+    const glm::vec2 north = glm::normalize(glm::vec2(right.y, up.y));
+    return glm::distance(p, north * 0.955f) < 0.11f; // a little generous, it's a small target
+}
+
 std::optional<glm::vec2> Minimap::ScreenToWorld(glm::vec2 pixel, int screenWidth, int screenHeight, glm::vec2 playerXZ) const
 {
     const glm::vec2 origin = Origin(screenWidth, screenHeight);
