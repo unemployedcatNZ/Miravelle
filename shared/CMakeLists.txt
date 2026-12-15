@@ -6,6 +6,8 @@ add_library(miravelle_shared STATIC
     src/world/CollisionWorld.cpp
     src/world/CharacterMotor.cpp
     src/world/Pathfinder.cpp
+    src/text/TextField.cpp
+    src/text/TextSearch.cpp
 )
 add_library(Miravelle::Shared ALIAS miravelle_shared)
 

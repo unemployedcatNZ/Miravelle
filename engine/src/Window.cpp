@@ -117,6 +117,17 @@ float Window::PixelScale() const
     return w > 0 ? static_cast<float>(m_pixelWidth) / static_cast<float>(w) : 1.0f;
 }
 
+void Window::SetTextInput(bool enabled)
+{
+    if (enabled != SDL_TextInputActive(m_window)) {
+        if (enabled) {
+            SDL_StartTextInput(m_window);
+        } else {
+            SDL_StopTextInput(m_window);
+        }
+    }
+}
+
 void Window::SetTitle(const std::string& title)
 {
     SDL_SetWindowTitle(m_window, title.c_str());

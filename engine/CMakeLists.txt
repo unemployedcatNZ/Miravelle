@@ -1,6 +1,7 @@
 find_package(SDL3 CONFIG REQUIRED)
 find_package(glad CONFIG REQUIRED)
 find_package(glm CONFIG REQUIRED)
+find_package(Stb REQUIRED)
 
 add_library(miravelle_engine STATIC
     src/Application.cpp
@@ -11,11 +12,15 @@ add_library(miravelle_engine STATIC
     src/render/Mesh.cpp
     src/render/MeshBuilder.cpp
     src/render/Renderer.cpp
+    src/ui/Canvas.cpp
+    src/ui/Font.cpp
     src/ui/Minimap.cpp
+    src/ui/WorldMap.cpp
 )
 add_library(Miravelle::Engine ALIAS miravelle_engine)
 
 target_include_directories(miravelle_engine PUBLIC include)
+target_include_directories(miravelle_engine SYSTEM PRIVATE ${Stb_INCLUDE_DIR})
 target_link_libraries(miravelle_engine
     PUBLIC
         Miravelle::Shared

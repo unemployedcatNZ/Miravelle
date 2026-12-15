@@ -1,5 +1,7 @@
 #include "miravelle/engine/ui/Minimap.h"
 
+#include "MapSymbols.h"
+
 #include "miravelle/shared/Log.h"
 
 #include <glad/glad.h>
@@ -21,7 +23,7 @@ void main()
 }
 )";
 
-constexpr const char* kFS = R"(#version 460 core
+constexpr const char* kFSHead = R"(#version 460 core
 out vec4 oColor;
 
 uniform vec3 uRect;      // bottom-left x, y and size, in window pixels
@@ -31,72 +33,15 @@ uniform mat4 uMapViewProj;
 uniform sampler2D uMap;
 uniform vec2 uFacing;    // player facing, in map space (x right, y up)
 uniform vec3 uTarget;    // destination in map space; z = 1 when there is one
+uniform vec4 uWaypoint;  // waypoint in map space; z = 1 when there is one, w = 1 when pinned to the rim
 uniform float uTime;
 uniform vec2 uRight;     // world XZ direction of map right
 uniform vec2 uUp;        // world XZ direction of map up
 uniform int uIconCount;
 uniform vec3 uIcons[32]; // map-space position and icon type
+)";
 
-// Signed distance to a triangle (for the player arrow).
-float Triangle(vec2 p, vec2 a, vec2 b, vec2 c)
-{
-    vec2 e0 = b - a, e1 = c - b, e2 = a - c;
-    vec2 v0 = p - a, v1 = p - b, v2 = p - c;
-    vec2 pq0 = v0 - e0 * clamp(dot(v0, e0) / dot(e0, e0), 0.0, 1.0);
-    vec2 pq1 = v1 - e1 * clamp(dot(v1, e1) / dot(e1, e1), 0.0, 1.0);
-    vec2 pq2 = v2 - e2 * clamp(dot(v2, e2) / dot(e2, e2), 0.0, 1.0);
-    float s = sign(e0.x * e2.y - e0.y * e2.x);
-    vec2 d = min(min(vec2(dot(pq0, pq0), s * (v0.x * e0.y - v0.y * e0.x)),
-                     vec2(dot(pq1, pq1), s * (v1.x * e1.y - v1.y * e1.x))),
-                     vec2(dot(pq2, pq2), s * (v2.x * e2.y - v2.y * e2.x)));
-    return -sqrt(d.x) * sign(d.y);
-}
-
-float Box(vec2 p, vec2 halfSize)
-{
-    vec2 d = abs(p) - halfSize;
-    return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
-}
-
-// Signed distance to an icon's symbol, in badge units (badge radius = 1). Also gives its colour.
-float Symbol(int type, vec2 u, out vec3 color)
-{
-    if (type == 0) { // castle: a tower with battlements
-        color = vec3(0.95, 0.78, 0.35);
-        float d = Box(u - vec2(0.0, -0.2), vec2(0.5, 0.32));
-        d = min(d, Box(u - vec2(-0.4, 0.25), vec2(0.1, 0.16)));
-        d = min(d, Box(u - vec2(0.0, 0.25), vec2(0.1, 0.16)));
-        d = min(d, Box(u - vec2(0.4, 0.25), vec2(0.1, 0.16)));
-        return max(d, -Box(u - vec2(0.0, -0.36), vec2(0.13, 0.17))); // gate
-    }
-    if (type == 1) { // village: a house
-        color = vec3(0.92, 0.72, 0.5);
-        float d = Box(u - vec2(0.0, -0.22), vec2(0.36, 0.28));
-        return min(d, Triangle(u, vec2(0.0, 0.55), vec2(-0.55, 0.05), vec2(0.55, 0.05)));
-    }
-    if (type == 2) { // chapel: a cross
-        color = vec3(0.95, 0.95, 0.9);
-        return min(Box(u, vec2(0.11, 0.55)), Box(u - vec2(0.0, 0.17), vec2(0.38, 0.11)));
-    }
-    if (type == 3) { // graveyard: a headstone
-        color = vec3(0.72, 0.74, 0.78);
-        float d = min(Box(u - vec2(0.0, -0.15), vec2(0.32, 0.35)), length(u - vec2(0.0, 0.2)) - 0.32);
-        return max(d, -u.y - 0.5);
-    }
-    if (type == 4) { // well: a ring of water
-        color = vec3(0.35, 0.7, 1.0);
-        return min(abs(length(u) - 0.38) - 0.11, length(u) - 0.12);
-    }
-    if (type == 5) { // camp: a tent
-        color = vec3(0.9, 0.45, 0.35);
-        float d = Triangle(u, vec2(0.0, 0.5), vec2(-0.55, -0.42), vec2(0.55, -0.42));
-        return max(d, -Triangle(u, vec2(0.0, 0.02), vec2(-0.16, -0.43), vec2(0.16, -0.43)));
-    }
-    // market: a coin
-    color = vec3(1.0, 0.85, 0.3);
-    return max(length(u) - 0.45, -(abs(length(u) - 0.25) - 0.05));
-}
-
+constexpr const char* kFSMain = R"(
 void main()
 {
     float pixel = 2.0 / uRect.z; // one pixel in map units
@@ -135,6 +80,24 @@ void main()
         col = mix(col, vec3(0.35, 0.7, 1.0), (1.0 - smoothstep(pixel, 2.0 * pixel, abs(d - pulse))) * 0.9);
     }
 
+    // Waypoint: a gold flag. Off the map it sits on the rim with a pointer toward it.
+    if (uWaypoint.z > 0.5) {
+        vec2 w = uWaypoint.xy;
+        if (uWaypoint.w > 0.5) {
+            vec2 dir = normalize(w);
+            vec2 side = vec2(-dir.y, dir.x);
+            float pointer = Triangle(p, dir * 0.9, dir * 0.83 + side * 0.04, dir * 0.83 - side * 0.04);
+            col = mix(col, vec3(0.02), 1.0 - smoothstep(0.0, pixel, pointer - 1.2 * pixel));
+            col = mix(col, vec3(1.0, 0.8, 0.2), 1.0 - smoothstep(0.0, pixel, pointer));
+        }
+        float size = 0.085;
+        vec2 u = (p - w - vec2(0.0, 0.01 * sin(uTime * 3.0))) / size;
+        vec3 flagColor;
+        float sd = Symbol(10, u, flagColor) * size;
+        col = mix(col, vec3(0.02), 1.0 - smoothstep(0.0, pixel, sd - 1.6 * pixel));
+        col = mix(col, flagColor, 1.0 - smoothstep(0.0, pixel, sd));
+    }
+
     // Player arrow, with a dark outline.
     vec2 f = normalize(uFacing);
     vec2 s = vec2(f.y, -f.x);
@@ -163,8 +126,10 @@ Minimap::Minimap(int textureSize)
     : m_textureSize(textureSize)
 {
     glCreateTextures(GL_TEXTURE_2D, 1, &m_texture);
-    glTextureStorage2D(m_texture, 1, GL_RGBA8, textureSize, textureSize);
-    glTextureParameteri(m_texture, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    // Mipmapped: the world map shows the image at many zoom levels.
+    const int levels = 1 + static_cast<int>(std::floor(std::log2(static_cast<float>(textureSize))));
+    glTextureStorage2D(m_texture, levels, GL_RGBA8, textureSize, textureSize);
+    glTextureParameteri(m_texture, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glTextureParameteri(m_texture, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTextureParameteri(m_texture, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTextureParameteri(m_texture, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
@@ -180,7 +145,7 @@ Minimap::Minimap(int textureSize)
     }
 
     glCreateVertexArrays(1, &m_vao);
-    m_shader = std::make_unique<Shader>(kVS, kFS, "minimap");
+    m_shader = std::make_unique<Shader>(kVS, std::string(kFSHead) + kMapSymbolsGlsl + kFSMain, "minimap");
 }
 
 Minimap::~Minimap()
@@ -216,6 +181,7 @@ void Minimap::Capture(Renderer& renderer, SceneLighting lighting, const std::vec
     renderer.Render(view, lighting, items);
     glEnable(GL_MULTISAMPLE);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glGenerateTextureMipmap(m_texture);
     MV_INFO("Minimap captured ({}x{} covering {:.0f} m)", m_textureSize, m_textureSize, half.x * 2.0f);
 }
 
@@ -257,6 +223,16 @@ void Minimap::Draw(int screenWidth, int screenHeight, glm::vec2 playerXZ, float 
     m_shader->Set("uMap", 0);
     m_shader->Set("uFacing", toMap(glm::vec2(std::sin(facingYaw), std::cos(facingYaw))));
     m_shader->Set("uTarget", target);
+    if (waypoint) {
+        glm::vec2 w = toMap(waypoint->position - playerXZ);
+        const bool pinned = glm::length(w) > 0.72f;
+        if (pinned) {
+            w = glm::normalize(w) * 0.72f;
+        }
+        m_shader->Set("uWaypoint", glm::vec4(w, 1.0f, pinned ? 1.0f : 0.0f));
+    } else {
+        m_shader->Set("uWaypoint", glm::vec4(0.0f));
+    }
     m_shader->Set("uTime", time);
     m_shader->Set("uRight", right);
     // Only landmarks within the map circle (with room for the badge) are drawn.

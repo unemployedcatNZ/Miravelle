@@ -32,6 +32,12 @@ mv::ClientOptions ParseOptions(int argc, char* argv[])
             const float x = std::strtof(argv[++i], nullptr);
             const float z = std::strtof(argv[++i], nullptr);
             options.moveTo = glm::vec2(x, z);
+        } else if (arg == "--waypoint" && i + 2 < argc) {
+            const float x = std::strtof(argv[++i], nullptr);
+            const float z = std::strtof(argv[++i], nullptr);
+            options.waypoint = glm::vec2(x, z);
+        } else if (arg == "--map") {
+            options.openMap = true;
         } else {
             MV_WARN("Unknown argument '{}'", arg);
         }

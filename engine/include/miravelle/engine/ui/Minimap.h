@@ -7,6 +7,7 @@
 
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace mv {
@@ -22,9 +23,17 @@ enum class MapIcon : int {
     Market = 6,
 };
 
+// A place the player has marked to head for. Shown on the world map and the minimap.
+struct Waypoint {
+    glm::vec2 position; // world XZ
+    std::string name;
+};
+
 struct MapLandmark {
     glm::vec2 position; // world XZ
     MapIcon icon;
+    std::string name;
+    bool major = false; // shown with a larger label on the world map
 };
 
 // A round minimap in the top-right corner of the screen.
@@ -34,7 +43,7 @@ struct MapLandmark {
 // The map turns with the camera (upDirection); landmark icons stay upright.
 class Minimap {
 public:
-    explicit Minimap(int textureSize = 1024);
+    explicit Minimap(int textureSize = 2048);
     ~Minimap();
 
     Minimap(const Minimap&) = delete;
@@ -57,8 +66,17 @@ public:
 
     static constexpr int kMaxLandmarks = 32;
     std::vector<MapLandmark> landmarks;
+    std::optional<Waypoint> waypoint;
+
+    // Where the minimap sits on screen (pixels, top-left origin), for drawing beside it.
+    glm::vec2 ScreenMin(int screenWidth) const { return {static_cast<float>(screenWidth - marginPixels - sizePixels), static_cast<float>(marginPixels)}; }
+    glm::vec2 ScreenMax(int screenWidth) const { return {static_cast<float>(screenWidth - marginPixels), static_cast<float>(marginPixels + sizePixels)}; }
 
     glm::vec2 upDirection{0.0f, 1.0f}; // world XZ direction shown at the top of the map (camera forward)
+
+    // The captured top-down image, shared with the world map.
+    unsigned MapTexture() const { return m_texture; }
+    const glm::mat4& MapViewProjection() const { return m_mapViewProj; }
 
 private:
     // Bottom-left corner in GL window coordinates.

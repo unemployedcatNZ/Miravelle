@@ -45,6 +45,9 @@ public:
 
     void SetTitle(const std::string& title);
 
+    // Turns typed-text events on or off (on while a text box has focus).
+    void SetTextInput(bool enabled);
+
 private:
     void UpdatePixelSize();
 

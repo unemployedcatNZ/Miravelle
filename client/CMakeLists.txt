@@ -19,3 +19,9 @@ target_link_libraries(miravelle_client PRIVATE
 set_target_properties(miravelle_client PROPERTIES OUTPUT_NAME "Miravelle")
 
 miravelle_configure_target(miravelle_client)
+
+# Game assets (fonts and so on) are copied next to the executable after every build.
+add_custom_command(TARGET miravelle_client POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets $<TARGET_FILE_DIR:miravelle_client>/assets
+    COMMENT "Copying game assets"
+)

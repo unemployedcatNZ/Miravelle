@@ -16,6 +16,13 @@ namespace mv {
 
 namespace {
 
+// Game assets live in assets/ next to the executable (copied there by the build).
+std::string AssetsDirectory()
+{
+    const char* base = SDL_GetBasePath();
+    return std::string(base ? base : "") + "assets/";
+}
+
 std::string BaseTitle()
 {
     return std::string(kGameName) + " v" + std::string(kVersion);
@@ -67,6 +74,16 @@ void MiravelleClient::OnStart()
         glm::vec2(tutorial::kWorldHalfSize));
     m_pathfinder = std::make_unique<Pathfinder>(*m_scene->collision, m_motor);
     m_minimap->landmarks = m_scene->landmarks;
+
+    // The full map (M) reuses the minimap's image of the area.
+    m_canvas = std::make_unique<Canvas>();
+    m_worldMap = std::make_unique<WorldMap>(AssetsDirectory());
+    m_worldMap->SetImage(m_minimap->MapTexture(), m_minimap->MapViewProjection(), glm::vec2(-tutorial::kWorldHalfSize),
+        glm::vec2(tutorial::kWorldHalfSize));
+    m_worldMap->SetTerrain(&tutorial::TerrainHeight, tutorial::kSeaLevel);
+    m_worldMap->SetLandmarks(m_scene->landmarks);
+    m_worldMap->SetTitle(m_scene->mapTitle);
+    m_hudFont = Font::Load(AssetsDirectory() + "fonts/EBGaramond.ttf", 17.0f);
     MV_INFO("Scene ready in {} ms", SDL_GetTicks() - start);
 
     Respawn();
@@ -77,6 +94,12 @@ void MiravelleClient::OnStart()
     if (m_options.moveTo) {
         const glm::vec2 t = *m_options.moveTo;
         SetDestination(glm::vec3(t.x, m_scene->collision->GroundHeight(t.x, t.y, 1000.0f, 0.0f), t.y), true);
+    }
+    if (m_options.waypoint) {
+        m_worldMap->SetWaypoint(Waypoint{*m_options.waypoint, "Marked spot"});
+    }
+    if (m_options.openMap) {
+        ToggleWorldMap();
     }
     if (m_options.cameraPosition) {
         m_mode = CameraMode::Fly;
@@ -151,6 +174,8 @@ void MiravelleClient::PlanRoute()
     const Uint64 start = SDL_GetPerformanceCounter();
     const Pathfinder::Result result = m_pathfinder->FindPath(m_player.position, *m_destination);
     m_route.assign(result.waypoints.begin(), result.waypoints.end());
+    m_routeReachesGoal = result.reachedGoal;
+    m_planDistance = glm::distance(glm::vec2(m_player.position.x, m_player.position.z), glm::vec2(m_destination->x, m_destination->z));
     MV_DEBUG("Route: {} waypoints{} ({:.1f} ms)", m_route.size(), result.reachedGoal ? "" : ", goal unreachable",
         static_cast<double>(SDL_GetPerformanceCounter() - start) * 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency()));
 }
@@ -173,9 +198,62 @@ bool MiravelleClient::MoveToCursor(bool showMarker)
     return false;
 }
 
+void MiravelleClient::UpdateWaypoint()
+{
+    // Reaching the waypoint clears it.
+    constexpr float kArrivedDistance = 6.0f;
+    if (const auto& waypoint = m_worldMap->GetWaypoint()) {
+        if (glm::distance(waypoint->position, glm::vec2(m_player.position.x, m_player.position.z)) < kArrivedDistance) {
+            MV_INFO("Reached waypoint: {}", waypoint->name);
+            m_worldMap->ClearWaypoint();
+        }
+    }
+    m_minimap->waypoint = m_worldMap->GetWaypoint();
+}
+
+void MiravelleClient::DrawWaypointHud(int screenWidth)
+{
+    const auto& waypoint = m_minimap->waypoint;
+    if (!waypoint || !m_hudFont) {
+        return;
+    }
+    const float distance = glm::distance(waypoint->position, glm::vec2(m_player.position.x, m_player.position.z));
+    const std::string text = std::format("{}  \xC2\xB7  {:.0f} m", waypoint->name, distance);
+    const glm::vec2 mapMin = m_minimap->ScreenMin(screenWidth);
+    const glm::vec2 mapMax = m_minimap->ScreenMax(screenWidth);
+    const float width = std::min(m_hudFont->Measure(text), mapMax.x - mapMin.x + 30.0f);
+    const glm::vec2 at((mapMin.x + mapMax.x) * 0.5f - width * 0.5f, mapMax.y + 8.0f);
+
+    m_canvas->Begin(screenWidth, GetWindow().PixelHeight());
+    m_canvas->Rect(at - glm::vec2(10.0f, 3.0f), at + glm::vec2(width + 10.0f, m_hudFont->LineHeight() + 3.0f), {0.06f, 0.05f, 0.04f, 0.72f}, 9.0f, 1.0f,
+        {0.5f, 0.4f, 0.25f, 0.9f});
+    m_canvas->TextFit(*m_hudFont, at, text, {1.0f, 0.86f, 0.45f, 1.0f}, width + 1.0f);
+    m_canvas->End();
+}
+
+void MiravelleClient::ToggleWorldMap()
+{
+    if (m_worldMap->IsOpen()) {
+        m_worldMap->Close();
+        MV_DEBUG("World map closed");
+        return;
+    }
+    if (m_mode != CameraMode::Player) {
+        return;
+    }
+    GetWindow().SetMouseCaptured(false);
+    m_holdingMove = false;
+    m_worldMap->Open({m_player.position.x, m_player.position.z});
+    MV_DEBUG("World map opened");
+}
+
 void MiravelleClient::OnEvent(const SDL_Event& event)
 {
     Window& window = GetWindow();
+    // While the map is open it gets first say over input.
+    if (m_worldMap->IsOpen() && m_worldMap->HandleEvent(event, window.PixelScale())) {
+        return;
+    }
     switch (event.type) {
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         if (event.button.button == SDL_BUTTON_RIGHT) {
@@ -221,6 +299,8 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             m_holdingMove = false;
         } else if (event.key.key == SDLK_SPACE && !event.key.repeat) {
             m_jumpQueued = true;
+        } else if (event.key.key == SDLK_M && !event.key.repeat) {
+            ToggleWorldMap();
         } else if (event.key.key == SDLK_F1 && !event.key.repeat) {
             if (m_mode == CameraMode::Player) {
                 m_mode = CameraMode::Fly;
@@ -253,6 +333,14 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
     m_jumpQueued = false;
     m_clickMarker.Update(deltaSeconds);
 
+    m_worldMap->Update(deltaSeconds, {m_player.position.x, m_player.position.z});
+    UpdateWaypoint();
+    GetWindow().SetTextInput(m_worldMap->WantsTextInput());
+    if (const std::optional<glm::vec2> walk = m_worldMap->TakeWalkRequest()) {
+        const float y = m_scene->collision->GroundHeight(walk->x, walk->y, 1000.0f, 0.0f);
+        SetDestination(glm::vec3(walk->x, y, walk->y), true);
+    }
+
     UpdateFireLights(*m_scene, m_time);
     UpdateTitle(deltaSeconds);
 }
@@ -261,8 +349,8 @@ void MiravelleClient::UpdatePlayer(float deltaSeconds)
 {
     const bool* keys = SDL_GetKeyboardState(nullptr);
 
-    // Arrow keys orbit the camera: left/right turn, up/down tilt.
-    {
+    // Arrow keys orbit the camera: left/right turn, up/down tilt. (They pan the map while it's open.)
+    if (!m_worldMap->IsOpen()) {
         constexpr float kTurnDegreesPerSecond = 110.0f;
         constexpr float kTiltDegreesPerSecond = 70.0f;
         float turn = 0.0f;
@@ -319,7 +407,12 @@ void MiravelleClient::UpdatePlayer(float deltaSeconds)
         break;
     }
     if (m_route.empty() && m_destination && !m_holdingMove) {
-        m_destination.reset(); // arrived (or as close as we can get)
+        const float remaining = glm::distance(here, glm::vec2(m_destination->x, m_destination->z));
+        if (!m_routeReachesGoal && remaining < m_planDistance - 3.0f) {
+            PlanRoute(); // a long trip planned in stages: carry on from here
+        } else {
+            m_destination.reset(); // arrived (or as close as we can get)
+        }
     }
 
     // Shoved off course or blocked by something the planner didn't expect: re-plan, then give up.
@@ -421,7 +514,12 @@ void MiravelleClient::OnRender()
     if (m_mode == CameraMode::Player) {
         m_minimap->upDirection = m_orbitCamera.FlatForward(); // the map turns with the camera
     }
-    m_minimap->Draw(view.width, view.height, {m_player.position.x, m_player.position.z}, m_playerYaw, destination, m_time);
+    if (m_worldMap->IsOpen()) {
+        m_worldMap->Draw(*m_canvas, view.width, view.height, m_playerYaw, destination, m_time);
+    } else {
+        m_minimap->Draw(view.width, view.height, {m_player.position.x, m_player.position.z}, m_playerYaw, destination, m_time);
+        DrawWaypointHud(view.width);
+    }
 }
 
 void MiravelleClient::OnShutdown()

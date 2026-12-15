@@ -31,7 +31,8 @@ struct TutorialCastleScene {
     std::unique_ptr<CollisionWorld> collision;
     glm::vec3 spawnPosition{0.0f};
     float spawnYawDegrees = 90.0f;
-    std::vector<MapLandmark> landmarks; // icons for the minimap
+    std::vector<MapLandmark> landmarks; // icons for the minimap and world map
+    std::string mapTitle;
     std::size_t triangleCount = 0;
 };
 

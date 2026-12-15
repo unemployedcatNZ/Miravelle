@@ -8,7 +8,9 @@
 #include "miravelle/engine/FlyCamera.h"
 #include "miravelle/engine/OrbitCamera.h"
 #include "miravelle/engine/render/Renderer.h"
+#include "miravelle/engine/ui/Canvas.h"
 #include "miravelle/engine/ui/Minimap.h"
+#include "miravelle/engine/ui/WorldMap.h"
 #include "miravelle/shared/world/CharacterMotor.h"
 #include "miravelle/shared/world/Pathfinder.h"
 
@@ -26,6 +28,10 @@ struct ClientOptions {
     std::optional<glm::vec2> spawn;
     // Developer option: --moveto x z (walks there on start, as if clicked)
     std::optional<glm::vec2> moveTo;
+    // Developer option: --waypoint x z (marks a waypoint there on start)
+    std::optional<glm::vec2> waypoint;
+    // Developer option: --map (opens the world map on start)
+    bool openMap = false;
 };
 
 // The Miravelle game client.
@@ -51,6 +57,9 @@ private:
     void UpdateFlyCamera(float deltaSeconds);
     void Respawn();
     void UpdateTitle(float deltaSeconds);
+    void ToggleWorldMap();
+    void UpdateWaypoint();
+    void DrawWaypointHud(int screenWidth);
 
     // Click-to-move: picks the ground (or minimap) under the cursor and sets the destination.
     // Returns true if a destination was set.
@@ -64,6 +73,9 @@ private:
     std::unique_ptr<Renderer> m_renderer;
     std::unique_ptr<TutorialCastleScene> m_scene;
     std::unique_ptr<Minimap> m_minimap;
+    std::unique_ptr<Canvas> m_canvas;
+    std::unique_ptr<WorldMap> m_worldMap;
+    std::unique_ptr<Font> m_hudFont; // small text beside the minimap
 
     CameraMode m_mode = CameraMode::Player;
     FlyCamera m_flyCamera;
@@ -84,6 +96,8 @@ private:
     glm::vec3 m_plannedFor{0.0f};           // destination the current route was planned for
     float m_replanTimer = 0.0f;
     int m_replans = 0;                      // times the route was re-planned after getting stuck
+    bool m_routeReachesGoal = true;         // false: the route ends partway (a long trip); plan on from there
+    float m_planDistance = 0.0f;            // distance to the destination when the route was planned
     bool m_holdingMove = false;     // left button held on the world: keep steering to the cursor
     float m_holdTimer = 0.0f;       // time since the marker was last refreshed while holding
     float m_stuckTimer = 0.0f;

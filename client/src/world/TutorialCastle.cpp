@@ -554,13 +554,15 @@ TutorialCastleScene BuildTutorialCastle()
     scene.triangleCount = triangles;
 
     // Minimap landmarks. Badges are about 8 m across on the map, so keep them well apart.
+    // Names are working titles until the area's lore is settled.
+    scene.mapTitle = "The War-Torn Castle";
     scene.landmarks = {
-        {{0.0f, 0.0f}, MapIcon::Castle},
-        {kVillageCenter + glm::vec2(4.0f, 14.0f), MapIcon::Village},
-        {kVillageCenter + glm::vec2(2.0f, -6.0f), MapIcon::Market},
-        {{-152.0f, -66.0f}, MapIcon::Chapel},
-        {{-170.0f, -64.0f}, MapIcon::Graveyard},
-        {{RoadCenterX(-120.0f), -120.0f}, MapIcon::Camp},
+        {{0.0f, 0.0f}, MapIcon::Castle, "The Castle", true},
+        {kVillageCenter + glm::vec2(4.0f, 14.0f), MapIcon::Village, "Abandoned Village", true},
+        {kVillageCenter + glm::vec2(2.0f, -6.0f), MapIcon::Market, "Village Market"},
+        {{-152.0f, -66.0f}, MapIcon::Chapel, "Village Chapel"},
+        {{-170.0f, -64.0f}, MapIcon::Graveyard, "Graveyard"},
+        {{RoadCenterX(-120.0f), -120.0f}, MapIcon::Camp, "Siege Camp"},
     };
     return scene;
 }

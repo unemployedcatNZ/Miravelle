@@ -2,6 +2,7 @@ add_executable(miravelle_tests
     main.cpp
     CharacterMotorTests.cpp
     PathfinderTests.cpp
+    TextTests.cpp
 )
 
 target_link_libraries(miravelle_tests PRIVATE Miravelle::Shared)
