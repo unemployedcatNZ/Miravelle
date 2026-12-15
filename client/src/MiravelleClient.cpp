@@ -72,6 +72,7 @@ void MiravelleClient::OnStart()
     m_minimap = std::make_unique<Minimap>();
     m_minimap->Capture(*m_renderer, m_scene->lighting, {{&m_scene->mesh, glm::mat4(1.0f)}}, glm::vec2(-tutorial::kWorldHalfSize),
         glm::vec2(tutorial::kWorldHalfSize));
+    SpawnNpcs();
     m_pathfinder = std::make_unique<Pathfinder>(*m_scene->collision, m_motor);
     m_minimap->landmarks = m_scene->landmarks;
 
@@ -84,6 +85,7 @@ void MiravelleClient::OnStart()
     m_worldMap->SetLandmarks(m_scene->landmarks);
     m_worldMap->SetTitle(m_scene->mapTitle);
     m_hudFont = Font::Load(AssetsDirectory() + "fonts/EBGaramond.ttf", 17.0f);
+    m_dialogue = std::make_unique<DialogueBox>(AssetsDirectory());
     MV_INFO("Scene ready in {} ms", SDL_GetTicks() - start);
 
     Respawn();
@@ -100,6 +102,9 @@ void MiravelleClient::OnStart()
     }
     if (m_options.openMap) {
         ToggleWorldMap();
+    }
+    if (m_options.talk && !m_npcs.empty()) {
+        TalkTo(0);
     }
     if (m_options.cameraPosition) {
         m_mode = CameraMode::Fly;
@@ -127,7 +132,7 @@ glm::vec2 MiravelleClient::CursorPixels() const
     return glm::vec2(x, y) * GetWindow().PixelScale();
 }
 
-std::optional<glm::vec3> MiravelleClient::PickWorld(glm::vec2 pixel) const
+void MiravelleClient::PixelRay(glm::vec2 pixel, glm::vec3& origin, glm::vec3& direction) const
 {
     const Window& window = GetWindow();
     const float w = static_cast<float>(window.PixelWidth());
@@ -139,12 +144,175 @@ std::optional<glm::vec3> MiravelleClient::PickWorld(glm::vec2 pixel) const
     glm::vec4 farPoint = inv * glm::vec4(ndc, 1.0f, 1.0f);
     nearPoint /= nearPoint.w;
     farPoint /= farPoint.w;
+    origin = glm::vec3(nearPoint);
+    direction = glm::normalize(glm::vec3(farPoint - nearPoint));
+}
 
-    glm::vec3 hit;
-    if (m_scene->collision->Raycast(glm::vec3(nearPoint), glm::vec3(farPoint - nearPoint), 400.0f, hit)) {
+std::optional<glm::vec3> MiravelleClient::PickWorld(glm::vec2 pixel) const
+{
+    glm::vec3 origin, direction, hit;
+    PixelRay(pixel, origin, direction);
+    if (m_scene->collision->Raycast(origin, direction, 400.0f, hit)) {
         return hit;
     }
     return std::nullopt;
+}
+
+int MiravelleClient::PickNpc(glm::vec2 pixel) const
+{
+    glm::vec3 origin, direction, hit;
+    PixelRay(pixel, origin, direction);
+    // Something solid in front of them (a wall) blocks the click.
+    const float blocked = m_scene->collision->Raycast(origin, direction, 400.0f, hit) ? glm::distance(origin, hit) + 0.5f : 1e9f;
+    int best = -1;
+    float bestDistance = blocked;
+    for (int i = 0; i < static_cast<int>(m_npcs.size()); ++i) {
+        const float t = m_npcs[static_cast<std::size_t>(i)].RayHit(origin, direction);
+        if (t > 0.0f && t < bestDistance) {
+            best = i;
+            bestDistance = t;
+        }
+    }
+    return best;
+}
+
+void MiravelleClient::SpawnNpcs()
+{
+    // Kyron stands on the road just outside the castle gate, facing the way travellers arrive.
+    Npc kyron;
+    kyron.name = "Kyron";
+    const float z = -47.0f;
+    const float x = tutorial::RoadCenterX(z) + 3.0f;
+    kyron.position = glm::vec3(x, m_scene->collision->GroundHeight(x, z, 1000.0f, 0.0f), z);
+    kyron.yaw = kyron.restingYaw = glm::pi<float>(); // facing south, down the road
+    // Placeholder words until the first quest is written.
+    kyron.greeting = {
+        "Easy there, traveller. You have the look of someone who has walked a long, hard road to reach these gates.",
+        "I am Kyron. What remains of the garrison answers to me now. Velthymyr has known kinder days than these.",
+        "Catch your breath. When you are ready, come and speak with me again. There is work to be done.",
+    };
+    CharacterAppearance look;
+    look.travelPack = false;
+    look.armour = true;
+    look.beard = true;
+    look.hair = {0.2f, 0.18f, 0.16f, 1.0f};
+    look.tunic = {0.12f, 0.12f, 0.13f, 1.0f};
+    look.trousers = {0.09f, 0.08f, 0.07f, 1.0f};
+    look.metal = {0.34f, 0.34f, 0.36f, 1.0f};
+    look.skin = {0.38f, 0.25f, 0.18f, 1.0f};
+    kyron.model.emplace(look);
+    m_npcs.push_back(std::move(kyron));
+
+    // NPCs are solid: you walk around them, not through them.
+    for (const Npc& npc : m_npcs) {
+        m_scene->collision->AddCylinder({npc.position.x, npc.position.z}, Npc::kRadius - 0.05f, npc.position.y, npc.position.y + Npc::kHeight);
+    }
+}
+
+void MiravelleClient::TalkTo(int npc)
+{
+    const Npc& n = m_npcs[static_cast<std::size_t>(npc)];
+    const glm::vec2 here(m_player.position.x, m_player.position.z);
+    const glm::vec2 at(n.position.x, n.position.z);
+    if (glm::distance(here, at) <= Npc::kTalkDistance) {
+        StartConversation(npc);
+        return;
+    }
+    // Walk up to them, stopping a pace away on our side.
+    m_dialogue->Close();
+    m_talkingTo = -1;
+    m_talkTarget = npc;
+    const glm::vec2 spot = at + glm::normalize(here - at) * 1.3f;
+    SetDestination(glm::vec3(spot.x, m_scene->collision->GroundHeight(spot.x, spot.y, n.position.y + 1.0f, 0.6f), spot.y), false);
+}
+
+void MiravelleClient::StartConversation(int npc)
+{
+    Npc& n = m_npcs[static_cast<std::size_t>(npc)];
+    m_talkTarget = -1;
+    m_talkingTo = npc;
+    m_destination.reset();
+    m_route.clear();
+    m_holdingMove = false;
+    // Turn to face each other.
+    const glm::vec2 toNpc = glm::vec2(n.position.x, n.position.z) - glm::vec2(m_player.position.x, m_player.position.z);
+    if (glm::length(toNpc) > 0.01f) {
+        m_playerYaw = std::atan2(toNpc.x, toNpc.y);
+    }
+    m_dialogue->Open(n.name, n.greeting);
+    MV_INFO("Talking to {}", n.name);
+}
+
+void MiravelleClient::UpdateNpcs(float deltaSeconds)
+{
+    const glm::vec2 here(m_player.position.x, m_player.position.z);
+
+    // Arrived next to the NPC we were walking to.
+    if (m_talkTarget >= 0) {
+        const Npc& n = m_npcs[static_cast<std::size_t>(m_talkTarget)];
+        if (glm::distance(here, glm::vec2(n.position.x, n.position.z)) <= Npc::kTalkDistance) {
+            StartConversation(m_talkTarget);
+        } else if (!m_destination) {
+            m_talkTarget = -1; // couldn't get there
+        }
+    }
+
+    // The conversation ends when it's finished or you walk away.
+    if (m_talkingTo >= 0) {
+        const Npc& n = m_npcs[static_cast<std::size_t>(m_talkingTo)];
+        if (!m_dialogue->IsOpen() || glm::distance(here, glm::vec2(n.position.x, n.position.z)) > 5.0f) {
+            m_dialogue->Close();
+            m_talkingTo = -1;
+        }
+    }
+
+    for (int i = 0; i < static_cast<int>(m_npcs.size()); ++i) {
+        Npc& n = m_npcs[static_cast<std::size_t>(i)];
+        // Face whoever they're talking to, otherwise go back to their usual stance.
+        float target = n.restingYaw;
+        if (i == m_talkingTo) {
+            const glm::vec2 toPlayer = here - glm::vec2(n.position.x, n.position.z);
+            target = std::atan2(toPlayer.x, toPlayer.y);
+        }
+        n.yaw += AngleDelta(n.yaw, target) * std::min(1.0f, deltaSeconds * 6.0f);
+        n.model->Animate(0.0f, true, deltaSeconds);
+    }
+    m_dialogue->Update(deltaSeconds);
+}
+
+void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
+{
+    if (!m_hudFont) {
+        return;
+    }
+    const int hovered = (GetWindow().IsMouseCaptured() || m_dialogue->Contains(CursorPixels())) ? -1 : PickNpc(CursorPixels());
+    m_canvas->Begin(screenWidth, screenHeight);
+    for (int i = 0; i < static_cast<int>(m_npcs.size()); ++i) {
+        const Npc& n = m_npcs[static_cast<std::size_t>(i)];
+        if (glm::distance(n.position, m_player.position) > 35.0f) {
+            continue;
+        }
+        // Name above their head, in yellow.
+        const glm::vec4 clip = m_lastViewProj * glm::vec4(n.position + glm::vec3(0.0f, Npc::kHeight + 0.35f, 0.0f), 1.0f);
+        if (clip.w <= 0.1f) {
+            continue;
+        }
+        const glm::vec2 ndc = glm::vec2(clip) / clip.w;
+        const glm::vec2 p((ndc.x * 0.5f + 0.5f) * static_cast<float>(screenWidth), (0.5f - ndc.y * 0.5f) * static_cast<float>(screenHeight));
+        const float w = m_hudFont->Measure(n.name);
+        const glm::vec4 color = i == hovered ? glm::vec4(1.0f, 0.95f, 0.6f, 1.0f) : glm::vec4(1.0f, 0.84f, 0.3f, 1.0f);
+        m_canvas->TextHalo(*m_hudFont, {p.x - w * 0.5f, p.y - m_hudFont->LineHeight()}, n.name, color, {0.0f, 0.0f, 0.0f, 1.0f}, 1.4f);
+    }
+    // "Talk to Kyron" beside the cursor while hovering an NPC.
+    if (hovered >= 0) {
+        const std::string text = "Talk to " + m_npcs[static_cast<std::size_t>(hovered)].name;
+        const glm::vec2 at = CursorPixels() + glm::vec2(18.0f, 14.0f);
+        const float w = m_hudFont->Measure(text);
+        m_canvas->Rect(at - glm::vec2(8.0f, 3.0f), at + glm::vec2(w + 8.0f, m_hudFont->LineHeight() + 3.0f), {0.06f, 0.05f, 0.04f, 0.8f}, 6.0f, 1.0f,
+            {0.5f, 0.4f, 0.25f, 0.9f});
+        m_canvas->Text(*m_hudFont, at, text, {1.0f, 0.86f, 0.45f, 1.0f});
+    }
+    m_canvas->End();
 }
 
 void MiravelleClient::SetDestination(const glm::vec3& point, bool showMarker)
@@ -188,10 +356,18 @@ bool MiravelleClient::MoveToCursor(bool showMarker)
     // Clicking the minimap walks toward that spot on the map.
     if (auto onMap = m_minimap->ScreenToWorld(pixel, window.PixelWidth(), window.PixelHeight(), {m_player.position.x, m_player.position.z})) {
         const glm::vec2 t = *onMap;
+        m_talkTarget = -1;
         SetDestination(glm::vec3(t.x, m_scene->collision->GroundHeight(t.x, t.y, 1000.0f, 0.0f), t.y), showMarker);
         return true;
     }
+    if (showMarker) { // a fresh click (not steering with the button held) can pick an NPC
+        if (const int npc = PickNpc(pixel); npc >= 0) {
+            TalkTo(npc);
+            return true;
+        }
+    }
     if (auto hit = PickWorld(pixel)) {
+        m_talkTarget = -1;
         SetDestination(*hit, showMarker);
         return true;
     }
@@ -209,6 +385,7 @@ void MiravelleClient::UpdateWaypoint()
         }
     }
     m_minimap->waypoint = m_worldMap->GetWaypoint();
+    m_waypointMarker.Set(m_minimap->waypoint ? std::optional<glm::vec2>(m_minimap->waypoint->position) : std::nullopt, *m_scene->collision);
 }
 
 void MiravelleClient::DrawWaypointHud(int screenWidth)
@@ -261,13 +438,23 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             m_snappingNorth = false;
         } else if (event.button.button == SDL_BUTTON_LEFT && m_mode == CameraMode::Player) {
             const glm::vec2 pixel = CursorPixels();
+            // Clicks on the dialogue box move the conversation on.
+            if (m_dialogue->Contains(pixel)) {
+                m_dialogue->Advance();
+                break;
+            }
             if (m_minimap->HitsNorthMarker(pixel, window.PixelWidth(), window.PixelHeight())) {
                 m_snappingNorth = true; // the compass: turn the camera to face north
                 break;
             }
             const bool onMinimap = m_minimap->ScreenToWorld(pixel, window.PixelWidth(), window.PixelHeight(), {}).has_value();
             if (MoveToCursor(true)) {
-                m_holdingMove = !onMinimap;
+                m_holdingMove = !onMinimap && m_talkTarget < 0 && m_talkingTo < 0;
+                // Clicking away from the person you're talking to ends the conversation.
+                if (m_talkingTo >= 0 && m_destination) {
+                    m_dialogue->Close();
+                    m_talkingTo = -1;
+                }
             }
         }
         break;
@@ -293,7 +480,19 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
         }
         break;
     case SDL_EVENT_KEY_DOWN:
+        // While someone is talking, Space or Enter moves the conversation on and Esc ends it.
+        if (m_dialogue->IsOpen()) {
+            if ((event.key.key == SDLK_SPACE || event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER) && !event.key.repeat) {
+                m_dialogue->Advance();
+                break;
+            }
+            if (event.key.key == SDLK_ESCAPE) {
+                m_dialogue->Close();
+                break;
+            }
+        }
         if (event.key.key == SDLK_ESCAPE) {
+            m_talkTarget = -1;
             m_destination.reset();
             m_route.clear();
             m_holdingMove = false;
@@ -332,6 +531,8 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
     }
     m_jumpQueued = false;
     m_clickMarker.Update(deltaSeconds);
+    m_waypointMarker.Update(deltaSeconds);
+    UpdateNpcs(deltaSeconds);
 
     m_worldMap->Update(deltaSeconds, {m_player.position.x, m_player.position.z});
     UpdateWaypoint();
@@ -497,6 +698,10 @@ void MiravelleClient::OnRender()
         items[i].visible = !firstPerson;
     }
     m_clickMarker.AppendDrawItems(items);
+    m_waypointMarker.AppendDrawItems(items, m_player.position);
+    for (const Npc& npc : m_npcs) {
+        npc.model->AppendDrawItems(npc.position, npc.yaw, items);
+    }
 
     // Shadows follow whatever we're looking at.
     m_scene->lighting.shadowCenter = m_mode == CameraMode::Fly ? m_flyCamera.Position() + m_flyCamera.Forward() * 40.0f : m_player.position;
@@ -515,6 +720,8 @@ void MiravelleClient::OnRender()
     } else {
         m_minimap->Draw(view.width, view.height, {m_player.position.x, m_player.position.z}, m_playerYaw, destination, m_time);
         DrawWaypointHud(view.width);
+        DrawNpcLabels(view.width, view.height);
+        m_dialogue->Draw(*m_canvas, view.width, view.height, CursorPixels());
     }
 }
 

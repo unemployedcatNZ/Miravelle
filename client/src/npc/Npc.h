@@ -1,0 +1,53 @@
+#pragma once
+
+#include "player/CharacterModel.h"
+
+#include <glm/glm.hpp>
+
+#include <cmath>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace mv {
+
+// A character the player can talk to.
+struct Npc {
+    std::string name;
+    glm::vec3 position{0.0f}; // feet
+    float yaw = 0.0f;         // radians, 0 faces +Z
+    float restingYaw = 0.0f;  // the way they face when nobody is talking to them
+    std::vector<std::string> greeting; // dialogue pages shown when you talk to them
+    std::optional<CharacterModel> model;
+
+    static constexpr float kRadius = 0.45f;
+    static constexpr float kHeight = 1.9f;
+    static constexpr float kTalkDistance = 2.4f; // close enough to start talking
+
+    // Distance along a ray to this NPC's body (an upright cylinder), or a negative number on a miss.
+    float RayHit(const glm::vec3& origin, const glm::vec3& direction) const
+    {
+        const glm::vec2 o(origin.x - position.x, origin.z - position.z);
+        const glm::vec2 d(direction.x, direction.z);
+        const float a = glm::dot(d, d);
+        if (a < 1e-8f) {
+            return -1.0f;
+        }
+        const float b = 2.0f * glm::dot(o, d);
+        const float c = glm::dot(o, o) - kRadius * kRadius;
+        const float disc = b * b - 4.0f * a * c;
+        if (disc < 0.0f) {
+            return -1.0f;
+        }
+        const float sq = std::sqrt(disc);
+        for (const float t : {(-b - sq) / (2.0f * a), (-b + sq) / (2.0f * a)}) {
+            const float y = origin.y + direction.y * t;
+            if (t > 0.0f && y >= position.y && y <= position.y + kHeight) {
+                return t;
+            }
+        }
+        return -1.0f;
+    }
+};
+
+} // namespace mv

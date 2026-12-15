@@ -38,6 +38,8 @@ mv::ClientOptions ParseOptions(int argc, char* argv[])
             options.waypoint = glm::vec2(x, z);
         } else if (arg == "--map") {
             options.openMap = true;
+        } else if (arg == "--talk") {
+            options.talk = true;
         } else {
             MV_WARN("Unknown argument '{}'", arg);
         }

@@ -2,6 +2,9 @@
 
 #include "player/CharacterModel.h"
 #include "player/ClickMarker.h"
+#include "player/WaypointMarker.h"
+#include "npc/Npc.h"
+#include "ui/DialogueBox.h"
 #include "world/TutorialCastle.h"
 
 #include "miravelle/engine/Application.h"
@@ -32,6 +35,8 @@ struct ClientOptions {
     std::optional<glm::vec2> waypoint;
     // Developer option: --map (opens the world map on start)
     bool openMap = false;
+    // Developer option: --talk (walks to Kyron and talks to him on start)
+    bool talk = false;
 };
 
 // The Miravelle game client.
@@ -67,6 +72,15 @@ private:
     void SetDestination(const glm::vec3& point, bool showMarker);
     void PlanRoute();
     std::optional<glm::vec3> PickWorld(glm::vec2 pixel) const;
+    void PixelRay(glm::vec2 pixel, glm::vec3& origin, glm::vec3& direction) const;
+
+    // NPCs: clicking one walks over to them, then they talk.
+    void SpawnNpcs();
+    int PickNpc(glm::vec2 pixel) const; // index into m_npcs, or -1
+    void TalkTo(int npc);
+    void StartConversation(int npc);
+    void UpdateNpcs(float deltaSeconds);
+    void DrawNpcLabels(int screenWidth, int screenHeight);
     glm::vec2 CursorPixels() const;
 
     ClientOptions m_options;
@@ -76,6 +90,11 @@ private:
     std::unique_ptr<Canvas> m_canvas;
     std::unique_ptr<WorldMap> m_worldMap;
     std::unique_ptr<Font> m_hudFont; // small text beside the minimap
+    std::unique_ptr<DialogueBox> m_dialogue;
+
+    std::vector<Npc> m_npcs;
+    int m_talkTarget = -1; // walking over to talk to this NPC
+    int m_talkingTo = -1;  // in conversation with this NPC
 
     CameraMode m_mode = CameraMode::Player;
     FlyCamera m_flyCamera;
@@ -86,6 +105,7 @@ private:
     MotorSettings m_motor;
     CharacterModel m_playerModel;
     ClickMarker m_clickMarker;
+    WaypointMarker m_waypointMarker;
     bool m_snappingNorth = false;   // camera turning to face north after clicking the minimap notch
     float m_playerYaw = 0.0f; // radians, 0 faces +Z
     bool m_jumpQueued = false;

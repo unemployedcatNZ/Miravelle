@@ -14,8 +14,8 @@
 
 namespace mv {
 
-// The tutorial starting area: a war-torn castle on a headland at the edge of the world,
-// with an abandoned village and woodland to the west. Players complete the tutorial here
+// The tutorial starting area: Velthymyr, a round island with a war-torn castle on its
+// north-eastern coast, an abandoned village inland and woods around it. Players complete the tutorial here
 // and can never return once they leave.
 //
 // Layout (metres, +Y up):
@@ -23,7 +23,8 @@ namespace mv {
 //   - Gatehouse in the south wall (z = -30); the main road runs south past a ruined siege camp.
 //   - Keep in the north half of the courtyard.
 //   - Abandoned village around (-118, -42), reached by a lane leaving the road below the gate.
-//   - Woods to the west and south; sea cliffs just beyond the north wall and to the east.
+//   - Velthymyr is a circle of radius 158 m centred at (-75, -70), ringed by sea cliffs that pass
+//     just beyond the castle's north and outer walls.
 struct TutorialCastleScene {
     Mesh mesh;
     SceneLighting lighting;

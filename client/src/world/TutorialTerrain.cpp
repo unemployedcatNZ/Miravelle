@@ -108,11 +108,8 @@ bool InCourtyard(float x, float z) { return std::abs(x) < 29.0f && std::abs(z) <
 
 float CliffDistance(float x, float z)
 {
-    const float e1 = 50.0f - z;
-    const float e2 = 100.0f - x;
-    const float k = 14.0f;
-    const float h = std::clamp(0.5f + 0.5f * (e2 - e1) / k, 0.0f, 1.0f);
-    float e = glm::mix(e2, e1, h) - k * h * (1.0f - h);
+    // A circle, with a little roughness so the coastline looks natural rather than drawn.
+    float e = kIslandRadius - glm::length(glm::vec2(x, z) - kIslandCenter);
     e += (Fbm(x * 0.025f + 5.0f, z * 0.025f, 3) - 0.5f) * 14.0f;
     return e;
 }
@@ -122,9 +119,9 @@ float TerrainHeight(float x, float z)
     const float r = std::max(std::abs(x), std::abs(z));
     float h = (Fbm(x * 0.012f, z * 0.012f, 4) - 0.5f) * 7.0f + (Fbm(x * 0.06f, z * 0.06f, 2) - 0.5f) * 1.2f;
 
-    // Distant hills to the south and west, hidden in the haze.
-    const float far = Smoothstep(160.0f, 400.0f, std::sqrt(x * x + z * z));
-    h += far * Fbm(x * 0.006f + 17.0f, z * 0.006f - 3.0f, 4) * 55.0f;
+    // Gentle hills rising toward the far side of the island.
+    const float far = Smoothstep(120.0f, 260.0f, std::sqrt(x * x + z * z));
+    h += far * Fbm(x * 0.006f + 17.0f, z * 0.006f - 3.0f, 4) * 22.0f;
 
     // The castle sits on levelled ground.
     h *= Smoothstep(40.0f, 85.0f, r);

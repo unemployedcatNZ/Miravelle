@@ -5,6 +5,8 @@ add_executable(miravelle_client
     src/MiravelleClient.cpp
     src/player/CharacterModel.cpp
     src/player/ClickMarker.cpp
+    src/player/WaypointMarker.cpp
+    src/ui/DialogueBox.cpp
     src/world/PropBuilder.cpp
     src/world/TutorialCastle.cpp
     src/world/TutorialTerrain.cpp

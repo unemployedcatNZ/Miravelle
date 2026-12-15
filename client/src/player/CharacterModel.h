@@ -10,11 +10,25 @@
 
 namespace mv {
 
-// A simple placeholder adventurer built from boxes, with a procedural walk cycle.
+// Colours and kit for a character, so players and NPCs can look different.
+struct CharacterAppearance {
+    glm::vec4 skin{0.42f, 0.28f, 0.20f, 1.0f};
+    glm::vec4 tunic{0.11f, 0.15f, 0.22f, 1.0f}; // travel-worn blue
+    glm::vec4 leather{0.17f, 0.10f, 0.06f, 1.0f};
+    glm::vec4 trousers{0.12f, 0.10f, 0.08f, 1.0f};
+    glm::vec4 hair{0.07f, 0.045f, 0.03f, 1.0f};
+    glm::vec4 metal{0.20f, 0.20f, 0.22f, 1.0f};
+    bool travelPack = true;  // pack and quiver strap on the back
+    bool armour = false;     // steel pauldrons and a tabard over the tunic
+    glm::vec4 tabard{0.32f, 0.06f, 0.05f, 1.0f};
+    bool beard = false;
+};
+
+// A simple placeholder character built from boxes, with a procedural walk cycle.
 // It will be replaced by real character models once we have an asset pipeline.
 class CharacterModel {
 public:
-    CharacterModel();
+    explicit CharacterModel(const CharacterAppearance& look = {});
 
     // speed: horizontal speed in m/s. grounded: false while jumping or falling.
     void Animate(float speed, bool grounded, float deltaSeconds);

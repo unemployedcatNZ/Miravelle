@@ -2,12 +2,17 @@
 
 #include <glm/glm.hpp>
 
-// Shape and colour of the land in the tutorial area: a headland ending in sea cliffs,
-// with the castle on levelled ground and an abandoned village to the west.
+// Shape and colour of the land in the tutorial area: Velthymyr, a round island ringed by sea
+// cliffs, with the castle on levelled ground at its north-eastern edge and an abandoned village
+// further inland.
 namespace mv::tutorial {
 
 constexpr float kSeaLevel = -52.0f;
 constexpr float kWorldHalfSize = 420.0f;
+
+// The island of Velthymyr: a circle of land, centred inland so the castle sits on the coast.
+const glm::vec2 kIslandCenter{-75.0f, -70.0f};
+constexpr float kIslandRadius = 158.0f;
 
 // The abandoned village.
 const glm::vec2 kVillageCenter{-118.0f, -42.0f};

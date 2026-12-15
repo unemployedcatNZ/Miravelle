@@ -18,17 +18,16 @@ constexpr float kNeckY = 1.56f;
 constexpr float kHipX = 0.11f;
 constexpr float kShoulderX = 0.31f;
 
-const glm::vec4 kSkin{0.42f, 0.28f, 0.20f, 1.0f};
-const glm::vec4 kTunic{0.11f, 0.15f, 0.22f, 1.0f};   // travel-worn blue
-const glm::vec4 kLeather{0.17f, 0.10f, 0.06f, 1.0f};
-const glm::vec4 kTrousers{0.12f, 0.10f, 0.08f, 1.0f};
-const glm::vec4 kHair{0.07f, 0.045f, 0.03f, 1.0f};
-const glm::vec4 kMetal{0.20f, 0.20f, 0.22f, 1.0f};
-
 } // namespace
 
-CharacterModel::CharacterModel()
+CharacterModel::CharacterModel(const CharacterAppearance& look)
 {
+    const glm::vec4& kSkin = look.skin;
+    const glm::vec4& kTunic = look.tunic;
+    const glm::vec4& kLeather = look.leather;
+    const glm::vec4& kTrousers = look.trousers;
+    const glm::vec4& kHair = look.hair;
+    const glm::vec4& kMetal = look.metal;
     // Torso, pivot at the hips. Faces +Z.
     {
         MeshBuilder b;
@@ -37,8 +36,17 @@ CharacterModel::CharacterModel()
         b.AddBox({0, 0.06f, 0.15f}, {0.10f, 0.08f, 0.02f}, kMetal);            // buckle
         b.AddBox({0, -0.08f, 0}, {0.44f, 0.22f, 0.25f}, kTunic);               // tunic skirt
         b.AddBox({0, 0.52f, 0}, {0.56f, 0.14f, 0.30f}, kLeather);              // shoulder mantle
-        b.AddBox(Transform({0.02f, 0.30f, -0.17f}, {0.12f, 0.7f, 0.06f}, 0.0f, 0.0f, 0.55f), kLeather); // quiver strap
-        b.AddBox({0, 0.32f, -0.2f}, {0.3f, 0.45f, 0.14f}, kLeather);           // travel pack
+        if (look.travelPack) {
+            b.AddBox(Transform({0.02f, 0.30f, -0.17f}, {0.12f, 0.7f, 0.06f}, 0.0f, 0.0f, 0.55f), kLeather); // quiver strap
+            b.AddBox({0, 0.32f, -0.2f}, {0.3f, 0.45f, 0.14f}, kLeather);           // travel pack
+        }
+        if (look.armour) {
+            b.AddBox({0, 0.22f, 0.145f}, {0.34f, 0.62f, 0.02f}, look.tabard);      // tabard, front
+            b.AddBox({0, 0.22f, -0.145f}, {0.34f, 0.62f, 0.02f}, look.tabard);     // and back
+            b.AddBox({0, 0.30f, 0.16f}, {0.1f, 0.14f, 0.01f}, {0.55f, 0.45f, 0.2f, 1.0f}); // emblem
+            b.AddBox({-0.27f, 0.55f, 0}, {0.2f, 0.12f, 0.3f}, kMetal);             // pauldrons
+            b.AddBox({0.27f, 0.55f, 0}, {0.2f, 0.12f, 0.3f}, kMetal);
+        }
         m_torso.emplace(b.Build());
     }
     // Head, pivot at the neck.
@@ -50,6 +58,10 @@ CharacterModel::CharacterModel()
         b.AddBox({0, 0.22f, -0.12f}, {0.27f, 0.22f, 0.06f}, kHair);
         b.AddBox({-0.06f, 0.2f, 0.14f}, {0.04f, 0.03f, 0.01f}, {0.02f, 0.02f, 0.02f, 1.0f}); // eyes
         b.AddBox({0.06f, 0.2f, 0.14f}, {0.04f, 0.03f, 0.01f}, {0.02f, 0.02f, 0.02f, 1.0f});
+        if (look.beard) {
+            b.AddBox({0, 0.08f, 0.1f}, {0.25f, 0.12f, 0.1f}, kHair);
+            b.AddBox({0, 0.12f, 0.14f}, {0.12f, 0.04f, 0.02f}, kHair); // moustache
+        }
         m_head.emplace(b.Build());
     }
     // Arm, pivot at the shoulder, hanging down.

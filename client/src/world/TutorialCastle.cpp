@@ -47,8 +47,12 @@ void BuildTerrainAndSea(PropBuilder& b)
     // The sea beyond the cliffs.
     b.Mesh().AddBox(glm::vec3(0.0f, kSeaLevel - 1.0f, 0.0f), glm::vec3(3000.0f, 2.0f, 3000.0f), glm::vec4(0.018f, 0.04f, 0.055f, 1.0f));
 
-    // Sea stacks at the foot of the cliffs.
-    const glm::vec2 stacks[] = {{30.0f, 85.0f}, {-40.0f, 95.0f}, {125.0f, 30.0f}, {140.0f, -40.0f}, {115.0f, 75.0f}, {-90.0f, 80.0f}};
+    // Sea stacks scattered around the island, just off the cliffs.
+    std::vector<glm::vec2> stacks;
+    for (int i = 0; i < 11; ++i) {
+        const float angle = kPi * 2.0f * (static_cast<float>(i) + b.R(-0.3f, 0.3f)) / 11.0f;
+        stacks.push_back(kIslandCenter + glm::vec2(std::cos(angle), std::sin(angle)) * (kIslandRadius + b.R(16.0f, 32.0f)));
+    }
     for (const glm::vec2& s : stacks) {
         const float h = b.R(25.0f, 45.0f);
         const float w = b.R(6.0f, 12.0f);
@@ -555,7 +559,7 @@ TutorialCastleScene BuildTutorialCastle()
 
     // Minimap landmarks. Badges are about 8 m across on the map, so keep them well apart.
     // Names are working titles until the area's lore is settled.
-    scene.mapTitle = "The War-Torn Castle";
+    scene.mapTitle = "Velthymyr";
     scene.landmarks = {
         {{0.0f, 0.0f}, MapIcon::Castle, "The Castle", true},
         {kVillageCenter + glm::vec2(4.0f, 14.0f), MapIcon::Village, "Abandoned Village", true},
