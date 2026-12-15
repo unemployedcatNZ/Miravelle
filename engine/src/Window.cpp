@@ -1,0 +1,99 @@
+#include "miravelle/engine/Window.h"
+
+#include "miravelle/shared/Log.h"
+
+#include <glad/glad.h>
+#include <SDL3/SDL.h>
+
+#include <stdexcept>
+
+namespace mv {
+
+Window::Window(const WindowConfig& config)
+{
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        throw std::runtime_error(std::string("SDL_Init failed: ") + SDL_GetError());
+    }
+
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 6);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+    SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
+#ifndef NDEBUG
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);
+#endif
+
+    const SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    m_window = SDL_CreateWindow(config.title.c_str(), config.width, config.height, flags);
+    if (!m_window) {
+        const std::string error = SDL_GetError();
+        SDL_Quit();
+        throw std::runtime_error("SDL_CreateWindow failed: " + error);
+    }
+
+    m_glContext = SDL_GL_CreateContext(m_window);
+    if (!m_glContext) {
+        const std::string error = SDL_GetError();
+        SDL_DestroyWindow(m_window);
+        SDL_Quit();
+        throw std::runtime_error("Could not create an OpenGL 4.6 context: " + error);
+    }
+    SDL_GL_MakeCurrent(m_window, m_glContext);
+
+    if (!gladLoadGLLoader(reinterpret_cast<GLADloadproc>(SDL_GL_GetProcAddress))) {
+        SDL_GL_DestroyContext(m_glContext);
+        SDL_DestroyWindow(m_window);
+        SDL_Quit();
+        throw std::runtime_error("Failed to load OpenGL functions");
+    }
+
+    if (!SDL_GL_SetSwapInterval(config.vsync ? 1 : 0)) {
+        MV_WARN("Could not set vsync: {}", SDL_GetError());
+    }
+
+    UpdatePixelSize();
+    glViewport(0, 0, m_pixelWidth, m_pixelHeight);
+
+    MV_INFO("OpenGL {} | {} | {}",
+        reinterpret_cast<const char*>(glGetString(GL_VERSION)),
+        reinterpret_cast<const char*>(glGetString(GL_RENDERER)),
+        reinterpret_cast<const char*>(glGetString(GL_VENDOR)));
+    MV_INFO("Window created: {}x{} pixels", m_pixelWidth, m_pixelHeight);
+}
+
+Window::~Window()
+{
+    if (m_glContext) {
+        SDL_GL_DestroyContext(m_glContext);
+    }
+    if (m_window) {
+        SDL_DestroyWindow(m_window);
+    }
+    SDL_Quit();
+}
+
+bool Window::PollEvent(SDL_Event& event)
+{
+    if (!SDL_PollEvent(&event)) {
+        return false;
+    }
+    if (event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
+        UpdatePixelSize();
+        glViewport(0, 0, m_pixelWidth, m_pixelHeight);
+    }
+    return true;
+}
+
+void Window::SwapBuffers()
+{
+    SDL_GL_SwapWindow(m_window);
+}
+
+void Window::UpdatePixelSize()
+{
+    SDL_GetWindowSizeInPixels(m_window, &m_pixelWidth, &m_pixelHeight);
+}
+
+} // namespace mv
