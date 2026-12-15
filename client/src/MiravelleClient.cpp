@@ -94,7 +94,7 @@ void MiravelleClient::OnStart()
     m_hintFont = Font::Load(AssetsDirectory() + "fonts/EBGaramond.ttf", 23.0f);
     m_menuBar = std::make_unique<MenuBar>(AssetsDirectory());
     m_menuBar->Add({"quests", "Quest Log", "Q", MenuBar::Icon::QuestLog});
-    m_menuBar->Add({"settings", "Settings", "", MenuBar::Icon::Settings});
+    m_menuBar->Add({"settings", "Settings", "Esc", MenuBar::Icon::Settings});
     m_settingsWindow = std::make_unique<SettingsWindow>(AssetsDirectory());
     m_settingsPath = GameSettings::DefaultPath();
     m_settings.Load(m_settingsPath);
@@ -151,7 +151,7 @@ void MiravelleClient::OnStart()
         m_flyCamera.LookAt(m_options.cameraLookAt.value_or(*m_options.cameraPosition + glm::vec3(0, 0, 1)));
     }
 
-    MV_INFO("Controls: left click to move (hold to steer) | arrow keys or right-drag to turn camera | wheel zoom | Space jump | Shift walk | Esc stop | F1 fly camera");
+    MV_INFO("Controls: left click to move (hold to steer) | arrow keys or right-drag to turn camera | wheel zoom | Space jump | Shift walk | Esc settings | F1 fly camera");
 }
 
 void MiravelleClient::Respawn()
@@ -841,11 +841,13 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
                 break;
             }
         }
-        if (event.key.key == SDLK_ESCAPE) {
-            m_talkTarget = -1;
-            m_destination.reset();
-            m_route.clear();
-            m_holdingMove = false;
+        if (event.key.key == SDLK_ESCAPE && !event.key.repeat) {
+            // Esc closes whatever is open (handled above); with nothing open, it opens Settings.
+            if (m_journal->IsOpen()) {
+                m_journal->Close();
+            } else if (m_mode == CameraMode::Player) {
+                ToggleSettings();
+            }
         } else if (event.key.key == SDLK_SPACE && !event.key.repeat) {
             m_jumpQueued = true;
         } else if (event.key.key == SDLK_M && !event.key.repeat) {
