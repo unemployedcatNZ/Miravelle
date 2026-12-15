@@ -1,0 +1,157 @@
+#pragma once
+
+// The game's rules: what a character owns and knows, and what happens when they talk to someone or chop a tree.
+//
+// The world server runs these for every player, so nobody can give themselves items or experience. The client
+// runs the very same code only when it's playing offline. Either way, each change is reported as a list of
+// events ("you received logs", "quest complete") that the client turns into messages and banners.
+
+#include "miravelle/shared/game/Inventory.h"
+#include "miravelle/shared/game/Quest.h"
+#include "miravelle/shared/game/Skills.h"
+#include "miravelle/shared/progression/Experience.h"
+
+#include <glm/glm.hpp>
+
+#include <cstdint>
+#include <random>
+#include <span>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace mv::game {
+
+// Everything about a character that the server keeps (and, later, saves).
+struct Character {
+    Experience experience;
+    Inventory bag;
+    SkillBook skills;
+    QuestLog quests;
+};
+
+// A new character: level 1, empty bag, and the tutorial's quests not yet started.
+Character NewCharacter();
+
+// ---- Events ----
+
+enum class EventType : std::uint8_t {
+    Message = 1,     // text (warning: shown in red)
+    QuestStarted,    // id
+    QuestCompleted,  // id
+    Experience,      // amount, text = what it was for, count = levels gained
+    ItemReceived,    // id, count, text = message to show (may be empty)
+    SkillUnlocked,   // id
+    SkillExperience, // id, amount, count = levels gained
+    ChopStopped,     // tree: you're no longer chopping it
+    TreeFelled,      // tree, position = where the woodcutter stood (it falls away from them)
+    TreeRegrown,     // tree
+};
+
+struct Event {
+    EventType type = EventType::Message;
+    std::string id;
+    std::string text;
+    std::int64_t amount = 0;
+    std::int32_t count = 0;
+    std::uint32_t tree = 0;
+    glm::vec2 position{0.0f};
+    bool warning = false;
+};
+using Events = std::vector<Event>;
+
+// ---- Rewards ----
+
+// Each returns what actually happened, and adds events describing it.
+int GiveItem(Character& c, const std::string& item, int count, const std::string& message, Events& events);
+void GainExperience(Character& c, std::int64_t amount, const std::string& reason, Events& events);
+void UnlockSkill(Character& c, const std::string& skill, Events& events);
+void GainSkillXp(Character& c, const std::string& skill, std::int64_t amount, Events& events);
+// Ticks quest objectives that depend on what you carry. Called after every change.
+void UpdateObjectives(Character& c);
+
+// ---- NPCs and quests (the tutorial on Velthymyr) ----
+
+struct NpcDef {
+    std::string id;
+    std::string name;
+    glm::vec2 position; // XZ
+    float restingYaw;   // radians, 0 faces +Z
+};
+const std::vector<NpcDef>& TutorialNpcs();
+const NpcDef* FindNpc(const std::string& id);
+inline constexpr float kTalkDistance = 2.4f;  // close enough to start talking
+inline constexpr float kTalkLeaveDistance = 5.0f; // walking further than this ends the conversation
+
+// What an NPC says to this character now.
+std::vector<std::string> DialogueFor(const Character& c, const std::string& npc);
+// "!" (has a quest for you), "?" (waiting on you) or empty.
+std::string QuestMarkerFor(const Character& c, const std::string& npc);
+// The character has heard an NPC out: starts or finishes quests, hands over items.
+void FinishConversation(Character& c, const std::string& npc, Events& events);
+
+// ---- Trees ----
+
+struct TreeInfo {
+    glm::vec3 base{0.0f};
+    float trunkRadius = 0.3f;
+};
+// Tree positions as bytes, exported by the client next to the collision shapes so the server knows where they are.
+std::vector<std::uint8_t> SaveTrees(const std::vector<TreeInfo>& trees);
+bool LoadTrees(std::span<const std::uint8_t> data, std::vector<TreeInfo>& trees);
+
+inline constexpr float kChopReach = 1.3f;      // beyond the trunk: close enough to start chopping
+inline constexpr float kChopLeaveReach = 2.0f; // beyond the trunk: walking further stops you
+inline constexpr float kChopSeconds = 1.2f;    // one swing of the axe
+inline constexpr float kBlowFraction = 0.7f;   // the blow lands this far through a swing
+inline constexpr int kMaxBlows = 6;            // no tree takes more
+inline constexpr std::int64_t kXpPerLog = 25;
+
+// Which trees are standing, shared by everyone in the world.
+class TreeField {
+public:
+    TreeField() = default;
+    explicit TreeField(std::vector<TreeInfo> trees);
+
+    std::size_t Count() const { return m_trees.size(); }
+    const TreeInfo& Info(std::uint32_t tree) const { return m_trees[tree]; }
+    bool Standing(std::uint32_t tree) const { return tree < m_trees.size() && m_downFor[tree] < 0.0f; }
+    // Cuts it down; it grows back after kRegrowSeconds.
+    void Fell(std::uint32_t tree);
+    void SetStanding(std::uint32_t tree);
+    // Grows back trees whose time has come, adding TreeRegrown events.
+    void Update(float deltaSeconds, Events& events);
+    std::vector<std::uint32_t> Felled() const;
+
+    static constexpr float kRegrowSeconds = 48.0f;
+
+private:
+    std::vector<TreeInfo> m_trees;
+    std::vector<float> m_downFor; // seconds since felled; negative while standing
+};
+
+// A character working at a tree.
+struct Chopping {
+    int tree = -1; // -1: not chopping
+    float time = 0.0f;
+    int blows = 0;
+};
+
+// Starts chopping, if the character has an axe and is standing at a standing tree. Otherwise explains why not.
+bool StartChopping(const Character& c, Chopping& chop, const TreeField& trees, std::uint32_t tree, glm::vec2 position, Events& events);
+// Swings away. Each blow may fell the tree (more likely at higher Lumbering levels), which gives logs and XP.
+// Events for the woodcutter go to `own`; things everyone nearby should see (the tree falling) go to `world`.
+void UpdateChopping(Character& c, Chopping& chop, TreeField& trees, glm::vec2 position, float deltaSeconds, std::mt19937& random,
+    Events& own, Events& world);
+
+// ---- Developer shortcuts (offline, or on a --dev server) ----
+
+struct DevSetup {
+    std::int64_t xp = 0;
+    std::vector<std::pair<std::string, int>> items;
+    std::vector<std::pair<std::string, QuestStage>> quests;
+    bool Empty() const { return xp <= 0 && items.empty() && quests.empty(); }
+};
+void ApplyDevSetup(Character& c, const DevSetup& setup);
+
+} // namespace mv::game

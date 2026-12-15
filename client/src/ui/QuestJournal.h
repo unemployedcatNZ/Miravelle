@@ -1,6 +1,6 @@
 #pragma once
 
-#include "quest/Quest.h"
+#include "miravelle/shared/game/Quest.h"
 
 #include "miravelle/engine/ui/Canvas.h"
 #include "miravelle/engine/ui/Font.h"

@@ -45,6 +45,22 @@ void ChoppableTree::Fell(glm::vec2 from)
     m_timer = 0.0f;
 }
 
+void ChoppableTree::Regrow()
+{
+    if (m_state != State::Standing) {
+        m_state = State::Standing;
+        m_timer = 0.0f;
+        m_grow = 0.0f; // grows back up from a sapling
+    }
+}
+
+void ChoppableTree::SetFelled(bool felled)
+{
+    m_state = felled ? State::Felled : State::Standing;
+    m_timer = 0.0f;
+    m_grow = 1.0f;
+}
+
 void ChoppableTree::Update(float dt)
 {
     m_timer += dt;
@@ -59,11 +75,6 @@ void ChoppableTree::Update(float dt)
         }
         break;
     case State::Felled:
-        if (m_timer > kRegrowSeconds) {
-            m_state = State::Standing;
-            m_timer = 0.0f;
-            m_grow = 0.0f; // grows back up from a sapling
-        }
         break;
     }
 }

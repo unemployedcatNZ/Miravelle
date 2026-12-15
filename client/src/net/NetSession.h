@@ -45,6 +45,9 @@ public:
         std::optional<net::PlayerState> playerState; // the newest word on where the server has us
         std::vector<std::string> notices;            // things to tell the player
         bool lostConnection = false;
+        std::optional<game::Character> progress;     // the newest word on our character
+        game::Events gameEvents;                     // what happened, oldest first
+        std::optional<std::vector<std::uint32_t>> felledTrees; // which trees are down (on joining)
     };
 
     ~NetSession();
@@ -58,6 +61,12 @@ public:
     Events Poll(double localTime, std::optional<glm::vec2> spawn);
     // Sends our unconfirmed movement commands (newest last). Throttled to a steady rate; call every frame.
     void SendMovement(double localTime, const std::deque<net::MoveCommand>& pending);
+
+    // Requests; the server answers with GameEvents (and Progress).
+    void FinishTalk(const std::string& npc);
+    void StartChop(std::uint32_t tree);
+    void StopChop();
+    void SendDevSetup(const game::DevSetup& setup);
 
     Status GetStatus() const { return m_status; }
     bool Joined() const { return m_status == Status::Joined; }

@@ -173,10 +173,57 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
         }
         break;
     }
+    case net::MessageType::Progress: {
+        net::Progress progress;
+        if (net::Decode(data, progress)) {
+            events.progress = std::move(progress.character);
+        } else {
+            MV_WARN("Couldn't read our character from the server");
+        }
+        break;
+    }
+    case net::MessageType::GameEvents: {
+        net::GameEvents game;
+        if (net::Decode(data, game)) {
+            events.gameEvents.insert(events.gameEvents.end(), game.events.begin(), game.events.end());
+        }
+        break;
+    }
+    case net::MessageType::TreeStates: {
+        net::TreeStates trees;
+        if (net::Decode(data, trees)) {
+            events.felledTrees = std::move(trees.felled);
+        }
+        break;
+    }
     case net::MessageType::Hello:
     case net::MessageType::Input:
+    case net::MessageType::FinishTalk:
+    case net::MessageType::StartChop:
+    case net::MessageType::StopChop:
+    case net::MessageType::DevSetup:
         break; // only servers receive these
     }
+}
+
+void NetSession::FinishTalk(const std::string& npc)
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::FinishTalk{npc}));
+}
+
+void NetSession::StartChop(std::uint32_t tree)
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::StartChop{tree}));
+}
+
+void NetSession::StopChop()
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::StopChop{}));
+}
+
+void NetSession::SendDevSetup(const game::DevSetup& setup)
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::DevSetupMessage{setup}));
 }
 
 void NetSession::SendMovement(double localTime, const std::deque<net::MoveCommand>& pending)

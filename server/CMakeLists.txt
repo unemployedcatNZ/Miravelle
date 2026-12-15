@@ -19,8 +19,9 @@ set_target_properties(miravelle_server PROPERTIES OUTPUT_NAME "MiravelleServer")
 
 miravelle_configure_target(miravelle_server)
 
-# The world's solid shapes (exported by the client) go next to the server too.
-add_custom_command(TARGET miravelle_server POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/world $<TARGET_FILE_DIR:miravelle_server>/assets/world
+# The world's data (solid shapes and trees, exported by the client) goes next to the server, on every build.
+add_custom_target(miravelle_world_data ALL
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/world ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets/world
     COMMENT "Copying world data"
 )
+add_dependencies(miravelle_server miravelle_world_data)

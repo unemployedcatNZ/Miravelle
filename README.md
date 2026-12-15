@@ -42,10 +42,10 @@ if the client can't reach it, it plays offline and keeps trying in the backgroun
 | Client | `--name <name>` | Your character's name (until there are accounts) |
 | Server | `--port <port>` | Listen on another UDP port (default 27500) |
 | Server | `--max-players <n>` | Cap the number of characters in the world |
-| Server | `--dev` | Developer server: lets the client's `--spawn` choose where you start |
+| Server | `--dev` | Developer server: accepts the client's developer options (`--spawn`, `--quest`, `--item`, `--xp`) |
 
-The server moves characters itself, using the island's solid shapes from `assets/world/velthymyr.collision`.
-That file is made by the client. **After changing anything solid in the world, export it again:**
+The server runs the game itself, using the island's solid shapes and trees from `assets/world/velthymyr.collision` and
+`velthymyr.trees`. Those files are made by the client. **After changing anything solid in the world, export it again:**
 
 ```powershell
 build/debug/bin/Miravelle.exe --export-collision assets/world/velthymyr.collision
@@ -56,7 +56,7 @@ If the client and server worlds differ, the client says so when it joins and wri
 ## Tests
 
 `build/debug/bin/miravelle_tests.exe` runs the automated tests: movement, collision, pathfinding, experience, network
-messages, prediction, interest management, and a real server and client talking over the network.
+messages, prediction, interest management, quests, chopping, and real servers and clients talking over the network.
 
 ## Build from a terminal
 

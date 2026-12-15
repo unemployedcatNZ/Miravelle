@@ -2,7 +2,7 @@
 
 This document lists everything Miravelle needs before it can go live as a playable MMORPG: what exists today, what is partly done, and what is still to build. It is the roadmap from the current prototype to launch.
 
-Last updated: 16 December 2026 (networking).
+Last updated: 16 December 2026 (server-side game rules).
 
 ## How to read this
 
@@ -24,7 +24,7 @@ Each feature has a **status** and a **priority**.
 
 ## 1. Where we are today
 
-Miravelle is an **early online prototype**. Players join a world server that controls everyone's movement and can see each other, but everything else (quests, XP, skills, bag, trees) still runs inside the client.
+Miravelle is an **early online prototype**. Players join a world server that decides everything that matters: movement, quests, XP, skills, the bag and the trees, which everyone shares. Players can see each other.
 
 What a player can do today, on the island of Velthymyr:
 
@@ -35,13 +35,13 @@ What a player can do today, on the island of Velthymyr:
 - Cut down any tree with a Stone Axe, train the Lumbering skill, and collect Logs in a 28-slot bag.
 - Change settings (display, camera and interface), which are saved between sessions.
 
-**The biggest gaps** are that only movement is decided by the server, there are no accounts, and nothing about the character is saved. Sections 2 and 3 cover these first because everything else depends on them.
+**The biggest gaps** are that there are no accounts, and nothing about the character is saved. Sections 2 and 3 cover these first because everything else depends on them.
 
 ---
 
 ## 2. Online foundation (P0)
 
-An MMORPG is only playable once many players share one world that the server controls. Networking (2.1) is in place; moving the rest of the game rules to the server (2.2) is next.
+An MMORPG is only playable once many players share one world that the server controls. Networking (2.1) and the server-side game rules (2.2) are in place.
 
 ### 2.1 Networking
 
@@ -61,10 +61,20 @@ An MMORPG is only playable once many players share one world that the server con
 
 ### 2.2 Moving game rules to the server
 
-Today these run on the client, where a player could cheat. Each must be decided by the server, with the client only showing the result.
+The rules live in shared code (`shared/game/Game.h`). The server runs them for every player, and the client only shows what it's told. When playing offline, the client runs the same rules itself.
 
-| Rule | Status | Priority |
-|---|---|---|
+| Rule | Status | Priority | Notes |
+|---|---|---|---|
+| Quest progress and rewards | ✅ Done | — | Finishing a conversation asks the server. It checks that you're really standing with that NPC, then moves the quest on and gives the reward. |
+| Experience and levels | ✅ Done | — | |
+| Skills and skill XP | ✅ Done | — | |
+| Bag contents and item rewards | ✅ Done | — | The server sends your whole character after every change. An item that doesn't exist is refused. |
+| Tree chopping, felling and regrowth (shared by everyone) | ✅ Done | — | The server checks that you have an axe and are next to the tree, swings, and rolls each blow. Everyone sees the tree fall, newcomers see the stumps, and trees grow back 48 s after being felled. |
+| Developer shortcuts (`--quest`, `--item`, `--xp`) | ✅ Done | — | Only `--dev` servers accept them; a live server ignores them. |
+| NPC dialogue choices that change the world | ⬜ Not started | P0 | Comes with the decisions pillar (4.6). |
+| Saving progress | ⬜ Not started | P0 | The server forgets a character once they've been gone 60 s, or when it restarts (section 3). |
+
+---|---|---|
 | Quest progress and rewards | 🟡 Client only | P0 |
 | Experience and levels | 🟡 Client only (the XP curve is already shared) | P0 |
 | Skills and skill XP | 🟡 Client only | P0 |
@@ -288,7 +298,7 @@ The developer command-line options such as `--quest` and `--item` are a start, b
 
 | Feature | Status | Priority |
 |---|---|---|
-| Server validates every action (no trusting the client) | 🟡 Partial (movement only) | P0 |
+| Server validates every action (no trusting the client) | ✅ Done for everything in the game so far | P0 |
 | Encrypted connections | ⬜ Not started | P0 |
 | Rate limiting and protection against floods | ⬜ Not started | P0 |
 | Speed, teleport and bot detection | ⬜ Not started | P1 |
@@ -321,7 +331,7 @@ The developer command-line options such as `--quest` and `--item` are a start, b
 
 | Feature | Status | Priority | Notes |
 |---|---|---|---|
-| Automated tests | 🟡 Partial | P0 | 36 tests cover movement, collision, pathfinding, text search, experience and networking (including a real server and client talking). Items and quests need tests too. |
+| Automated tests | 🟡 Partial | P0 | 41 tests cover movement, collision, pathfinding, text search, experience, networking, quests, chopping and the server's checks (including real servers and clients talking). |
 | Performance targets and profiling | ⬜ Not started | P1 | For example a steady 60 frames per second on the minimum spec. |
 | Closed testing (alpha) | ⬜ Not started | P0 | |
 | Open beta and stress test | ⬜ Not started | P0 | |

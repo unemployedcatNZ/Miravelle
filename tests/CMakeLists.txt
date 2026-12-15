@@ -5,6 +5,7 @@ add_executable(miravelle_tests
     TextTests.cpp
     ExperienceTests.cpp
     NetTests.cpp
+    GameTests.cpp
 )
 
 target_link_libraries(miravelle_tests PRIVATE Miravelle::Shared Miravelle::ServerCore)

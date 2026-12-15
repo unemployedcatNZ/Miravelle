@@ -13,7 +13,7 @@
 
 namespace mv {
 
-// A tree the player can cut down with an axe. It falls, leaves a stump, and grows back a while later.
+// How a tree that can be cut down looks: standing, toppling, a stump, growing back.
 class ChoppableTree {
 public:
     enum class State { Standing, Falling, Felled };
@@ -23,6 +23,10 @@ public:
 
     // Fells the tree, toppling away from `from` (where the woodcutter stands).
     void Fell(glm::vec2 from);
+    // Grows back from a sapling. (When is up to the game rules: see game::TreeField.)
+    void Regrow();
+    // Jumps straight to a state, without animation (on joining a world where it's already down).
+    void SetFelled(bool felled);
     void Update(float deltaSeconds);
 
     // Distance along a ray to the tree (trunk and lower canopy), or a negative number on a miss.
@@ -35,8 +39,6 @@ public:
     float Height() const { return m_height; }
 
     void AppendDrawItems(std::vector<DrawItem>& out) const;
-
-    static constexpr float kRegrowSeconds = 45.0f;
 
 private:
     glm::vec3 m_base;

@@ -20,11 +20,14 @@ constexpr double kMaxQueuedSeconds = 2.0;
 
 } // namespace
 
-WorldServer::WorldServer(const ServerConfig& config, std::unique_ptr<CollisionWorld> world, const net::WorldRules& rules)
+WorldServer::WorldServer(const ServerConfig& config, std::unique_ptr<CollisionWorld> world, const net::WorldRules& rules,
+    std::vector<game::TreeInfo> trees)
     : m_config(config)
     , m_world(std::move(world))
     , m_rules(rules)
     , m_random(std::random_device{}())
+    , m_gameRandom(std::random_device{}())
+    , m_trees(std::move(trees))
 {
     m_worldHash = m_world->ShapesHash();
 }
@@ -116,6 +119,7 @@ void WorldServer::Tick()
             RunCommands(player);
         }
     }
+    UpdateGameplay(tickSeconds);
 
     SendUpdates();
     m_net.Flush();
@@ -147,6 +151,7 @@ void WorldServer::HandleEvent(const net::NetEvent& event)
         player.peer = 0;
         player.queue.clear();
         player.action = net::Action::None;
+        player.chop = {};
         player.lingerUntil = m_time + m_config.resumeGraceSeconds;
         MV_INFO("{} (player {}) lost connection; keeping them for {:.0f}s", player.name, player.id, m_config.resumeGraceSeconds);
         break;
@@ -171,6 +176,9 @@ void WorldServer::HandleEvent(const net::NetEvent& event)
             if (net::Decode(event.data, input)) {
                 HandleInput(*player, input);
             }
+        } else if (player && (*type == net::MessageType::FinishTalk || *type == net::MessageType::StartChop ||
+                                 *type == net::MessageType::StopChop || *type == net::MessageType::DevSetup)) {
+            HandleGameplay(*player, *type, event.data);
         } else if (*type == net::MessageType::Goodbye && player) {
             const std::uint32_t id = player->id;
             m_peerToPlayer.erase(event.peer);
@@ -251,6 +259,88 @@ void WorldServer::HandleHello(std::uint32_t peer, const net::Hello& hello)
     welcome.state = player->state;
     welcome.yaw = player->yaw;
     m_net.Send(peer, net::Channel::Reliable, net::Encode(welcome));
+    // Then everything about their character, and which trees are down.
+    m_net.Send(peer, net::Channel::Reliable, net::Encode(net::Progress{player->character}));
+    m_net.Send(peer, net::Channel::Reliable, net::Encode(net::TreeStates{m_trees.Felled()}));
+}
+
+void WorldServer::HandleGameplay(Player& player, net::MessageType type, const std::vector<std::uint8_t>& data)
+{
+    const glm::vec2 position(player.state.position.x, player.state.position.z);
+    game::Events events;
+    switch (type) {
+    case net::MessageType::FinishTalk: {
+        net::FinishTalk talk;
+        if (!net::Decode(data, talk)) return;
+        const game::NpcDef* npc = game::FindNpc(talk.npc);
+        // They must really be standing with the NPC (with a little slack for lag).
+        if (!npc || glm::distance(position, npc->position) > game::kTalkLeaveDistance + 1.0f) {
+            MV_WARN("{} tried to finish talking to '{}' from {:.1f} m away", player.name, talk.npc,
+                npc ? glm::distance(position, npc->position) : -1.0f);
+            return;
+        }
+        game::FinishConversation(player.character, talk.npc, events);
+        break;
+    }
+    case net::MessageType::StartChop: {
+        net::StartChop chop;
+        if (!net::Decode(data, chop)) return;
+        game::StartChopping(player.character, player.chop, m_trees, chop.tree, position, events);
+        break;
+    }
+    case net::MessageType::StopChop:
+        player.chop = {};
+        return;
+    case net::MessageType::DevSetup: {
+        net::DevSetupMessage dev;
+        if (!net::Decode(data, dev)) return;
+        if (!m_config.allowSpawnRequests) {
+            MV_WARN("{} asked for developer shortcuts on a live server; ignored", player.name);
+            return;
+        }
+        game::ApplyDevSetup(player.character, dev.setup);
+        m_net.Send(player.peer, net::Channel::Reliable, net::Encode(net::Progress{player.character}));
+        return;
+    }
+    default:
+        return;
+    }
+    SendEvents(player, events);
+}
+
+void WorldServer::UpdateGameplay(double tickSeconds)
+{
+    game::Events world;
+    m_trees.Update(static_cast<float>(tickSeconds), world);
+    for (auto& [id, player] : m_players) {
+        if (player.peer == 0 || player.chop.tree < 0) {
+            continue;
+        }
+        game::Events own;
+        game::UpdateChopping(player.character, player.chop, m_trees, {player.state.position.x, player.state.position.z},
+            static_cast<float>(tickSeconds), m_gameRandom, own, world);
+        SendEvents(player, own);
+    }
+    for (auto& [id, player] : m_players) {
+        player.action = player.chop.tree >= 0 ? net::Action::Chopping : net::Action::None;
+    }
+    // Trees falling and growing back: everyone hears about it.
+    if (!world.empty()) {
+        const std::vector<std::uint8_t> message = net::Encode(net::GameEvents{world});
+        for (const auto& [peer, id] : m_peerToPlayer) {
+            m_net.Send(peer, net::Channel::Reliable, message);
+        }
+    }
+}
+
+void WorldServer::SendEvents(Player& player, const game::Events& events)
+{
+    if (events.empty() || player.peer == 0) {
+        return;
+    }
+    // Progress first, so the events can be shown against the character as it now is.
+    m_net.Send(player.peer, net::Channel::Reliable, net::Encode(net::Progress{player.character}));
+    m_net.Send(player.peer, net::Channel::Reliable, net::Encode(net::GameEvents{events}));
 }
 
 void WorldServer::HandleInput(Player& player, const net::Input& input)
@@ -286,7 +376,6 @@ void WorldServer::RunCommands(Player& player)
         }
         player.lastRun = command.sequence;
         player.yaw = command.yaw;
-        player.action = command.action;
     }
 }
 

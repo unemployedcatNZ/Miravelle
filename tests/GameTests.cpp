@@ -1,0 +1,269 @@
+#include "TestFramework.h"
+
+#include "WorldServer.h"
+
+#include "miravelle/shared/game/Game.h"
+#include "miravelle/shared/net/Protocol.h"
+#include "miravelle/shared/net/Transport.h"
+
+#include <chrono>
+#include <functional>
+#include <thread>
+
+using namespace mv;
+
+namespace {
+
+bool Has(const game::Events& events, game::EventType type, const std::string& id = {})
+{
+    for (const game::Event& e : events) {
+        if (e.type == type && (id.empty() || e.id == id)) return true;
+    }
+    return false;
+}
+
+game::TreeField OneTree()
+{
+    return game::TreeField({{{3.0f, 0.0f, 0.0f}, 0.3f}});
+}
+
+// Chops until something stops it (at most ~10 s). Returns the events.
+game::Events ChopAway(game::Character& c, game::Chopping& chop, game::TreeField& trees, glm::vec2 at, game::Events& world)
+{
+    std::mt19937 random(7);
+    game::Events own;
+    for (int i = 0; i < 200 && chop.tree >= 0; ++i) {
+        game::UpdateChopping(c, chop, trees, at, 0.05f, random, own, world);
+    }
+    return own;
+}
+
+} // namespace
+
+MV_TEST("The tutorial quests play through from Kyron to Carla")
+{
+    game::Character c = game::NewCharacter();
+    game::Events events;
+    MV_CHECK(game::QuestMarkerFor(c, "kyron") == "!");
+    game::FinishConversation(c, "carla", events); // too early: nothing happens
+    MV_CHECK(events.empty());
+
+    game::FinishConversation(c, "kyron", events);
+    MV_CHECK(Has(events, game::EventType::QuestStarted, "report_for_duty") && game::QuestMarkerFor(c, "kylia") == "?");
+    events.clear();
+    game::FinishConversation(c, "kylia", events);
+    MV_CHECK(Has(events, game::EventType::QuestCompleted, "report_for_duty") && c.experience.Total() == 100);
+    events.clear();
+    game::FinishConversation(c, "carla", events);
+    MV_CHECK(Has(events, game::EventType::QuestStarted, "logs_for_carla") && Has(events, game::EventType::ItemReceived, "stone_axe"));
+    MV_CHECK(Has(events, game::EventType::SkillUnlocked, "lumbering") && c.bag.Has("stone_axe"));
+
+    // Back to Carla without logs: still waiting.
+    events.clear();
+    game::FinishConversation(c, "carla", events);
+    MV_CHECK(events.empty() && c.quests.Stage("logs_for_carla") == QuestStage::Active);
+
+    game::TreeField trees = OneTree();
+    game::Chopping chop;
+    MV_CHECK(game::StartChopping(c, chop, trees, 0, {4.2f, 0.0f}, events));
+    game::Events world;
+    const game::Events own = ChopAway(c, chop, trees, {4.2f, 0.0f}, world);
+    MV_CHECK(Has(world, game::EventType::TreeFelled) && !trees.Standing(0));
+    MV_CHECK(Has(own, game::EventType::ItemReceived, "logs") && Has(own, game::EventType::SkillExperience, "lumbering"));
+    MV_CHECK(c.bag.Count("logs") == 1 && c.skills.Find("lumbering")->xp.Total() == game::kXpPerLog);
+    MV_CHECK(c.quests.Find("logs_for_carla")->objectives[0].done && game::QuestMarkerFor(c, "carla") == "?");
+
+    events.clear();
+    game::FinishConversation(c, "carla", events);
+    MV_CHECK(Has(events, game::EventType::QuestCompleted, "logs_for_carla"));
+    MV_CHECK(c.experience.Total() == 250 && !c.bag.Has("logs") && c.bag.Has("stone_axe"));
+}
+
+MV_TEST("Chopping needs an axe, a standing tree and being close; trees grow back")
+{
+    game::Character c = game::NewCharacter();
+    game::TreeField trees = OneTree();
+    game::Chopping chop;
+    game::Events events;
+    MV_CHECK(!game::StartChopping(c, chop, trees, 0, {4.0f, 0.0f}, events) && Has(events, game::EventType::ChopStopped));
+    c.bag.Add("stone_axe");
+    events.clear();
+    MV_CHECK(!game::StartChopping(c, chop, trees, 0, {9.0f, 0.0f}, events)); // too far
+    MV_CHECK(!game::StartChopping(c, chop, trees, 5, {4.0f, 0.0f}, events)); // no such tree
+    MV_CHECK(game::StartChopping(c, chop, trees, 0, {4.0f, 0.0f}, events));
+
+    // Walking away stops it.
+    game::Events own, world;
+    std::mt19937 random(1);
+    game::UpdateChopping(c, chop, trees, {12.0f, 0.0f}, 0.1f, random, own, world);
+    MV_CHECK(chop.tree < 0 && Has(own, game::EventType::ChopStopped) && trees.Standing(0));
+
+    // A tree never takes more than six blows, even at level 1 with bad luck.
+    MV_CHECK(game::StartChopping(c, chop, trees, 0, {4.0f, 0.0f}, events));
+    world.clear();
+    std::mt19937 unlucky(12345);
+    float seconds = 0.0f;
+    while (chop.tree >= 0 && seconds < 20.0f) {
+        game::UpdateChopping(c, chop, trees, {4.0f, 0.0f}, 0.05f, unlucky, own, world);
+        seconds += 0.05f;
+    }
+    MV_CHECK(!trees.Standing(0) && seconds <= game::kChopSeconds * (game::kMaxBlows - 1 + game::kBlowFraction) + 0.06f);
+
+    // Someone else can't start on a stump; it grows back after a while.
+    MV_CHECK(!game::StartChopping(c, chop, trees, 0, {4.0f, 0.0f}, events));
+    world.clear();
+    trees.Update(game::TreeField::kRegrowSeconds - 1.0f, world);
+    MV_CHECK(world.empty() && !trees.Standing(0));
+    trees.Update(1.5f, world);
+    MV_CHECK(Has(world, game::EventType::TreeRegrown) && trees.Standing(0));
+}
+
+MV_TEST("Characters, events and trees survive the network")
+{
+    game::Character c = game::NewCharacter();
+    game::Events events;
+    game::FinishConversation(c, "kyron", events);
+    game::FinishConversation(c, "kylia", events);
+    game::FinishConversation(c, "carla", events);
+    c.bag.Add("logs", 3);
+    game::UpdateObjectives(c);
+
+    net::Progress decoded;
+    MV_CHECK(net::Decode(net::Encode(net::Progress{c}), decoded));
+    const game::Character& d = decoded.character;
+    MV_CHECK(d.experience.Total() == 100 && d.bag.Count("logs") == 3 && d.bag.Has("stone_axe"));
+    MV_CHECK(d.skills.Find("lumbering")->unlocked && d.quests.Stage("logs_for_carla") == QuestStage::Active);
+    MV_CHECK(d.quests.Find("logs_for_carla")->objectives[0].done && !d.quests.Find("logs_for_carla")->title.empty());
+
+    net::GameEvents ge;
+    MV_CHECK(net::Decode(net::Encode(net::GameEvents{events}), ge) && ge.events.size() == events.size());
+    MV_CHECK(ge.events[0].type == events[0].type && ge.events[0].id == events[0].id);
+
+    net::TreeStates ts;
+    MV_CHECK(net::Decode(net::Encode(net::TreeStates{{4, 9}}), ts) && ts.felled == std::vector<std::uint32_t>({4, 9}));
+
+    // A bag holding an item that doesn't exist is refused.
+    game::Character bad = game::NewCharacter();
+    bad.bag.SetSlot(0, {"sword_of_cheating", 1});
+    MV_CHECK(!net::Decode(net::Encode(net::Progress{bad}), decoded));
+
+    std::vector<game::TreeInfo> trees{{{1, 2, 3}, 0.4f}, {{-5, 0, 7}, 0.25f}}, loaded;
+    MV_CHECK(game::LoadTrees(game::SaveTrees(trees), loaded) && loaded.size() == 2 && loaded[1].base == glm::vec3(-5, 0, 7));
+}
+
+namespace {
+
+struct TestClient {
+    net::NetClient net;
+    std::vector<net::NetEvent> received;
+
+    template <typename T>
+    std::vector<T> All(net::MessageType type) const
+    {
+        std::vector<T> out;
+        for (const net::NetEvent& e : received) {
+            T m;
+            if (e.type == net::NetEvent::Type::Received && net::PeekType(e.data) == type && net::Decode(e.data, m)) out.push_back(std::move(m));
+        }
+        return out;
+    }
+    game::Events Events() const
+    {
+        game::Events out;
+        for (const net::GameEvents& m : All<net::GameEvents>(net::MessageType::GameEvents)) out.insert(out.end(), m.events.begin(), m.events.end());
+        return out;
+    }
+    std::optional<game::Character> Character() const
+    {
+        const auto all = All<net::Progress>(net::MessageType::Progress);
+        return all.empty() ? std::nullopt : std::optional(all.back().character);
+    }
+};
+
+bool Pump(WorldServer& server, std::vector<TestClient*> clients, const std::function<bool()>& done, int maxTicks = 400)
+{
+    for (int i = 0; i < maxTicks; ++i) {
+        server.Tick();
+        for (TestClient* c : clients) c->net.Poll(c->received);
+        if (done()) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(3));
+    }
+    return false;
+}
+
+void Join(WorldServer& server, TestClient& client, std::uint16_t port, glm::vec2 spawn)
+{
+    client.net.Connect("127.0.0.1", port);
+    Pump(server, {&client}, [&] { return client.net.IsConnected(); });
+    net::Hello hello;
+    hello.spawn = spawn;
+    client.net.Send(net::Channel::Reliable, net::Encode(hello));
+    Pump(server, {&client}, [&] { return client.Character().has_value(); });
+}
+
+std::unique_ptr<CollisionWorld> Flat()
+{
+    return std::make_unique<CollisionWorld>([](float, float) { return 0.0f; }, glm::vec2(-200.0f), glm::vec2(200.0f));
+}
+
+} // namespace
+
+MV_TEST("The server decides: chopping a shared tree, and refusing cheats")
+{
+    ServerConfig config;
+    config.port = 27593;
+    config.allowSpawnRequests = true;
+    WorldServer server(config, Flat(), net::WorldRules{}, {{{3.0f, 0.0f, 0.0f}, 0.3f}});
+    MV_CHECK(server.Start());
+
+    TestClient woodcutter, watcher;
+    Join(server, woodcutter, config.port, {4.2f, 0.0f});
+    Join(server, watcher, config.port, {10.0f, 10.0f});
+    MV_CHECK(woodcutter.Character() && !woodcutter.Character()->bag.Has("stone_axe"));
+
+    // No axe: refused.
+    woodcutter.net.Send(net::Channel::Reliable, net::Encode(net::StartChop{0}));
+    MV_CHECK(Pump(server, {&woodcutter, &watcher}, [&] { return Has(woodcutter.Events(), game::EventType::ChopStopped); }));
+
+    // Talking to Carla from across the world does nothing.
+    woodcutter.received.clear();
+    woodcutter.net.Send(net::Channel::Reliable, net::Encode(net::FinishTalk{"kyron"}));
+    Pump(server, {&woodcutter, &watcher}, [] { return false; }, 30);
+    MV_CHECK(woodcutter.Events().empty());
+
+    // A developer server hands out an axe on request; then the tree comes down, for everyone.
+    game::DevSetup dev;
+    dev.items = {{"stone_axe", 1}};
+    woodcutter.net.Send(net::Channel::Reliable, net::Encode(net::DevSetupMessage{dev}));
+    MV_CHECK(Pump(server, {&woodcutter, &watcher}, [&] { const auto c = woodcutter.Character(); return c && c->bag.Has("stone_axe"); }));
+    woodcutter.received.clear();
+    woodcutter.net.Send(net::Channel::Reliable, net::Encode(net::StartChop{0}));
+    MV_CHECK(Pump(server, {&woodcutter, &watcher}, [&] { return Has(watcher.Events(), game::EventType::TreeFelled); }, 600));
+    MV_CHECK(Pump(server, {&woodcutter, &watcher}, [&] { const auto c = woodcutter.Character(); return c && c->bag.Has("logs"); }));
+    MV_CHECK(Has(woodcutter.Events(), game::EventType::SkillExperience, "lumbering"));
+    MV_CHECK(!server.Trees().Standing(0));
+
+    // A newcomer is told the tree is down.
+    TestClient late;
+    Join(server, late, config.port, {20.0f, 0.0f});
+    Pump(server, {&late}, [&] { return !late.All<net::TreeStates>(net::MessageType::TreeStates).empty(); });
+    const auto states = late.All<net::TreeStates>(net::MessageType::TreeStates);
+    MV_CHECK(!states.empty() && states.back().felled == std::vector<std::uint32_t>{0});
+}
+
+MV_TEST("A live server ignores developer shortcuts")
+{
+    ServerConfig config;
+    config.port = 27594;
+    WorldServer server(config, Flat(), net::WorldRules{});
+    MV_CHECK(server.Start());
+    TestClient client;
+    Join(server, client, config.port, {0.0f, 0.0f});
+    game::DevSetup dev;
+    dev.xp = 1000000;
+    dev.items = {{"logs", 50}};
+    client.received.clear();
+    client.net.Send(net::Channel::Reliable, net::Encode(net::DevSetupMessage{dev}));
+    Pump(server, {&client}, [] { return false; }, 40);
+    MV_CHECK(!client.Character().has_value()); // nothing changed, so nothing was sent
+}

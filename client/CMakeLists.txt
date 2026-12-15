@@ -13,7 +13,6 @@ add_executable(miravelle_client
     src/ui/BagWindow.cpp
     src/ui/SkillsWindow.cpp
     src/ui/Icons.cpp
-    src/items/Inventory.cpp
     src/world/ChoppableTree.cpp
     src/MiravelleClientGathering.cpp
     src/MiravelleClientNetwork.cpp

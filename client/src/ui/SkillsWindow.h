@@ -1,7 +1,7 @@
 #pragma once
 
 #include "SidePanel.h"
-#include "skills/Skills.h"
+#include "miravelle/shared/game/Skills.h"
 
 namespace mv {
 

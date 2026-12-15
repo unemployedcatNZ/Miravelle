@@ -80,7 +80,7 @@ bool GetEntity(ByteReader& r, EntityState& e)
 
 std::optional<MessageType> PeekType(std::span<const std::uint8_t> data)
 {
-    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::Goodbye)) {
+    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::TreeStates)) {
         return std::nullopt;
     }
     return static_cast<MessageType>(data[0]);
@@ -293,6 +293,230 @@ bool Decode(std::span<const std::uint8_t> data, Goodbye& m)
     ByteReader r(data);
     if (!Open(data, MessageType::Goodbye, r)) return false;
     m.reason = r.GetString(kMaxReasonLength);
+    return Finish(r);
+}
+
+// ---- Gameplay messages ----
+
+namespace {
+constexpr std::size_t kMaxIdLength = 64;
+constexpr std::size_t kMaxEvents = 255;
+constexpr std::size_t kMaxDevEntries = 64;
+}
+
+std::vector<std::uint8_t> Encode(const FinishTalk& m)
+{
+    ByteWriter w = Begin(MessageType::FinishTalk);
+    w.PutString(m.npc);
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, FinishTalk& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::FinishTalk, r)) return false;
+    m.npc = r.GetString(kMaxIdLength);
+    return Finish(r);
+}
+
+std::vector<std::uint8_t> Encode(const StartChop& m)
+{
+    ByteWriter w = Begin(MessageType::StartChop);
+    w.Put(m.tree);
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, StartChop& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::StartChop, r)) return false;
+    m.tree = r.Get<std::uint32_t>();
+    return Finish(r);
+}
+
+std::vector<std::uint8_t> Encode(const StopChop&) { return Begin(MessageType::StopChop).Take(); }
+
+bool Decode(std::span<const std::uint8_t> data, StopChop&)
+{
+    ByteReader r(data);
+    return Open(data, MessageType::StopChop, r) && Finish(r);
+}
+
+std::vector<std::uint8_t> Encode(const DevSetupMessage& m)
+{
+    ByteWriter w = Begin(MessageType::DevSetup);
+    w.Put(m.setup.xp);
+    w.Put(static_cast<std::uint8_t>(std::min(m.setup.items.size(), kMaxDevEntries)));
+    for (std::size_t i = 0; i < std::min(m.setup.items.size(), kMaxDevEntries); ++i) {
+        w.PutString(m.setup.items[i].first);
+        w.Put(static_cast<std::int32_t>(m.setup.items[i].second));
+    }
+    w.Put(static_cast<std::uint8_t>(std::min(m.setup.quests.size(), kMaxDevEntries)));
+    for (std::size_t i = 0; i < std::min(m.setup.quests.size(), kMaxDevEntries); ++i) {
+        w.PutString(m.setup.quests[i].first);
+        w.Put(m.setup.quests[i].second);
+    }
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, DevSetupMessage& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::DevSetup, r)) return false;
+    m.setup.xp = r.Get<std::int64_t>();
+    const auto items = r.Get<std::uint8_t>();
+    if (items > kMaxDevEntries) return false;
+    m.setup.items.clear();
+    for (int i = 0; i < items && r.Ok(); ++i) {
+        std::string id = r.GetString(kMaxIdLength);
+        const auto count = r.Get<std::int32_t>();
+        m.setup.items.emplace_back(std::move(id), std::clamp(count, 0, 1000000));
+    }
+    const auto quests = r.Get<std::uint8_t>();
+    if (quests > kMaxDevEntries) return false;
+    m.setup.quests.clear();
+    for (int i = 0; i < quests && r.Ok(); ++i) {
+        std::string id = r.GetString(kMaxIdLength);
+        const auto stage = r.Get<QuestStage>();
+        if (stage != QuestStage::NotStarted && stage != QuestStage::Active && stage != QuestStage::Complete) return false;
+        m.setup.quests.emplace_back(std::move(id), stage);
+    }
+    return Finish(r);
+}
+
+std::vector<std::uint8_t> Encode(const Progress& m)
+{
+    const game::Character& c = m.character;
+    ByteWriter w = Begin(MessageType::Progress);
+    w.Put(c.experience.Total());
+
+    std::uint8_t used = 0;
+    for (const Inventory::Slot& slot : c.bag.Slots()) used += slot.item.empty() ? 0 : 1;
+    w.Put(used);
+    for (int i = 0; i < Inventory::kSlots; ++i) {
+        const Inventory::Slot& slot = c.bag.Slots()[static_cast<std::size_t>(i)];
+        if (slot.item.empty()) continue;
+        w.Put(static_cast<std::uint8_t>(i));
+        w.PutString(slot.item);
+        w.Put(static_cast<std::int32_t>(slot.count));
+    }
+
+    w.Put(static_cast<std::uint8_t>(c.skills.All().size()));
+    for (const Skill& skill : c.skills.All()) {
+        w.PutString(skill.id);
+        w.PutBool(skill.unlocked);
+        w.Put(skill.xp.Total());
+    }
+
+    w.Put(static_cast<std::uint8_t>(c.quests.All().size()));
+    for (const Quest& quest : c.quests.All()) {
+        w.PutString(quest.id);
+        w.Put(quest.stage);
+        w.Put(static_cast<std::uint8_t>(quest.objectives.size()));
+        for (const QuestObjective& o : quest.objectives) w.PutBool(o.done);
+    }
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, Progress& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::Progress, r)) return false;
+    game::Character c = game::NewCharacter();
+    const auto xp = r.Get<std::int64_t>();
+    if (xp < 0) return false;
+    c.experience = Experience(xp);
+
+    const auto used = r.Get<std::uint8_t>();
+    for (int i = 0; i < used && r.Ok(); ++i) {
+        const auto index = r.Get<std::uint8_t>();
+        std::string item = r.GetString(kMaxIdLength);
+        const auto count = r.Get<std::int32_t>();
+        if (index >= Inventory::kSlots || count <= 0 || !FindItem(item)) return false;
+        c.bag.SetSlot(index, {std::move(item), count});
+    }
+
+    const auto skills = r.Get<std::uint8_t>();
+    for (int i = 0; i < skills && r.Ok(); ++i) {
+        const std::string id = r.GetString(kMaxIdLength);
+        const bool unlocked = r.GetBool();
+        const auto total = r.Get<std::int64_t>();
+        Skill* skill = c.skills.Find(id);
+        if (!skill || total < 0) return false;
+        skill->unlocked = unlocked;
+        skill->xp = Experience(total);
+    }
+
+    const auto quests = r.Get<std::uint8_t>();
+    for (int i = 0; i < quests && r.Ok(); ++i) {
+        const std::string id = r.GetString(kMaxIdLength);
+        const auto stage = r.Get<QuestStage>();
+        const auto objectives = r.Get<std::uint8_t>();
+        std::vector<bool> done;
+        for (int o = 0; o < objectives; ++o) done.push_back(r.GetBool());
+        if (stage != QuestStage::NotStarted && stage != QuestStage::Active && stage != QuestStage::Complete) return false;
+        if (!c.quests.Restore(id, stage, done)) return false;
+    }
+    if (!Finish(r)) return false;
+    m.character = std::move(c);
+    return true;
+}
+
+std::vector<std::uint8_t> Encode(const GameEvents& m)
+{
+    ByteWriter w = Begin(MessageType::GameEvents);
+    const std::size_t count = std::min(m.events.size(), kMaxEvents);
+    w.Put(static_cast<std::uint8_t>(count));
+    for (std::size_t i = 0; i < count; ++i) {
+        const game::Event& e = m.events[i];
+        w.Put(e.type);
+        w.PutString(e.id);
+        w.PutString(e.text);
+        w.Put(e.amount);
+        w.Put(e.count);
+        w.Put(e.tree);
+        w.PutVec2(e.position);
+        w.PutBool(e.warning);
+    }
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, GameEvents& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::GameEvents, r)) return false;
+    const auto count = r.Get<std::uint8_t>();
+    m.events.resize(count);
+    for (game::Event& e : m.events) {
+        e.type = r.Get<game::EventType>();
+        e.id = r.GetString(kMaxIdLength);
+        e.text = r.GetString(kMaxReasonLength);
+        e.amount = r.Get<std::int64_t>();
+        e.count = r.Get<std::int32_t>();
+        e.tree = r.Get<std::uint32_t>();
+        e.position = r.GetVec2();
+        e.warning = r.GetBool();
+        if (e.type < game::EventType::Message || e.type > game::EventType::TreeRegrown) return false;
+    }
+    return Finish(r);
+}
+
+std::vector<std::uint8_t> Encode(const TreeStates& m)
+{
+    ByteWriter w = Begin(MessageType::TreeStates);
+    w.Put(static_cast<std::uint32_t>(m.felled.size()));
+    for (const std::uint32_t t : m.felled) w.Put(t);
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, TreeStates& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::TreeStates, r)) return false;
+    const auto count = r.Get<std::uint32_t>();
+    if (count > 100000) return false;
+    m.felled.resize(count);
+    for (std::uint32_t& t : m.felled) t = r.Get<std::uint32_t>();
     return Finish(r);
 }
 

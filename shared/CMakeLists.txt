@@ -11,6 +11,8 @@ add_library(miravelle_shared STATIC
     src/text/TextField.cpp
     src/text/TextSearch.cpp
     src/progression/Experience.cpp
+    src/game/Inventory.cpp
+    src/game/Game.cpp
     src/net/Protocol.cpp
     src/net/Transport.cpp
     src/net/Movement.cpp

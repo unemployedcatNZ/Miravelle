@@ -13,6 +13,7 @@ namespace mv {
 
 // A character the player can talk to.
 struct Npc {
+    std::string id; // as in game::TutorialNpcs()
     std::string name;
     glm::vec3 position{0.0f}; // feet
     float yaw = 0.0f;         // radians, 0 faces +Z

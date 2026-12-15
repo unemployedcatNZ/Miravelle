@@ -1,4 +1,4 @@
-#include "Inventory.h"
+#include "miravelle/shared/game/Inventory.h"
 
 #include <algorithm>
 #include <vector>

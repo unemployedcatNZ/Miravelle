@@ -1,7 +1,7 @@
 #pragma once
 
 #include "SidePanel.h"
-#include "items/Inventory.h"
+#include "miravelle/shared/game/Inventory.h"
 
 namespace mv {
 

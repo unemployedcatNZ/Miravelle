@@ -4,9 +4,7 @@
 #include "player/ClickMarker.h"
 #include "player/WaypointMarker.h"
 #include "npc/Npc.h"
-#include "quest/Quest.h"
-#include "items/Inventory.h"
-#include "skills/Skills.h"
+#include "miravelle/shared/game/Game.h"
 #include "ui/DialogueBox.h"
 #include "ui/MenuBar.h"
 #include "ui/QuestJournal.h"
@@ -34,6 +32,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <random>
 #include <string>
 
 namespace mv {
@@ -121,16 +120,11 @@ private:
     void StartConversation(int npc);
     void UpdateNpcs(float deltaSeconds);
     void DrawNpcLabels(int screenWidth, int screenHeight);
-    // What an NPC says right now, which depends on how far along your quests are.
-    std::vector<std::string> DialogueFor(const Npc& npc) const;
-    // Called once the player has read a conversation to the end.
+    // Called once the player has read a conversation to the end: the server (or, offline, the client) decides what follows.
     void FinishConversation(const Npc& npc);
-    // A quest marker over an NPC's head: "!" has a quest for you, "?" is waiting on you. Empty for none.
-    const char* QuestMarkerFor(const Npc& npc) const;
     void DrawQuestHud(int screenWidth, int screenHeight);
     // Big announcements across the upper middle of the screen, one after another.
     void ShowBanner(std::string heading, std::string title, std::string detail = {});
-    void GainExperience(std::int64_t amount, const std::string& reason);
     void DrawExperienceBar(int screenWidth, int screenHeight);
     void DrawQuestLogHint(int screenWidth, int screenHeight);
     void ToggleQuestJournal();
@@ -142,11 +136,12 @@ private:
     int PickTree(glm::vec2 pixel) const; // index into m_trees, or -1
     void GoChop(int tree);
     void StartChopping(int tree);
-    void StopChopping();
+    void StopChopping(bool tellServer = true); // false: the rules already stopped us
     void UpdateGathering(float deltaSeconds);
-    int GiveItem(const std::string& item, int count, const std::string& message = {});
-    void UnlockSkill(const std::string& skill);
-    void GainSkillXp(const std::string& skill, std::int64_t amount);
+    // Shows what the game rules say happened: messages, banners, rewards, trees falling.
+    void ApplyGameEvents(const game::Events& events);
+    // Offline only: runs the rules here, as the server would.
+    bool PlayingOffline() const { return !m_net.Joined(); }
     void ToggleBag();
     void ToggleSkills();
     bool HandleSidePanelEvent(const SDL_Event& event); // true if the Bag or Skills used it
@@ -154,7 +149,6 @@ private:
     // A line of text in the message feed above the XP bar ("You get some logs.").
     void ShowMessage(std::string text, glm::vec4 color = {0.95f, 0.92f, 0.82f, 1.0f});
     void DrawMessages(int screenWidth, int screenHeight);
-    void UpdateQuestObjectives();
     glm::vec2 CursorPixels() const;
 
     // Online play (MiravelleClientNetwork.cpp).
@@ -181,7 +175,7 @@ private:
     std::vector<Npc> m_npcs;
     int m_talkTarget = -1; // walking over to talk to this NPC
     int m_talkingTo = -1;  // in conversation with this NPC
-    QuestLog m_quests;
+    game::Character m_character = game::NewCharacter(); // XP, bag, skills and quests, as the server has them
     std::unique_ptr<Font> m_bannerFont, m_bannerTitleFont;
     struct Banner {
         std::string heading; // "Quest complete"
@@ -190,7 +184,6 @@ private:
     };
     std::deque<Banner> m_banners; // the first is showing
     float m_bannerTime = 0.0f;    // seconds the first has been showing
-    Experience m_experience;
     float m_xpBarShown = 0.0f;    // the bar's fill, easing toward the real value
     std::unique_ptr<QuestJournal> m_journal;
     std::unique_ptr<Font> m_keyFont, m_hintTitleFont, m_hintFont;
@@ -201,15 +194,15 @@ private:
     float m_questLogHintTime = -1.0f; // "Use [Q] to open the Quest Log", shown once after the first quest; negative when hidden
     bool m_questLogHintShown = false;
 
-    Inventory m_bag;
-    SkillBook m_skills;
     std::unique_ptr<BagWindow> m_bagWindow;
     std::unique_ptr<SkillsWindow> m_skillsWindow;
     std::vector<ChoppableTree> m_trees;
     int m_chopTarget = -1;   // walking over to chop this tree
     int m_choppingTree = -1; // chopping this tree now
-    int m_chopsSeen = 0;     // blows landed so far, from the model
-    int m_blowsOnTree = 0;   // blows on the current tree
+    game::TreeField m_treeField; // which trees are standing (the server's word when online)
+    game::Chopping m_chop;       // offline: the chopping rules, run here
+    std::mt19937 m_random{std::random_device{}()};
+    game::DevSetup m_devSetup;   // developer options, applied here and sent to --dev servers
     struct Message {
         std::string text;
         glm::vec4 color;

@@ -112,6 +112,24 @@ std::unique_ptr<mv::CollisionWorld> LoadWorld(const std::string& file, const cha
     return world;
 }
 
+// Where the trees are: beside the world file, with the extension .trees.
+std::vector<mv::game::TreeInfo> LoadTrees(const std::string& worldFile, const char* argv0)
+{
+    namespace fs = std::filesystem;
+    fs::path path = fs::path(worldFile).replace_extension(".trees");
+    if (!fs::exists(path) && path.is_relative()) {
+        path = fs::absolute(argv0).parent_path() / path;
+    }
+    std::ifstream in(path, std::ios::binary);
+    const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::vector<mv::game::TreeInfo> trees;
+    if (!in.is_open() || !mv::game::LoadTrees(bytes, trees)) {
+        throw std::runtime_error("Couldn't load the trees from " + path.string());
+    }
+    MV_INFO("Loaded {} ({} trees)", path.string(), trees.size());
+    return trees;
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -129,7 +147,8 @@ int main(int argc, char* argv[])
             MV_INFO("Developer mode: clients may choose where they start");
         }
 
-        auto server = std::make_unique<mv::WorldServer>(options.config, LoadWorld(options.worldFile, argv[0]), rules);
+        auto world = LoadWorld(options.worldFile, argv[0]);
+        auto server = std::make_unique<mv::WorldServer>(options.config, std::move(world), rules, LoadTrees(options.worldFile, argv[0]));
         if (!server->Start()) {
             throw std::runtime_error("Couldn't start listening for players");
         }

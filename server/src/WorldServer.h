@@ -1,5 +1,6 @@
 #pragma once
 
+#include "miravelle/shared/game/Game.h"
 #include "miravelle/shared/net/Movement.h"
 #include "miravelle/shared/net/Protocol.h"
 #include "miravelle/shared/net/Transport.h"
@@ -33,7 +34,8 @@ struct ServerConfig {
 // clients only send requests and display what the server tells them.
 class WorldServer {
 public:
-    WorldServer(const ServerConfig& config, std::unique_ptr<CollisionWorld> world, const net::WorldRules& rules);
+    WorldServer(const ServerConfig& config, std::unique_ptr<CollisionWorld> world, const net::WorldRules& rules,
+        std::vector<game::TreeInfo> trees = {});
     ~WorldServer();
 
     // Opens the port. Returns false if it's already in use.
@@ -51,6 +53,7 @@ public:
     std::size_t PlayerCount() const { return m_players.size(); } // including ones waiting to reconnect
     std::size_t ConnectedCount() const { return m_peerToPlayer.size(); }
     double Time() const { return m_time; }
+    const game::TreeField& Trees() const { return m_trees; }
 
 private:
     struct Player {
@@ -69,6 +72,8 @@ private:
         bool respawned = false;             // since the last PlayerState
         double lingerUntil = 0.0;
         std::unordered_set<std::uint32_t> known; // characters this player has been told about
+        game::Character character = game::NewCharacter();
+        game::Chopping chop;
     };
 
     void HandleEvent(const net::NetEvent& event);
@@ -77,6 +82,10 @@ private:
     void Reject(std::uint32_t peer, net::RejectReason reason, const std::string& message);
     void RemovePlayer(std::uint32_t id, const char* why);
     void RunCommands(Player& player);
+    void HandleGameplay(Player& player, net::MessageType type, const std::vector<std::uint8_t>& data);
+    void UpdateGameplay(double tickSeconds);
+    // Sends the player what happened and, if anything did, their character as it is now.
+    void SendEvents(Player& player, const game::Events& events);
     void SendUpdates();
     net::EntityState EntityOf(const Player& player) const;
     std::string CleanName(const std::string& requested, std::uint32_t id) const;
@@ -90,6 +99,8 @@ private:
     std::uint64_t m_tickCount = 0;
     double m_time = 0.0;
     std::mt19937_64 m_random;
+    std::mt19937 m_gameRandom;
+    game::TreeField m_trees;
 
     std::map<std::uint32_t, Player> m_players;                     // by player id
     std::unordered_map<std::uint32_t, std::uint32_t> m_peerToPlayer; // connection -> player id

@@ -38,6 +38,8 @@ public:
     int FreeSlots() const;
 
     const std::array<Slot, kSlots>& Slots() const { return m_slots; }
+    // Puts exactly this in a slot (used when the server tells us what's in the bag).
+    void SetSlot(int index, Slot slot) { m_slots[static_cast<std::size_t>(index)] = std::move(slot); }
 
 private:
     std::array<Slot, kSlots> m_slots{};

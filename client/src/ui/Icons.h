@@ -1,6 +1,6 @@
 #pragma once
 
-#include "items/Inventory.h"
+#include "miravelle/shared/game/Inventory.h"
 
 #include "miravelle/engine/ui/Canvas.h"
 

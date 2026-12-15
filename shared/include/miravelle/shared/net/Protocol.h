@@ -5,6 +5,7 @@
 // Raise kProtocolVersion whenever a message changes shape: a client and server with different
 // versions refuse to talk (the client is told to update) instead of misreading each other.
 
+#include "miravelle/shared/game/Game.h"
 #include "miravelle/shared/net/ByteStream.h"
 #include "miravelle/shared/world/CharacterMotor.h"
 
@@ -16,7 +17,7 @@
 
 namespace mv::net {
 
-inline constexpr std::uint32_t kProtocolVersion = 1;
+inline constexpr std::uint32_t kProtocolVersion = 2;
 inline constexpr std::uint16_t kDefaultPort = 27500;
 inline constexpr int kTickRate = 20; // server simulation and update rate (per second)
 
@@ -38,6 +39,13 @@ enum class MessageType : std::uint8_t {
     EntityEnter, // server -> client, someone came into view
     EntityLeave, // server -> client, someone went out of view (or logged off)
     Goodbye,     // either way: leaving on purpose (logging out, or being removed)
+    FinishTalk,  // client -> server, heard an NPC out
+    StartChop,   // client -> server, start chopping a tree
+    StopChop,    // client -> server, stop chopping
+    DevSetup,    // client -> server, developer shortcuts (only --dev servers accept them)
+    Progress,    // server -> client, everything about your character (bag, skills, quests, XP)
+    GameEvents,  // server -> client, what just happened (messages, rewards, trees falling)
+    TreeStates,  // server -> client, which trees are down (on joining)
 };
 
 enum class RejectReason : std::uint8_t { VersionMismatch = 1, ServerFull, BadRequest };
@@ -132,6 +140,42 @@ std::vector<std::uint8_t> Encode(const Input& m);
 std::vector<std::uint8_t> Encode(const PlayerState& m);
 std::vector<std::uint8_t> Encode(const Snapshot& m);
 std::vector<std::uint8_t> Encode(const EntityEnter& m);
+
+struct FinishTalk {
+    std::string npc;
+};
+struct StartChop {
+    std::uint32_t tree = 0;
+};
+struct StopChop {};
+struct DevSetupMessage {
+    game::DevSetup setup;
+};
+struct Progress {
+    game::Character character;
+};
+struct GameEvents {
+    game::Events events;
+};
+struct TreeStates {
+    std::vector<std::uint32_t> felled;
+};
+
+std::vector<std::uint8_t> Encode(const FinishTalk& m);
+std::vector<std::uint8_t> Encode(const StartChop& m);
+std::vector<std::uint8_t> Encode(const StopChop& m);
+std::vector<std::uint8_t> Encode(const DevSetupMessage& m);
+std::vector<std::uint8_t> Encode(const Progress& m);
+std::vector<std::uint8_t> Encode(const GameEvents& m);
+std::vector<std::uint8_t> Encode(const TreeStates& m);
+bool Decode(std::span<const std::uint8_t> data, FinishTalk& m);
+bool Decode(std::span<const std::uint8_t> data, StartChop& m);
+bool Decode(std::span<const std::uint8_t> data, StopChop& m);
+bool Decode(std::span<const std::uint8_t> data, DevSetupMessage& m);
+// Fills in a new character (quest texts and so on) with the progress in the message.
+bool Decode(std::span<const std::uint8_t> data, Progress& m);
+bool Decode(std::span<const std::uint8_t> data, GameEvents& m);
+bool Decode(std::span<const std::uint8_t> data, TreeStates& m);
 std::vector<std::uint8_t> Encode(const EntityLeave& m);
 std::vector<std::uint8_t> Encode(const Goodbye& m);
 

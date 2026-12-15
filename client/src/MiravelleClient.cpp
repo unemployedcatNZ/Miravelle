@@ -108,32 +108,6 @@ void MiravelleClient::OnStart()
     m_settingsPath = GameSettings::DefaultPath();
     m_settings.Load(m_settingsPath);
     ApplySettings();
-    {
-        Quest duty;
-        duty.id = "report_for_duty";
-        duty.title = "Report for Duty";
-        duty.giver = "Kyron";
-        duty.location = "The Castle";
-        duty.description = "Kyron, who commands what remains of the garrison, met me at the castle gate. The defenders are short of every hand "
-                           "they had, and he has asked me to report to Lieutenant Kylia in the courtyard beyond the gate.";
-        duty.completedText = "I reported to Lieutenant Kylia in the courtyard. My first orders: help Carla, a maid who stayed behind in the village to the east.";
-        duty.objectives = {{"Report to Lieutenant Kylia in the castle courtyard."}};
-        duty.xpReward = 100;
-        m_quests.Add(std::move(duty));
-    }
-    {
-        Quest logs;
-        logs.id = "logs_for_carla";
-        logs.title = "Logs for Carla";
-        logs.giver = "Carla the Maid";
-        logs.location = "Abandoned Village";
-        logs.description = "Carla, a maid who stayed behind when the village emptied, keeps the fires going for the garrison. "
-                           "She gave me a stone axe and asked me to cut down a tree and bring her the logs.";
-        logs.completedText = "I felled my first tree and brought the logs to Carla. She told me to keep the axe; I'll need it.";
-        logs.objectives = {{"Cut down a tree with your Stone Axe."}, {"Bring the logs to Carla the Maid."}};
-        logs.xpReward = 150;
-        m_quests.Add(std::move(logs));
-    }
     MV_INFO("Scene ready in {} ms", SDL_GetTicks() - start);
     if (!m_options.exportCollision.empty()) {
         ExportCollision(m_options.exportCollision);
@@ -156,20 +130,13 @@ void MiravelleClient::OnStart()
     if (m_options.openMap) {
         ToggleWorldMap();
     }
+    // Developer shortcuts: applied here now, and sent to the server once we join (only --dev servers accept them).
     for (const auto& [id, stage] : m_options.questStage) {
-        m_quests.SetStage(id, stage == "complete" ? QuestStage::Complete : QuestStage::Active);
-        if (id == "logs_for_carla") { // as if Carla had given us the axe
-            m_quests.SetStage("report_for_duty", QuestStage::Complete);
-            m_skills.Find("lumbering")->unlocked = true;
-            m_bag.Add("stone_axe");
-        }
+        m_devSetup.quests.emplace_back(id, stage == "complete" ? QuestStage::Complete : QuestStage::Active);
     }
-    for (const auto& [item, count] : m_options.items) {
-        m_bag.Add(item, count);
-        if (item == "stone_axe") {
-            m_skills.Find("lumbering")->unlocked = true;
-        }
-    }
+    m_devSetup.items = m_options.items;
+    m_devSetup.xp = m_options.startXp;
+    game::ApplyDevSetup(m_character, m_devSetup);
     if (m_options.chop && !m_trees.empty()) {
         int nearest = 0;
         for (int i = 1; i < static_cast<int>(m_trees.size()); ++i) {
@@ -186,10 +153,7 @@ void MiravelleClient::OnStart()
     if (m_options.openSkills) {
         ToggleSkills();
     }
-    if (m_options.startXp > 0) {
-        m_experience = Experience(m_options.startXp);
-    }
-    m_xpBarShown = static_cast<float>(m_experience.Level()) + m_experience.Progress();
+    m_xpBarShown = static_cast<float>(m_character.experience.Level()) + m_character.experience.Progress();
     if (m_options.questHint) {
         m_questLogHintShown = true;
         m_questLogHintTime = 0.0f;
@@ -284,13 +248,18 @@ int MiravelleClient::PickNpc(glm::vec2 pixel) const
 
 void MiravelleClient::SpawnNpcs()
 {
-    // Kyron stands on the road just outside the castle gate, facing the way travellers arrive.
+    // Who they are and where they stand come from the shared game rules (the server needs them too);
+    // how they look is up to the client.
+    auto place = [&](Npc& npc, const char* id) {
+        const game::NpcDef* def = game::FindNpc(id);
+        npc.id = def->id;
+        npc.name = def->name;
+        npc.position = glm::vec3(def->position.x, m_scene->collision->GroundHeight(def->position.x, def->position.y, 1000.0f, 0.0f), def->position.y);
+        npc.yaw = npc.restingYaw = def->restingYaw;
+    };
+
     Npc kyron;
-    kyron.name = "Kyron";
-    const float z = -47.0f;
-    const float x = tutorial::RoadCenterX(z) + 3.0f;
-    kyron.position = glm::vec3(x, m_scene->collision->GroundHeight(x, z, 1000.0f, 0.0f), z);
-    kyron.yaw = kyron.restingYaw = glm::pi<float>(); // facing south, down the road
+    place(kyron, "kyron");
     CharacterAppearance look;
     look.travelPack = false;
     look.armour = true;
@@ -305,9 +274,7 @@ void MiravelleClient::SpawnNpcs()
 
     // Lieutenant Kylia holds the courtyard inside the gate, watching the way in.
     Npc kylia;
-    kylia.name = "Lieutenant Kylia";
-    kylia.position = glm::vec3(3.0f, m_scene->collision->GroundHeight(3.0f, -12.0f, 1000.0f, 0.0f), -12.0f);
-    kylia.yaw = kylia.restingYaw = glm::pi<float>(); // facing south, toward the gate
+    place(kylia, "kylia");
     CharacterAppearance officer;
     officer.travelPack = false;
     officer.armour = true;
@@ -323,10 +290,7 @@ void MiravelleClient::SpawnNpcs()
 
     // Carla the Maid keeps house in the village square, looking out toward the lane from the castle.
     Npc carla;
-    carla.name = "Carla the Maid";
-    const glm::vec2 cp = tutorial::kVillageCenter + glm::vec2(10.0f, -1.0f);
-    carla.position = glm::vec3(cp.x, m_scene->collision->GroundHeight(cp.x, cp.y, 1000.0f, 0.0f), cp.y);
-    carla.yaw = carla.restingYaw = glm::half_pi<float>(); // facing west, toward the castle road
+    place(carla, "carla");
     CharacterAppearance maid;
     maid.travelPack = false;
     maid.female = true;
@@ -377,7 +341,7 @@ void MiravelleClient::StartConversation(int npc)
     if (glm::length(toNpc) > 0.01f) {
         m_playerYaw = std::atan2(toNpc.x, toNpc.y);
     }
-    m_dialogue->Open(n.name, DialogueFor(n));
+    m_dialogue->Open(n.name, game::DialogueFor(m_character, n.id));
     MV_INFO("Talking to {}", n.name);
 }
 
@@ -426,7 +390,7 @@ void MiravelleClient::UpdateNpcs(float deltaSeconds)
         m_bannerTime = 0.0f;
     }
     // The XP bar fills smoothly rather than jumping.
-    const float xpTarget = static_cast<float>(m_experience.Level()) + m_experience.Progress();
+    const float xpTarget = static_cast<float>(m_character.experience.Level()) + m_character.experience.Progress();
     m_xpBarShown += (xpTarget - m_xpBarShown) * std::min(1.0f, deltaSeconds * 4.0f);
     if (std::abs(xpTarget - m_xpBarShown) < 0.0005f) {
         m_xpBarShown = xpTarget;
@@ -436,125 +400,15 @@ void MiravelleClient::UpdateNpcs(float deltaSeconds)
     }
 }
 
-std::vector<std::string> MiravelleClient::DialogueFor(const Npc& npc) const
-{
-    // Placeholder words for the opening quest; the real script comes later.
-    const QuestStage duty = m_quests.Stage("report_for_duty");
-    if (npc.name == "Kyron") {
-        switch (duty) {
-        case QuestStage::NotStarted:
-            return {
-                "Easy there, traveller. You have the look of someone who has walked a long, hard road to reach these gates.",
-                "I am Kyron. What remains of the garrison answers to me now. Velthymyr has known kinder days than these.",
-                "We are short of every hand we had. If you can hold a blade, you can earn your bread here.",
-                "Go through the gate and report to Lieutenant Kylia in the courtyard. Tell the lieutenant I sent you.",
-            };
-        case QuestStage::Active:
-            return {"Lieutenant Kylia is in the courtyard, just past the gate. Go on, report for duty."};
-        case QuestStage::Complete:
-            return {"So the lieutenant has put you to work. Good. Do as Kylia says and you may yet live to see the mainland."};
-        }
-    }
-    if (npc.name == "Lieutenant Kylia") {
-        switch (duty) {
-        case QuestStage::NotStarted:
-            return {"I have no time for strangers. If you mean to be of use, speak with Kyron at the gate first."};
-        case QuestStage::Active:
-            return {
-                "Kyron sent you? Then stand straight when you speak to me.",
-                "Lieutenant Kylia, of what is left of the castle guard. We held these walls for nine days. Most of my soldiers are still out there.",
-                "You are under my command now, recruit, and here are your first orders.",
-                "Carla, a maid, stayed behind when the village to the east emptied. She keeps our fires going, and she needs a strong back. Go and help her.",
-            };
-        case QuestStage::Complete:
-            if (m_quests.Stage("logs_for_carla") == QuestStage::Complete) {
-                return {"Carla says you swing an axe well enough. Good. Rest while you can, recruit."};
-            }
-            return {"Carla is waiting for you in the village to the east, recruit. Off you go."};
-        }
-    }
-    if (npc.name == "Carla the Maid") {
-        if (duty != QuestStage::Complete) {
-            return {"Oh! A new face. You'll want to see the soldiers up at the castle first, dear. They'll not thank me for keeping you."};
-        }
-        switch (m_quests.Stage("logs_for_carla")) {
-        case QuestStage::NotStarted:
-            return {
-                "The lieutenant sent you? Bless her. I'm Carla. I kept house for the families here, before the siege came and they all fled.",
-                "Somebody has to keep the fires going for the soldiers, and every woodpile in the village is burned or buried.",
-                "Here, take this. It's only a stone axe, but it'll bite. There are good trees just past the houses, on the castle side of the village.",
-                "Cut one down and bring me the logs. And mind your fingers, dear.",
-            };
-        case QuestStage::Active:
-            if (m_bag.Has("logs")) {
-                return {
-                    "Oh, lovely! Those will keep the fires burning a good while.",
-                    "You've a knack for it. Keep that axe, you'll want it again before long.",
-                };
-            }
-            return {"The trees are just past the houses, on the castle side of the village. Click on one to start chopping, then bring me the logs."};
-        case QuestStage::Complete:
-            return {"Thank you again, dear. Those logs are already crackling away."};
-        }
-    }
-    return {"..."};
-}
-
 void MiravelleClient::FinishConversation(const Npc& npc)
 {
-    const QuestStage duty = m_quests.Stage("report_for_duty");
-    if (npc.name == "Kyron" && duty == QuestStage::NotStarted) {
-        m_quests.SetStage("report_for_duty", QuestStage::Active);
-        const Quest* quest = m_quests.Find("report_for_duty");
-        ShowBanner("Quest started", quest->title, quest->xpReward > 0 ? std::format("Reward: {} XP", quest->xpReward) : std::string());
-        if (!m_questLogHintShown) {
-            m_questLogHintShown = true;
-            m_questLogHintTime = 0.0f;
-            m_menuBar->Find("quests")->highlighted = true; // glows until the Quest Log is opened
-        }
-    } else if (npc.name == "Lieutenant Kylia" && duty == QuestStage::Active) {
-        m_quests.SetStage("report_for_duty", QuestStage::Complete);
-        const Quest* quest = m_quests.Find("report_for_duty");
-        ShowBanner("Quest complete", quest->title, quest->xpReward > 0 ? std::format("+{} XP", quest->xpReward) : std::string());
-        GainExperience(quest->xpReward, quest->title);
-    } else if (npc.name == "Carla the Maid" && duty == QuestStage::Complete) {
-        const Quest* quest = m_quests.Find("logs_for_carla");
-        const QuestStage logs = quest->stage;
-        if (logs == QuestStage::NotStarted) {
-            m_quests.SetStage("logs_for_carla", QuestStage::Active);
-            ShowBanner("Quest started", quest->title, std::format("Reward: {} XP", quest->xpReward));
-            GiveItem("stone_axe", 1, "Carla hands you a Stone Axe.");
-            m_menuBar->Find("bag")->highlighted = true;
-            UnlockSkill("lumbering");
-        } else if (logs == QuestStage::Active && m_bag.Has("logs")) {
-            const int given = m_bag.Remove("logs", m_bag.Count("logs"));
-            ShowMessage(given == 1 ? "You give Carla the logs." : std::format("You give Carla {} logs.", given));
-            m_quests.SetStage("logs_for_carla", QuestStage::Complete);
-            ShowBanner("Quest complete", quest->title, std::format("+{} XP", quest->xpReward));
-            GainExperience(quest->xpReward, quest->title);
-        }
+    if (PlayingOffline()) {
+        game::Events events;
+        game::FinishConversation(m_character, npc.id, events);
+        ApplyGameEvents(events);
+    } else {
+        m_net.FinishTalk(npc.id); // the server answers with what happened
     }
-}
-
-const char* MiravelleClient::QuestMarkerFor(const Npc& npc) const
-{
-    const QuestStage duty = m_quests.Stage("report_for_duty");
-    if (npc.name == "Kyron" && duty == QuestStage::NotStarted) {
-        return "!";
-    }
-    if (npc.name == "Lieutenant Kylia" && duty == QuestStage::Active) {
-        return "?";
-    }
-    if (npc.name == "Carla the Maid" && duty == QuestStage::Complete) {
-        const QuestStage logs = m_quests.Stage("logs_for_carla");
-        if (logs == QuestStage::NotStarted) {
-            return "!";
-        }
-        if (logs == QuestStage::Active && m_bag.Has("logs")) {
-            return "?";
-        }
-    }
-    return "";
 }
 
 void MiravelleClient::ToggleQuestJournal()
@@ -571,7 +425,7 @@ void MiravelleClient::ToggleQuestJournal()
     GetWindow().SetMouseCaptured(false);
     m_holdingMove = false;
     m_settingsWindow->Close();
-    m_journal->Open(m_quests);
+    m_journal->Open(m_character.quests);
     MV_DEBUG("Quest Log opened");
 }
 
@@ -689,19 +543,6 @@ void MiravelleClient::ShowBanner(std::string heading, std::string title, std::st
     m_banners.push_back({std::move(heading), std::move(title), std::move(detail)});
 }
 
-void MiravelleClient::GainExperience(std::int64_t amount, const std::string& reason)
-{
-    if (amount <= 0) {
-        return;
-    }
-    const int gained = m_experience.Add(amount);
-    MV_INFO("+{} XP ({}): {} total, level {}", amount, reason, m_experience.Total(), m_experience.Level());
-    if (gained > 0) {
-        ShowBanner("Level up", std::format("Level {}", m_experience.Level()),
-            m_experience.IsMaxLevel() ? "The highest level there is" : "You feel stronger");
-    }
-}
-
 void MiravelleClient::DrawExperienceBar(int screenWidth, int screenHeight)
 {
     if (!m_hudFont || !m_bannerFont) {
@@ -716,7 +557,7 @@ void MiravelleClient::DrawExperienceBar(int screenWidth, int screenHeight)
     const glm::vec2 barMin(barLeft, badgeCenter.y - 6.0f), barMax(right, badgeCenter.y + 6.0f);
 
     const int shownLevel = static_cast<int>(m_xpBarShown);
-    const float fill = m_experience.IsMaxLevel() && shownLevel >= experience::kMaxLevel ? 1.0f : m_xpBarShown - static_cast<float>(shownLevel);
+    const float fill = m_character.experience.IsMaxLevel() && shownLevel >= experience::kMaxLevel ? 1.0f : m_xpBarShown - static_cast<float>(shownLevel);
 
     m_canvas->Begin(screenWidth, screenHeight);
     m_canvas->Rect(barMin + 2.0f, barMax + 2.0f, {0.0f, 0.0f, 0.0f, 0.35f}, 6.0f);
@@ -737,17 +578,17 @@ void MiravelleClient::DrawExperienceBar(int screenWidth, int screenHeight)
     m_canvas->Rect(badgeCenter - badge * 0.5f - 2.0f, badgeCenter + badge * 0.5f + 2.0f, {0.0f, 0.0f, 0.0f, 0.35f}, badge * 0.5f + 2.0f);
     m_canvas->Rect(badgeCenter - badge * 0.5f, badgeCenter + badge * 0.5f, {0.17f, 0.1f, 0.055f, 1.0f}, badge * 0.5f, 2.0f,
         {0.85f, 0.65f, 0.25f, 1.0f});
-    const std::string level = std::to_string(m_experience.Level());
+    const std::string level = std::to_string(m_character.experience.Level());
     const float lw = m_bannerFont->Measure(level);
     m_canvas->Text(*m_bannerFont, {badgeCenter.x - lw * 0.5f, badgeCenter.y - m_bannerFont->LineHeight() * 0.5f}, level, {1.0f, 0.84f, 0.4f, 1.0f});
 
     // Hovering the bar shows the numbers.
     const glm::vec2 mouse = CursorPixels();
     if (mouse.x >= badgeCenter.x - badge * 0.5f && mouse.x <= barMax.x && mouse.y >= badgeCenter.y - badge * 0.5f && mouse.y <= h) {
-        const std::string text = m_experience.IsMaxLevel()
-            ? std::format("Level {}  \xC2\xB7  {} XP", m_experience.Level(), m_experience.Total())
-            : std::format("Level {}  \xC2\xB7  {} / {} XP  \xC2\xB7  {} to level {}", m_experience.Level(), m_experience.IntoLevel(),
-                  m_experience.LevelSize(), m_experience.LevelSize() - m_experience.IntoLevel(), m_experience.Level() + 1);
+        const std::string text = m_character.experience.IsMaxLevel()
+            ? std::format("Level {}  \xC2\xB7  {} XP", m_character.experience.Level(), m_character.experience.Total())
+            : std::format("Level {}  \xC2\xB7  {} / {} XP  \xC2\xB7  {} to level {}", m_character.experience.Level(), m_character.experience.IntoLevel(),
+                  m_character.experience.LevelSize(), m_character.experience.LevelSize() - m_character.experience.IntoLevel(), m_character.experience.Level() + 1);
         const float tw = m_hudFont->Measure(text);
         const glm::vec2 at(std::clamp(mouse.x - tw * 0.5f, 12.0f, w - tw - 12.0f), barMin.y - 18.0f - m_hudFont->LineHeight());
         m_canvas->Rect(at - glm::vec2(10.0f, 5.0f), at + glm::vec2(tw + 10.0f, m_hudFont->LineHeight() + 5.0f), {0.06f, 0.05f, 0.04f, 0.9f}, 7.0f, 1.0f,
@@ -766,7 +607,7 @@ void MiravelleClient::DrawQuestHud(int screenWidth, int screenHeight)
 
     // Tracker in the top left: each active quest and what to do next.
     glm::vec2 at(24.0f, 22.0f);
-    for (const Quest& q : m_quests.All()) {
+    for (const Quest& q : m_character.quests.All()) {
         if (q.stage != QuestStage::Active || !m_settings.showQuestTracker) {
             continue;
         }
@@ -835,7 +676,7 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
             m_canvas->TextHalo(*m_hudFont, {p.x - w * 0.5f, p.y - m_hudFont->LineHeight()}, n.name, color, {0.0f, 0.0f, 0.0f, 1.0f}, 1.4f);
         }
         // Quest marker above the name, bobbing gently.
-        if (const std::string marker = QuestMarkerFor(n); !marker.empty() && m_bannerTitleFont) {
+        if (const std::string marker = game::QuestMarkerFor(m_character, n.id); !marker.empty() && m_bannerTitleFont) {
             const float mw = m_bannerTitleFont->Measure(marker);
             const float bob = std::sin(m_time * 3.0f) * 3.0f;
             m_canvas->TextHalo(*m_bannerTitleFont, {p.x - mw * 0.5f, p.y - m_hudFont->LineHeight() - m_bannerTitleFont->LineHeight() + bob}, marker,
@@ -933,7 +774,7 @@ void MiravelleClient::UpdateWaypoint()
     m_minimap->waypoint = m_worldMap->GetWaypoint();
     m_minimap->questMarkers.clear();
     for (const Npc& npc : m_npcs) {
-        if (const std::string marker = QuestMarkerFor(npc); !marker.empty()) {
+        if (const std::string marker = game::QuestMarkerFor(m_character, npc.id); !marker.empty()) {
             m_minimap->questMarkers.push_back({{npc.position.x, npc.position.z}, marker == "?"});
         }
     }
@@ -1019,7 +860,7 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
     }
     // The Quest Log takes clicks on itself, and Esc closes it.
     if (m_journal->IsOpen()) {
-        if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT && m_journal->HandleClick(CursorPixels(), m_quests)) {
+        if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT && m_journal->HandleClick(CursorPixels(), m_character.quests)) {
             return;
         }
         if (event.type == SDL_EVENT_MOUSE_WHEEL && m_journal->Contains(CursorPixels())) {
@@ -1149,7 +990,6 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
     UpdateNpcs(deltaSeconds);
     UpdateRemoteCharacters(deltaSeconds);
     UpdateGathering(deltaSeconds);
-    UpdateQuestObjectives();
 
     m_worldMap->Update(deltaSeconds, {m_player.position.x, m_player.position.z});
     UpdateWaypoint();
@@ -1346,7 +1186,7 @@ void MiravelleClient::OnRender()
         m_menuBar->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_time);
         DrawSidePanels(view.width, view.height);
         DrawQuestLogHint(view.width, view.height);
-        m_journal->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_quests);
+        m_journal->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_character.quests);
         m_menuBar->Find("settings")->active = m_settingsWindow->IsOpen();
         m_settingsWindow->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_settings);
         m_dialogue->Draw(*m_canvas, view.width, view.height, CursorPixels());

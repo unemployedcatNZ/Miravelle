@@ -9,7 +9,6 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
-#include <random>
 
 namespace mv {
 
@@ -17,13 +16,8 @@ namespace {
 
 constexpr float kMessageSeconds = 8.0f;
 constexpr std::size_t kMaxMessages = 6;
-constexpr std::int64_t kXpPerLog = 25;
-
-std::mt19937& Rng()
-{
-    static std::mt19937 rng{std::random_device{}()};
-    return rng;
-}
+const glm::vec4 kWarningColor{1.0f, 0.6f, 0.5f, 1.0f};
+const glm::vec4 kRewardColor{1.0f, 0.84f, 0.4f, 1.0f};
 
 } // namespace
 
@@ -33,9 +27,12 @@ void MiravelleClient::SpawnTrees()
 {
     unsigned seed = 900u;
     m_trees.reserve(m_scene->trees.size());
+    std::vector<game::TreeInfo> infos;
     for (const PropBuilder::TreeSpec& spec : m_scene->trees) {
         m_trees.emplace_back(spec, seed++, *m_scene->collision);
+        infos.push_back({m_trees.back().Base(), m_trees.back().TrunkRadius()});
     }
+    m_treeField = game::TreeField(std::move(infos));
     m_scene->trees.clear(); // the shapes are on the GPU now
     MV_INFO("{} trees can be cut down", m_trees.size());
 }
@@ -60,14 +57,14 @@ int MiravelleClient::PickTree(glm::vec2 pixel) const
 void MiravelleClient::GoChop(int tree)
 {
     const ChoppableTree& t = m_trees[static_cast<std::size_t>(tree)];
-    if (!m_bag.Has("stone_axe")) {
-        ShowMessage("You need an axe to chop down this tree.", {1.0f, 0.6f, 0.5f, 1.0f});
+    if (!m_character.bag.Has("stone_axe")) {
+        ShowMessage("You need an axe to chop down this tree.", kWarningColor);
         return;
     }
     StopChopping();
     const glm::vec2 here(m_player.position.x, m_player.position.z);
     const glm::vec2 at(t.Base().x, t.Base().z);
-    const float reach = t.TrunkRadius() + 1.3f;
+    const float reach = t.TrunkRadius() + game::kChopReach;
     if (glm::distance(here, at) <= reach) {
         StartChopping(tree);
         return;
@@ -84,24 +81,36 @@ void MiravelleClient::StartChopping(int tree)
     const ChoppableTree& t = m_trees[static_cast<std::size_t>(tree)];
     m_chopTarget = -1;
     m_choppingTree = tree;
-    m_blowsOnTree = 0;
     m_destination.reset();
     m_route.clear();
     m_holdingMove = false;
-    const glm::vec2 toTree = glm::vec2(t.Base().x, t.Base().z) - glm::vec2(m_player.position.x, m_player.position.z);
+    const glm::vec2 here(m_player.position.x, m_player.position.z);
+    const glm::vec2 toTree = glm::vec2(t.Base().x, t.Base().z) - here;
     if (glm::length(toTree) > 0.01f) {
         m_playerYaw = std::atan2(toTree.x, toTree.y);
     }
+    // Start swinging straight away; the rules decide whether anything comes of it.
     m_playerModel.SetChopping(true);
-    m_chopsSeen = m_playerModel.ChopsLanded();
     ShowMessage("You swing your axe at the tree.");
+    if (PlayingOffline()) {
+        game::Events events;
+        game::StartChopping(m_character, m_chop, m_treeField, static_cast<std::uint32_t>(tree), here, events);
+        ApplyGameEvents(events);
+    } else {
+        m_net.StartChop(static_cast<std::uint32_t>(tree));
+    }
 }
 
-void MiravelleClient::StopChopping()
+void MiravelleClient::StopChopping(bool tellServer)
 {
+    const bool wasChopping = m_choppingTree >= 0;
     m_chopTarget = -1;
     m_choppingTree = -1;
     m_playerModel.SetChopping(false);
+    m_chop = {};
+    if (wasChopping && tellServer && !PlayingOffline()) {
+        m_net.StopChop();
+    }
 }
 
 void MiravelleClient::UpdateGathering(float deltaSeconds)
@@ -115,91 +124,102 @@ void MiravelleClient::UpdateGathering(float deltaSeconds)
     if (m_chopTarget >= 0) {
         const ChoppableTree& t = m_trees[static_cast<std::size_t>(m_chopTarget)];
         if (!t.CanChop()) {
-            m_chopTarget = -1; // someone (the regrowth timer, for now) beat us to it
-        } else if (glm::distance(here, glm::vec2(t.Base().x, t.Base().z)) <= t.TrunkRadius() + 1.3f) {
+            m_chopTarget = -1; // someone beat us to it
+        } else if (glm::distance(here, glm::vec2(t.Base().x, t.Base().z)) <= t.TrunkRadius() + game::kChopReach) {
             StartChopping(m_chopTarget);
         } else if (!m_destination) {
             m_chopTarget = -1; // couldn't get there
         }
     }
 
-    if (m_choppingTree < 0) {
-        return;
+    // Offline, the rules run here: blows land, trees fall and grow back. Online, the server does all this.
+    if (PlayingOffline()) {
+        game::Events own, world;
+        game::UpdateChopping(m_character, m_chop, m_treeField, here, deltaSeconds, m_random, own, world);
+        m_treeField.Update(deltaSeconds, world);
+        ApplyGameEvents(own);
+        ApplyGameEvents(world);
     }
-    ChoppableTree& tree = m_trees[static_cast<std::size_t>(m_choppingTree)];
-    // Walking off (or the tree gone) stops the work.
-    if (!tree.CanChop() || glm::distance(here, glm::vec2(tree.Base().x, tree.Base().z)) > tree.TrunkRadius() + 2.0f || !m_bag.Has("stone_axe")) {
-        StopChopping();
-        return;
-    }
-    // Each blow that lands has a chance of felling the tree, better with a higher Lumbering level.
-    // A tree never takes more than six blows.
-    while (m_chopsSeen < m_playerModel.ChopsLanded()) {
-        ++m_chopsSeen;
-        ++m_blowsOnTree;
-        const int level = m_skills.Level("lumbering");
-        const float chance = std::min(0.9f, 0.28f + 0.02f * static_cast<float>(level - 1));
-        if (std::uniform_real_distribution<float>(0.0f, 1.0f)(Rng()) < chance || m_blowsOnTree >= 6) {
-            tree.Fell(here);
-            StopChopping();
-            if (GiveItem("logs", 1, "You get some logs.") > 0) {
-                GainSkillXp("lumbering", kXpPerLog);
+}
+
+// --- What happened ------------------------------------------------------------------------------
+
+void MiravelleClient::ApplyGameEvents(const game::Events& events)
+{
+    for (const game::Event& e : events) {
+        switch (e.type) {
+        case game::EventType::Message:
+            ShowMessage(e.text, e.warning ? kWarningColor : glm::vec4(0.95f, 0.92f, 0.82f, 1.0f));
+            break;
+        case game::EventType::QuestStarted:
+            if (const Quest* quest = m_character.quests.Find(e.id)) {
+                ShowBanner("Quest started", quest->title, quest->xpReward > 0 ? std::format("Reward: {} XP", quest->xpReward) : std::string());
+            }
+            if (e.id == "report_for_duty" && !m_questLogHintShown) {
+                m_questLogHintShown = true;
+                m_questLogHintTime = 0.0f;
+                m_menuBar->Find("quests")->highlighted = true; // glows until the Quest Log is opened
+            }
+            break;
+        case game::EventType::QuestCompleted:
+            if (const Quest* quest = m_character.quests.Find(e.id)) {
+                MV_INFO("Quest '{}' complete", quest->title);
+                ShowBanner("Quest complete", quest->title, quest->xpReward > 0 ? std::format("+{} XP", quest->xpReward) : std::string());
+            }
+            break;
+        case game::EventType::Experience:
+            MV_INFO("+{} XP ({}): {} total, level {}", e.amount, e.text, m_character.experience.Total(), m_character.experience.Level());
+            if (e.count > 0) {
+                ShowBanner("Level up", std::format("Level {}", m_character.experience.Level()),
+                    m_character.experience.IsMaxLevel() ? "The highest level there is" : "You feel stronger");
+            }
+            break;
+        case game::EventType::ItemReceived:
+            if (!e.text.empty()) {
+                ShowMessage(e.text);
+            }
+            m_bagWindow->Flash(e.id, m_time);
+            if (const ItemDef* def = FindItem(e.id)) {
+                MV_INFO("Received {} x{}", def->name, e.count);
+            }
+            if (e.id == "stone_axe") {
+                m_menuBar->Find("bag")->highlighted = true;
+            }
+            break;
+        case game::EventType::SkillUnlocked:
+            if (const Skill* skill = m_character.skills.Find(e.id)) {
+                ShowBanner("New skill", skill->name, "Open your Skills with K");
+                ShowMessage("You have learned a new skill: " + skill->name + ".", kRewardColor);
+                m_menuBar->Find("skills")->highlighted = true;
+            }
+            break;
+        case game::EventType::SkillExperience:
+            if (const Skill* skill = m_character.skills.Find(e.id)) {
+                ShowMessage(std::format("+{} {} XP", e.amount, skill->name), kRewardColor);
+                if (e.count > 0) {
+                    ShowBanner(skill->name, std::format("Level {}", skill->xp.Level()), "Your skill grows");
+                    ShowMessage(std::format("Your {} level is now {}.", skill->name, skill->xp.Level()), kRewardColor);
+                }
+            }
+            break;
+        case game::EventType::ChopStopped:
+            if (m_choppingTree == static_cast<int>(e.tree)) {
+                StopChopping(false);
+            }
+            break;
+        case game::EventType::TreeFelled:
+            if (e.tree < m_trees.size()) {
+                m_treeField.Fell(e.tree);
+                m_trees[e.tree].Fell(e.position);
+            }
+            break;
+        case game::EventType::TreeRegrown:
+            if (e.tree < m_trees.size()) {
+                m_treeField.SetStanding(e.tree);
+                m_trees[e.tree].Regrow();
             }
             break;
         }
-    }
-}
-
-// --- Items and skills ---------------------------------------------------------------------------
-
-int MiravelleClient::GiveItem(const std::string& item, int count, const std::string& message)
-{
-    const int added = m_bag.Add(item, count);
-    if (added == 0) {
-        ShowMessage("Your bag is too full to hold any more.", {1.0f, 0.6f, 0.5f, 1.0f});
-        return 0;
-    }
-    if (!message.empty()) {
-        ShowMessage(message);
-    }
-    m_bagWindow->Flash(item, m_time);
-    if (const ItemDef* def = FindItem(item)) {
-        MV_INFO("Received {} x{}", def->name, added);
-    }
-    return added;
-}
-
-void MiravelleClient::UnlockSkill(const std::string& id)
-{
-    Skill* skill = m_skills.Find(id);
-    if (!skill || skill->unlocked) {
-        return;
-    }
-    skill->unlocked = true;
-    ShowBanner("New skill", skill->name, "Open your Skills with K");
-    ShowMessage("You have learned a new skill: " + skill->name + ".", {1.0f, 0.84f, 0.4f, 1.0f});
-    m_menuBar->Find("skills")->highlighted = true;
-}
-
-void MiravelleClient::GainSkillXp(const std::string& id, std::int64_t amount)
-{
-    Skill* skill = m_skills.Find(id);
-    if (!skill || amount <= 0) {
-        return;
-    }
-    const int gained = skill->xp.Add(amount);
-    ShowMessage(std::format("+{} {} XP", amount, skill->name), {1.0f, 0.84f, 0.4f, 1.0f});
-    if (gained > 0) {
-        ShowBanner(skill->name, std::format("Level {}", skill->xp.Level()), "Your skill grows");
-        ShowMessage(std::format("Your {} level is now {}.", skill->name, skill->xp.Level()), {1.0f, 0.84f, 0.4f, 1.0f});
-    }
-}
-
-void MiravelleClient::UpdateQuestObjectives()
-{
-    // Logs for Carla: the first step is done while you're carrying logs.
-    if (m_quests.Stage("logs_for_carla") == QuestStage::Active) {
-        m_quests.SetObjectiveDone("logs_for_carla", 0, m_bag.Has("logs"));
     }
 }
 
@@ -249,8 +269,8 @@ void MiravelleClient::DrawSidePanels(int screenWidth, int screenHeight)
     const glm::vec2 anchor(m_menuBar->BarMax().x, m_menuBar->BarMin().y - 10.0f);
     m_menuBar->Find("bag")->active = m_bagWindow->IsOpen();
     m_menuBar->Find("skills")->active = m_skillsWindow->IsOpen();
-    m_bagWindow->Draw(*m_canvas, screenWidth, screenHeight, anchor, CursorPixels(), m_bag, m_time);
-    m_skillsWindow->Draw(*m_canvas, screenWidth, screenHeight, anchor, CursorPixels(), m_skills);
+    m_bagWindow->Draw(*m_canvas, screenWidth, screenHeight, anchor, CursorPixels(), m_character.bag, m_time);
+    m_skillsWindow->Draw(*m_canvas, screenWidth, screenHeight, anchor, CursorPixels(), m_character.skills);
 }
 
 // --- Messages -----------------------------------------------------------------------------------

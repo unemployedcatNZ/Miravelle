@@ -9,6 +9,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <filesystem>
 #include <format>
 #include <fstream>
 
@@ -56,6 +57,21 @@ bool MiravelleClient::ExportCollision(const std::string& path) const
         return false;
     }
     MV_INFO("Wrote {} collision shapes to {} (hash {:016x})", m_scene->collision->ShapeCount(), path, m_scene->collision->ShapesHash());
+
+    // The trees, beside it, so the server knows where everyone can chop.
+    std::vector<game::TreeInfo> trees;
+    for (const ChoppableTree& tree : m_trees) {
+        trees.push_back({tree.Base(), tree.TrunkRadius()});
+    }
+    const std::string treePath = std::filesystem::path(path).replace_extension(".trees").string();
+    const std::vector<std::uint8_t> treeBytes = game::SaveTrees(trees);
+    std::ofstream treeOut(treePath, std::ios::binary);
+    treeOut.write(reinterpret_cast<const char*>(treeBytes.data()), static_cast<std::streamsize>(treeBytes.size()));
+    if (!treeOut) {
+        MV_ERROR("Couldn't write {}", treePath);
+        return false;
+    }
+    MV_INFO("Wrote {} trees to {}", trees.size(), treePath);
     return true;
 }
 
@@ -84,7 +100,34 @@ void MiravelleClient::UpdateNetwork(float deltaSeconds)
         }
         m_predictor.Reset(welcome.lastSequence);
         m_drawOffset = glm::vec3(0.0f);
+        // Whatever we were chopping offline, start again with the server (it decides what comes of it).
+        const int tree = m_choppingTree >= 0 ? m_choppingTree : m_chopTarget;
+        StopChopping(false);
+        m_chopTarget = tree;
+        m_talkingTo = -1;
+        m_dialogue->Close();
+        if (!m_devSetup.Empty()) {
+            m_net.SendDevSetup(m_devSetup); // only --dev servers accept these
+        }
     }
+
+    // The server's word on our character and the trees replaces whatever we had.
+    if (events.progress) {
+        m_character = std::move(*events.progress);
+    }
+    if (events.felledTrees) {
+        for (std::uint32_t i = 0; i < m_trees.size(); ++i) {
+            m_treeField.SetStanding(i);
+            m_trees[i].SetFelled(false);
+        }
+        for (const std::uint32_t tree : *events.felledTrees) {
+            if (tree < m_trees.size()) {
+                m_treeField.Fell(tree);
+                m_trees[tree].SetFelled(true);
+            }
+        }
+    }
+    ApplyGameEvents(events.gameEvents);
 
     if (events.playerState && m_net.Joined()) {
         const glm::vec3 before = m_player.position;
@@ -127,7 +170,6 @@ void MiravelleClient::MovePlayer(const MoveInput& input, float deltaSeconds)
     command.direction = input.direction;
     command.speed = input.speed;
     command.yaw = m_playerYaw;
-    command.action = m_choppingTree >= 0 ? net::Action::Chopping : net::Action::None;
     const glm::vec3 before = m_player.position;
     float remaining = deltaSeconds;
     bool first = true;
@@ -229,9 +271,14 @@ void MiravelleClient::DrawConnectionStatus(int screenWidth, int screenHeight)
         dot = {0.6f, 0.6f, 0.6f, 1.0f};
         break;
     }
+    // Under the minimap, below where the waypoint line goes.
     m_canvas->Begin(screenWidth, screenHeight);
-    const glm::vec2 at(16.0f, 12.0f);
-    m_canvas->Rect(at + glm::vec2(0.0f, 5.0f), at + glm::vec2(10.0f, 15.0f), dot, 5.0f);
+    const glm::vec2 mapMin = m_minimap->ScreenMin(screenWidth);
+    const glm::vec2 mapMax = m_minimap->ScreenMax(screenWidth);
+    const float width = m_hudFont->Measure(text) + 16.0f;
+    const glm::vec2 at((mapMin.x + mapMax.x) * 0.5f - width * 0.5f, mapMax.y + 16.0f + m_hudFont->LineHeight());
+    const float mid = at.y + m_hudFont->LineHeight() * 0.5f;
+    m_canvas->Rect({at.x, mid - 5.0f}, {at.x + 10.0f, mid + 5.0f}, dot, 5.0f);
     m_canvas->TextHalo(*m_hudFont, at + glm::vec2(16.0f, 0.0f), text, {0.92f, 0.9f, 0.84f, 0.9f}, {0.0f, 0.0f, 0.0f, 0.8f}, 1.2f);
     m_canvas->End();
 }

@@ -87,6 +87,21 @@ public:
         return false;
     }
 
+    // Sets a quest's progress exactly (used when the server tells us where we are). Returns false for an unknown quest.
+    bool Restore(const std::string& id, QuestStage stage, const std::vector<bool>& done)
+    {
+        for (Quest& q : m_quests) {
+            if (q.id == id) {
+                q.stage = stage;
+                for (std::size_t i = 0; i < q.objectives.size(); ++i) {
+                    q.objectives[i].done = i < done.size() && done[i];
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
     const std::vector<Quest>& All() const { return m_quests; }
 
 private:
