@@ -94,6 +94,11 @@ void MiravelleClient::OnStart()
     m_hintFont = Font::Load(AssetsDirectory() + "fonts/EBGaramond.ttf", 23.0f);
     m_menuBar = std::make_unique<MenuBar>(AssetsDirectory());
     m_menuBar->Add({"quests", "Quest Log", "Q", MenuBar::Icon::QuestLog});
+    m_menuBar->Add({"settings", "Settings", "", MenuBar::Icon::Settings});
+    m_settingsWindow = std::make_unique<SettingsWindow>(AssetsDirectory());
+    m_settingsPath = GameSettings::DefaultPath();
+    m_settings.Load(m_settingsPath);
+    ApplySettings();
     {
         Quest duty;
         duty.id = "report_for_duty";
@@ -133,6 +138,9 @@ void MiravelleClient::OnStart()
     }
     if (m_options.openQuestLog) {
         ToggleQuestJournal();
+    }
+    if (m_options.openSettings) {
+        ToggleSettings();
     }
     if (m_options.talk && !m_npcs.empty()) {
         TalkTo(0);
@@ -410,8 +418,37 @@ void MiravelleClient::ToggleQuestJournal()
     }
     GetWindow().SetMouseCaptured(false);
     m_holdingMove = false;
+    m_settingsWindow->Close();
     m_journal->Open(m_quests);
     MV_DEBUG("Quest Log opened");
+}
+
+void MiravelleClient::ToggleSettings()
+{
+    if (m_settingsWindow->IsOpen()) {
+        m_settingsWindow->Close();
+        return;
+    }
+    m_journal->Close();
+    if (m_worldMap->IsOpen()) {
+        m_worldMap->Close();
+    }
+    GetWindow().SetMouseCaptured(false);
+    m_holdingMove = false;
+    m_settingsWindow->Open();
+    MV_DEBUG("Settings opened");
+}
+
+void MiravelleClient::ApplySettings()
+{
+    Window& window = GetWindow();
+    window.SetFullscreen(m_settings.fullscreen);
+    window.SetVSync(m_settings.vsync);
+    m_orbitCamera.fovDegrees = m_settings.fieldOfView;
+    m_orbitCamera.mouseSensitivity = 0.15f * m_settings.mouseSensitivity;
+    if (!m_settings.rotateMinimap) {
+        m_minimap->upDirection = {0.0f, 1.0f}; // north up
+    }
 }
 
 void MiravelleClient::DrawQuestLogHint(int screenWidth, int screenHeight)
@@ -509,7 +546,7 @@ void MiravelleClient::DrawQuestHud(int screenWidth, int screenHeight)
     // Tracker in the top left: each active quest and what to do next.
     glm::vec2 at(24.0f, 22.0f);
     for (const Quest& q : m_quests.All()) {
-        if (q.stage != QuestStage::Active) {
+        if (q.stage != QuestStage::Active || !m_settings.showQuestTracker) {
             continue;
         }
         const std::string objective = q.CurrentObjective();
@@ -544,7 +581,7 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
     if (!m_hudFont) {
         return;
     }
-    const int hovered = (GetWindow().IsMouseCaptured() || m_dialogue->Contains(CursorPixels()) || m_menuBar->Contains(CursorPixels()) || m_journal->Contains(CursorPixels())) ? -1 : PickNpc(CursorPixels());
+    const int hovered = (GetWindow().IsMouseCaptured() || m_dialogue->Contains(CursorPixels()) || m_menuBar->Contains(CursorPixels()) || m_journal->Contains(CursorPixels()) || m_settingsWindow->Contains(CursorPixels())) ? -1 : PickNpc(CursorPixels());
     m_canvas->Begin(screenWidth, screenHeight);
     for (int i = 0; i < static_cast<int>(m_npcs.size()); ++i) {
         const Npc& n = m_npcs[static_cast<std::size_t>(i)];
@@ -560,7 +597,9 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
         const glm::vec2 p((ndc.x * 0.5f + 0.5f) * static_cast<float>(screenWidth), (0.5f - ndc.y * 0.5f) * static_cast<float>(screenHeight));
         const float w = m_hudFont->Measure(n.name);
         const glm::vec4 color = i == hovered ? glm::vec4(1.0f, 0.95f, 0.6f, 1.0f) : glm::vec4(1.0f, 0.84f, 0.3f, 1.0f);
-        m_canvas->TextHalo(*m_hudFont, {p.x - w * 0.5f, p.y - m_hudFont->LineHeight()}, n.name, color, {0.0f, 0.0f, 0.0f, 1.0f}, 1.4f);
+        if (m_settings.showNames) {
+            m_canvas->TextHalo(*m_hudFont, {p.x - w * 0.5f, p.y - m_hudFont->LineHeight()}, n.name, color, {0.0f, 0.0f, 0.0f, 1.0f}, 1.4f);
+        }
         // Quest marker above the name, bobbing gently.
         if (const std::string marker = QuestMarkerFor(n); !marker.empty() && m_bannerTitleFont) {
             const float mw = m_bannerTitleFont->Measure(marker);
@@ -706,10 +745,28 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
     // The menu bar in the corner.
     if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT && !m_worldMap->IsOpen() &&
         m_menuBar->Contains(CursorPixels())) {
-        if (m_menuBar->ButtonAt(CursorPixels()) == "quests") {
+        const std::string button = m_menuBar->ButtonAt(CursorPixels());
+        if (button == "quests") {
             ToggleQuestJournal();
+        } else if (button == "settings") {
+            ToggleSettings();
         }
         return;
+    }
+    // The Settings window takes clicks and drags on itself, and Esc closes it.
+    if (m_settingsWindow->IsOpen()) {
+        const bool used = m_settingsWindow->HandleEvent(event, CursorPixels(), m_settings);
+        if (m_settingsWindow->TakeChanged()) {
+            ApplySettings();
+            m_settings.Save(m_settingsPath);
+        }
+        if (used) {
+            return;
+        }
+        if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE) {
+            m_settingsWindow->Close();
+            return;
+        }
     }
     // The Quest Log takes clicks on itself, and Esc closes it.
     if (m_journal->IsOpen()) {
@@ -763,7 +820,7 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             if (m_mode == CameraMode::Fly) {
                 m_flyCamera.Look(event.motion.xrel, event.motion.yrel);
             } else {
-                m_orbitCamera.Look(event.motion.xrel, event.motion.yrel);
+                m_orbitCamera.Look(event.motion.xrel, m_settings.invertTilt ? -event.motion.yrel : event.motion.yrel);
             }
         }
         break;
@@ -846,7 +903,7 @@ void MiravelleClient::UpdatePlayer(float deltaSeconds)
 
     // Arrow keys orbit the camera: left/right turn, up/down tilt. (They pan the map while it's open.)
     if (!m_worldMap->IsOpen()) {
-        constexpr float kTurnDegreesPerSecond = 110.0f;
+        const float kTurnDegreesPerSecond = 110.0f * m_settings.turnSpeed;
         constexpr float kTiltDegreesPerSecond = 70.0f;
         float turn = 0.0f;
         float tilt = 0.0f;
@@ -869,7 +926,7 @@ void MiravelleClient::UpdatePlayer(float deltaSeconds)
         }
         if (turn != 0.0f || tilt != 0.0f) {
             const float toPixels = deltaSeconds / m_orbitCamera.mouseSensitivity;
-            m_orbitCamera.Look(turn * kTurnDegreesPerSecond * toPixels, tilt * kTiltDegreesPerSecond * toPixels);
+            m_orbitCamera.Look(turn * kTurnDegreesPerSecond * toPixels, tilt * kTiltDegreesPerSecond * toPixels * (m_settings.invertTilt ? -1.0f : 1.0f));
         }
     }
 
@@ -1011,7 +1068,8 @@ void MiravelleClient::OnRender()
         destination = glm::vec2(m_destination->x, m_destination->z);
     }
     if (m_mode == CameraMode::Player) {
-        m_minimap->upDirection = m_orbitCamera.FlatForward(); // the map turns with the camera
+        // The map turns with the camera, unless the player wants north always up.
+        m_minimap->upDirection = m_settings.rotateMinimap ? m_orbitCamera.FlatForward() : glm::vec2(0.0f, 1.0f);
     }
     if (m_worldMap->IsOpen()) {
         m_worldMap->Draw(*m_canvas, view.width, view.height, m_playerYaw, destination, m_time);
@@ -1024,6 +1082,8 @@ void MiravelleClient::OnRender()
         m_menuBar->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_time);
         DrawQuestLogHint(view.width, view.height);
         m_journal->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_quests);
+        m_menuBar->Find("settings")->active = m_settingsWindow->IsOpen();
+        m_settingsWindow->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_settings);
         m_dialogue->Draw(*m_canvas, view.width, view.height, CursorPixels());
     }
 }

@@ -133,6 +133,20 @@ void Window::SetTitle(const std::string& title)
     SDL_SetWindowTitle(m_window, title.c_str());
 }
 
+void Window::SetFullscreen(bool fullscreen)
+{
+    if (!SDL_SetWindowFullscreen(m_window, fullscreen)) {
+        MV_WARN("Could not change fullscreen: {}", SDL_GetError());
+    }
+}
+
+void Window::SetVSync(bool vsync)
+{
+    if (!SDL_GL_SetSwapInterval(vsync ? 1 : 0)) {
+        MV_WARN("Could not set vsync: {}", SDL_GetError());
+    }
+}
+
 void Window::UpdatePixelSize()
 {
     SDL_GetWindowSizeInPixels(m_window, &m_pixelWidth, &m_pixelHeight);

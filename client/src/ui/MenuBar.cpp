@@ -87,6 +87,21 @@ void MenuBar::DrawIcon(Canvas& canvas, Icon icon, glm::vec2 c, float size, bool 
         canvas.Rect({c.x + size * 0.12f, max.y - size * 0.06f}, {c.x + size * 0.18f, max.y + size * 0.1f}, kRedInk, size * 0.015f);
         break;
     }
+    case Icon::Settings: {
+        // A cog: eight teeth around a wheel with a hole in the middle.
+        const glm::vec4 metal = lit ? glm::vec4(0.86f, 0.72f, 0.45f, 1.0f) : glm::vec4(0.7f, 0.58f, 0.36f, 1.0f);
+        const glm::vec4 edge(0.2f, 0.12f, 0.06f, 1.0f);
+        const float ring = size * 0.24f;
+        const float tooth = size * 0.075f;
+        for (int i = 0; i < 8; ++i) {
+            const float a = static_cast<float>(i) * 0.785398f;
+            const glm::vec2 t = c + glm::vec2(std::cos(a), std::sin(a)) * ring;
+            canvas.Rect(t - tooth, t + tooth, metal, tooth * 0.35f, 1.2f, edge);
+        }
+        canvas.Rect(c - size * 0.21f, c + size * 0.21f, metal, size * 0.21f, 1.5f, edge);
+        canvas.Rect(c - size * 0.085f, c + size * 0.085f, glm::vec4(0.12f, 0.07f, 0.04f, 1.0f), size * 0.085f, 1.5f, edge);
+        break;
+    }
     }
 }
 
@@ -147,18 +162,22 @@ void MenuBar::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 
 
     // Tooltip above the hovered button: its name and shortcut key.
     if (hovered) {
+        const bool hasKey = !hovered->key.empty();
         const float keySize = m_font->LineHeight();
-        const float tw = m_font->Measure(hovered->label) + 10.0f + keySize;
+        const float keyWidth = hasKey ? std::max(keySize, m_keyFont->Measure(hovered->key) + 10.0f) : 0.0f;
+        const float tw = m_font->Measure(hovered->label) + (hasKey ? 10.0f + keyWidth : 0.0f);
         glm::vec2 tmin((hoveredMin.x + hoveredMax.x - tw) * 0.5f - 10.0f, hoveredMin.y - kGap - 14.0f - keySize);
         tmin.x = std::min(tmin.x, w - kMargin - tw - 20.0f);
         const glm::vec2 tmax = tmin + glm::vec2(tw + 20.0f, keySize + 10.0f);
         canvas.Rect(tmin, tmax, {0.06f, 0.05f, 0.04f, 0.9f}, 7.0f, 1.0f, kGilt);
         const glm::vec2 at = tmin + glm::vec2(10.0f, 5.0f);
         const float lw = canvas.Text(*m_font, at, hovered->label, {1.0f, 0.88f, 0.6f, 1.0f});
-        const glm::vec2 kmin(at.x + lw + 10.0f, at.y);
-        canvas.Rect(kmin, kmin + keySize, kPaper, 4.0f, 1.0f, {0.24f, 0.15f, 0.08f, 1.0f});
-        const float kw = m_keyFont->Measure(hovered->key);
-        canvas.Text(*m_keyFont, {kmin.x + (keySize - kw) * 0.5f, kmin.y + (keySize - m_keyFont->LineHeight()) * 0.5f}, hovered->key, kRedInk);
+        if (hasKey) {
+            const glm::vec2 kmin(at.x + lw + 10.0f, at.y);
+            canvas.Rect(kmin, kmin + glm::vec2(keyWidth, keySize), kPaper, 4.0f, 1.0f, {0.24f, 0.15f, 0.08f, 1.0f});
+            const float kw = m_keyFont->Measure(hovered->key);
+            canvas.Text(*m_keyFont, {kmin.x + (keyWidth - kw) * 0.5f, kmin.y + (keySize - m_keyFont->LineHeight()) * 0.5f}, hovered->key, kRedInk);
+        }
     }
     canvas.End();
 }

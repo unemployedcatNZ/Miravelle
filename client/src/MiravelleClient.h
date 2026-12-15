@@ -8,6 +8,8 @@
 #include "ui/DialogueBox.h"
 #include "ui/MenuBar.h"
 #include "ui/QuestJournal.h"
+#include "ui/SettingsWindow.h"
+#include "settings/GameSettings.h"
 #include "world/TutorialCastle.h"
 
 #include "miravelle/engine/Application.h"
@@ -45,6 +47,8 @@ struct ClientOptions {
     // Developer options: --questlog (opens the Quest Log on start), --questhint (shows the Quest Log tip)
     bool openQuestLog = false;
     bool questHint = false;
+    // Developer option: --settings (opens the Settings window on start)
+    bool openSettings = false;
 };
 
 // The Miravelle game client.
@@ -99,6 +103,8 @@ private:
     void ShowQuestBanner(std::string heading, std::string title);
     void DrawQuestLogHint(int screenWidth, int screenHeight);
     void ToggleQuestJournal();
+    void ToggleSettings();
+    void ApplySettings();
     glm::vec2 CursorPixels() const;
 
     ClientOptions m_options;
@@ -120,6 +126,9 @@ private:
     std::unique_ptr<QuestJournal> m_journal;
     std::unique_ptr<Font> m_keyFont, m_hintTitleFont, m_hintFont;
     std::unique_ptr<MenuBar> m_menuBar;
+    std::unique_ptr<SettingsWindow> m_settingsWindow;
+    GameSettings m_settings;
+    std::string m_settingsPath;
     float m_questLogHintTime = -1.0f; // "Use [Q] to open the Quest Log", shown once after the first quest; negative when hidden
     bool m_questLogHintShown = false;
 

@@ -48,6 +48,10 @@ public:
     // Turns typed-text events on or off (on while a text box has focus).
     void SetTextInput(bool enabled);
 
+    // Borderless fullscreen on the current display, or back to a normal window.
+    void SetFullscreen(bool fullscreen);
+    void SetVSync(bool vsync);
+
 private:
     void UpdatePixelSize();
 

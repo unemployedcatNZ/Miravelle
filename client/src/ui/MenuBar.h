@@ -15,12 +15,12 @@ namespace mv {
 // (the Quest Log for now). A button can be highlighted to draw a new player's eye to it.
 class MenuBar {
 public:
-    enum class Icon { QuestLog };
+    enum class Icon { QuestLog, Settings };
 
     struct Button {
         std::string id;
         std::string label; // tooltip, e.g. "Quest Log"
-        std::string key;   // shortcut shown in the tooltip, e.g. "Q"
+        std::string key;   // shortcut shown in the tooltip, e.g. "Q" (empty for none)
         Icon icon;
         bool highlighted = false; // glows and shows a "!" until it's next used
         bool active = false;      // its window is open
