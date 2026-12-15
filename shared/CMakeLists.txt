@@ -8,6 +8,7 @@ add_library(miravelle_shared STATIC
     src/world/Pathfinder.cpp
     src/text/TextField.cpp
     src/text/TextSearch.cpp
+    src/progression/Experience.cpp
 )
 add_library(Miravelle::Shared ALIAS miravelle_shared)
 

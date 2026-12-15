@@ -22,6 +22,7 @@ struct Quest {
     std::string description;   // the story so far, shown in the Quest Log
     std::string completedText; // shown in the Quest Log once it's done
     std::vector<QuestObjective> objectives;
+    long long xpReward = 0; // experience for completing it
     QuestStage stage = QuestStage::NotStarted;
 
     // The first objective not yet done (what the tracker shows), or empty when all are done.

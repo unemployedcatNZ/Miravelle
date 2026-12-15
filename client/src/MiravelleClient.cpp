@@ -109,6 +109,7 @@ void MiravelleClient::OnStart()
                            "they had, and he has asked me to report to Lieutenant Kylia in the courtyard beyond the gate.";
         duty.completedText = "I reported to Lieutenant Kylia in the courtyard. I am under the lieutenant's command now, and orders will follow soon.";
         duty.objectives = {{"Report to Lieutenant Kylia in the castle courtyard."}};
+        duty.xpReward = 100;
         m_quests.Add(std::move(duty));
     }
     MV_INFO("Scene ready in {} ms", SDL_GetTicks() - start);
@@ -131,6 +132,10 @@ void MiravelleClient::OnStart()
     for (const auto& [id, stage] : m_options.questStage) {
         m_quests.SetStage(id, stage == "complete" ? QuestStage::Complete : QuestStage::Active);
     }
+    if (m_options.startXp > 0) {
+        m_experience = Experience(m_options.startXp);
+    }
+    m_xpBarShown = static_cast<float>(m_experience.Level()) + m_experience.Progress();
     if (m_options.questHint) {
         m_questLogHintShown = true;
         m_questLogHintTime = 0.0f;
@@ -332,8 +337,16 @@ void MiravelleClient::UpdateNpcs(float deltaSeconds)
         n.model->Animate(0.0f, true, deltaSeconds);
     }
     m_dialogue->Update(deltaSeconds);
-    if (m_bannerTime >= 0.0f) {
-        m_bannerTime += deltaSeconds;
+    constexpr float kBannerSeconds = 4.0f;
+    if (!m_banners.empty() && (m_bannerTime += deltaSeconds) > kBannerSeconds) {
+        m_banners.pop_front();
+        m_bannerTime = 0.0f;
+    }
+    // The XP bar fills smoothly rather than jumping.
+    const float xpTarget = static_cast<float>(m_experience.Level()) + m_experience.Progress();
+    m_xpBarShown += (xpTarget - m_xpBarShown) * std::min(1.0f, deltaSeconds * 4.0f);
+    if (std::abs(xpTarget - m_xpBarShown) < 0.0005f) {
+        m_xpBarShown = xpTarget;
     }
     if (m_questLogHintTime >= 0.0f) {
         m_questLogHintTime += deltaSeconds;
@@ -381,7 +394,8 @@ void MiravelleClient::FinishConversation(const Npc& npc)
     const QuestStage duty = m_quests.Stage("report_for_duty");
     if (npc.name == "Kyron" && duty == QuestStage::NotStarted) {
         m_quests.SetStage("report_for_duty", QuestStage::Active);
-        ShowQuestBanner("Quest started", m_quests.Find("report_for_duty")->title);
+        const Quest* quest = m_quests.Find("report_for_duty");
+        ShowBanner("Quest started", quest->title, quest->xpReward > 0 ? std::format("Reward: {} XP", quest->xpReward) : std::string());
         if (!m_questLogHintShown) {
             m_questLogHintShown = true;
             m_questLogHintTime = 0.0f;
@@ -389,7 +403,9 @@ void MiravelleClient::FinishConversation(const Npc& npc)
         }
     } else if (npc.name == "Lieutenant Kylia" && duty == QuestStage::Active) {
         m_quests.SetStage("report_for_duty", QuestStage::Complete);
-        ShowQuestBanner("Quest complete", m_quests.Find("report_for_duty")->title);
+        const Quest* quest = m_quests.Find("report_for_duty");
+        ShowBanner("Quest complete", quest->title, quest->xpReward > 0 ? std::format("+{} XP", quest->xpReward) : std::string());
+        GainExperience(quest->xpReward, quest->title);
     }
 }
 
@@ -529,11 +545,81 @@ void MiravelleClient::DrawQuestLogHint(int screenWidth, int screenHeight)
     m_canvas->End();
 }
 
-void MiravelleClient::ShowQuestBanner(std::string heading, std::string title)
+void MiravelleClient::ShowBanner(std::string heading, std::string title, std::string detail)
 {
-    m_bannerHeading = std::move(heading);
-    m_bannerTitle = std::move(title);
-    m_bannerTime = 0.0f;
+    if (m_banners.empty()) {
+        m_bannerTime = 0.0f;
+    }
+    m_banners.push_back({std::move(heading), std::move(title), std::move(detail)});
+}
+
+void MiravelleClient::GainExperience(std::int64_t amount, const std::string& reason)
+{
+    if (amount <= 0) {
+        return;
+    }
+    const int gained = m_experience.Add(amount);
+    MV_INFO("+{} XP ({}): {} total, level {}", amount, reason, m_experience.Total(), m_experience.Level());
+    if (gained > 0) {
+        ShowBanner("Level up", std::format("Level {}", m_experience.Level()),
+            m_experience.IsMaxLevel() ? "The highest level there is" : "You feel stronger");
+    }
+}
+
+void MiravelleClient::DrawExperienceBar(int screenWidth, int screenHeight)
+{
+    if (!m_hudFont || !m_bannerFont) {
+        return;
+    }
+    // A slim bar along the bottom of the screen, left of the menu bar, with the level in a badge.
+    const float w = static_cast<float>(screenWidth), h = static_cast<float>(screenHeight);
+    glm::vec2 menuMin, menuMax;
+    const float right = (m_menuBar->ButtonRect("quests", menuMin, menuMax) ? menuMin.x - 8.0f : w - 160.0f) - 24.0f;
+    const float badge = 36.0f;
+    const glm::vec2 badgeCenter(18.0f + badge * 0.5f, h - 18.0f - badge * 0.5f);
+    const float barLeft = badgeCenter.x + badge * 0.5f - 4.0f;
+    const glm::vec2 barMin(barLeft, badgeCenter.y - 6.0f), barMax(right, badgeCenter.y + 6.0f);
+
+    const int shownLevel = static_cast<int>(m_xpBarShown);
+    const float fill = m_experience.IsMaxLevel() && shownLevel >= experience::kMaxLevel ? 1.0f : m_xpBarShown - static_cast<float>(shownLevel);
+
+    m_canvas->Begin(screenWidth, screenHeight);
+    m_canvas->Rect(barMin + 2.0f, barMax + 2.0f, {0.0f, 0.0f, 0.0f, 0.35f}, 6.0f);
+    m_canvas->Rect(barMin, barMax, {0.06f, 0.05f, 0.04f, 0.85f}, 6.0f, 1.0f, {0.62f, 0.47f, 0.24f, 1.0f});
+    if (fill > 0.0f) {
+        const glm::vec2 inMin = barMin + 2.0f, inMax = barMax - 2.0f;
+        const float x = inMin.x + (inMax.x - inMin.x) * std::clamp(fill, 0.0f, 1.0f);
+        m_canvas->Rect(inMin, {std::max(x, inMin.x + 8.0f), inMax.y}, {0.86f, 0.66f, 0.2f, 1.0f}, 4.0f);
+        m_canvas->Rect(inMin, {std::max(x, inMin.x + 8.0f), inMin.y + (inMax.y - inMin.y) * 0.45f}, {1.0f, 0.9f, 0.55f, 0.35f}, 4.0f);
+    }
+    // Faint marks every tenth of the level.
+    for (int i = 1; i < 10; ++i) {
+        const float x = barMin.x + (barMax.x - barMin.x) * static_cast<float>(i) / 10.0f;
+        m_canvas->Rect({x - 0.5f, barMin.y + 3.0f}, {x + 0.5f, barMax.y - 3.0f}, {0.0f, 0.0f, 0.0f, 0.35f});
+    }
+
+    // The level badge.
+    m_canvas->Rect(badgeCenter - badge * 0.5f - 2.0f, badgeCenter + badge * 0.5f + 2.0f, {0.0f, 0.0f, 0.0f, 0.35f}, badge * 0.5f + 2.0f);
+    m_canvas->Rect(badgeCenter - badge * 0.5f, badgeCenter + badge * 0.5f, {0.17f, 0.1f, 0.055f, 1.0f}, badge * 0.5f, 2.0f,
+        {0.85f, 0.65f, 0.25f, 1.0f});
+    const std::string level = std::to_string(m_experience.Level());
+    const float lw = m_bannerFont->Measure(level);
+    m_canvas->Text(*m_bannerFont, {badgeCenter.x - lw * 0.5f, badgeCenter.y - m_bannerFont->LineHeight() * 0.5f}, level, {1.0f, 0.84f, 0.4f, 1.0f});
+
+    // Hovering the bar shows the numbers.
+    const glm::vec2 mouse = CursorPixels();
+    if (mouse.x >= badgeCenter.x - badge * 0.5f && mouse.x <= barMax.x && mouse.y >= badgeCenter.y - badge * 0.5f && mouse.y <= h) {
+        const std::string text = m_experience.IsMaxLevel()
+            ? std::format("Level {}  \xC2\xB7  {} XP", m_experience.Level(), m_experience.Total())
+            : std::format("Level {}  \xC2\xB7  {} / {} XP  \xC2\xB7  {} to level {}", m_experience.Level(), m_experience.IntoLevel(),
+                  m_experience.LevelSize(), m_experience.LevelSize() - m_experience.IntoLevel(), m_experience.Level() + 1);
+        const float tw = m_hudFont->Measure(text);
+        const glm::vec2 at(std::clamp(mouse.x - tw * 0.5f, 12.0f, w - tw - 12.0f), barMin.y - 18.0f - m_hudFont->LineHeight());
+        m_canvas->Rect(at - glm::vec2(10.0f, 5.0f), at + glm::vec2(tw + 10.0f, m_hudFont->LineHeight() + 5.0f), {0.06f, 0.05f, 0.04f, 0.9f}, 7.0f, 1.0f,
+            {0.62f, 0.47f, 0.24f, 1.0f});
+        m_canvas->Text(*m_hudFont, at, text, {1.0f, 0.88f, 0.6f, 1.0f});
+    }
+    m_canvas->End();
 }
 
 void MiravelleClient::DrawQuestHud(int screenWidth, int screenHeight)
@@ -559,19 +645,25 @@ void MiravelleClient::DrawQuestHud(int screenWidth, int screenHeight)
         at.y += h + 26.0f;
     }
 
-    // "Quest started" / "Quest complete" across the upper middle of the screen, fading out.
+    // "Quest started" / "Quest complete" / "Level up" across the upper middle of the screen, fading out.
     constexpr float kBannerSeconds = 4.0f;
-    if (m_bannerTime >= 0.0f && m_bannerTime < kBannerSeconds) {
+    if (!m_banners.empty()) {
+        const Banner& banner = m_banners.front();
         const float fadeIn = std::min(1.0f, m_bannerTime / 0.3f);
         const float fadeOut = std::min(1.0f, (kBannerSeconds - m_bannerTime) / 0.8f);
         const float a = fadeIn * fadeOut;
         const float cx = static_cast<float>(screenWidth) * 0.5f;
         const float y = static_cast<float>(screenHeight) * 0.22f;
-        const float hw = m_bannerFont->Measure(m_bannerHeading);
-        const float tw = m_bannerTitleFont->Measure(m_bannerTitle);
-        m_canvas->TextHalo(*m_bannerFont, {cx - hw * 0.5f, y}, m_bannerHeading, {0.92f, 0.88f, 0.78f, a}, {0.0f, 0.0f, 0.0f, a}, 1.4f);
-        m_canvas->TextHalo(*m_bannerTitleFont, {cx - tw * 0.5f, y + m_bannerFont->LineHeight() + 4.0f}, m_bannerTitle, {1.0f, 0.82f, 0.32f, a},
-            {0.0f, 0.0f, 0.0f, a}, 2.0f);
+        const float hw = m_bannerFont->Measure(banner.heading);
+        const float tw = m_bannerTitleFont->Measure(banner.title);
+        m_canvas->TextHalo(*m_bannerFont, {cx - hw * 0.5f, y}, banner.heading, {0.92f, 0.88f, 0.78f, a}, {0.0f, 0.0f, 0.0f, a}, 1.4f);
+        const float titleY = y + m_bannerFont->LineHeight() + 4.0f;
+        m_canvas->TextHalo(*m_bannerTitleFont, {cx - tw * 0.5f, titleY}, banner.title, {1.0f, 0.82f, 0.32f, a}, {0.0f, 0.0f, 0.0f, a}, 2.0f);
+        if (!banner.detail.empty()) {
+            const float dw = m_bannerFont->Measure(banner.detail);
+            m_canvas->TextHalo(*m_bannerFont, {cx - dw * 0.5f, titleY + m_bannerTitleFont->LineHeight() + 4.0f}, banner.detail,
+                {0.92f, 0.88f, 0.78f, a}, {0.0f, 0.0f, 0.0f, a}, 1.4f);
+        }
     }
     m_canvas->End();
 }
@@ -1080,6 +1172,7 @@ void MiravelleClient::OnRender()
         DrawWaypointHud(view.width);
         DrawNpcLabels(view.width, view.height);
         DrawQuestHud(view.width, view.height);
+        DrawExperienceBar(view.width, view.height);
         m_menuBar->Find("quests")->active = m_journal->IsOpen();
         m_menuBar->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_time);
         DrawQuestLogHint(view.width, view.height);

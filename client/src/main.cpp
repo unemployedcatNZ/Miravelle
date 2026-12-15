@@ -42,6 +42,8 @@ mv::ClientOptions ParseOptions(int argc, char* argv[])
             options.talk = true;
         } else if (arg == "--questlog") {
             options.openQuestLog = true;
+        } else if (arg == "--xp" && i + 1 < argc) {
+            options.startXp = std::strtoll(argv[++i], nullptr, 10);
         } else if (arg == "--settings") {
             options.openSettings = true;
         } else if (arg == "--questhint") {

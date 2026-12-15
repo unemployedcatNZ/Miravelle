@@ -10,6 +10,7 @@
 #include "ui/QuestJournal.h"
 #include "ui/SettingsWindow.h"
 #include "settings/GameSettings.h"
+#include "miravelle/shared/progression/Experience.h"
 #include "world/TutorialCastle.h"
 
 #include "miravelle/engine/Application.h"
@@ -49,6 +50,8 @@ struct ClientOptions {
     bool questHint = false;
     // Developer option: --settings (opens the Settings window on start)
     bool openSettings = false;
+    // Developer option: --xp <amount> (starts the character with this much experience)
+    long long startXp = 0;
 };
 
 // The Miravelle game client.
@@ -100,7 +103,10 @@ private:
     // A quest marker over an NPC's head: "!" has a quest for you, "?" is waiting on you. Empty for none.
     const char* QuestMarkerFor(const Npc& npc) const;
     void DrawQuestHud(int screenWidth, int screenHeight);
-    void ShowQuestBanner(std::string heading, std::string title);
+    // Big announcements across the upper middle of the screen, one after another.
+    void ShowBanner(std::string heading, std::string title, std::string detail = {});
+    void GainExperience(std::int64_t amount, const std::string& reason);
+    void DrawExperienceBar(int screenWidth, int screenHeight);
     void DrawQuestLogHint(int screenWidth, int screenHeight);
     void ToggleQuestJournal();
     void ToggleSettings();
@@ -121,8 +127,15 @@ private:
     int m_talkingTo = -1;  // in conversation with this NPC
     QuestLog m_quests;
     std::unique_ptr<Font> m_bannerFont, m_bannerTitleFont;
-    std::string m_bannerHeading, m_bannerTitle; // "Quest started" / "Report for Duty"
-    float m_bannerTime = -1.0f;                 // seconds since shown, negative when hidden
+    struct Banner {
+        std::string heading; // "Quest complete"
+        std::string title;   // "Report for Duty"
+        std::string detail;  // "+100 XP"
+    };
+    std::deque<Banner> m_banners; // the first is showing
+    float m_bannerTime = 0.0f;    // seconds the first has been showing
+    Experience m_experience;
+    float m_xpBarShown = 0.0f;    // the bar's fill, easing toward the real value
     std::unique_ptr<QuestJournal> m_journal;
     std::unique_ptr<Font> m_keyFont, m_hintTitleFont, m_hintFont;
     std::unique_ptr<MenuBar> m_menuBar;

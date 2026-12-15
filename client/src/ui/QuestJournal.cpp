@@ -229,7 +229,8 @@ void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
         const float tx = row.min.x + 40.0f * s;
         const float tw = row.max.x - tx - 8.0f * s;
         canvas.TextFit(*m_headingFont, {tx, y + 8.0f * s}, q->title, selected ? kRedInk : kInk, tw);
-        canvas.TextFit(*m_smallFont, {tx, y + 10.0f * s + m_headingFont->LineHeight()}, q->location, kInkFaded, tw);
+        const std::string sub = q->xpReward > 0 ? q->location + "  \xC2\xB7  " + std::to_string(q->xpReward) + " XP" : q->location;
+        canvas.TextFit(*m_smallFont, {tx, y + 10.0f * s + m_headingFont->LineHeight()}, sub, kInkFaded, tw);
         m_rows.push_back(row);
         y += rowHeight + 4.0f * s;
     }
@@ -286,6 +287,17 @@ void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
             oy += m_bodyFont->LineHeight();
         }
         y = oy + 8.0f * s;
+    }
+
+    // What it's worth.
+    if (q->xpReward > 0) {
+        y += 14.0f * s;
+        canvas.Text(*m_headingFont, {rx, y}, "Reward", kInk);
+        y += m_headingFont->LineHeight() + 10.0f * s;
+        const std::string reward = std::to_string(q->xpReward) + " experience" + (done ? " (received)" : "");
+        canvas.Text(*m_bodyFont, {rx + 30.0f * s, y}, reward, done ? kInkFaded : kInk);
+        const glm::vec2 c(rx + 8.0f * s, y + m_bodyFont->LineHeight() * 0.5f);
+        canvas.Rect(c - 7.0f * s, c + 7.0f * s, kGold, 7.0f * s, 1.5f * s, kInk);
     }
 
     // A red "Completed" stamp in the corner once it's done.
