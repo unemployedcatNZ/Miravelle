@@ -1,0 +1,11 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "miravelle",
+  "version-string": "0.1.0",
+  "description": "Miravelle - a 3D fantasy MMORPG",
+  "dependencies": [
+    "sdl3",
+    "glad",
+    "spdlog"
+  ]
+}

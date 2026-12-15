@@ -1,0 +1,19 @@
+# Build output
+build/
+out/
+
+# vcpkg local install folder
+vcpkg_installed/
+
+# Logs written by client/server at runtime
+logs/
+*.log
+
+# Local CMake overrides
+CMakeUserPresets.json
+
+# Editor / OS
+.vs/
+*.user
+.DS_Store
+Thumbs.db
