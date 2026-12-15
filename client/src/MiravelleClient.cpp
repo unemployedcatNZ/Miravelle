@@ -90,6 +90,10 @@ void MiravelleClient::OnStart()
     m_bannerTitleFont = Font::Load(AssetsDirectory() + "fonts/Cinzel.ttf", 34.0f);
     m_journal = std::make_unique<QuestJournal>(AssetsDirectory());
     m_keyFont = Font::Load(AssetsDirectory() + "fonts/Cinzel.ttf", 15.0f);
+    m_hintTitleFont = Font::Load(AssetsDirectory() + "fonts/Cinzel.ttf", 28.0f);
+    m_hintFont = Font::Load(AssetsDirectory() + "fonts/EBGaramond.ttf", 23.0f);
+    m_menuBar = std::make_unique<MenuBar>(AssetsDirectory());
+    m_menuBar->Add({"quests", "Quest Log", "Q", MenuBar::Icon::QuestLog});
     {
         Quest duty;
         duty.id = "report_for_duty";
@@ -125,6 +129,7 @@ void MiravelleClient::OnStart()
     if (m_options.questHint) {
         m_questLogHintShown = true;
         m_questLogHintTime = 0.0f;
+        m_menuBar->Find("quests")->highlighted = true;
     }
     if (m_options.openQuestLog) {
         ToggleQuestJournal();
@@ -372,6 +377,7 @@ void MiravelleClient::FinishConversation(const Npc& npc)
         if (!m_questLogHintShown) {
             m_questLogHintShown = true;
             m_questLogHintTime = 0.0f;
+            m_menuBar->Find("quests")->highlighted = true; // glows until the Quest Log is opened
         }
     } else if (npc.name == "Lieutenant Kylia" && duty == QuestStage::Active) {
         m_quests.SetStage("report_for_duty", QuestStage::Complete);
@@ -394,6 +400,7 @@ const char* MiravelleClient::QuestMarkerFor(const Npc& npc) const
 void MiravelleClient::ToggleQuestJournal()
 {
     m_questLogHintTime = -1.0f; // they've found it
+    m_menuBar->Find("quests")->highlighted = false;
     if (m_journal->IsOpen()) {
         m_journal->Close();
         return;
@@ -407,33 +414,82 @@ void MiravelleClient::ToggleQuestJournal()
     MV_DEBUG("Quest Log opened");
 }
 
-void MiravelleClient::DrawQuestLogHint(int screenWidth, int screenHeight, float top)
+void MiravelleClient::DrawQuestLogHint(int screenWidth, int screenHeight)
 {
-    // A tip under the quest tracker: "Use [Q] to open the Quest Log to view quests".
-    constexpr float kHintSeconds = 14.0f;
-    if (m_questLogHintTime < 0.0f || m_questLogHintTime > kHintSeconds || !m_keyFont) {
+    // A big card in the middle of the screen for new players: "Press [Q] or click the journal...",
+    // with a trail of gold dots leading down to the Quest Log button. It stays until the Quest Log is
+    // opened (or for half a minute), and the button keeps glowing after that.
+    constexpr float kDelay = 1.2f; // let the "Quest started" banner have its moment first
+    constexpr float kHintSeconds = 30.0f;
+    const float t = m_questLogHintTime - kDelay;
+    if (m_questLogHintTime < 0.0f || t < 0.0f || t > kHintSeconds || !m_hintTitleFont || !m_hintFont || !m_keyFont) {
         return;
     }
-    (void)screenWidth;
-    (void)screenHeight;
-    const float a = std::min(1.0f, m_questLogHintTime / 0.4f) * std::min(1.0f, (kHintSeconds - m_questLogHintTime) / 0.8f);
-    const std::string before = "Use", after = "to open the Quest Log to view quests";
-    const float gap = 8.0f;
-    const float keySize = m_hudFont->LineHeight() + 4.0f;
-    const float width = m_hudFont->Measure(before) + gap + keySize + gap + m_hudFont->Measure(after);
-    const glm::vec2 at(24.0f, top);
-    const float glow = 0.5f + 0.5f * std::sin(m_questLogHintTime * 4.0f);
-    m_canvas->Rect(at - glm::vec2(12.0f, 8.0f), at + glm::vec2(width + 12.0f, keySize + 8.0f), {0.06f, 0.05f, 0.04f, 0.82f * a}, 9.0f, 1.5f,
-        {0.85f, 0.65f, 0.25f, (0.55f + 0.45f * glow) * a});
-    const float textY = at.y + (keySize - m_hudFont->LineHeight()) * 0.5f;
-    float x = at.x;
-    x += m_canvas->Text(*m_hudFont, {x, textY}, before, {0.92f, 0.88f, 0.78f, a}) + gap;
-    // The key, drawn as a little keycap.
-    m_canvas->Rect({x, at.y}, {x + keySize, at.y + keySize}, {0.93f, 0.86f, 0.7f, a}, 4.0f, 1.5f, {0.24f, 0.15f, 0.08f, a});
-    const float kw = m_keyFont->Measure("Q");
-    m_canvas->Text(*m_keyFont, {x + (keySize - kw) * 0.5f, at.y + (keySize - m_keyFont->LineHeight()) * 0.5f}, "Q", {0.55f, 0.13f, 0.08f, a});
-    x += keySize + gap;
-    m_canvas->Text(*m_hudFont, {x, textY}, after, {0.92f, 0.88f, 0.78f, a});
+    const float a = std::min(1.0f, t / 0.4f) * std::min(1.0f, (kHintSeconds - t) / 0.8f);
+    const float w = static_cast<float>(screenWidth), h = static_cast<float>(screenHeight);
+    const glm::vec4 ink{0.24f, 0.15f, 0.08f, a};
+    const glm::vec4 redInk{0.55f, 0.13f, 0.08f, a};
+
+    const std::string heading = "Your Quest Log";
+    const std::string before = "Press", middle = "or click the journal in the corner";
+    const std::string footer = "Your quests, and what to do next, are kept there.";
+    const float keySize = m_hintFont->LineHeight() + 10.0f;
+    const float lineWidth = m_hintFont->Measure(before) + 12.0f + keySize + 12.0f + m_hintFont->Measure(middle);
+    const float width = std::max({lineWidth, m_hintTitleFont->Measure(heading), m_hudFont->Measure(footer)}) + 70.0f;
+    const float height = m_hintTitleFont->LineHeight() + keySize + m_hudFont->LineHeight() + 72.0f;
+    // A gentle rise and fall so it catches the eye.
+    const float bob = std::sin(t * 2.5f) * 4.0f;
+    const glm::vec2 min(w * 0.5f - width * 0.5f, h * 0.31f + bob);
+    const glm::vec2 max = min + glm::vec2(width, height);
+
+    m_canvas->Begin(screenWidth, screenHeight);
+
+    // Gold dots running from the card to the button, flowing toward it.
+    glm::vec2 buttonMin, buttonMax;
+    if (m_menuBar->ButtonRect("quests", buttonMin, buttonMax)) {
+        const glm::vec2 from(max.x - 30.0f, max.y);
+        const glm::vec2 to((buttonMin.x + buttonMax.x) * 0.5f, buttonMin.y - 16.0f);
+        const float length = glm::distance(from, to);
+        const int dots = static_cast<int>(length / 22.0f);
+        for (int i = 0; i < dots; ++i) {
+            const float f = (static_cast<float>(i) + std::fmod(t * 1.5f, 1.0f)) / static_cast<float>(dots);
+            // Curve down and across, like a thread.
+            const glm::vec2 mid(to.x, from.y);
+            const glm::vec2 p = (1.0f - f) * (1.0f - f) * from + 2.0f * (1.0f - f) * f * mid + f * f * to;
+            const float r = 3.0f + 2.0f * f;
+            m_canvas->Rect(p - r, p + r, {1.0f, 0.8f, 0.3f, a * (0.35f + 0.55f * f)}, r);
+        }
+    }
+
+    // The card: a dark leather frame and a parchment face, with a soft golden glow behind it.
+    const float glow = 0.5f + 0.5f * std::sin(t * 4.0f);
+    m_canvas->Rect(min - 10.0f, max + 10.0f, {1.0f, 0.75f, 0.25f, (0.08f + 0.08f * glow) * a}, 22.0f);
+    m_canvas->Rect(min + 5.0f, max + 5.0f, {0.0f, 0.0f, 0.0f, 0.35f * a}, 14.0f);
+    m_canvas->Rect(min, max, {0.17f, 0.1f, 0.055f, 0.96f * a}, 14.0f, 2.0f, {0.85f, 0.65f, 0.25f, (0.6f + 0.4f * glow) * a});
+    const glm::vec2 pageMin = min + 8.0f, pageMax = max - 8.0f;
+    m_canvas->Rect(pageMin, pageMax, {0.93f, 0.86f, 0.7f, 0.98f * a}, 9.0f, 1.0f, {0.24f, 0.15f, 0.08f, 0.5f * a});
+
+    float y = pageMin.y + 18.0f;
+    const float hw = m_hintTitleFont->Measure(heading);
+    m_canvas->Text(*m_hintTitleFont, {w * 0.5f - hw * 0.5f, y}, heading, redInk);
+    y += m_hintTitleFont->LineHeight() + 12.0f;
+
+    float x = w * 0.5f - lineWidth * 0.5f;
+    const float textY = y + (keySize - m_hintFont->LineHeight()) * 0.5f;
+    x += m_canvas->Text(*m_hintFont, {x, textY}, before, ink) + 12.0f;
+    // The Q key as a raised keycap, pulsing.
+    const float press = glow * 2.0f;
+    m_canvas->Rect({x, y + 3.0f}, {x + keySize, y + keySize + 3.0f}, {0.24f, 0.15f, 0.08f, a}, 7.0f);
+    m_canvas->Rect({x, y + press * 0.5f}, {x + keySize, y + keySize + press * 0.5f}, {0.98f, 0.94f, 0.84f, a}, 7.0f, 2.0f, {0.24f, 0.15f, 0.08f, a});
+    const float kw = m_hintTitleFont->Measure("Q");
+    m_canvas->Text(*m_hintTitleFont, {x + (keySize - kw) * 0.5f, y + press * 0.5f + (keySize - m_hintTitleFont->LineHeight()) * 0.5f}, "Q", redInk);
+    x += keySize + 12.0f;
+    m_canvas->Text(*m_hintFont, {x, textY}, middle, ink);
+    y += keySize + 14.0f;
+
+    const float fw = m_hudFont->Measure(footer);
+    m_canvas->Text(*m_hudFont, {w * 0.5f - fw * 0.5f, y}, footer, {0.24f, 0.15f, 0.08f, 0.7f * a});
+    m_canvas->End();
 }
 
 void MiravelleClient::ShowQuestBanner(std::string heading, std::string title)
@@ -465,7 +521,6 @@ void MiravelleClient::DrawQuestHud(int screenWidth, int screenHeight)
         m_canvas->Text(*m_hudFont, at + glm::vec2(0.0f, m_bannerFont->LineHeight() + 6.0f), objective, {0.92f, 0.88f, 0.78f, 1.0f});
         at.y += h + 26.0f;
     }
-    DrawQuestLogHint(screenWidth, screenHeight, at.y - 8.0f);
 
     // "Quest started" / "Quest complete" across the upper middle of the screen, fading out.
     constexpr float kBannerSeconds = 4.0f;
@@ -489,7 +544,7 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
     if (!m_hudFont) {
         return;
     }
-    const int hovered = (GetWindow().IsMouseCaptured() || m_dialogue->Contains(CursorPixels())) ? -1 : PickNpc(CursorPixels());
+    const int hovered = (GetWindow().IsMouseCaptured() || m_dialogue->Contains(CursorPixels()) || m_menuBar->Contains(CursorPixels()) || m_journal->Contains(CursorPixels())) ? -1 : PickNpc(CursorPixels());
     m_canvas->Begin(screenWidth, screenHeight);
     for (int i = 0; i < static_cast<int>(m_npcs.size()); ++i) {
         const Npc& n = m_npcs[static_cast<std::size_t>(i)];
@@ -646,6 +701,14 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
     Window& window = GetWindow();
     // While the map is open it gets first say over input.
     if (m_worldMap->IsOpen() && m_worldMap->HandleEvent(event, window.PixelScale())) {
+        return;
+    }
+    // The menu bar in the corner.
+    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT && !m_worldMap->IsOpen() &&
+        m_menuBar->Contains(CursorPixels())) {
+        if (m_menuBar->ButtonAt(CursorPixels()) == "quests") {
+            ToggleQuestJournal();
+        }
         return;
     }
     // The Quest Log takes clicks on itself, and Esc closes it.
@@ -957,6 +1020,9 @@ void MiravelleClient::OnRender()
         DrawWaypointHud(view.width);
         DrawNpcLabels(view.width, view.height);
         DrawQuestHud(view.width, view.height);
+        m_menuBar->Find("quests")->active = m_journal->IsOpen();
+        m_menuBar->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_time);
+        DrawQuestLogHint(view.width, view.height);
         m_journal->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_quests);
         m_dialogue->Draw(*m_canvas, view.width, view.height, CursorPixels());
     }

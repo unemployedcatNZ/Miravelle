@@ -8,6 +8,7 @@ add_executable(miravelle_client
     src/player/WaypointMarker.cpp
     src/ui/DialogueBox.cpp
     src/ui/QuestJournal.cpp
+    src/ui/MenuBar.cpp
     src/world/PropBuilder.cpp
     src/world/TutorialCastle.cpp
     src/world/TutorialTerrain.cpp
