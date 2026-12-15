@@ -336,10 +336,6 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
     m_worldMap->Update(deltaSeconds, {m_player.position.x, m_player.position.z});
     UpdateWaypoint();
     GetWindow().SetTextInput(m_worldMap->WantsTextInput());
-    if (const std::optional<glm::vec2> walk = m_worldMap->TakeWalkRequest()) {
-        const float y = m_scene->collision->GroundHeight(walk->x, walk->y, 1000.0f, 0.0f);
-        SetDestination(glm::vec3(walk->x, y, walk->y), true);
-    }
 
     UpdateFireLights(*m_scene, m_time);
     UpdateTitle(deltaSeconds);

@@ -23,9 +23,8 @@ namespace mv {
 //
 // Draws the area's top-down image as an inked parchment chart with coastlines, contour lines
 // and hill shading, plus landmarks with labels, the player, their destination and their waypoint.
-// The view can be dragged and zoomed and landmarks can be searched for by name. Clicking the map
-// asks the game to walk there; right-clicking (or a search result's Waypoint button) marks a
-// waypoint, which the minimap then points toward.
+// The view can be dragged and zoomed and landmarks can be searched for by name. Right-clicking
+// (or a search result's Waypoint button) marks a waypoint, which the minimap then points toward.
 class WorldMap {
 public:
     using HeightFunction = std::function<float(float x, float z)>;
@@ -54,9 +53,6 @@ public:
     bool HandleEvent(const SDL_Event& event, float pixelScale);
     // True while the search box is being typed in (the game should turn on text input).
     bool WantsTextInput() const { return m_open && m_searchFocused; }
-    // A world XZ position the player asked to walk to, once.
-    std::optional<glm::vec2> TakeWalkRequest();
-
     const std::optional<Waypoint>& GetWaypoint() const { return m_waypoint; }
     void SetWaypoint(Waypoint waypoint) { m_waypoint = std::move(waypoint); }
     void ClearWaypoint() { m_waypoint.reset(); }
@@ -153,7 +149,6 @@ private:
 
     int m_highlight = -1; // landmark picked from search, pulsing
     float m_highlightTime = 0.0f;
-    std::optional<glm::vec2> m_walkRequest;
     std::optional<Waypoint> m_waypoint;
     bool m_rightDown = false;
     glm::vec2 m_rightDownAt{0.0f};

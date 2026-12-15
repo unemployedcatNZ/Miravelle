@@ -417,12 +417,6 @@ void WorldMap::Close()
     FocusSearch(false);
 }
 
-std::optional<glm::vec2> WorldMap::TakeWalkRequest()
-{
-    std::optional<glm::vec2> r = m_walkRequest;
-    m_walkRequest.reset();
-    return r;
-}
 
 WorldMap::Layout WorldMap::ComputeLayout(int screenWidth, int screenHeight) const
 {
@@ -796,16 +790,8 @@ bool WorldMap::HandleEvent(const SDL_Event& event, float pixelScale)
                 PlaceWaypointAt(p);
             }
         }
-        if (event.button.button == SDL_BUTTON_LEFT && m_dragging) {
-            m_dragging = false;
-            if (!m_dragMoved && m_layout.map.Contains(p)) {
-                // A click, not a drag: walk there (to the landmark itself if one was clicked).
-                const int landmark = LandmarkAt(p);
-                const glm::vec2 world = landmark >= 0 ? m_landmarks[static_cast<std::size_t>(landmark)].position : ScreenToWorld(p);
-                if (world.x >= m_worldMin.x && world.y >= m_worldMin.y && world.x <= m_worldMax.x && world.y <= m_worldMax.y) {
-                    m_walkRequest = world;
-                }
-            }
+        if (event.button.button == SDL_BUTTON_LEFT) {
+            m_dragging = false; // left-click only pans the map
         }
         return true;
     }
@@ -1220,7 +1206,7 @@ void WorldMap::DrawOverlay(Canvas& canvas, std::vector<Icon>& uiIcons)
 
     // Controls hint.
     if (haveFonts) {
-        const std::string_view hint = "Drag to move  \xC2\xB7  Scroll to zoom  \xC2\xB7  Click to walk  \xC2\xB7  Right-click to set a waypoint";
+        const std::string_view hint = "Drag to move  \xC2\xB7  Scroll to zoom  \xC2\xB7  M to close  \xC2\xB7  Right-click to set a waypoint";
         const float w = f.small->Measure(hint);
         const glm::vec2 p(l.map.Center().x - w * 0.5f, l.map.max.y - 24.0f * s - f.small->LineHeight() * 0.5f);
         if (p.x > l.legend.max.x + 190.0f * s && p.x + w < l.map.max.x - 150.0f * s) {
