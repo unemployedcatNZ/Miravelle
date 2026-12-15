@@ -1,0 +1,54 @@
+#pragma once
+
+#include "miravelle/engine/render/Renderer.h"
+#include "miravelle/engine/render/Shader.h"
+
+#include <glm/glm.hpp>
+
+#include <memory>
+#include <optional>
+#include <vector>
+
+namespace mv {
+
+// A round, north-up minimap in the top-right corner of the screen.
+//
+// The whole area is photographed from above once (Capture); each frame the part around the
+// player is drawn with a player arrow and an optional destination marker.
+// Directions: screen up = world +Z (north), screen right = world -X.
+class Minimap {
+public:
+    explicit Minimap(int textureSize = 1024);
+    ~Minimap();
+
+    Minimap(const Minimap&) = delete;
+    Minimap& operator=(const Minimap&) = delete;
+
+    // Renders the map image. `lighting` is used as given, minus fog.
+    void Capture(Renderer& renderer, SceneLighting lighting, const std::vector<DrawItem>& items, glm::vec2 worldMin, glm::vec2 worldMax);
+
+    // facingYaw: radians, 0 = facing +Z. destination: world XZ of where the player is heading.
+    void Draw(int screenWidth, int screenHeight, glm::vec2 playerXZ, float facingYaw, std::optional<glm::vec2> destination, float time);
+
+    // If the screen pixel (top-left origin) is on the minimap, gives the world XZ under it.
+    std::optional<glm::vec2> ScreenToWorld(glm::vec2 pixel, int screenWidth, int screenHeight, glm::vec2 playerXZ) const;
+
+    int sizePixels = 230;
+    int marginPixels = 18;
+    float viewRadius = 85.0f; // metres from the centre to the edge
+    glm::vec2 upDirection{0.0f, 1.0f}; // world XZ direction shown at the top of the map (camera forward)
+
+private:
+    // Bottom-left corner in GL window coordinates.
+    glm::vec2 Origin(int screenWidth, int screenHeight) const;
+
+    int m_textureSize;
+    unsigned m_texture = 0;
+    unsigned m_depth = 0;
+    unsigned m_framebuffer = 0;
+    unsigned m_vao = 0;
+    glm::mat4 m_mapViewProj{1.0f};
+    std::unique_ptr<Shader> m_shader;
+};
+
+} // namespace mv

@@ -21,6 +21,7 @@ public:
 
     void Set(std::string_view name, int value);
     void Set(std::string_view name, float value);
+    void Set(std::string_view name, const glm::vec2& value);
     void Set(std::string_view name, const glm::vec3& value);
     void Set(std::string_view name, const glm::vec4& value);
     void Set(std::string_view name, const glm::mat4& value);

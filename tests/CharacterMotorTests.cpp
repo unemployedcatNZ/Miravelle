@@ -161,6 +161,26 @@ MV_TEST("Walking off a ledge falls")
     MV_CHECK(s.position.y < -19.0f);
 }
 
+MV_TEST("Raycast finds the ground and the tops of solid things")
+{
+    CollisionWorld world = FlatWorld();
+    world.AddBox({10, 1.0f, 0}, {2, 2, 2}); // a 2 m crate at x = 10
+    glm::vec3 hit;
+
+    // Looking down at the ground from above.
+    MV_CHECK(world.Raycast({0, 10, 0}, {0, -1, 0}, 100.0f, hit));
+    MV_CHECK(std::abs(hit.y) < 0.01f && std::abs(hit.x) < 0.01f);
+
+    // A slanted ray lands where geometry says it should: y = 10 - t, x = t, so x = 10 at the ground...
+    MV_CHECK(world.Raycast({0, 10, 0}, glm::normalize(glm::vec3(1, -1, 0)), 100.0f, hit));
+    // ...but the crate (top at y = 2, from x = 9) is hit first, on its top surface.
+    MV_CHECK(std::abs(hit.y - 2.0f) < 0.01f);
+    MV_CHECK(hit.x > 7.5f && hit.x < 9.5f);
+
+    // Looking up at the sky hits nothing.
+    MV_CHECK(!world.Raycast({0, 10, 0}, {0, 1, 0}, 100.0f, hit));
+}
+
 MV_TEST("Fast movement can't pass through a thin wall")
 {
     CollisionWorld world = FlatWorld();

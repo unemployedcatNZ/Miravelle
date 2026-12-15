@@ -1,12 +1,14 @@
 #pragma once
 
 #include "player/CharacterModel.h"
+#include "player/ClickMarker.h"
 #include "world/TutorialCastle.h"
 
 #include "miravelle/engine/Application.h"
 #include "miravelle/engine/FlyCamera.h"
 #include "miravelle/engine/OrbitCamera.h"
 #include "miravelle/engine/render/Renderer.h"
+#include "miravelle/engine/ui/Minimap.h"
 #include "miravelle/shared/world/CharacterMotor.h"
 
 #include <memory>
@@ -18,11 +20,16 @@ struct ClientOptions {
     // Developer option: --camera x y z lookX lookY lookZ (starts in fly mode at that spot)
     std::optional<glm::vec3> cameraPosition;
     std::optional<glm::vec3> cameraLookAt;
-    // Developer option: --spawn x z (starts walking at that spot)
+    // Developer option: --spawn x z (starts the player at that spot)
     std::optional<glm::vec2> spawn;
+    // Developer option: --moveto x z (walks there on start, as if clicked)
+    std::optional<glm::vec2> moveTo;
 };
 
 // The Miravelle game client.
+//
+// Controls: left click (or hold) on the ground to walk there; hold the right mouse button and
+// drag to turn the camera; mouse wheel to zoom; Space to jump; Shift to walk; Esc to stop.
 class MiravelleClient final : public Application {
 public:
     explicit MiravelleClient(const ClientOptions& options = {});
@@ -43,19 +50,35 @@ private:
     void Respawn();
     void UpdateTitle(float deltaSeconds);
 
+    // Click-to-move: picks the ground (or minimap) under the cursor and sets the destination.
+    // Returns true if a destination was set.
+    bool MoveToCursor(bool showMarker);
+    void SetDestination(const glm::vec3& point, bool showMarker);
+    std::optional<glm::vec3> PickWorld(glm::vec2 pixel) const;
+    glm::vec2 CursorPixels() const;
+
     ClientOptions m_options;
     std::unique_ptr<Renderer> m_renderer;
     std::unique_ptr<TutorialCastleScene> m_scene;
+    std::unique_ptr<Minimap> m_minimap;
 
     CameraMode m_mode = CameraMode::Player;
     FlyCamera m_flyCamera;
     OrbitCamera m_orbitCamera;
+    glm::mat4 m_lastViewProj{1.0f};
 
     CharacterState m_player;
     MotorSettings m_motor;
     CharacterModel m_playerModel;
+    ClickMarker m_clickMarker;
     float m_playerYaw = 0.0f; // radians, 0 faces +Z
     bool m_jumpQueued = false;
+
+    std::optional<glm::vec3> m_destination;
+    bool m_holdingMove = false;     // left button held on the world: keep steering to the cursor
+    float m_holdTimer = 0.0f;       // time since the marker was last refreshed while holding
+    float m_stuckTimer = 0.0f;
+    glm::vec2 m_stuckCheckPosition{0.0f};
 
     float m_time = 0.0f;
     float m_titleTimer = 0.0f;

@@ -34,6 +34,7 @@ constexpr float kRunSpeed = 6.0f;   // default movement, m/s
 constexpr float kWalkSpeed = 2.4f;  // while holding Shift
 constexpr float kFlySpeed = 12.0f;
 constexpr float kFlyFastSpeed = 40.0f;
+constexpr float kArriveDistance = 0.25f;
 
 // Shortest signed angle from a to b (radians).
 float AngleDelta(float a, float b)
@@ -60,6 +61,10 @@ void MiravelleClient::OnStart()
 
     const Uint64 start = SDL_GetTicks();
     m_scene = std::make_unique<TutorialCastleScene>(BuildTutorialCastle());
+
+    m_minimap = std::make_unique<Minimap>();
+    m_minimap->Capture(*m_renderer, m_scene->lighting, {{&m_scene->mesh, glm::mat4(1.0f)}}, glm::vec2(-tutorial::kWorldHalfSize),
+        glm::vec2(tutorial::kWorldHalfSize));
     MV_INFO("Scene ready in {} ms", SDL_GetTicks() - start);
 
     Respawn();
@@ -67,14 +72,17 @@ void MiravelleClient::OnStart()
         const glm::vec2 s = *m_options.spawn;
         m_player.position = glm::vec3(s.x, m_scene->collision->GroundHeight(s.x, s.y, 1000.0f, 0.0f), s.y);
     }
-
+    if (m_options.moveTo) {
+        const glm::vec2 t = *m_options.moveTo;
+        SetDestination(glm::vec3(t.x, m_scene->collision->GroundHeight(t.x, t.y, 1000.0f, 0.0f), t.y), true);
+    }
     if (m_options.cameraPosition) {
         m_mode = CameraMode::Fly;
         m_flyCamera = FlyCamera(*m_options.cameraPosition, 90.0f, 0.0f);
         m_flyCamera.LookAt(m_options.cameraLookAt.value_or(*m_options.cameraPosition + glm::vec3(0, 0, 1)));
     }
 
-    MV_INFO("Controls: click to capture mouse | WASD move | Space jump | Shift walk | Mouse wheel zoom | F1 fly camera | Esc release mouse / quit");
+    MV_INFO("Controls: left click to move (hold to steer) | arrow keys or right-drag to turn camera | wheel zoom | Space jump | Shift walk | Esc stop | F1 fly camera");
 }
 
 void MiravelleClient::Respawn()
@@ -83,6 +91,63 @@ void MiravelleClient::Respawn()
     m_player.position = m_scene->spawnPosition;
     m_playerYaw = glm::radians(90.0f - m_scene->spawnYawDegrees); // character yaw: 0 faces +Z
     m_orbitCamera.SetYawDegrees(m_scene->spawnYawDegrees);
+    m_destination.reset();
+}
+
+glm::vec2 MiravelleClient::CursorPixels() const
+{
+    float x = 0.0f, y = 0.0f;
+    SDL_GetMouseState(&x, &y);
+    return glm::vec2(x, y) * GetWindow().PixelScale();
+}
+
+std::optional<glm::vec3> MiravelleClient::PickWorld(glm::vec2 pixel) const
+{
+    const Window& window = GetWindow();
+    const float w = static_cast<float>(window.PixelWidth());
+    const float h = static_cast<float>(window.PixelHeight());
+    const glm::vec2 ndc(2.0f * pixel.x / w - 1.0f, 1.0f - 2.0f * pixel.y / h);
+
+    const glm::mat4 inv = glm::inverse(m_lastViewProj);
+    glm::vec4 nearPoint = inv * glm::vec4(ndc, -1.0f, 1.0f);
+    glm::vec4 farPoint = inv * glm::vec4(ndc, 1.0f, 1.0f);
+    nearPoint /= nearPoint.w;
+    farPoint /= farPoint.w;
+
+    glm::vec3 hit;
+    if (m_scene->collision->Raycast(glm::vec3(nearPoint), glm::vec3(farPoint - nearPoint), 400.0f, hit)) {
+        return hit;
+    }
+    return std::nullopt;
+}
+
+void MiravelleClient::SetDestination(const glm::vec3& point, bool showMarker)
+{
+    m_destination = point;
+    m_stuckTimer = 0.0f;
+    m_stuckCheckPosition = {m_player.position.x, m_player.position.z};
+    if (showMarker) {
+        m_clickMarker.Show(point, *m_scene->collision);
+        m_holdTimer = 0.0f;
+    }
+}
+
+bool MiravelleClient::MoveToCursor(bool showMarker)
+{
+    const glm::vec2 pixel = CursorPixels();
+    Window& window = GetWindow();
+
+    // Clicking the minimap walks toward that spot on the map.
+    if (auto onMap = m_minimap->ScreenToWorld(pixel, window.PixelWidth(), window.PixelHeight(), {m_player.position.x, m_player.position.z})) {
+        const glm::vec2 t = *onMap;
+        SetDestination(glm::vec3(t.x, m_scene->collision->GroundHeight(t.x, t.y, 1000.0f, 0.0f), t.y), showMarker);
+        return true;
+    }
+    if (auto hit = PickWorld(pixel)) {
+        SetDestination(*hit, showMarker);
+        return true;
+    }
+    return false;
 }
 
 void MiravelleClient::OnEvent(const SDL_Event& event)
@@ -90,8 +155,21 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
     Window& window = GetWindow();
     switch (event.type) {
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
-        if (event.button.button == SDL_BUTTON_LEFT && !window.IsMouseCaptured()) {
-            window.SetMouseCaptured(true);
+        if (event.button.button == SDL_BUTTON_RIGHT) {
+            window.SetMouseCaptured(true); // turn the camera while held
+        } else if (event.button.button == SDL_BUTTON_LEFT && m_mode == CameraMode::Player) {
+            const glm::vec2 pixel = CursorPixels();
+            const bool onMinimap = m_minimap->ScreenToWorld(pixel, window.PixelWidth(), window.PixelHeight(), {}).has_value();
+            if (MoveToCursor(true)) {
+                m_holdingMove = !onMinimap;
+            }
+        }
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+        if (event.button.button == SDL_BUTTON_RIGHT) {
+            window.SetMouseCaptured(false);
+        } else if (event.button.button == SDL_BUTTON_LEFT) {
+            m_holdingMove = false;
         }
         break;
     case SDL_EVENT_MOUSE_MOTION:
@@ -110,16 +188,12 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
         break;
     case SDL_EVENT_KEY_DOWN:
         if (event.key.key == SDLK_ESCAPE) {
-            if (window.IsMouseCaptured()) {
-                window.SetMouseCaptured(false);
-            } else {
-                RequestQuit();
-            }
+            m_destination.reset();
+            m_holdingMove = false;
         } else if (event.key.key == SDLK_SPACE && !event.key.repeat) {
             m_jumpQueued = true;
         } else if (event.key.key == SDLK_F1 && !event.key.repeat) {
             if (m_mode == CameraMode::Player) {
-                // Start flying from where the player camera is.
                 m_mode = CameraMode::Fly;
                 m_flyCamera = FlyCamera(m_orbitCamera.Position(), 90.0f, 0.0f);
                 m_flyCamera.LookAt(m_player.position + glm::vec3(0, 1.6f, 0));
@@ -131,6 +205,7 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
         break;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         window.SetMouseCaptured(false);
+        m_holdingMove = false;
         break;
     default:
         break;
@@ -147,6 +222,7 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
         UpdateFlyCamera(deltaSeconds);
     }
     m_jumpQueued = false;
+    m_clickMarker.Update(deltaSeconds);
 
     UpdateFireLights(*m_scene, m_time);
     UpdateTitle(deltaSeconds);
@@ -155,20 +231,63 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
 void MiravelleClient::UpdatePlayer(float deltaSeconds)
 {
     const bool* keys = SDL_GetKeyboardState(nullptr);
-    glm::vec2 local(0.0f);
-    if (keys[SDL_SCANCODE_W]) local.y += 1.0f;
-    if (keys[SDL_SCANCODE_S]) local.y -= 1.0f;
-    if (keys[SDL_SCANCODE_D]) local.x += 1.0f;
-    if (keys[SDL_SCANCODE_A]) local.x -= 1.0f;
 
-    // Movement is relative to where the camera looks.
-    glm::vec2 direction = m_orbitCamera.FlatForward() * local.y + m_orbitCamera.FlatRight() * local.x;
-    if (glm::length(direction) > 1.0f) {
-        direction = glm::normalize(direction);
+    // Arrow keys orbit the camera: left/right turn, up/down tilt.
+    {
+        constexpr float kTurnDegreesPerSecond = 110.0f;
+        constexpr float kTiltDegreesPerSecond = 70.0f;
+        float turn = 0.0f;
+        float tilt = 0.0f;
+        if (keys[SDL_SCANCODE_LEFT]) turn -= 1.0f;
+        if (keys[SDL_SCANCODE_RIGHT]) turn += 1.0f;
+        if (keys[SDL_SCANCODE_UP]) tilt += 1.0f;   // raise camera, look further down
+        if (keys[SDL_SCANCODE_DOWN]) tilt -= 1.0f;
+        if (turn != 0.0f || tilt != 0.0f) {
+            const float toPixels = deltaSeconds / m_orbitCamera.mouseSensitivity;
+            m_orbitCamera.Look(turn * kTurnDegreesPerSecond * toPixels, tilt * kTiltDegreesPerSecond * toPixels);
+        }
+    }
+
+    // Holding the button steers continuously toward the cursor; refresh the ring now and then.
+    if (m_holdingMove) {
+        m_holdTimer += deltaSeconds;
+        if (MoveToCursor(false) && m_holdTimer > 0.35f && glm::distance(*m_destination, m_clickMarker.Position()) > 1.5f) {
+            m_clickMarker.Show(*m_destination, *m_scene->collision);
+        }
+    }
+
+    glm::vec2 direction(0.0f);
+    float speedScale = 1.0f;
+    if (m_destination) {
+        const glm::vec2 toTarget = glm::vec2(m_destination->x, m_destination->z) - glm::vec2(m_player.position.x, m_player.position.z);
+        const float distance = glm::length(toTarget);
+        if (distance < kArriveDistance) {
+            if (!m_holdingMove) {
+                m_destination.reset();
+            }
+        } else {
+            direction = toTarget / distance;
+            speedScale = std::min(1.0f, distance / 0.9f + 0.25f); // ease in on arrival
+        }
+    }
+
+    // Give up if something solid is in the way (until we have path-finding).
+    if (m_destination && !m_holdingMove) {
+        m_stuckTimer += deltaSeconds;
+        if (m_stuckTimer > 0.8f) {
+            const glm::vec2 here(m_player.position.x, m_player.position.z);
+            if (glm::distance(here, m_stuckCheckPosition) < 0.6f) {
+                MV_DEBUG("Path blocked; stopping");
+                m_destination.reset();
+                direction = glm::vec2(0.0f);
+            }
+            m_stuckCheckPosition = here;
+            m_stuckTimer = 0.0f;
+        }
     }
 
     MoveInput input;
-    input.direction = direction;
+    input.direction = direction * speedScale;
     input.speed = keys[SDL_SCANCODE_LSHIFT] ? kWalkSpeed : kRunSpeed;
     input.jump = m_jumpQueued;
     StepCharacter(m_player, input, *m_scene->collision, deltaSeconds, m_motor);
@@ -180,8 +299,7 @@ void MiravelleClient::UpdatePlayer(float deltaSeconds)
     }
 
     // Turn the character smoothly toward the way it's moving.
-    const glm::vec2 horizontal(m_player.velocity.x, m_player.velocity.z);
-    const float speed = glm::length(horizontal);
+    const float speed = glm::length(glm::vec2(m_player.velocity.x, m_player.velocity.z));
     if (glm::length(direction) > 0.1f) {
         const float target = std::atan2(direction.x, direction.y);
         m_playerYaw += AngleDelta(m_playerYaw, target) * std::min(1.0f, deltaSeconds * 12.0f);
@@ -223,6 +341,8 @@ void MiravelleClient::OnRender()
         view.projection = m_orbitCamera.Projection(window.AspectRatio());
         view.cameraPosition = m_orbitCamera.Position();
     }
+    m_lastViewProj = view.projection * view.view;
+
     // In first person, hide the body so it doesn't block the view (it still casts a shadow).
     const bool firstPerson = m_mode == CameraMode::Player && m_orbitCamera.IsFirstPerson();
     const std::size_t firstCharacterItem = items.size();
@@ -230,16 +350,27 @@ void MiravelleClient::OnRender()
     for (std::size_t i = firstCharacterItem; i < items.size(); ++i) {
         items[i].visible = !firstPerson;
     }
+    m_clickMarker.AppendDrawItems(items);
 
     // Shadows follow whatever we're looking at.
     m_scene->lighting.shadowCenter = m_mode == CameraMode::Fly ? m_flyCamera.Position() + m_flyCamera.Forward() * 40.0f : m_player.position;
 
     m_renderer->Render(view, m_scene->lighting, items);
+
+    std::optional<glm::vec2> destination;
+    if (m_destination) {
+        destination = glm::vec2(m_destination->x, m_destination->z);
+    }
+    if (m_mode == CameraMode::Player) {
+        m_minimap->upDirection = m_orbitCamera.FlatForward(); // the map turns with the camera
+    }
+    m_minimap->Draw(view.width, view.height, {m_player.position.x, m_player.position.z}, m_playerYaw, destination, m_time);
 }
 
 void MiravelleClient::OnShutdown()
 {
     MV_INFO("Client shutting down");
+    m_minimap.reset();
     m_scene.reset();
     m_renderer.reset();
 }
@@ -253,9 +384,8 @@ void MiravelleClient::UpdateTitle(float deltaSeconds)
     }
     const float fps = static_cast<float>(m_framesSinceTitle) / m_titleTimer;
     const glm::vec3 p = m_mode == CameraMode::Fly ? m_flyCamera.Position() : m_player.position;
-    const char* mode = m_mode == CameraMode::Fly ? "Fly camera (F1 to walk)" : "Walking (F1 to fly)";
-    const char* hint = GetWindow().IsMouseCaptured() ? "Esc to release mouse" : "Click to look around";
-    GetWindow().SetTitle(std::format("{}  |  {:.0f} FPS  |  pos {:.0f}, {:.0f}, {:.0f}  |  {}  |  {}", BaseTitle(), fps, p.x, p.y, p.z, mode, hint));
+    const char* mode = m_mode == CameraMode::Fly ? "Fly camera (F1 to walk)" : "Click to move, right-drag to look (F1 to fly)";
+    GetWindow().SetTitle(std::format("{}  |  {:.0f} FPS  |  pos {:.0f}, {:.0f}, {:.0f}  |  {}", BaseTitle(), fps, p.x, p.y, p.z, mode));
     m_titleTimer = 0.0f;
     m_framesSinceTitle = 0;
 }

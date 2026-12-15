@@ -11,6 +11,7 @@ add_library(miravelle_engine STATIC
     src/render/Mesh.cpp
     src/render/MeshBuilder.cpp
     src/render/Renderer.cpp
+    src/ui/Minimap.cpp
 )
 add_library(Miravelle::Engine ALIAS miravelle_engine)
 

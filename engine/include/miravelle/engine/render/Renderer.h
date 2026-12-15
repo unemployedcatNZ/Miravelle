@@ -41,6 +41,7 @@ struct DrawItem {
     glm::mat4 transform{1.0f};
     bool castsShadow = true;
     bool visible = true; // false = shadow only (e.g. your own body in first person)
+    float alpha = 1.0f;  // below 1 = see-through, drawn after everything solid (no shadow)
 };
 
 struct RenderView {
@@ -49,6 +50,7 @@ struct RenderView {
     glm::vec3 cameraPosition{0.0f};
     int width = 1;
     int height = 1;
+    unsigned framebuffer = 0; // 0 = the window; otherwise an offscreen target
 };
 
 // Draws a lit 3D scene: shadow pass, sky, then all meshes with sun, ambient, point lights and fog.

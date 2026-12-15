@@ -110,6 +110,13 @@ void Window::SetMouseCaptured(bool captured)
     }
 }
 
+float Window::PixelScale() const
+{
+    int w = 0, h = 0;
+    SDL_GetWindowSize(m_window, &w, &h);
+    return w > 0 ? static_cast<float>(m_pixelWidth) / static_cast<float>(w) : 1.0f;
+}
+
 void Window::SetTitle(const std::string& title)
 {
     SDL_SetWindowTitle(m_window, title.c_str());

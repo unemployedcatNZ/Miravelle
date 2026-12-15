@@ -88,6 +88,7 @@ int Shader::Location(std::string_view name)
 
 void Shader::Set(std::string_view name, int value) { glProgramUniform1i(m_program, Location(name), value); }
 void Shader::Set(std::string_view name, float value) { glProgramUniform1f(m_program, Location(name), value); }
+void Shader::Set(std::string_view name, const glm::vec2& value) { glProgramUniform2fv(m_program, Location(name), 1, glm::value_ptr(value)); }
 void Shader::Set(std::string_view name, const glm::vec3& value) { glProgramUniform3fv(m_program, Location(name), 1, glm::value_ptr(value)); }
 void Shader::Set(std::string_view name, const glm::vec4& value) { glProgramUniform4fv(m_program, Location(name), 1, glm::value_ptr(value)); }
 void Shader::Set(std::string_view name, const glm::mat4& value) { glProgramUniformMatrix4fv(m_program, Location(name), 1, GL_FALSE, glm::value_ptr(value)); }

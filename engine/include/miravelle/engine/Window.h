@@ -36,6 +36,9 @@ public:
     int PixelHeight() const { return m_pixelHeight; }
     float AspectRatio() const { return m_pixelHeight > 0 ? static_cast<float>(m_pixelWidth) / static_cast<float>(m_pixelHeight) : 1.0f; }
 
+    // Pixels per window unit (mouse coordinates are in window units; > 1 on high-DPI screens).
+    float PixelScale() const;
+
     // Hides the cursor and reports raw mouse movement (for mouse-look).
     void SetMouseCaptured(bool captured);
     bool IsMouseCaptured() const { return m_mouseCaptured; }

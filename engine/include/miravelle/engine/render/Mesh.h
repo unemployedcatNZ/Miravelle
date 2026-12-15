@@ -10,7 +10,8 @@ namespace mv {
 struct Vertex {
     glm::vec3 position;
     glm::vec3 normal;
-    // rgb = surface colour (linear). a = 1 for normally lit surfaces, 0 for self-glowing (fire, embers).
+    // rgb = surface colour (linear). a = 1 for normally lit surfaces, 0 for flickering glow (fire, embers),
+    // 0.5 for steady glow (markers, magic).
     glm::vec4 color;
 };
 

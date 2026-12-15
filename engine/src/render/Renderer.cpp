@@ -76,6 +76,7 @@ uniform vec3 uSkyAmbient;
 uniform vec3 uGroundAmbient;
 uniform float uFogDensity;
 uniform float uTime;
+uniform float uAlpha;
 
 uniform mat4 uLightViewProj;
 uniform sampler2DShadow uShadowMap;
@@ -120,7 +121,10 @@ void main()
     vec3 viewDir = -toCamera / max(dist, 0.0001);
 
     vec3 color;
-    if (vColor.a < 0.5) {
+    if (vColor.a > 0.25 && vColor.a < 0.75) {
+        // Steady glow (markers): full brightness, no lighting.
+        color = albedo;
+    } else if (vColor.a <= 0.25) {
         // Self-glowing surface (fire, embers): flicker per spot, unaffected by lighting.
         float seed = Hash(floor(vWorldPos * 2.0));
         float flicker = 0.75 + 0.25 * sin(uTime * (7.0 + seed * 6.0) + seed * 40.0)
@@ -149,7 +153,7 @@ void main()
     float fogAmount = 1.0 - exp(-pow(dist * uFogDensity, 2.0) * (0.6 + 0.8 * heightFactor));
     color = mix(color, FogColor(viewDir), clamp(fogAmount, 0.0, 1.0));
 
-    oColor = vec4(ToneMap(color), 1.0);
+    oColor = vec4(ToneMap(color), uAlpha);
 }
 )";
 
@@ -306,7 +310,7 @@ void Renderer::Render(const RenderView& view, const SceneLighting& lighting, con
     m_shadowShader->Bind();
     m_shadowShader->Set("uLightViewProj", lightViewProj);
     for (const DrawItem& item : items) {
-        if (item.castsShadow) {
+        if (item.castsShadow && item.alpha >= 1.0f) {
             m_shadowShader->Set("uModel", item.transform);
             item.mesh->Draw();
         }
@@ -316,7 +320,7 @@ void Renderer::Render(const RenderView& view, const SceneLighting& lighting, con
     glEnable(GL_CULL_FACE);
 
     // --- 2. Main pass -------------------------------------------------------------------------
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, view.framebuffer);
     glViewport(0, 0, view.width, view.height);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
@@ -365,13 +369,33 @@ void Renderer::Render(const RenderView& view, const SceneLighting& lighting, con
         scene.Set("uPointColor" + index, light.color);
     }
 
+    scene.Set("uAlpha", 1.0f);
     for (const DrawItem& item : items) {
-        if (!item.visible) {
+        if (!item.visible || item.alpha < 1.0f) {
             continue;
         }
         scene.Set("uModel", item.transform);
         item.mesh->Draw();
     }
+
+    // See-through items last, blended over the scene. They don't write depth, and are pulled
+    // slightly toward the camera so ground markers never flicker into the terrain.
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    glEnable(GL_POLYGON_OFFSET_FILL);
+    glPolygonOffset(-2.0f, -4.0f);
+    for (const DrawItem& item : items) {
+        if (!item.visible || item.alpha >= 1.0f) {
+            continue;
+        }
+        scene.Set("uModel", item.transform);
+        scene.Set("uAlpha", item.alpha);
+        item.mesh->Draw();
+    }
+    glDisable(GL_POLYGON_OFFSET_FILL);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
 }
 
 } // namespace mv

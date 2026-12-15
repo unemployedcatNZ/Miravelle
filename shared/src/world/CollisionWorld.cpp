@@ -102,6 +102,59 @@ float CollisionWorld::GroundHeight(float x, float z, float feetY, float stepHeig
     return ground;
 }
 
+bool CollisionWorld::Raycast(const glm::vec3& origin, const glm::vec3& direction, float maxDistance, glm::vec3& hit) const
+{
+    const glm::vec3 dir = glm::normalize(direction);
+
+    // Returns the height of whatever is solid at p (terrain or a shape containing p), or nothing.
+    auto solidTop = [&](const glm::vec3& p, float& top) {
+        const float terrain = m_ground(p.x, p.z);
+        if (p.y <= terrain) {
+            top = terrain;
+            return true;
+        }
+        const glm::vec2 xz(p.x, p.z);
+        Gather(xz, xz, m_scratch);
+        for (std::uint32_t i : m_scratch) {
+            const Shape& s = m_shapes[i];
+            if (p.y >= s.bottom && p.y <= s.top && Contains(s, xz, 0.0f)) {
+                top = s.top;
+                return true;
+            }
+        }
+        return false;
+    };
+
+    // March in coarse steps, then refine the first hit by bisection.
+    const float step = 0.3f;
+    float prev = 0.0f;
+    float top = 0.0f;
+    for (float t = step; t <= maxDistance; t += step) {
+        if (solidTop(origin + dir * t, top)) {
+            float lo = prev, hi = t;
+            for (int i = 0; i < 10; ++i) {
+                const float mid = (lo + hi) * 0.5f;
+                if (solidTop(origin + dir * mid, top)) {
+                    hi = mid;
+                } else {
+                    lo = mid;
+                }
+            }
+            solidTop(origin + dir * hi, top);
+            hit = origin + dir * hi;
+            hit.y = top;
+            return true;
+        }
+        prev = t;
+        // Outside the world, nothing more to hit.
+        const glm::vec3 p = origin + dir * t;
+        if (p.x < m_min.x || p.x > m_max.x || p.z < m_min.y || p.z > m_max.y) {
+            break;
+        }
+    }
+    return false;
+}
+
 glm::vec2 CollisionWorld::ResolveCircle(glm::vec2 position, float radius, float feetY, float height, float stepHeight) const
 {
     Gather(position - glm::vec2(radius + 1.0f), position + glm::vec2(radius + 1.0f), m_scratch);

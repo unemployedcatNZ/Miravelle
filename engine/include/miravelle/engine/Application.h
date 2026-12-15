@@ -31,6 +31,7 @@ protected:
     virtual void OnShutdown() {}
 
     Window& GetWindow() { return *m_window; }
+    const Window& GetWindow() const { return *m_window; }
 
 private:
     std::unique_ptr<Window> m_window;

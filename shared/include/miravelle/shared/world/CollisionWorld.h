@@ -32,6 +32,10 @@ public:
     // Pushes a standing circle out of every shape that blocks it. Returns the corrected position.
     glm::vec2 ResolveCircle(glm::vec2 position, float radius, float feetY, float height, float stepHeight) const;
 
+    // Casts a ray against the terrain and solid shapes. On a hit, `hit` is the surface point
+    // (for shapes, their top at that spot) and the function returns true.
+    bool Raycast(const glm::vec3& origin, const glm::vec3& direction, float maxDistance, glm::vec3& hit) const;
+
     const glm::vec2& MinBounds() const { return m_min; }
     const glm::vec2& MaxBounds() const { return m_max; }
     std::size_t ShapeCount() const { return m_shapes.size(); }
