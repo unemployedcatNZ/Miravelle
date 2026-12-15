@@ -88,7 +88,20 @@ void MiravelleClient::OnStart()
     m_dialogue = std::make_unique<DialogueBox>(AssetsDirectory());
     m_bannerFont = Font::Load(AssetsDirectory() + "fonts/Cinzel.ttf", 18.0f);
     m_bannerTitleFont = Font::Load(AssetsDirectory() + "fonts/Cinzel.ttf", 34.0f);
-    m_quests.Add(Quest{"report_for_duty", "Report for Duty", "Report to Lieutenant Kylia in the castle courtyard."});
+    m_journal = std::make_unique<QuestJournal>(AssetsDirectory());
+    m_keyFont = Font::Load(AssetsDirectory() + "fonts/Cinzel.ttf", 15.0f);
+    {
+        Quest duty;
+        duty.id = "report_for_duty";
+        duty.title = "Report for Duty";
+        duty.giver = "Kyron";
+        duty.location = "The Castle";
+        duty.description = "Kyron, who commands what remains of the garrison, met me at the castle gate. The defenders are short of every hand "
+                           "they had, and he has asked me to report to Lieutenant Kylia in the courtyard beyond the gate.";
+        duty.completedText = "I reported to Lieutenant Kylia in the courtyard. I am under the lieutenant's command now, and orders will follow soon.";
+        duty.objectives = {{"Report to Lieutenant Kylia in the castle courtyard."}};
+        m_quests.Add(std::move(duty));
+    }
     MV_INFO("Scene ready in {} ms", SDL_GetTicks() - start);
 
     Respawn();
@@ -108,6 +121,13 @@ void MiravelleClient::OnStart()
     }
     for (const auto& [id, stage] : m_options.questStage) {
         m_quests.SetStage(id, stage == "complete" ? QuestStage::Complete : QuestStage::Active);
+    }
+    if (m_options.questHint) {
+        m_questLogHintShown = true;
+        m_questLogHintTime = 0.0f;
+    }
+    if (m_options.openQuestLog) {
+        ToggleQuestJournal();
     }
     if (m_options.talk && !m_npcs.empty()) {
         TalkTo(0);
@@ -302,6 +322,9 @@ void MiravelleClient::UpdateNpcs(float deltaSeconds)
     if (m_bannerTime >= 0.0f) {
         m_bannerTime += deltaSeconds;
     }
+    if (m_questLogHintTime >= 0.0f) {
+        m_questLogHintTime += deltaSeconds;
+    }
 }
 
 std::vector<std::string> MiravelleClient::DialogueFor(const Npc& npc) const
@@ -346,6 +369,10 @@ void MiravelleClient::FinishConversation(const Npc& npc)
     if (npc.name == "Kyron" && duty == QuestStage::NotStarted) {
         m_quests.SetStage("report_for_duty", QuestStage::Active);
         ShowQuestBanner("Quest started", m_quests.Find("report_for_duty")->title);
+        if (!m_questLogHintShown) {
+            m_questLogHintShown = true;
+            m_questLogHintTime = 0.0f;
+        }
     } else if (npc.name == "Lieutenant Kylia" && duty == QuestStage::Active) {
         m_quests.SetStage("report_for_duty", QuestStage::Complete);
         ShowQuestBanner("Quest complete", m_quests.Find("report_for_duty")->title);
@@ -362,6 +389,51 @@ const char* MiravelleClient::QuestMarkerFor(const Npc& npc) const
         return "?";
     }
     return "";
+}
+
+void MiravelleClient::ToggleQuestJournal()
+{
+    m_questLogHintTime = -1.0f; // they've found it
+    if (m_journal->IsOpen()) {
+        m_journal->Close();
+        return;
+    }
+    if (m_worldMap->IsOpen()) {
+        m_worldMap->Close();
+    }
+    GetWindow().SetMouseCaptured(false);
+    m_holdingMove = false;
+    m_journal->Open(m_quests);
+    MV_DEBUG("Quest Log opened");
+}
+
+void MiravelleClient::DrawQuestLogHint(int screenWidth, int screenHeight, float top)
+{
+    // A tip under the quest tracker: "Use [Q] to open the Quest Log to view quests".
+    constexpr float kHintSeconds = 14.0f;
+    if (m_questLogHintTime < 0.0f || m_questLogHintTime > kHintSeconds || !m_keyFont) {
+        return;
+    }
+    (void)screenWidth;
+    (void)screenHeight;
+    const float a = std::min(1.0f, m_questLogHintTime / 0.4f) * std::min(1.0f, (kHintSeconds - m_questLogHintTime) / 0.8f);
+    const std::string before = "Use", after = "to open the Quest Log to view quests";
+    const float gap = 8.0f;
+    const float keySize = m_hudFont->LineHeight() + 4.0f;
+    const float width = m_hudFont->Measure(before) + gap + keySize + gap + m_hudFont->Measure(after);
+    const glm::vec2 at(24.0f, top);
+    const float glow = 0.5f + 0.5f * std::sin(m_questLogHintTime * 4.0f);
+    m_canvas->Rect(at - glm::vec2(12.0f, 8.0f), at + glm::vec2(width + 12.0f, keySize + 8.0f), {0.06f, 0.05f, 0.04f, 0.82f * a}, 9.0f, 1.5f,
+        {0.85f, 0.65f, 0.25f, (0.55f + 0.45f * glow) * a});
+    const float textY = at.y + (keySize - m_hudFont->LineHeight()) * 0.5f;
+    float x = at.x;
+    x += m_canvas->Text(*m_hudFont, {x, textY}, before, {0.92f, 0.88f, 0.78f, a}) + gap;
+    // The key, drawn as a little keycap.
+    m_canvas->Rect({x, at.y}, {x + keySize, at.y + keySize}, {0.93f, 0.86f, 0.7f, a}, 4.0f, 1.5f, {0.24f, 0.15f, 0.08f, a});
+    const float kw = m_keyFont->Measure("Q");
+    m_canvas->Text(*m_keyFont, {x + (keySize - kw) * 0.5f, at.y + (keySize - m_keyFont->LineHeight()) * 0.5f}, "Q", {0.55f, 0.13f, 0.08f, a});
+    x += keySize + gap;
+    m_canvas->Text(*m_hudFont, {x, textY}, after, {0.92f, 0.88f, 0.78f, a});
 }
 
 void MiravelleClient::ShowQuestBanner(std::string heading, std::string title)
@@ -384,14 +456,16 @@ void MiravelleClient::DrawQuestHud(int screenWidth, int screenHeight)
         if (q.stage != QuestStage::Active) {
             continue;
         }
-        const float w = std::max(m_bannerFont->Measure(q.title), m_hudFont->Measure(q.objective));
+        const std::string objective = q.CurrentObjective();
+        const float w = std::max(m_bannerFont->Measure(q.title), m_hudFont->Measure(objective));
         const float h = m_bannerFont->LineHeight() + m_hudFont->LineHeight() + 6.0f;
         m_canvas->Rect(at - glm::vec2(12.0f, 8.0f), at + glm::vec2(w + 12.0f, h + 8.0f), {0.06f, 0.05f, 0.04f, 0.72f}, 9.0f, 1.0f,
             {0.5f, 0.4f, 0.25f, 0.9f});
         m_canvas->Text(*m_bannerFont, at, q.title, {1.0f, 0.84f, 0.4f, 1.0f});
-        m_canvas->Text(*m_hudFont, at + glm::vec2(0.0f, m_bannerFont->LineHeight() + 6.0f), q.objective, {0.92f, 0.88f, 0.78f, 1.0f});
+        m_canvas->Text(*m_hudFont, at + glm::vec2(0.0f, m_bannerFont->LineHeight() + 6.0f), objective, {0.92f, 0.88f, 0.78f, 1.0f});
         at.y += h + 26.0f;
     }
+    DrawQuestLogHint(screenWidth, screenHeight, at.y - 8.0f);
 
     // "Quest started" / "Quest complete" across the upper middle of the screen, fading out.
     constexpr float kBannerSeconds = 4.0f;
@@ -574,6 +648,19 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
     if (m_worldMap->IsOpen() && m_worldMap->HandleEvent(event, window.PixelScale())) {
         return;
     }
+    // The Quest Log takes clicks on itself, and Esc closes it.
+    if (m_journal->IsOpen()) {
+        if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT && m_journal->HandleClick(CursorPixels(), m_quests)) {
+            return;
+        }
+        if (event.type == SDL_EVENT_MOUSE_WHEEL && m_journal->Contains(CursorPixels())) {
+            return;
+        }
+        if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE) {
+            m_journal->Close();
+            return;
+        }
+    }
     switch (event.type) {
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         if (event.button.button == SDL_BUTTON_RIGHT) {
@@ -642,7 +729,12 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
         } else if (event.key.key == SDLK_SPACE && !event.key.repeat) {
             m_jumpQueued = true;
         } else if (event.key.key == SDLK_M && !event.key.repeat) {
+            if (m_journal->IsOpen()) {
+                m_journal->Close();
+            }
             ToggleWorldMap();
+        } else if (event.key.key == SDLK_Q && !event.key.repeat && m_mode == CameraMode::Player) {
+            ToggleQuestJournal();
         } else if (event.key.key == SDLK_F1 && !event.key.repeat) {
             if (m_mode == CameraMode::Player) {
                 m_mode = CameraMode::Fly;
@@ -865,6 +957,7 @@ void MiravelleClient::OnRender()
         DrawWaypointHud(view.width);
         DrawNpcLabels(view.width, view.height);
         DrawQuestHud(view.width, view.height);
+        m_journal->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_quests);
         m_dialogue->Draw(*m_canvas, view.width, view.height, CursorPixels());
     }
 }

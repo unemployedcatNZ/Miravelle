@@ -6,6 +6,7 @@
 #include "npc/Npc.h"
 #include "quest/Quest.h"
 #include "ui/DialogueBox.h"
+#include "ui/QuestJournal.h"
 #include "world/TutorialCastle.h"
 
 #include "miravelle/engine/Application.h"
@@ -40,6 +41,9 @@ struct ClientOptions {
     bool talk = false;
     // Developer option: --quest <id> <active|complete> (starts the game with a quest at that stage)
     std::vector<std::pair<std::string, std::string>> questStage;
+    // Developer options: --questlog (opens the Quest Log on start), --questhint (shows the Quest Log tip)
+    bool openQuestLog = false;
+    bool questHint = false;
 };
 
 // The Miravelle game client.
@@ -92,6 +96,8 @@ private:
     const char* QuestMarkerFor(const Npc& npc) const;
     void DrawQuestHud(int screenWidth, int screenHeight);
     void ShowQuestBanner(std::string heading, std::string title);
+    void DrawQuestLogHint(int screenWidth, int screenHeight, float top);
+    void ToggleQuestJournal();
     glm::vec2 CursorPixels() const;
 
     ClientOptions m_options;
@@ -110,6 +116,10 @@ private:
     std::unique_ptr<Font> m_bannerFont, m_bannerTitleFont;
     std::string m_bannerHeading, m_bannerTitle; // "Quest started" / "Report for Duty"
     float m_bannerTime = -1.0f;                 // seconds since shown, negative when hidden
+    std::unique_ptr<QuestJournal> m_journal;
+    std::unique_ptr<Font> m_keyFont;
+    float m_questLogHintTime = -1.0f; // "Use [Q] to open the Quest Log", shown once after the first quest; negative when hidden
+    bool m_questLogHintShown = false;
 
     CameraMode m_mode = CameraMode::Player;
     FlyCamera m_flyCamera;
