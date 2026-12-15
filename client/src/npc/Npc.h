@@ -17,7 +17,6 @@ struct Npc {
     glm::vec3 position{0.0f}; // feet
     float yaw = 0.0f;         // radians, 0 faces +Z
     float restingYaw = 0.0f;  // the way they face when nobody is talking to them
-    std::vector<std::string> greeting; // dialogue pages shown when you talk to them
     std::optional<CharacterModel> model;
 
     static constexpr float kRadius = 0.45f;

@@ -36,6 +36,12 @@ struct MapLandmark {
     bool major = false; // shown with a larger label on the world map
 };
 
+// Someone with a quest for the player ("!") or waiting for them to hand one in ("?").
+struct MapQuestMarker {
+    glm::vec2 position; // world XZ
+    bool turnIn = false; // false: a quest to pick up, true: a quest to hand in
+};
+
 // A round minimap in the top-right corner of the screen.
 //
 // The whole area is photographed from above once (Capture); each frame the part around the
@@ -67,6 +73,8 @@ public:
     static constexpr int kMaxLandmarks = 32;
     std::vector<MapLandmark> landmarks;
     std::optional<Waypoint> waypoint;
+    std::vector<MapQuestMarker> questMarkers;
+    static constexpr int kMaxQuestMarkers = 8;
 
     // Where the minimap sits on screen (pixels, top-left origin), for drawing beside it.
     glm::vec2 ScreenMin(int screenWidth) const { return {static_cast<float>(screenWidth - marginPixels - sizePixels), static_cast<float>(marginPixels)}; }

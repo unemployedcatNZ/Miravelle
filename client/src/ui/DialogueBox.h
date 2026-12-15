@@ -20,6 +20,8 @@ public:
     void Open(std::string speaker, std::vector<std::string> pages);
     void Close() { m_open = false; }
     bool IsOpen() const { return m_open; }
+    // True once the last page has been read (not if the conversation was cut short).
+    bool Finished() const { return m_finished; }
     const std::string& Speaker() const { return m_speaker; }
 
     // Shows the rest of the page if it's still appearing, otherwise moves to the next page
@@ -44,6 +46,7 @@ private:
     float m_fontScale = 0.0f;
 
     bool m_open = false;
+    bool m_finished = false;
     std::string m_speaker;
     std::vector<std::string> m_pages;
     std::size_t m_page = 0;

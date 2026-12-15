@@ -39,9 +39,18 @@ uniform vec2 uRight;     // world XZ direction of map right
 uniform vec2 uUp;        // world XZ direction of map up
 uniform int uIconCount;
 uniform vec3 uIcons[32]; // map-space position and icon type
+uniform int uQuestCount;
+uniform vec4 uQuests[8]; // map-space position, z = 1 for "?" (hand in) else "!", w = 1 when pinned to the rim
 )";
 
 constexpr const char* kFSMain = R"(
+float Capsule(vec2 p, vec2 a, vec2 b, float r)
+{
+    vec2 pa = p - a, ba = b - a;
+    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+    return length(pa - ba * h) - r;
+}
+
 void main()
 {
     float pixel = 2.0 / uRect.z; // one pixel in map units
@@ -96,6 +105,35 @@ void main()
         float sd = Symbol(10, u, flagColor) * size;
         col = mix(col, vec3(0.02), 1.0 - smoothstep(0.0, pixel, sd - 1.6 * pixel));
         col = mix(col, flagColor, 1.0 - smoothstep(0.0, pixel, sd));
+    }
+
+    // Quest markers: a gold "!" where a quest can be picked up, "?" where one is handed in.
+    // Off the map they sit on the rim, so you can always see which way to go.
+    for (int i = 0; i < uQuestCount; ++i) {
+        float size = uQuests[i].w > 0.5 ? 0.075 : 0.09;
+        vec2 u = (p - uQuests[i].xy - vec2(0.0, 0.012 * sin(uTime * 3.0 + float(i)))) / size;
+        if (dot(u, u) > 2.0) continue;
+        const float w = 0.13; // stroke half-width
+        float d;
+        if (uQuests[i].z > 0.5) {
+            // "?": a hook (arc over the top and down the right side), a short stem and a dot.
+            vec2 c = vec2(0.0, 0.33);
+            const float R = 0.27;
+            vec2 q = u - c;
+            float a = atan(q.y, q.x);
+            vec2 e1 = c + R * vec2(cos(2.7), sin(2.7));
+            vec2 e2 = c + vec2(0.0, -R);
+            d = (a >= -1.5708 && a <= 2.7) ? abs(length(q) - R) - w : min(length(u - e1), length(u - e2)) - w;
+            d = min(d, Capsule(u, e2, vec2(0.0, -0.14), w));
+            d = min(d, length(u - vec2(0.0, -0.5)) - 0.15);
+        } else {
+            // "!": a tapering bar and a dot.
+            d = Capsule(u, vec2(0.0, 0.62), vec2(0.0, -0.12), w + 0.02);
+            d = min(d, length(u - vec2(0.0, -0.5)) - 0.15);
+        }
+        d *= size;
+        col = mix(col, vec3(0.02), 1.0 - smoothstep(0.0, pixel, d - 1.8 * pixel));
+        col = mix(col, vec3(1.0, 0.82, 0.2), 1.0 - smoothstep(0.0, pixel, d));
     }
 
     // Player arrow, with a dark outline.
@@ -247,6 +285,20 @@ void Minimap::Draw(int screenWidth, int screenHeight, glm::vec2 playerXZ, float 
         ++iconCount;
     }
     m_shader->Set("uIconCount", iconCount);
+    int questCount = 0;
+    for (const MapQuestMarker& marker : questMarkers) {
+        if (questCount >= kMaxQuestMarkers) {
+            break;
+        }
+        glm::vec2 m = toMap(marker.position - playerXZ);
+        const bool pinned = glm::length(m) > 0.8f;
+        if (pinned) {
+            m = glm::normalize(m) * 0.8f;
+        }
+        const std::string name = "uQuests[" + std::to_string(questCount++) + "]";
+        m_shader->Set(name.c_str(), glm::vec4(m, marker.turnIn ? 1.0f : 0.0f, pinned ? 1.0f : 0.0f));
+    }
+    m_shader->Set("uQuestCount", questCount);
     m_shader->Set("uUp", up);
     glBindTextureUnit(0, m_texture);
     glBindVertexArray(m_vao);

@@ -40,6 +40,9 @@ mv::ClientOptions ParseOptions(int argc, char* argv[])
             options.openMap = true;
         } else if (arg == "--talk") {
             options.talk = true;
+        } else if (arg == "--quest" && i + 2 < argc) {
+            options.questStage.emplace_back(argv[i + 1], argv[i + 2]);
+            i += 2;
         } else {
             MV_WARN("Unknown argument '{}'", arg);
         }

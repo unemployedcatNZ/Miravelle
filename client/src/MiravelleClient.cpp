@@ -86,6 +86,9 @@ void MiravelleClient::OnStart()
     m_worldMap->SetTitle(m_scene->mapTitle);
     m_hudFont = Font::Load(AssetsDirectory() + "fonts/EBGaramond.ttf", 17.0f);
     m_dialogue = std::make_unique<DialogueBox>(AssetsDirectory());
+    m_bannerFont = Font::Load(AssetsDirectory() + "fonts/Cinzel.ttf", 18.0f);
+    m_bannerTitleFont = Font::Load(AssetsDirectory() + "fonts/Cinzel.ttf", 34.0f);
+    m_quests.Add(Quest{"report_for_duty", "Report for Duty", "Report to Lieutenant Kylia in the castle courtyard."});
     MV_INFO("Scene ready in {} ms", SDL_GetTicks() - start);
 
     Respawn();
@@ -102,6 +105,9 @@ void MiravelleClient::OnStart()
     }
     if (m_options.openMap) {
         ToggleWorldMap();
+    }
+    for (const auto& [id, stage] : m_options.questStage) {
+        m_quests.SetStage(id, stage == "complete" ? QuestStage::Complete : QuestStage::Active);
     }
     if (m_options.talk && !m_npcs.empty()) {
         TalkTo(0);
@@ -185,12 +191,6 @@ void MiravelleClient::SpawnNpcs()
     const float x = tutorial::RoadCenterX(z) + 3.0f;
     kyron.position = glm::vec3(x, m_scene->collision->GroundHeight(x, z, 1000.0f, 0.0f), z);
     kyron.yaw = kyron.restingYaw = glm::pi<float>(); // facing south, down the road
-    // Placeholder words until the first quest is written.
-    kyron.greeting = {
-        "Easy there, traveller. You have the look of someone who has walked a long, hard road to reach these gates.",
-        "I am Kyron. What remains of the garrison answers to me now. Velthymyr has known kinder days than these.",
-        "Catch your breath. When you are ready, come and speak with me again. There is work to be done.",
-    };
     CharacterAppearance look;
     look.travelPack = false;
     look.armour = true;
@@ -202,6 +202,23 @@ void MiravelleClient::SpawnNpcs()
     look.skin = {0.38f, 0.25f, 0.18f, 1.0f};
     kyron.model.emplace(look);
     m_npcs.push_back(std::move(kyron));
+
+    // Lieutenant Kylia holds the courtyard inside the gate, watching the way in.
+    Npc kylia;
+    kylia.name = "Lieutenant Kylia";
+    kylia.position = glm::vec3(3.0f, m_scene->collision->GroundHeight(3.0f, -12.0f, 1000.0f, 0.0f), -12.0f);
+    kylia.yaw = kylia.restingYaw = glm::pi<float>(); // facing south, toward the gate
+    CharacterAppearance officer;
+    officer.travelPack = false;
+    officer.armour = true;
+    officer.hair = {0.32f, 0.16f, 0.07f, 1.0f}; // auburn
+    officer.skin = {0.62f, 0.45f, 0.34f, 1.0f};
+    officer.tunic = {0.10f, 0.12f, 0.16f, 1.0f};
+    officer.trousers = {0.10f, 0.09f, 0.08f, 1.0f};
+    officer.metal = {0.42f, 0.42f, 0.45f, 1.0f};
+    officer.tabard = {0.36f, 0.07f, 0.06f, 1.0f};
+    kylia.model.emplace(officer);
+    m_npcs.push_back(std::move(kylia));
 
     // NPCs are solid: you walk around them, not through them.
     for (const Npc& npc : m_npcs) {
@@ -239,7 +256,7 @@ void MiravelleClient::StartConversation(int npc)
     if (glm::length(toNpc) > 0.01f) {
         m_playerYaw = std::atan2(toNpc.x, toNpc.y);
     }
-    m_dialogue->Open(n.name, n.greeting);
+    m_dialogue->Open(n.name, DialogueFor(n));
     MV_INFO("Talking to {}", n.name);
 }
 
@@ -261,8 +278,12 @@ void MiravelleClient::UpdateNpcs(float deltaSeconds)
     if (m_talkingTo >= 0) {
         const Npc& n = m_npcs[static_cast<std::size_t>(m_talkingTo)];
         if (!m_dialogue->IsOpen() || glm::distance(here, glm::vec2(n.position.x, n.position.z)) > 5.0f) {
+            const bool finished = !m_dialogue->IsOpen() && m_dialogue->Finished();
             m_dialogue->Close();
             m_talkingTo = -1;
+            if (finished) {
+                FinishConversation(n);
+            }
         }
     }
 
@@ -278,6 +299,115 @@ void MiravelleClient::UpdateNpcs(float deltaSeconds)
         n.model->Animate(0.0f, true, deltaSeconds);
     }
     m_dialogue->Update(deltaSeconds);
+    if (m_bannerTime >= 0.0f) {
+        m_bannerTime += deltaSeconds;
+    }
+}
+
+std::vector<std::string> MiravelleClient::DialogueFor(const Npc& npc) const
+{
+    // Placeholder words for the opening quest; the real script comes later.
+    const QuestStage duty = m_quests.Stage("report_for_duty");
+    if (npc.name == "Kyron") {
+        switch (duty) {
+        case QuestStage::NotStarted:
+            return {
+                "Easy there, traveller. You have the look of someone who has walked a long, hard road to reach these gates.",
+                "I am Kyron. What remains of the garrison answers to me now. Velthymyr has known kinder days than these.",
+                "We are short of every hand we had. If you can hold a blade, you can earn your bread here.",
+                "Go through the gate and report to Lieutenant Kylia in the courtyard. Tell the lieutenant I sent you.",
+            };
+        case QuestStage::Active:
+            return {"Lieutenant Kylia is in the courtyard, just past the gate. Go on, report for duty."};
+        case QuestStage::Complete:
+            return {"So the lieutenant has put you to work. Good. Do as Kylia says and you may yet live to see the mainland."};
+        }
+    }
+    if (npc.name == "Lieutenant Kylia") {
+        switch (duty) {
+        case QuestStage::NotStarted:
+            return {"I have no time for strangers. If you mean to be of use, speak with Kyron at the gate first."};
+        case QuestStage::Active:
+            return {
+                "Kyron sent you? Then stand straight when you speak to me.",
+                "Lieutenant Kylia, of what is left of the castle guard. We held these walls for nine days. Most of my soldiers are still out there.",
+                "You are under my command now. Consider yourself on duty, recruit. Rest a moment. I will have orders for you soon.",
+            };
+        case QuestStage::Complete:
+            return {"You have your orders, recruit, or you will soon. Keep your eyes on the walls."};
+        }
+    }
+    return {"..."};
+}
+
+void MiravelleClient::FinishConversation(const Npc& npc)
+{
+    const QuestStage duty = m_quests.Stage("report_for_duty");
+    if (npc.name == "Kyron" && duty == QuestStage::NotStarted) {
+        m_quests.SetStage("report_for_duty", QuestStage::Active);
+        ShowQuestBanner("Quest started", m_quests.Find("report_for_duty")->title);
+    } else if (npc.name == "Lieutenant Kylia" && duty == QuestStage::Active) {
+        m_quests.SetStage("report_for_duty", QuestStage::Complete);
+        ShowQuestBanner("Quest complete", m_quests.Find("report_for_duty")->title);
+    }
+}
+
+const char* MiravelleClient::QuestMarkerFor(const Npc& npc) const
+{
+    const QuestStage duty = m_quests.Stage("report_for_duty");
+    if (npc.name == "Kyron" && duty == QuestStage::NotStarted) {
+        return "!";
+    }
+    if (npc.name == "Lieutenant Kylia" && duty == QuestStage::Active) {
+        return "?";
+    }
+    return "";
+}
+
+void MiravelleClient::ShowQuestBanner(std::string heading, std::string title)
+{
+    m_bannerHeading = std::move(heading);
+    m_bannerTitle = std::move(title);
+    m_bannerTime = 0.0f;
+}
+
+void MiravelleClient::DrawQuestHud(int screenWidth, int screenHeight)
+{
+    if (!m_hudFont || !m_bannerFont || !m_bannerTitleFont) {
+        return;
+    }
+    m_canvas->Begin(screenWidth, screenHeight);
+
+    // Tracker in the top left: each active quest and what to do next.
+    glm::vec2 at(24.0f, 22.0f);
+    for (const Quest& q : m_quests.All()) {
+        if (q.stage != QuestStage::Active) {
+            continue;
+        }
+        const float w = std::max(m_bannerFont->Measure(q.title), m_hudFont->Measure(q.objective));
+        const float h = m_bannerFont->LineHeight() + m_hudFont->LineHeight() + 6.0f;
+        m_canvas->Rect(at - glm::vec2(12.0f, 8.0f), at + glm::vec2(w + 12.0f, h + 8.0f), {0.06f, 0.05f, 0.04f, 0.72f}, 9.0f, 1.0f,
+            {0.5f, 0.4f, 0.25f, 0.9f});
+        m_canvas->Text(*m_bannerFont, at, q.title, {1.0f, 0.84f, 0.4f, 1.0f});
+        m_canvas->Text(*m_hudFont, at + glm::vec2(0.0f, m_bannerFont->LineHeight() + 6.0f), q.objective, {0.92f, 0.88f, 0.78f, 1.0f});
+        at.y += h + 26.0f;
+    }
+
+    // "Quest started" / "Quest complete" across the upper middle of the screen, fading out.
+    constexpr float kBannerSeconds = 4.0f;
+    if (m_bannerTime >= 0.0f && m_bannerTime < kBannerSeconds) {
+        const float fadeIn = std::min(1.0f, m_bannerTime / 0.3f);
+        const float fadeOut = std::min(1.0f, (kBannerSeconds - m_bannerTime) / 0.8f);
+        const float a = fadeIn * fadeOut;
+        const float cx = static_cast<float>(screenWidth) * 0.5f;
+        const float y = static_cast<float>(screenHeight) * 0.22f;
+        const float hw = m_bannerFont->Measure(m_bannerHeading);
+        const float tw = m_bannerTitleFont->Measure(m_bannerTitle);
+        m_canvas->TextHalo(*m_bannerFont, {cx - hw * 0.5f, y}, m_bannerHeading, {0.92f, 0.88f, 0.78f, a}, {0.0f, 0.0f, 0.0f, a}, 1.4f);
+        m_canvas->TextHalo(*m_bannerTitleFont, {cx - tw * 0.5f, y + m_bannerFont->LineHeight() + 4.0f}, m_bannerTitle, {1.0f, 0.82f, 0.32f, a},
+            {0.0f, 0.0f, 0.0f, a}, 2.0f);
+    }
+    m_canvas->End();
 }
 
 void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
@@ -302,6 +432,13 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
         const float w = m_hudFont->Measure(n.name);
         const glm::vec4 color = i == hovered ? glm::vec4(1.0f, 0.95f, 0.6f, 1.0f) : glm::vec4(1.0f, 0.84f, 0.3f, 1.0f);
         m_canvas->TextHalo(*m_hudFont, {p.x - w * 0.5f, p.y - m_hudFont->LineHeight()}, n.name, color, {0.0f, 0.0f, 0.0f, 1.0f}, 1.4f);
+        // Quest marker above the name, bobbing gently.
+        if (const std::string marker = QuestMarkerFor(n); !marker.empty() && m_bannerTitleFont) {
+            const float mw = m_bannerTitleFont->Measure(marker);
+            const float bob = std::sin(m_time * 3.0f) * 3.0f;
+            m_canvas->TextHalo(*m_bannerTitleFont, {p.x - mw * 0.5f, p.y - m_hudFont->LineHeight() - m_bannerTitleFont->LineHeight() + bob}, marker,
+                {1.0f, 0.82f, 0.2f, 1.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, 2.0f);
+        }
     }
     // "Talk to Kyron" beside the cursor while hovering an NPC.
     if (hovered >= 0) {
@@ -385,6 +522,12 @@ void MiravelleClient::UpdateWaypoint()
         }
     }
     m_minimap->waypoint = m_worldMap->GetWaypoint();
+    m_minimap->questMarkers.clear();
+    for (const Npc& npc : m_npcs) {
+        if (const std::string marker = QuestMarkerFor(npc); !marker.empty()) {
+            m_minimap->questMarkers.push_back({{npc.position.x, npc.position.z}, marker == "?"});
+        }
+    }
     m_waypointMarker.Set(m_minimap->waypoint ? std::optional<glm::vec2>(m_minimap->waypoint->position) : std::nullopt, *m_scene->collision);
 }
 
@@ -721,6 +864,7 @@ void MiravelleClient::OnRender()
         m_minimap->Draw(view.width, view.height, {m_player.position.x, m_player.position.z}, m_playerYaw, destination, m_time);
         DrawWaypointHud(view.width);
         DrawNpcLabels(view.width, view.height);
+        DrawQuestHud(view.width, view.height);
         m_dialogue->Draw(*m_canvas, view.width, view.height, CursorPixels());
     }
 }

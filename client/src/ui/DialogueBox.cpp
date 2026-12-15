@@ -64,6 +64,7 @@ void DialogueBox::Open(std::string speaker, std::vector<std::string> pages)
     m_page = 0;
     m_time = 0.0f;
     m_revealed = false;
+    m_finished = false;
     m_open = !m_pages.empty();
 }
 
@@ -87,6 +88,7 @@ void DialogueBox::Advance()
     MV_DEBUG("Dialogue with {}: page {} of {} done", m_speaker, m_page + 1, m_pages.size());
     if (++m_page >= m_pages.size()) {
         m_open = false;
+        m_finished = true;
         return;
     }
     m_time = 0.0f;

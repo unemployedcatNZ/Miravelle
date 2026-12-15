@@ -4,6 +4,7 @@
 #include "player/ClickMarker.h"
 #include "player/WaypointMarker.h"
 #include "npc/Npc.h"
+#include "quest/Quest.h"
 #include "ui/DialogueBox.h"
 #include "world/TutorialCastle.h"
 
@@ -37,6 +38,8 @@ struct ClientOptions {
     bool openMap = false;
     // Developer option: --talk (walks to Kyron and talks to him on start)
     bool talk = false;
+    // Developer option: --quest <id> <active|complete> (starts the game with a quest at that stage)
+    std::vector<std::pair<std::string, std::string>> questStage;
 };
 
 // The Miravelle game client.
@@ -81,6 +84,14 @@ private:
     void StartConversation(int npc);
     void UpdateNpcs(float deltaSeconds);
     void DrawNpcLabels(int screenWidth, int screenHeight);
+    // What an NPC says right now, which depends on how far along your quests are.
+    std::vector<std::string> DialogueFor(const Npc& npc) const;
+    // Called once the player has read a conversation to the end.
+    void FinishConversation(const Npc& npc);
+    // A quest marker over an NPC's head: "!" has a quest for you, "?" is waiting on you. Empty for none.
+    const char* QuestMarkerFor(const Npc& npc) const;
+    void DrawQuestHud(int screenWidth, int screenHeight);
+    void ShowQuestBanner(std::string heading, std::string title);
     glm::vec2 CursorPixels() const;
 
     ClientOptions m_options;
@@ -95,6 +106,10 @@ private:
     std::vector<Npc> m_npcs;
     int m_talkTarget = -1; // walking over to talk to this NPC
     int m_talkingTo = -1;  // in conversation with this NPC
+    QuestLog m_quests;
+    std::unique_ptr<Font> m_bannerFont, m_bannerTitleFont;
+    std::string m_bannerHeading, m_bannerTitle; // "Quest started" / "Report for Duty"
+    float m_bannerTime = -1.0f;                 // seconds since shown, negative when hidden
 
     CameraMode m_mode = CameraMode::Player;
     FlyCamera m_flyCamera;
