@@ -79,6 +79,7 @@ struct ClientOptions {
     // Developer option: --chop (walks to the nearest tree in the grove and starts chopping)
     bool chop = false;
     bool fight = false; // attack the nearest creature
+    std::string selectNpc; // select this NPC (by id), as a left click would
     bool gate = false; // walk to the nearest gate and open it
 
     // The world server to join: --server host[:port]. --offline plays without one.
@@ -247,8 +248,11 @@ private:
     std::vector<Floater> m_floaters; // damage numbers
     std::unique_ptr<Font> m_floaterFont;
     SDL_Cursor* m_swordCursor = nullptr;
-    bool m_cursorIsSword = false;
+    SDL_Cursor* m_talkCursor = nullptr;
+    int m_cursorKind = 0; // 0 the usual arrow, 1 the sword, 2 the speech bubble
+    int m_selectedNpc = -1; // index into m_npcs shown in the target frame, or -1
     RenderTarget m_targetPortrait, m_playerFramePortrait;
+    void SelectNpc(int npc);
     glm::vec2 m_rightDownPixel{0.0f};
     float m_rightDragged = 0.0f;
     void SpawnCreatures();
@@ -260,7 +264,7 @@ private:
     void SelectCreature(std::uint32_t id);
     void AttackCreature(std::uint32_t id);
     void StopAttacking(bool tellServer = true);
-    void UpdateCursor(bool overUi);
+    void UpdateCursor(bool overUi, bool overNpc);
     void AddFloater(glm::vec3 at, std::string text, glm::vec4 color);
     void ShowCreatureHit(const game::Event& e);
     void DrawFloaters(int screenWidth, int screenHeight);

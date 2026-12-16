@@ -48,6 +48,8 @@ mv::ClientOptions ParseOptions(int argc, char* argv[])
         } else if (arg == "--item" && i + 2 < argc) {
             options.items.emplace_back(argv[i + 1], std::atoi(argv[i + 2]));
             i += 2;
+        } else if (arg == "--select" && i + 1 < argc) {
+            options.selectNpc = argv[++i];
         } else if (arg == "--fight") {
             options.fight = true;
         } else if (arg == "--gate") {

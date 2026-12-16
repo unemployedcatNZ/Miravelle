@@ -65,12 +65,54 @@ SDL_Cursor* MakeSwordCursor()
     return cursor;
 }
 
+// A speech bubble for the cursor, over someone you can talk to: a rounded cream bubble with a tail, and three dots.
+SDL_Cursor* MakeTalkCursor()
+{
+    constexpr int kSize = 32;
+    SDL_Surface* surface = SDL_CreateSurface(kSize, kSize, SDL_PIXELFORMAT_RGBA32);
+    if (!surface) return nullptr;
+    auto* px = static_cast<std::uint8_t*>(surface->pixels);
+    // Signed distance to a rounded box, and whether a point is inside the tail (a triangle down to the bottom left).
+    auto box = [](glm::vec2 p, glm::vec2 c, glm::vec2 half, float r) {
+        const glm::vec2 q = glm::abs(p - c) - half + glm::vec2(r);
+        return glm::length(glm::max(q, glm::vec2(0.0f))) + std::min(std::max(q.x, q.y), 0.0f) - r;
+    };
+    auto tail = [](glm::vec2 p, float grow) {
+        // From the bubble's lower edge down to a point at (3, 29).
+        const glm::vec2 a(7.0f - grow, 19.0f), b(14.0f + grow, 19.0f), c(3.0f - grow * 0.7f, 29.0f + grow);
+        auto side = [](glm::vec2 p, glm::vec2 u, glm::vec2 v) { return (v.x - u.x) * (p.y - u.y) - (v.y - u.y) * (p.x - u.x); };
+        const float d1 = side(p, a, b), d2 = side(p, b, c), d3 = side(p, c, a);
+        return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+    };
+    for (int y = 0; y < kSize; ++y) {
+        for (int x = 0; x < kSize; ++x) {
+            const glm::vec2 p(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f);
+            const float d = box(p, {16.5f, 12.0f}, {14.0f, 9.5f}, 6.0f);
+            glm::vec4 c(0.0f);
+            if (d < 1.4f || tail(p, 1.3f)) c = {0.08f, 0.06f, 0.05f, 1.0f}; // outline
+            if (d < 0.0f || tail(p, 0.0f)) c = glm::mix(glm::vec4(0.98f, 0.95f, 0.86f, 1.0f), glm::vec4(0.86f, 0.8f, 0.68f, 1.0f), p.y / 24.0f);
+            for (float dx : {-6.0f, 0.0f, 6.0f}) {
+                if (glm::distance(p, glm::vec2(16.5f + dx, 12.0f)) < 1.9f) c = {0.22f, 0.16f, 0.1f, 1.0f};
+            }
+            std::uint8_t* o = px + y * surface->pitch + x * 4;
+            for (int k = 0; k < 4; ++k) o[k] = static_cast<std::uint8_t>(std::clamp(c[k], 0.0f, 1.0f) * 255.0f);
+        }
+    }
+    SDL_Cursor* cursor = SDL_CreateColorCursor(surface, 3, 29); // the tail's point is where the click lands
+    SDL_DestroySurface(surface);
+    return cursor;
+}
+
+// NPCs aren't fought yet, so their health is just what a player of their level would have.
+int NpcMaxHealth(int level) { return 20 + 5 * (std::max(1, level) - 1); }
+
 } // namespace
 
 void MiravelleClient::SpawnCreatures()
 {
     m_pigModel = std::make_unique<PigModel>();
     m_swordCursor = MakeSwordCursor();
+    m_talkCursor = MakeTalkCursor();
     // Offline, the creatures live here; online, the server's take their place as soon as we join.
     m_offlineCreatures.Populate(game::TutorialSpawns(), m_random);
     game::CreatureWorld::Prepare(m_character, m_fighter);
@@ -246,6 +288,13 @@ std::uint32_t MiravelleClient::PickCreature(glm::vec2 pixel, bool livingOnly) co
 void MiravelleClient::SelectCreature(std::uint32_t id)
 {
     m_selected = id;
+    m_selectedNpc = -1;
+}
+
+void MiravelleClient::SelectNpc(int npc)
+{
+    m_selectedNpc = npc;
+    m_selected = 0;
 }
 
 void MiravelleClient::AttackCreature(std::uint32_t id)
@@ -253,6 +302,7 @@ void MiravelleClient::AttackCreature(std::uint32_t id)
     const auto it = m_creatureViews.find(id);
     if (it == m_creatureViews.end() || (it->second.flags & net::kCreatureDead)) return;
     m_selected = id;
+    m_selectedNpc = -1;
     m_attackTarget = id;
     m_chaseTimer = 0.0f;
     StopChopping();
@@ -282,16 +332,18 @@ void MiravelleClient::StopAttacking(bool tellServer)
     }
 }
 
-void MiravelleClient::UpdateCursor(bool overUi)
+void MiravelleClient::UpdateCursor(bool overUi, bool overNpc)
 {
     m_hoveredCreature = 0;
-    if (!overUi && m_mode == CameraMode::Player && !GetWindow().IsMouseCaptured()) {
+    const bool looking = !overUi && m_mode == CameraMode::Player && !GetWindow().IsMouseCaptured();
+    if (looking) {
         m_hoveredCreature = PickCreature(CursorPixels(), true);
     }
-    const bool sword = m_hoveredCreature != 0 && m_swordCursor;
-    if (sword != m_cursorIsSword) {
-        SDL_SetCursor(sword ? m_swordCursor : SDL_GetDefaultCursor());
-        m_cursorIsSword = sword;
+    // A sword over something to fight, a speech bubble over someone to talk to.
+    const int kind = m_hoveredCreature != 0 && m_swordCursor ? 1 : looking && overNpc && m_talkCursor ? 2 : 0;
+    if (kind != m_cursorKind) {
+        SDL_SetCursor(kind == 1 ? m_swordCursor : kind == 2 ? m_talkCursor : SDL_GetDefaultCursor());
+        m_cursorKind = kind;
     }
 }
 
@@ -372,6 +424,14 @@ void MiravelleClient::RenderFramePortraits()
         m_pigModel->AppendDrawItems(pose, items);
         render(m_targetPortrait, items, {0.35f, 0.72f, 1.25f}, {0.0f, 0.5f, 0.35f}, 34.0f, {0.0f, 0.5f, 0.0f});
     }
+    // Or an NPC's face, framed like our own.
+    if (m_selectedNpc >= 0 && m_selectedNpc < static_cast<int>(m_npcs.size()) && m_npcs[static_cast<std::size_t>(m_selectedNpc)].model) {
+        std::vector<DrawItem> items;
+        m_npcs[static_cast<std::size_t>(m_selectedNpc)].model->AppendDrawItems(glm::vec3(0.0f), 0.0f, items);
+        for (DrawItem& item : items) item.visible = true;
+        const float face = CharacterModel::kFaceHeight;
+        render(m_targetPortrait, items, {0.15f, face, 1.2f}, {0.0f, face - 0.06f, 0.0f}, 30.0f, {0.0f, face, 0.0f});
+    }
 }
 
 void MiravelleClient::DrawUnitFrames(int screenWidth, int screenHeight)
@@ -413,6 +473,10 @@ void MiravelleClient::DrawUnitFrames(int screenWidth, int screenHeight)
         const game::CreatureDef* def = game::GetContent().FindCreature(v.kind);
         frame({cx + gap * 0.5f, top}, m_targetPortrait.Texture(), def ? def->name : v.kind, def ? def->level : 1, v.health, def ? def->health : v.health,
             (v.flags & net::kCreatureDead) != 0, (v.flags & net::kCreatureFighting) != 0);
+    } else if (m_selectedNpc >= 0 && m_selectedNpc < static_cast<int>(m_npcs.size())) {
+        const Npc& n = m_npcs[static_cast<std::size_t>(m_selectedNpc)];
+        const int health = NpcMaxHealth(n.level);
+        frame({cx + gap * 0.5f, top}, m_targetPortrait.Texture(), n.name, n.level, health, health, false, false);
     }
     m_canvas->End();
 }

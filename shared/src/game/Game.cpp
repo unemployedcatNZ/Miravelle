@@ -87,15 +87,15 @@ const std::vector<NpcDef>& TutorialNpcs()
         const float kyronZ = -47.0f;
         return std::vector<NpcDef>{
             // Kyron stands on the road just outside the castle gate, facing the way travellers arrive.
-            {"kyron", "Kyron", {tutorial::RoadCenterX(kyronZ) + 3.0f, kyronZ}, kPi},
+            {"kyron", "Kyron", {tutorial::RoadCenterX(kyronZ) + 3.0f, kyronZ}, kPi, 8},
             // Lieutenant Kylia holds the courtyard inside the gate, watching the way in.
-            {"kylia", "Lieutenant Kylia", {3.0f, -12.0f}, kPi},
+            {"kylia", "Lieutenant Kylia", {3.0f, -12.0f}, kPi, 12},
             // Carla the Maid keeps house in the village square, looking out toward the lane from the castle.
-            {"carla", "Carla the Maid", tutorial::kVillageCenter + glm::vec2(10.0f, -1.0f), kPi * 0.5f},
+            {"carla", "Carla the Maid", tutorial::kVillageCenter + glm::vec2(10.0f, -1.0f), kPi * 0.5f, 3},
             // Chum keeps the pigs, standing just outside his pen's gate and facing the village.
-            {"chum", "Chum", tutorial::kPigPenCenter + glm::vec2(1.6f, -tutorial::kPigPenHalfSize.y - 1.4f), kPi},
+            {"chum", "Chum", tutorial::kPigPenCenter + glm::vec2(1.6f, -tutorial::kPigPenHalfSize.y - 1.4f), kPi, 4},
             // Father Joshua keeps the monastery on the hill, standing in the nave before the chancel steps, facing the door.
-            {"father_joshua", "Father Joshua", tutorial::kHillCenter + glm::vec2(4.2f, 2.0f), kPi * 1.5f},
+            {"father_joshua", "Father Joshua", tutorial::kHillCenter + glm::vec2(4.2f, 2.0f), kPi * 1.5f, 10},
         };
     }();
     return npcs;

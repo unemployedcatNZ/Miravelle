@@ -199,6 +199,9 @@ void MiravelleClient::OnStart()
     if (m_options.openSettings) {
         ToggleSettings();
     }
+    for (int i = 0; i < static_cast<int>(m_npcs.size()); ++i) {
+        if (m_npcs[static_cast<std::size_t>(i)].id == m_options.selectNpc) SelectNpc(i);
+    }
     if (m_options.talk && !m_npcs.empty()) {
         TalkTo(0);
     }
@@ -290,6 +293,7 @@ void MiravelleClient::SpawnNpcs()
         npc.name = def->name;
         npc.position = glm::vec3(def->position.x, m_scene->collision->GroundHeight(def->position.x, def->position.y, 1000.0f, 0.0f), def->position.y);
         npc.yaw = npc.restingYaw = def->restingYaw;
+        npc.level = def->level;
     };
 
     Npc kyron;
@@ -743,7 +747,7 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
                         m_journal->Contains(CursorPixels()) || m_settingsWindow->Contains(CursorPixels()) || m_bagWindow->Contains(CursorPixels()) ||
                         m_skillsWindow->Contains(CursorPixels());
     const int hoveredTree = hovered < 0 && !overUi ? PickTree(CursorPixels()) : -1;
-    UpdateCursor(overUi);
+    UpdateCursor(overUi, hovered >= 0);
     const std::uint32_t hoveredCreature = hovered < 0 ? m_hoveredCreature : 0;
     const int hoveredGate = hovered < 0 && hoveredTree < 0 && hoveredCreature == 0 && !overUi ? PickGate(CursorPixels()) : -1;
     m_canvas->Begin(screenWidth, screenHeight);
@@ -845,10 +849,7 @@ bool MiravelleClient::MoveToCursor(bool showMarker)
             return true;
         }
         if (const int npc = PickNpc(pixel); npc >= 0) {
-            StopAttacking();
-            m_gateTarget = -1;
-            StopChopping();
-            TalkTo(npc);
+            SelectNpc(npc); // just looking: right click talks
             return true;
         }
         if (const int tree = PickTree(pixel); tree >= 0) {
@@ -1013,8 +1014,10 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
                 break;
             }
             const bool onMinimap = m_minimap->ScreenToWorld(pixel, window.PixelWidth(), window.PixelHeight(), {}).has_value();
+            // Clicking a person or creature only selects them: it shouldn't then steer us toward the cursor while held.
+            const bool selecting = !onMinimap && (PickCreature(pixel, false) != 0 || PickNpc(pixel) >= 0);
             if (MoveToCursor(true)) {
-                m_holdingMove = !onMinimap && m_talkTarget < 0 && m_talkingTo < 0 && m_chopTarget < 0 && m_choppingTree < 0 && m_gateTarget < 0 && m_attackTarget == 0;
+                m_holdingMove = !onMinimap && !selecting && m_talkTarget < 0 && m_talkingTo < 0 && m_chopTarget < 0 && m_choppingTree < 0 && m_gateTarget < 0 && m_attackTarget == 0;
                 // Clicking away from the person you're talking to ends the conversation.
                 if (m_talkingTo >= 0 && m_destination) {
                     m_dialogue->Close();
@@ -1029,6 +1032,12 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             if (m_rightDragged < 6.0f && m_mode == CameraMode::Player && !m_dialogue->Contains(m_rightDownPixel) && !m_menuBar->Contains(m_rightDownPixel)) {
                 if (const std::uint32_t creature = PickCreature(m_rightDownPixel, true); creature != 0) {
                     AttackCreature(creature);
+                } else if (const int npc = PickNpc(m_rightDownPixel); npc >= 0) {
+                    SelectNpc(npc);
+                    StopAttacking();
+                    m_gateTarget = -1;
+                    StopChopping();
+                    TalkTo(npc);
                 }
             }
         } else if (event.button.button == SDL_BUTTON_LEFT) {
@@ -1070,8 +1079,9 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
                 m_bagWindow->Close();
                 m_skillsWindow->Close();
                 m_characterWindow->Close();
-            } else if (m_selected != 0 && m_mode == CameraMode::Player) {
+            } else if ((m_selected != 0 || m_selectedNpc >= 0) && m_mode == CameraMode::Player) {
                 m_selected = 0; // first Esc lets go of the target
+                m_selectedNpc = -1;
             } else if (m_mode == CameraMode::Player) {
                 ToggleSettings();
             }

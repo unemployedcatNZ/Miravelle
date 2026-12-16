@@ -95,6 +95,7 @@ struct NpcDef {
     std::string name;
     glm::vec2 position; // XZ
     float restingYaw;   // radians, 0 faces +Z
+    int level = 1;      // shown in their frame when selected
 };
 const std::vector<NpcDef>& TutorialNpcs();
 const NpcDef* FindNpc(const std::string& id);
