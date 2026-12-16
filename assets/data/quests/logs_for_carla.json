@@ -4,7 +4,7 @@
     "location": "Abandoned Village",
     "giver": "carla",
 
-    "requires": { "quests": ["report_for_duty"] },
+    "requires": { "quests": ["help_carla"] },
 
     "description": "Carla, a maid who stayed behind when the village emptied, keeps the fires going for the garrison. She gave me a stone axe and asked me to cut down a tree and bring her the logs.",
     "completedText": "I felled my first tree and brought the logs to Carla. She told me to keep the axe; I'll need it.",
@@ -26,7 +26,6 @@
 
     "dialogue": {
         "offer": [
-            "The lieutenant sent you? Bless her. I'm Carla. I kept house for the families here, before the siege came and they all fled.",
             "Somebody has to keep the fires going for the soldiers, and every woodpile in the village is burned or buried.",
             "Here, take this. It's only a stone axe, but it'll bite. There are good trees just past the houses, on the castle side of the village.",
             "Take it in hand first (open your Bag and click it), then cut one down and bring me the logs. And mind your fingers, dear."

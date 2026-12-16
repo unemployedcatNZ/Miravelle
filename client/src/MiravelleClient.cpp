@@ -409,6 +409,17 @@ void MiravelleClient::UpdateNpcs(float deltaSeconds)
         n.model->Animate(0.0f, true, deltaSeconds);
     }
     m_dialogue->Update(deltaSeconds);
+    // One conversation leading into the next: Kylia giving new orders as soon as you've reported, say.
+    if (m_followUpNpc >= 0 && !m_dialogue->IsOpen()) {
+        const Npc& n = m_npcs[static_cast<std::size_t>(m_followUpNpc)];
+        if (game::QuestMarkerFor(m_character, n.id) == "!" && glm::distance(n.position, m_player.position) < Npc::kTalkDistance + 1.5f) {
+            const int npc = m_followUpNpc;
+            m_followUpNpc = -1;
+            StartConversation(npc);
+        } else if (m_time > m_followUpUntil) {
+            m_followUpNpc = -1;
+        }
+    }
     constexpr float kBannerSeconds = 4.0f;
     if (!m_banners.empty() && (m_bannerTime += deltaSeconds) > kBannerSeconds) {
         m_banners.pop_front();
@@ -427,6 +438,9 @@ void MiravelleClient::UpdateNpcs(float deltaSeconds)
 
 void MiravelleClient::FinishConversation(const Npc& npc)
 {
+    // Online the result comes back from the server, so give it a moment before giving up on a follow-up.
+    m_followUpNpc = static_cast<int>(&npc - m_npcs.data());
+    m_followUpUntil = m_time + 2.0f;
     if (PlayingOffline()) {
         game::Events events;
         game::FinishConversation(m_character, npc.id, events);

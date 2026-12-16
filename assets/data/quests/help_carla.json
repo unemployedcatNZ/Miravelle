@@ -1,0 +1,30 @@
+{
+    "id": "help_carla",
+    "title": "A Strong Back",
+    "location": "Abandoned Village",
+    "giver": "kylia",
+    "turnIn": "carla",
+
+    "requires": { "quests": ["report_for_duty"] },
+
+    "description": "My first orders from Lieutenant Kylia: Carla, a maid who stayed behind when the village to the east emptied, keeps the garrison's fires going and needs a strong back. I'm to go and help her.",
+    "completedText": "I found Carla in the village square, keeping house for soldiers who have no houses left.",
+
+    "objectives": [
+        { "type": "turn_in", "text": "Find Carla the Maid in the village to the east." }
+    ],
+
+    "rewards": { "xp": 15 },
+
+    "dialogue": {
+        "offer": [
+            "Carla, a maid, stayed behind when the village to the east emptied. She keeps our fires going, and she needs a strong back. Go and help her."
+        ],
+        "active": [
+            "Carla is waiting for you in the village to the east, recruit. Off you go."
+        ],
+        "turnIn": [
+            "The lieutenant sent you? Bless her. I'm Carla. I kept house for the families here, before the siege came and they all fled."
+        ]
+    }
+}

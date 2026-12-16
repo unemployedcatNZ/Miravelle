@@ -163,7 +163,7 @@ There is no combat yet. It is the largest gameplay system still to design.
 | Quest markers over NPCs and on the minimap | ✅ Done | — | `!` to pick up, `?` to hand in. |
 | Multi-step objectives | ✅ Done | — | |
 | Quests defined as data | ✅ Done | — | One JSON file per quest (steps, dialogue, requirements, actions and rewards) plus NPC everyday lines, checked strictly on load and reloaded on save during development. See [QUESTS.md](QUESTS.md). |
-| Tutorial questline on Velthymyr | 🟡 Partial | P0 | Two quests so far, with placeholder dialogue. Needs the full tutorial and the one-way exit to the mainland. |
+| Tutorial questline on Velthymyr | 🟡 Partial | P0 | Three quests so far (Report for Duty, A Strong Back, Logs for Carla), with placeholder dialogue. Needs the full tutorial and the one-way exit to the mainland. |
 | Mainland quests | ⬜ Not started | P0 | Enough content for players to level through. |
 | Item rewards from quests | ✅ Done | — | Quest files can give items on accepting (`onAccept`) and on completion (`rewards.items`). |
 | Final dialogue and lore | ⬜ Not started | P1 | All current lines are placeholders. |

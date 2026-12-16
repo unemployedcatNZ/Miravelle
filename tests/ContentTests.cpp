@@ -134,3 +134,15 @@ MV_TEST("A quest written as data runs: offer, item rewards, and hand-in to anoth
 
     game::SetContent(shipped);
 }
+
+MV_TEST("A character already past a newly added quest isn't sent back for it")
+{
+    // Made before "A Strong Back" existed: reported for duty and already working on the logs.
+    game::Character c = game::NewCharacter();
+    c.quests.Restore("report_for_duty", QuestStage::Complete, {true});
+    c.quests.Restore("logs_for_carla", QuestStage::Active, {false, false});
+    c.quests.Restore("help_carla", QuestStage::NotStarted, {});
+    game::RefreshQuests(c.quests);
+    MV_CHECK(c.quests.Stage("help_carla") == QuestStage::Complete);
+    MV_CHECK(game::QuestMarkerFor(c, "kylia").empty());
+}

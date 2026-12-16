@@ -53,6 +53,17 @@ MV_TEST("The tutorial quests play through from Kyron to Carla")
     events.clear();
     game::FinishConversation(c, "kylia", events);
     MV_CHECK(Has(events, game::EventType::QuestCompleted, "report_for_duty") && c.experience.Total() == 100);
+    // Kylia then sends us to Carla: a short errand of its own, worth a little experience.
+    MV_CHECK(game::QuestMarkerFor(c, "kylia") == "!");
+    events.clear();
+    game::FinishConversation(c, "carla", events); // not sent yet: nothing happens
+    MV_CHECK(events.empty());
+    game::FinishConversation(c, "kylia", events);
+    MV_CHECK(Has(events, game::EventType::QuestStarted, "help_carla") && game::QuestMarkerFor(c, "carla") == "?");
+    events.clear();
+    game::FinishConversation(c, "carla", events);
+    MV_CHECK(Has(events, game::EventType::QuestCompleted, "help_carla") && c.experience.Total() == 115);
+    MV_CHECK(game::QuestMarkerFor(c, "carla") == "!"); // and she has work for us straight away
     events.clear();
     game::FinishConversation(c, "carla", events);
     MV_CHECK(Has(events, game::EventType::QuestStarted, "logs_for_carla") && Has(events, game::EventType::ItemReceived, "stone_axe"));
@@ -79,7 +90,7 @@ MV_TEST("The tutorial quests play through from Kyron to Carla")
     events.clear();
     game::FinishConversation(c, "carla", events);
     MV_CHECK(Has(events, game::EventType::QuestCompleted, "logs_for_carla"));
-    MV_CHECK(c.experience.Total() == 250 && !c.bag.Has("logs") && game::HoldingAxe(c));
+    MV_CHECK(c.experience.Total() == 265 && !c.bag.Has("logs") && game::HoldingAxe(c));
 }
 
 MV_TEST("Gear is equipped from the bag and taken off into it")
@@ -155,8 +166,10 @@ MV_TEST("Characters, events and trees survive the network")
     game::Character c = game::NewCharacter();
     game::Events events;
     game::FinishConversation(c, "kyron", events);
-    game::FinishConversation(c, "kylia", events);
-    game::FinishConversation(c, "carla", events);
+    game::FinishConversation(c, "kylia", events); // reported
+    game::FinishConversation(c, "kylia", events); // sent to Carla
+    game::FinishConversation(c, "carla", events); // found her
+    game::FinishConversation(c, "carla", events); // and took on the logs
     c.bag.Add("logs", 3);
     game::UpdateObjectives(c);
     game::Equip(c, 0, events);
@@ -164,7 +177,7 @@ MV_TEST("Characters, events and trees survive the network")
     net::Progress decoded;
     MV_CHECK(net::Decode(net::Encode(net::Progress{c}), decoded));
     const game::Character& d = decoded.character;
-    MV_CHECK(d.experience.Total() == 100 && d.bag.Count("logs") == 3 && game::HoldingAxe(d) && !d.bag.Has("stone_axe"));
+    MV_CHECK(d.experience.Total() == 115 && d.bag.Count("logs") == 3 && game::HoldingAxe(d) && !d.bag.Has("stone_axe"));
     MV_CHECK(d.skills.Find("lumbering")->unlocked && d.quests.Stage("logs_for_carla") == QuestStage::Active);
     MV_CHECK(d.quests.Find("logs_for_carla")->objectives[0].done && !d.quests.Find("logs_for_carla")->title.empty());
 

@@ -6,7 +6,7 @@
     "turnIn": "kylia",
 
     "description": "Kyron, who commands what remains of the garrison, met me at the castle gate. The defenders are short of every hand they had, and he has asked me to report to Lieutenant Kylia in the courtyard beyond the gate.",
-    "completedText": "I reported to Lieutenant Kylia in the courtyard. My first orders: help Carla, a maid who stayed behind in the village to the east.",
+    "completedText": "I reported to Lieutenant Kylia in the courtyard, and I'm under her command now.",
 
     "objectives": [
         { "type": "turn_in", "text": "Report to Lieutenant Kylia in the castle courtyard." }
@@ -27,8 +27,7 @@
         "turnIn": [
             "Kyron sent you? Then stand straight when you speak to me.",
             "Lieutenant Kylia, of what is left of the castle guard. We held these walls for nine days. Most of my soldiers are still out there.",
-            "You are under my command now, recruit, and here are your first orders.",
-            "Carla, a maid, stayed behind when the village to the east emptied. She keeps our fires going, and she needs a strong back. Go and help her."
+            "You are under my command now, recruit, and here are your first orders."
         ],
         "complete": [
             "So the lieutenant has put you to work. Good. Do as Kylia says and you may yet live to see the mainland."

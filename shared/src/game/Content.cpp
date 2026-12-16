@@ -519,6 +519,16 @@ void RefreshQuests(QuestLog& log)
         }
         fresh.Add(std::move(q));
     }
+    // A quest that was started counts everything it requires as done. Characters made before a quest was put in
+    // ahead of theirs (or whose chain was reordered) then carry on where they were, rather than going back.
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (const QuestDef& def : GetContent().quests) {
+            if (fresh.Stage(def.id) == QuestStage::NotStarted) continue;
+            for (const std::string& r : def.requiresQuests) changed |= fresh.SetStage(r, QuestStage::Complete);
+        }
+    }
     log = std::move(fresh);
 }
 

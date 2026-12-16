@@ -201,6 +201,9 @@ private:
     std::vector<Npc> m_npcs;
     int m_talkTarget = -1; // walking over to talk to this NPC
     int m_talkingTo = -1;  // in conversation with this NPC
+    // Just finished talking to this NPC: if they now have another quest for us, carry straight on.
+    int m_followUpNpc = -1;
+    float m_followUpUntil = 0.0f;
     std::unique_ptr<game::ContentWatcher> m_contentWatcher;
     float m_lastContentCheck = 0.0f;
     void ReloadContentIfChanged();

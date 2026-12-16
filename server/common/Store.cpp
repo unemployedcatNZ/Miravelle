@@ -1,6 +1,7 @@
 #include "Store.h"
 
 #include "miravelle/shared/Log.h"
+#include "miravelle/shared/game/Content.h"
 #include "miravelle/shared/net/Transport.h"
 
 #include <sodium.h>
@@ -280,6 +281,7 @@ std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t character
         const auto stage = static_cast<QuestStage>(std::clamp<std::int64_t>(quests.Int(i, 1), 0, 2));
         s.character.quests.Restore(quests.Text(i, 0), stage, done);
     }
+    game::RefreshQuests(s.character.quests); // catches up with quests added since it was saved
     game::UpdateObjectives(s.character);
     return s;
 }
