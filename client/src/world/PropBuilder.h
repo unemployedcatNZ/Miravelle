@@ -94,6 +94,8 @@ public:
     void Woodpile(const glm::vec3& base, float yaw);
     void MarketStall(const glm::vec3& base, float yaw, bool collapsed);
     void Well(const glm::vec3& base);
+    // A fenced pen (gate on the south side, toward -Z) with trampled mud and a feeding trough.
+    void PigPen(glm::vec2 center, glm::vec2 half);
     void Gravestone(const glm::vec3& base, float yaw);
     void Scarecrow(const glm::vec3& base);
     void CropRows(const glm::vec3& corner, float yaw, float width, float length);

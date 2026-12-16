@@ -92,6 +92,8 @@ const std::vector<NpcDef>& TutorialNpcs()
             {"kylia", "Lieutenant Kylia", {3.0f, -12.0f}, kPi},
             // Carla the Maid keeps house in the village square, looking out toward the lane from the castle.
             {"carla", "Carla the Maid", tutorial::kVillageCenter + glm::vec2(10.0f, -1.0f), kPi * 0.5f},
+            // Chum keeps the pigs, standing just outside his pen's gate and facing the village.
+            {"chum", "Chum", tutorial::kPigPenCenter + glm::vec2(1.6f, -tutorial::kPigPenHalfSize.y - 1.4f), kPi},
         };
     }();
     return npcs;

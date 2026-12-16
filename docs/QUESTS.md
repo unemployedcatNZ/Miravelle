@@ -130,7 +130,7 @@ no `when` always applies, so put it last.
 
 | NPCs | Items | Skills |
 |---|---|---|
-| `kyron`, `kylia`, `carla` | `logs`, `stone_axe` | `lumbering` |
+| `kyron`, `kylia`, `carla`, `chum` | `logs`, `stone_axe` | `lumbering` |
 
 NPCs, their names and where they stand are still set in code, as are items and skills; these will move into data too.
 

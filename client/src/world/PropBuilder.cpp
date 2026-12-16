@@ -634,6 +634,36 @@ void PropBuilder::Chapel(const glm::vec3& g, float yaw)
     box({0, floorY + 0.5f, -d * 0.5f + 1.3f}, {2.4f, 1.0f, 0.9f}, StoneColor(0.0f), true); // altar
 }
 
+void PropBuilder::PigPen(glm::vec2 c, glm::vec2 half)
+{
+    // Trampled mud over most of the floor, darker where it's wettest.
+    for (int i = 0; i < 7; ++i) {
+        const float x = c.x + R(-half.x * 0.6f, half.x * 0.6f), z = c.y + R(-half.y * 0.55f, half.y * 0.55f);
+        const float y = m_collision.TerrainHeight(x, z) + 0.03f + 0.002f * static_cast<float>(i);
+        m_mb.AddDisc({x, y, z}, R(1.8f, 3.0f), 14, Lit(glm::vec3(0.2f, 0.14f, 0.09f) * R(0.85f, 1.1f)));
+    }
+    const float wy = m_collision.TerrainHeight(c.x - 1.0f, c.y + 0.5f) + 0.05f;
+    m_mb.AddDisc({c.x - 1.0f, wy, c.y + 0.5f}, 1.4f, 12, Lit(glm::vec3(0.12f, 0.085f, 0.06f)));
+
+    // A long feeding trough against the back fence.
+    const glm::vec3 t(c.x + 2.0f, m_collision.TerrainHeight(c.x + 2.0f, c.y + half.y - 0.9f), c.y + half.y - 0.9f);
+    SolidBox(t + glm::vec3(0, 0.22f, 0), {2.4f, 0.44f, 0.7f}, WoodColor(0.15f));
+    m_mb.AddBox(t + glm::vec3(0, 0.42f, 0), {2.2f, 0.06f, 0.5f}, Lit(glm::vec3(0.25f, 0.2f, 0.12f))); // slops
+
+    // The fence all round, kept in good repair: someone still looks after these pigs.
+    const glm::vec2 corners[] = {c + glm::vec2(-half.x, -half.y), c + glm::vec2(half.x, -half.y), c + glm::vec2(half.x, half.y),
+        c + glm::vec2(-half.x, half.y)};
+    for (int i = 0; i < 4; ++i) {
+        const glm::vec2 a = corners[i], e = corners[(i + 1) % 4];
+        Fence({a.x, 0.0f, a.y}, {e.x, 0.0f, e.y}, 0.0f);
+    }
+    // A gate in the middle of the south side: a frame of planks with a diagonal brace.
+    const float gy = m_collision.TerrainHeight(c.x, c.y - half.y);
+    const glm::vec3 g0(c.x - 0.8f, gy, c.y - half.y - 0.12f), g1(c.x + 0.8f, gy, c.y - half.y - 0.12f);
+    for (float h : {0.25f, 0.65f, 1.05f}) Beam(g0 + glm::vec3(0, h, 0), g1 + glm::vec3(0, h, 0), 0.09f, WoodColor(0.05f));
+    Beam(g0 + glm::vec3(0, 0.25f, 0), g1 + glm::vec3(0, 1.05f, 0), 0.08f, WoodColor(0.1f));
+}
+
 void PropBuilder::Fence(const glm::vec3& a, const glm::vec3& b, float broken)
 {
     const glm::vec3 d = b - a;

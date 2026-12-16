@@ -92,6 +92,15 @@ MV_TEST("The tutorial quests play through from Kyron to Carla")
     game::FinishConversation(c, "carla", events);
     MV_CHECK(Has(events, game::EventType::QuestCompleted, "logs_for_carla"));
     MV_CHECK(c.experience.Total() == 265 && !c.bag.Has("logs") && game::HoldingAxe(c));
+
+    // Then Carla sends us to Chum at the pig pen: another small errand.
+    MV_CHECK(game::QuestMarkerFor(c, "carla") == "!");
+    events.clear();
+    game::FinishConversation(c, "carla", events);
+    MV_CHECK(Has(events, game::EventType::QuestStarted, "help_chum") && game::QuestMarkerFor(c, "chum") == "?");
+    events.clear();
+    game::FinishConversation(c, "chum", events);
+    MV_CHECK(Has(events, game::EventType::QuestCompleted, "help_chum") && c.experience.Total() == 275);
 }
 
 MV_TEST("Gear is equipped from the bag and taken off into it")

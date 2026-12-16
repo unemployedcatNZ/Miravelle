@@ -14,6 +14,7 @@
 #include "ui/SkillsWindow.h"
 #include "ui/CharacterWindow.h"
 #include "world/ChoppableTree.h"
+#include "world/Pigs.h"
 #include "settings/GameSettings.h"
 #include "miravelle/shared/progression/Experience.h"
 #include "world/TutorialCastle.h"
@@ -199,6 +200,7 @@ private:
     std::unique_ptr<DialogueBox> m_dialogue;
 
     std::vector<Npc> m_npcs;
+    std::unique_ptr<PigHerd> m_pigs; // pottering about in the pen north of the village
     int m_talkTarget = -1; // walking over to talk to this NPC
     int m_talkingTo = -1;  // in conversation with this NPC
     // Just finished talking to this NPC: if they now have another quest for us, carry straight on.

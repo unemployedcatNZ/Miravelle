@@ -15,6 +15,7 @@ add_executable(miravelle_client
     src/ui/CharacterWindow.cpp
     src/ui/Icons.cpp
     src/world/ChoppableTree.cpp
+    src/world/Pigs.cpp
     src/MiravelleClientGathering.cpp
     src/MiravelleClientNetwork.cpp
     src/net/NetSession.cpp

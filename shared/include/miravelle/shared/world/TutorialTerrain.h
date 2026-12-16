@@ -19,6 +19,9 @@ const glm::vec2 kVillageCenter{-118.0f, -42.0f};
 constexpr float kVillageRadius = 48.0f;
 // A grove of trees for felling, on the castle side of the village.
 const glm::vec2 kGroveCenter{-80.0f, -48.0f};
+// Chum's pig pen, just north of the village. Its gate faces south, toward the houses.
+const glm::vec2 kPigPenCenter{-121.0f, 9.0f};
+const glm::vec2 kPigPenHalfSize{6.0f, 4.5f};
 
 struct Crater {
     float x, z, radius;

@@ -95,6 +95,11 @@ void MiravelleClient::OnStart()
     }
     m_minimap->Capture(*m_renderer, m_scene->lighting, mapItems, glm::vec2(-tutorial::kWorldHalfSize), glm::vec2(tutorial::kWorldHalfSize));
     SpawnNpcs();
+    {
+        CollisionWorld* collision = m_scene->collision.get();
+        m_pigs = std::make_unique<PigHerd>(tutorial::kPigPenCenter, tutorial::kPigPenHalfSize, 4,
+            [collision](float x, float z) { return collision->GroundHeight(x, z, 50.0f, 0.0f); });
+    }
     m_pathfinder = std::make_unique<Pathfinder>(*m_scene->collision, m_motor);
     m_minimap->landmarks = m_scene->landmarks;
 
@@ -328,6 +333,22 @@ void MiravelleClient::SpawnNpcs()
     maid.cloth = {0.86f, 0.83f, 0.74f, 1.0f};
     carla.model.emplace(maid);
     m_npcs.push_back(std::move(carla));
+
+    // Chum the swineherd: a stocky villager in muddy work clothes, with a beard and a leather apron.
+    Npc chum;
+    place(chum, "chum");
+    CharacterAppearance swineherd;
+    swineherd.travelPack = false;
+    swineherd.beard = true;
+    swineherd.apron = true;
+    swineherd.skin = {0.55f, 0.38f, 0.27f, 1.0f};
+    swineherd.hair = {0.36f, 0.24f, 0.13f, 1.0f}; // sandy brown
+    swineherd.tunic = {0.27f, 0.3f, 0.2f, 1.0f};  // faded green smock
+    swineherd.trousers = {0.2f, 0.15f, 0.1f, 1.0f};
+    swineherd.leather = {0.18f, 0.11f, 0.06f, 1.0f};
+    swineherd.cloth = {0.42f, 0.3f, 0.2f, 1.0f};  // the apron, stained brown
+    chum.model.emplace(swineherd);
+    m_npcs.push_back(std::move(chum));
 
     // NPCs are solid: you walk around them, not through them.
     for (const Npc& npc : m_npcs) {
@@ -1051,6 +1072,7 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
 {
     m_time += deltaSeconds;
     ReloadContentIfChanged();
+    if (m_pigs) m_pigs->Update(deltaSeconds);
 
     if (m_inAccountScreens) {
         UpdateAccountScreens(deltaSeconds);
@@ -1241,6 +1263,7 @@ void MiravelleClient::OnRender()
     for (const Npc& npc : m_npcs) {
         npc.model->AppendDrawItems(npc.position, npc.yaw, items);
     }
+    if (m_pigs) m_pigs->AppendDrawItems(items);
     AppendRemoteDrawItems(items);
     for (const ChoppableTree& tree : m_trees) {
         tree.AppendDrawItems(items);

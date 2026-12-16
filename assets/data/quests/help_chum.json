@@ -1,0 +1,30 @@
+{
+    "id": "help_chum",
+    "title": "Helping Chum",
+    "location": "Abandoned Village",
+    "giver": "carla",
+    "turnIn": "chum",
+
+    "requires": { "quests": ["logs_for_carla"] },
+
+    "description": "Carla says Chum, who keeps the pigs north of the village, could use a hand. I'm to go and find him at the pig pen.",
+    "completedText": "I found Chum at the pig pen, leaning on the fence and talking to his pigs.",
+
+    "objectives": [
+        { "type": "turn_in", "text": "Talk to Chum at the pig pen north of the village." }
+    ],
+
+    "rewards": { "xp": 10 },
+
+    "dialogue": {
+        "offer": [
+            "You've a good pair of hands on you, dear. Chum keeps the pigs, up at the pen north of the village. He never asks for help, but he needs it. Go and see him."
+        ],
+        "active": [
+            "Chum's at the pig pen, just north of here. Follow the smell, dear, you can't miss it."
+        ],
+        "turnIn": [
+            "Carla sent you, did she? Well, I'll not say no. Name's Chum. Mind where you step, the mud in there has taken better boots than yours."
+        ]
+    }
+}

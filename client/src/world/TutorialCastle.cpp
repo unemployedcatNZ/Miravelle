@@ -448,6 +448,9 @@ void BuildVillage(PropBuilder& b, std::vector<Clearing>& clearings)
     b.Scarecrow({-121.0f, Ground(-121.0f, -102.0f), -102.0f});
     clearings.push_back({{-121.0f, -103.0f}, 12.0f});
     clearings.push_back({{-97.0f, -106.0f}, 10.0f});
+    // Room for Chum's pig pen (built last, so it doesn't change the rest of the scenery), and for Chum.
+    clearings.push_back({kPigPenCenter, 9.5f});
+    clearings.push_back({kPigPenCenter + glm::vec2(0.0f, -kPigPenHalfSize.y - 2.0f), 3.0f});
     for (const glm::vec2 h : {glm::vec2(-108.0f, -95.0f), glm::vec2(-104.0f, -93.0f), glm::vec2(-135.0f, -96.0f)}) {
         b.Haystack({h.x, Ground(h.x, h.y), h.y});
         clearings.push_back({h, 2.5f});
@@ -575,6 +578,7 @@ TutorialCastleScene BuildTutorialCastle()
     for (const glm::vec4& t : grove) {
         builder.BroadleafTree(glm::vec3(t), t.w);
     }
+    builder.PigPen(kPigPenCenter, kPigPenHalfSize);
 
     const std::size_t triangles = builder.Mesh().TriangleCount();
     MV_INFO("Tutorial area built: {} triangles, {} vertices, {} fires, {} collision shapes", triangles, builder.Mesh().VertexCount(), fires.size(),
@@ -599,6 +603,7 @@ TutorialCastleScene BuildTutorialCastle()
         {kVillageCenter + glm::vec2(2.0f, -6.0f), MapIcon::Market, "Village Market"},
         {{-152.0f, -66.0f}, MapIcon::Chapel, "Village Chapel"},
         {{-170.0f, -64.0f}, MapIcon::Graveyard, "Graveyard"},
+        {kPigPenCenter, MapIcon::Village, "Pig Pen"},
         {{RoadCenterX(-120.0f), -120.0f}, MapIcon::Camp, "Siege Camp"},
     };
     return scene;
