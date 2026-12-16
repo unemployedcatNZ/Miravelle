@@ -114,6 +114,15 @@ MV_TEST("The tutorial quests play through from Kyron to Carla")
     events.clear();
     game::FinishConversation(c, "chum", events);
     MV_CHECK(Has(events, game::EventType::QuestCompleted, "kill_pig") && c.experience.Total() == 305);
+
+    // Then Chum sends us up the hill to meet Father Joshua.
+    MV_CHECK(game::QuestMarkerFor(c, "chum") == "!");
+    events.clear();
+    game::FinishConversation(c, "chum", events);
+    MV_CHECK(Has(events, game::EventType::QuestStarted, "meet_father_joshua") && game::QuestMarkerFor(c, "father_joshua") == "?");
+    events.clear();
+    game::FinishConversation(c, "father_joshua", events);
+    MV_CHECK(Has(events, game::EventType::QuestCompleted, "meet_father_joshua") && c.experience.Total() == 345);
 }
 
 MV_TEST("Gear is equipped from the bag and taken off into it")

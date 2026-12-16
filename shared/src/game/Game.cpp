@@ -94,6 +94,8 @@ const std::vector<NpcDef>& TutorialNpcs()
             {"carla", "Carla the Maid", tutorial::kVillageCenter + glm::vec2(10.0f, -1.0f), kPi * 0.5f},
             // Chum keeps the pigs, standing just outside his pen's gate and facing the village.
             {"chum", "Chum", tutorial::kPigPenCenter + glm::vec2(1.6f, -tutorial::kPigPenHalfSize.y - 1.4f), kPi},
+            // Father Joshua keeps the monastery on the hill, standing in the nave before the chancel steps, facing the door.
+            {"father_joshua", "Father Joshua", tutorial::kHillCenter + glm::vec2(4.2f, 2.0f), kPi * 1.5f},
         };
     }();
     return npcs;

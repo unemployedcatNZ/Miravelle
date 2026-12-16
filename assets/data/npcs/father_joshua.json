@@ -1,0 +1,13 @@
+{
+    "id": "father_joshua",
+    "lines": [
+        {
+            "when": [{ "quest": "meet_father_joshua", "is": "not_complete" }],
+            "pages": ["Peace be with you, traveller. The door is always open here, though few come up the hill these days."]
+        },
+        {
+            "when": [{ "quest": "meet_father_joshua", "is": "complete" }],
+            "pages": ["Rest as long as you need. The bells will tell you when it's time to go."]
+        }
+    ]
+}

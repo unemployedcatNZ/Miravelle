@@ -355,6 +355,23 @@ void MiravelleClient::SpawnNpcs()
     chum.model.emplace(swineherd);
     m_npcs.push_back(std::move(chum));
 
+    // Father Joshua, the monk of the hill: a brown habit with a rope belt, tonsured, with a grey beard.
+    Npc joshua;
+    place(joshua, "father_joshua");
+    CharacterAppearance monk;
+    monk.travelPack = false;
+    monk.robe = true;
+    monk.tonsure = true;
+    monk.beard = true;
+    monk.skin = {0.6f, 0.44f, 0.33f, 1.0f};
+    monk.hair = {0.42f, 0.4f, 0.38f, 1.0f};     // grey
+    monk.tunic = {0.24f, 0.16f, 0.1f, 1.0f};    // the brown habit
+    monk.trousers = monk.tunic;
+    monk.leather = {0.2f, 0.13f, 0.08f, 1.0f};  // sandals
+    monk.cloth = {0.62f, 0.55f, 0.4f, 1.0f};    // rope
+    joshua.model.emplace(monk);
+    m_npcs.push_back(std::move(joshua));
+
     // NPCs are solid: you walk around them, not through them.
     for (const Npc& npc : m_npcs) {
         m_scene->collision->AddCylinder({npc.position.x, npc.position.z}, Npc::kRadius - 0.05f, npc.position.y, npc.position.y + Npc::kHeight);

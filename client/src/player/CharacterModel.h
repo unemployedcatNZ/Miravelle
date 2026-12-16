@@ -26,6 +26,8 @@ struct CharacterAppearance {
     bool apron = false;     // a maid's apron over the front
     bool headscarf = false; // hair tied up under a cloth
     glm::vec4 cloth{0.86f, 0.82f, 0.72f, 1.0f}; // apron and headscarf colour
+    bool robe = false;    // a monk's habit to the ankles (tunic colour), a rope belt (cloth colour) and a hood down the back
+    bool tonsure = false; // the crown shaved, a ring of hair left round it
 };
 
 // A simple placeholder character built from boxes, with a procedural walk cycle.

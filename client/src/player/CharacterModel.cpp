@@ -56,6 +56,14 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
             b.AddBox({0, -0.02f, front + 0.01f}, {0.4f, 0.42f, 0.02f}, look.cloth); // skirt of the apron
             b.AddBox({0, 0.07f, 0.0f}, {0.44f * (look.female ? 0.95f : 1.0f), 0.05f, 0.29f}, look.cloth); // ties
         }
+        if (look.robe) {
+            // The habit falls from the belt to the ankles, flaring a little, with a rope belt and a hood down the back.
+            b.AddBox({0, -0.42f, 0}, {0.5f, 0.75f, 0.32f}, kTunic);
+            b.AddBox({0, -0.74f, 0}, {0.56f, 0.14f, 0.36f}, kTunic * 0.92f);
+            b.AddBox({0, 0.06f, 0}, {0.51f, 0.05f, 0.3f}, look.cloth); // rope belt
+            b.AddBox({0.1f, -0.16f, 0.15f}, {0.03f, 0.4f, 0.03f}, look.cloth); // its hanging end
+            b.AddBox({0, 0.5f, -0.16f}, {0.34f, 0.22f, 0.1f}, kTunic * 0.85f); // hood
+        }
         if (look.armour) {
             const float front = look.female ? 0.14f : 0.145f;
             b.AddBox({0, 0.22f, front}, {0.32f * wide, 0.62f, 0.02f}, look.tabard);    // tabard, front
@@ -71,8 +79,15 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         MeshBuilder b;
         b.AddBox({0, 0.03f, 0}, {0.12f, 0.08f, 0.12f}, kSkin);    // neck
         b.AddBox({0, 0.18f, 0.01f}, {0.24f, 0.27f, 0.26f}, kSkin); // face
-        b.AddBox({0, 0.31f, -0.01f}, {0.27f, 0.08f, 0.29f}, kHair);
-        b.AddBox({0, 0.22f, -0.12f}, {0.27f, 0.22f, 0.06f}, kHair);
+        if (look.tonsure) {
+            // Shaved crown, a band of hair left all the way round.
+            b.AddBox({0, 0.31f, 0.01f}, {0.23f, 0.07f, 0.25f}, kSkin);
+            b.AddBox({0, 0.27f, -0.01f}, {0.27f, 0.07f, 0.29f}, kHair);
+            b.AddBox({0, 0.2f, -0.12f}, {0.27f, 0.16f, 0.06f}, kHair);
+        } else {
+            b.AddBox({0, 0.31f, -0.01f}, {0.27f, 0.08f, 0.29f}, kHair);
+            b.AddBox({0, 0.22f, -0.12f}, {0.27f, 0.22f, 0.06f}, kHair);
+        }
         if (look.headscarf) {
             // A cloth over the head, knotted at the back; hair shows at the front.
             b.AddBox({0, 0.33f, -0.02f}, {0.29f, 0.09f, 0.3f}, look.cloth);

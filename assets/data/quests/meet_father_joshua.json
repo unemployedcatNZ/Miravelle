@@ -1,0 +1,33 @@
+{
+    "id": "meet_father_joshua",
+    "title": "Meeting Father Joshua",
+    "location": "Abandoned Village",
+    "giver": "chum",
+    "turnIn": "father_joshua",
+
+    "requires": { "quests": ["kill_pig"] },
+
+    "description": "Chum says Father Joshua, the monk who keeps the monastery on the hill behind the pig pen, wants to meet whoever has been helping in the village. I'm to climb the path and find him in the church.",
+    "completedText": "I climbed the hill behind the pig pen and met Father Joshua in the monastery church.",
+
+    "objectives": [
+        { "type": "turn_in", "text": "Climb the path behind the pig pen and talk to Father Joshua in the monastery." }
+    ],
+
+    "rewards": { "xp": 40 },
+
+    "dialogue": {
+        "offer": [
+            "Father Joshua was down this morning asking after you. Word gets round, even up there.",
+            "He keeps the monastery on the hill. Path starts just behind my pen. Mind you stay on it, the slope's steeper than it looks.",
+            "Go on, then. He doesn't come down for just anyone."
+        ],
+        "active": [
+            "Path's right behind the pen. Follow it up to the top and you'll find him in the church."
+        ],
+        "turnIn": [
+            "Ah. You'll be the one Chum keeps grumbling about, which from Chum is high praise.",
+            "Welcome to the monastery, child. Few climb that path any more. Sit a while, if you like; the candles don't mind company."
+        ]
+    }
+}
