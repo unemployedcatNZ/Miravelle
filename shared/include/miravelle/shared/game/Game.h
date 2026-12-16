@@ -74,8 +74,10 @@ void GainSkillXp(Character& c, const std::string& skill, std::int64_t amount, Ev
 bool Equip(Character& c, int bagSlot, Events& events);
 // Takes off this slot's item and puts it in the bag (if there's room).
 bool Unequip(Character& c, EquipSlot slot, Events& events);
-// Something to chop trees with, in hand.
+// An axe in hand (shown on the character).
 bool HoldingAxe(const Character& c);
+// An axe in hand or in the bag: enough to chop trees with.
+bool HasAxe(const Character& c);
 
 // Ticks quest objectives that depend on what you carry. Called after every change.
 void UpdateObjectives(Character& c);

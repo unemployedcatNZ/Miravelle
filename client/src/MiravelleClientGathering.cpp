@@ -60,7 +60,7 @@ int MiravelleClient::PickTree(glm::vec2 pixel) const
 void MiravelleClient::GoChop(int tree)
 {
     const ChoppableTree& t = m_trees[static_cast<std::size_t>(tree)];
-    if (!m_character.bag.Has("stone_axe")) {
+    if (!game::HasAxe(m_character)) {
         ShowMessage("You need an axe to chop down this tree.", kWarningColor);
         return;
     }

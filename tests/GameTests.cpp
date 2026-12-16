@@ -76,8 +76,9 @@ MV_TEST("The tutorial quests play through from Kyron to Carla")
 
     game::TreeField trees = OneTree();
     game::Chopping chop;
-    // The axe has to be in hand, not just in the bag.
-    MV_CHECK(!game::StartChopping(c, chop, trees, 0, {4.2f, 0.0f}, events));
+    // An axe in the bag is enough to chop with, and so is one in hand.
+    MV_CHECK(game::StartChopping(c, chop, trees, 0, {4.2f, 0.0f}, events));
+    chop = {};
     MV_CHECK(game::Equip(c, 0, events) && game::HoldingAxe(c) && !c.bag.Has("stone_axe"));
     MV_CHECK(game::StartChopping(c, chop, trees, 0, {4.2f, 0.0f}, events));
     game::Events world;

@@ -254,6 +254,8 @@ bool Unequip(Character& c, EquipSlot slot, Events& events)
 
 bool HoldingAxe(const Character& c) { return c.gear.In(EquipSlot::MainHand) == "stone_axe"; }
 
+bool HasAxe(const Character& c) { return HoldingAxe(c) || c.bag.Has("stone_axe"); }
+
 void FinishConversation(Character& c, const std::string& npc, Events& events)
 {
     const Talk talk = TalkWith(c, npc);
@@ -372,9 +374,8 @@ bool StartChopping(const Character& c, Chopping& chop, const TreeField& trees, s
     if (tree >= trees.Count()) {
         return refuse(nullptr);
     }
-    if (!HoldingAxe(c)) {
-        return refuse(c.bag.Has("stone_axe") ? "Equip your Stone Axe first: open your Bag (B) and click it."
-                                             : "You need an axe to chop down this tree.");
+    if (!HasAxe(c)) {
+        return refuse("You need an axe to chop down this tree.");
     }
     if (!trees.Standing(tree)) {
         return refuse("That tree has already been cut down.");
@@ -394,7 +395,7 @@ void UpdateChopping(Character& c, Chopping& chop, TreeField& trees, glm::vec2 po
     }
     const auto tree = static_cast<std::uint32_t>(chop.tree);
     // Walking off, losing the axe, or someone else felling it stops the work.
-    if (!trees.Standing(tree) || DistanceToTree(trees, tree, position) > kChopLeaveReach + 0.5f || !HoldingAxe(c)) {
+    if (!trees.Standing(tree) || DistanceToTree(trees, tree, position) > kChopLeaveReach + 0.5f || !HasAxe(c)) {
         own.push_back({.type = EventType::ChopStopped, .tree = tree});
         chop = {};
         return;
