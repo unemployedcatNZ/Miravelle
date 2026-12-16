@@ -1318,7 +1318,19 @@ void MiravelleClient::OnRender()
     // Shadows follow whatever we're looking at.
     m_scene->lighting.shadowCenter = m_mode == CameraMode::Fly ? m_flyCamera.Position() + m_flyCamera.Forward() * 40.0f : m_player.position;
 
-    m_renderer->Render(view, m_scene->lighting, items);
+    // Under a roof the sky's light fades, so the candles carry the room.
+    const glm::vec3 eye = m_mode == CameraMode::Fly ? m_flyCamera.Position() : m_player.position;
+    bool inside = false;
+    for (const auto& room : m_scene->indoors) {
+        const glm::vec2 d = glm::abs(glm::vec2(eye.x, eye.z) - room.center);
+        inside = inside || (d.x < room.halfSize.x && d.y < room.halfSize.y);
+    }
+    m_indoors += ((inside ? 1.0f : 0.0f) - m_indoors) * 0.06f;
+    SceneLighting lighting = m_scene->lighting;
+    const float dim = 1.0f - 0.65f * m_indoors;
+    lighting.skyAmbient *= dim;
+    lighting.groundAmbient *= dim;
+    m_renderer->Render(view, lighting, items);
 
     std::optional<glm::vec2> destination;
     if (m_destination) {

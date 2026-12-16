@@ -100,6 +100,19 @@ public:
     void Scarecrow(const glm::vec3& base);
     void CropRows(const glm::vec3& corner, float yaw, float width, float length);
 
+    // --- The monastery (Monastery.cpp) -------------------------------------------------------
+    // The church (open to walk into), bell tower, cloister and walled grounds, on flat ground at this height.
+    // The great door faces west (-X).
+    void Monastery(glm::vec2 centerXZ, float groundY);
+    void Candle(const glm::vec3& base, float height, float radius);
+    void Lantern(const glm::vec3& base, float postHeight, bool light);
+    void Statue(const glm::vec3& base, float yaw, float height);
+    void StainedWindow(const glm::vec3& center, float width, float height, bool alongX, float depth);
+    void Chandelier(const glm::vec3& hang, float ceilingY, float radius);
+    // A warm, flickering light (candles, lamps).
+    void WarmLight(const glm::vec3& at, float strength, float radius);
+    glm::vec4 PaleStone();
+
     // --- Nature ---------------------------------------------------------------------------
     void DeadTree(const glm::vec3& base);
     void PineTree(const glm::vec3& base, float height);

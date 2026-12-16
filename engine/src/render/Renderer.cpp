@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <string>
+#include <vector>
 
 namespace mv {
 
@@ -560,10 +561,19 @@ void Renderer::Render(const RenderView& view, const SceneLighting& lighting, con
     scene.Set("uShadowMap", 0);
     glBindTextureUnit(0, m_shadowTexture);
 
-    const int count = std::min(static_cast<int>(lighting.pointLights.size()), kMaxPointLights);
+    // The lights that reach nearest the camera (a light does nothing beyond its radius).
+    std::vector<const PointLight*> lights;
+    lights.reserve(lighting.pointLights.size());
+    for (const PointLight& light : lighting.pointLights) lights.push_back(&light);
+    const auto reach = [&](const PointLight* l) { return glm::distance(l->position, view.cameraPosition) - l->radius; };
+    if (lights.size() > static_cast<std::size_t>(kMaxPointLights)) {
+        std::partial_sort(lights.begin(), lights.begin() + kMaxPointLights, lights.end(),
+            [&](const PointLight* a, const PointLight* b) { return reach(a) < reach(b); });
+    }
+    const int count = std::min(static_cast<int>(lights.size()), kMaxPointLights);
     scene.Set("uPointCount", count);
     for (int i = 0; i < count; ++i) {
-        const PointLight& light = lighting.pointLights[static_cast<size_t>(i)];
+        const PointLight& light = *lights[static_cast<size_t>(i)];
         const std::string index = "[" + std::to_string(i) + "]";
         scene.Set("uPointPosRadius" + index, glm::vec4(light.position, light.radius));
         scene.Set("uPointColor" + index, light.color);

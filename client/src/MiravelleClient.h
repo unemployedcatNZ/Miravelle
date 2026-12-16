@@ -366,6 +366,7 @@ private:
     float m_time = 0.0f;
     float m_titleTimer = 0.0f;
     int m_framesSinceTitle = 0;
+    float m_indoors = 0.0f; // 0 outdoors, easing to 1 under the church roof
 };
 
 } // namespace mv

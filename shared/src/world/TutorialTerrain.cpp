@@ -67,12 +67,33 @@ float PolylineDistance(glm::vec2 p, const glm::vec2 (&points)[N])
     return best;
 }
 
+// How far along the hill path (0 at the pen, 1 at the gate) the nearest point to p is, and how far p is from it.
+void HillPathNearest(glm::vec2 p, float& along, float& distance)
+{
+    constexpr std::size_t n = std::size(kHillPath);
+    float total = 0.0f;
+    for (std::size_t i = 0; i + 1 < n; ++i) total += glm::distance(kHillPath[i], kHillPath[i + 1]);
+    distance = 1e9f;
+    float walked = 0.0f;
+    for (std::size_t i = 0; i + 1 < n; ++i) {
+        const glm::vec2 a = kHillPath[i], b = kHillPath[i + 1], ab = b - a;
+        const float t = std::clamp(glm::dot(p - a, ab) / glm::dot(ab, ab), 0.0f, 1.0f);
+        const float d = glm::length(p - (a + ab * t));
+        if (d < distance) {
+            distance = d;
+            along = (walked + t * glm::length(ab)) / total;
+        }
+        walked += glm::length(ab);
+    }
+}
+
 float LaneDistance(float x, float z)
 {
     const glm::vec2 p(x, z);
     // Small wobble so lanes don't look ruler-straight.
     const float wobble = (Fbm(x * 0.05f, z * 0.05f, 2) - 0.5f) * 3.0f;
-    return std::min({PolylineDistance(p, kLaneMain), PolylineDistance(p, kLaneNorth), PolylineDistance(p, kLaneSouth)}) + wobble;
+    return std::min({PolylineDistance(p, kLaneMain), PolylineDistance(p, kLaneNorth), PolylineDistance(p, kLaneSouth), PolylineDistance(p, kHillPath)}) +
+           wobble;
 }
 
 float MainRoadDistance(float x, float z)
@@ -135,6 +156,19 @@ float TerrainHeight(float x, float z)
     // The village was built on gentler ground.
     const float village = glm::length(glm::vec2(x, z) - kVillageCenter);
     h *= glm::mix(0.3f, 1.0f, Smoothstep(25.0f, 65.0f, village));
+
+    // The monastery hill: steep, lumpy slopes up to a flat top, with the path cut into its side as an even climb.
+    {
+        const float hd = glm::length(glm::vec2(x, z) - kHillCenter);
+        const float rise = Smoothstep(kHillRadius, kHillPlateauRadius, hd);
+        const float below = h;
+        const float lumps = (Fbm(x * 0.07f + 31.0f, z * 0.07f, 3) - 0.5f) * 6.0f * rise * (1.0f - rise) * 4.0f;
+        h = glm::mix(h, kHillTop, rise) + lumps;
+        float along = 0.0f, fromPath = 0.0f;
+        HillPathNearest({x, z}, along, fromPath);
+        const float pathHeight = glm::mix(below, kHillTop, along);
+        h = glm::mix(h, pathHeight, 1.0f - Smoothstep(2.2f, 5.0f, fromPath));
+    }
 
     // Roads are worn slightly into the ground.
     const float road = RoadDistance(x, z);

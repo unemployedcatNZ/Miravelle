@@ -37,6 +37,11 @@ struct TutorialCastleScene {
     // Every tree, each built on its own so the player can cut it down.
     std::vector<PropBuilder::TreeSpec> trees;
     std::size_t triangleCount = 0;
+    // Roofed places (the monastery church): the sky's light fades while you're inside.
+    struct Indoors {
+        glm::vec2 center, halfSize;
+    };
+    std::vector<Indoors> indoors;
 };
 
 TutorialCastleScene BuildTutorialCastle();
