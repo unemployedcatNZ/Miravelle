@@ -242,7 +242,7 @@ Miravelle's central idea is that **your decisions change how people react to you
 | Health and status display | ⬜ Not started | P0 | |
 | Target frame (what you've selected) | ⬜ Not started | P1 | |
 | Action bar for abilities | ⬜ Not started | P1 | |
-| Chat window | 🟡 Partial | P0 | Opens with the quest Speak Up. Enter to type, Enter to send, Esc to cancel. Everyone in the world hears each line; lines are cleaned, flood-limited and logged in the database (`chat_messages`). Nearby, private and channel chat to come. |
+| Chat window | 🟡 Partial | P0 | Opens with the quest Speak Up. Enter or / to type, Enter to send, Esc to cancel. Lines carry the time they arrived, and what someone says shows in a bubble over their head for a few seconds. /s or /say speaks; /p, /party, /g and /guild answer that you are not in a party or guild (those come later). Everyone in the world hears each line; lines are cleaned, flood-limited and logged in the database (`chat_messages`). Nearby, private and channel chat to come. |
 | Interface scaling for different screen sizes | 🟡 Partial | P1 | Some windows scale; the HUD uses fixed sizes. |
 | Rebindable keys | ⬜ Not started | P1 | |
 | Accessibility (colourblind-friendly markers, text size, subtitles) | ⬜ Not started | P1 | |

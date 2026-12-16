@@ -7,7 +7,9 @@
 #include <SDL3/SDL_stdinc.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <ctime>
 #include <vector>
 
 namespace mv {
@@ -63,21 +65,89 @@ std::vector<std::string> Wrap(const Font& font, const std::string& text, float w
 
 } // namespace
 
+std::vector<std::string> ChatBox::WrapText(const Font& font, const std::string& text, float width, float firstIndent)
+{
+    return Wrap(font, text, width, firstIndent);
+}
+
 ChatBox::ChatBox()
     : m_field(net::kMaxChatLength)
 {
 }
 
-void ChatBox::AddLine(const std::string& from, const std::string& text, bool system, double time)
+namespace {
+
+// The wall clock now, as "14:05".
+std::string ClockNow()
 {
-    m_lines.push_back({from, text, system, time});
+    const std::time_t now = std::time(nullptr);
+    std::tm local{};
+#ifdef _WIN32
+    localtime_s(&local, &now);
+#else
+    localtime_r(&now, &local);
+#endif
+    char text[8];
+    std::strftime(text, sizeof(text), "%H:%M", &local);
+    return text;
+}
+
+std::string Lower(std::string s)
+{
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+const char* const kNoParty = "Sorry, you're not in a party.";
+const char* const kNoGuild = "Sorry, you're not in a guild.";
+
+} // namespace
+
+void ChatBox::AddLine(const std::string& from, const std::string& text, Kind kind, double time)
+{
+    m_lines.push_back({from, text, kind, time, ClockNow()});
     while (m_lines.size() > kHistory) m_lines.pop_front();
 }
 
-void ChatBox::Open()
+void ChatBox::Open(const std::string& text)
 {
     m_typing = true;
     m_field.Clear();
+    m_field.Insert(text);
+}
+
+void ChatBox::Submit(const std::string& typed)
+{
+    if (typed.empty() || typed[0] != '/') {
+        m_sent = typed;
+        return;
+    }
+    const std::size_t space = typed.find(' ');
+    const std::string command = Lower(typed.substr(1, space == std::string::npos ? std::string::npos : space - 1));
+    const std::string rest = space == std::string::npos ? std::string() : typed.substr(space + 1);
+    if (command == "s" || command == "say") {
+        if (!rest.empty()) m_sent = rest;
+    } else if (command == "p" || command == "party") {
+        AddLine("", kNoParty, Kind::Error, m_now);
+    } else if (command == "g" || command == "guild") {
+        AddLine("", kNoGuild, Kind::Error, m_now);
+    } else if (!command.empty()) {
+        AddLine("", "There's no /" + command + " command.", Kind::Error, m_now);
+    }
+}
+
+void ChatBox::CheckChannelSwitch()
+{
+    const std::string t = Lower(m_field.Text());
+    if (t == "/p " || t == "/party ") {
+        AddLine("", kNoParty, Kind::Error, m_now);
+        m_field.Clear();
+    } else if (t == "/g " || t == "/guild ") {
+        AddLine("", kNoGuild, Kind::Error, m_now);
+        m_field.Clear();
+    } else if (t == "/s " || t == "/say ") {
+        m_field.Clear(); // already speaking to everyone
+    }
 }
 
 void ChatBox::Close()
@@ -92,14 +162,16 @@ bool ChatBox::HandleEvent(const SDL_Event& event)
     switch (event.type) {
     case SDL_EVENT_TEXT_INPUT:
         m_field.Insert(event.text.text);
+        CheckChannelSwitch();
         return true;
     case SDL_EVENT_KEY_DOWN: {
         const SDL_Keycode key = event.key.key;
         const bool ctrl = (event.key.mod & SDL_KMOD_CTRL) != 0;
         if (key == SDLK_RETURN || key == SDLK_KP_ENTER) {
             if (event.key.repeat) return true;
-            if (!m_field.Empty()) m_sent = m_field.Text();
+            const std::string typed = m_field.Text();
             Close();
+            if (!typed.empty()) Submit(typed);
         } else if (key == SDLK_ESCAPE) {
             Close();
         } else if (key == SDLK_BACKSPACE) {
@@ -145,6 +217,7 @@ void ChatBox::Draw(Canvas& canvas, const Font& font, int screenWidth, int screen
 {
     using namespace ui;
     (void)screenWidth;
+    m_now = time;
     if (m_typing) m_openedAt = time;
     const float rowH = font.LineHeight() + 3.0f;
     const float inputH = font.LineHeight() + 14.0f;
@@ -154,19 +227,20 @@ void ChatBox::Draw(Canvas& canvas, const Font& font, int screenWidth, int screen
 
     // Lay out the newest rows, newest at the bottom, each fading on its own when nobody is chatting.
     struct Row {
-        std::string from, text;
-        bool system;
+        std::string stamp, from, text;
+        Kind kind;
         float alpha;
     };
     std::vector<Row> rows;
     for (auto it = m_lines.rbegin(); it != m_lines.rend() && static_cast<int>(rows.size()) < kShownLines; ++it) {
         const double age = time - std::max(it->time, m_openedAt);
         const float alpha = static_cast<float>(std::clamp(1.0 - (age - kFadeAfterSeconds) / kFadeSeconds, 0.0, 1.0));
+        const std::string stamp = "[" + it->stamp + "] ";
         const std::string prefix = it->from.empty() ? "" : "[" + it->from + "]: ";
-        const float indent = prefix.empty() ? 0.0f : font.Measure(prefix);
+        const float indent = font.Measure(stamp) + (prefix.empty() ? 0.0f : font.Measure(prefix));
         std::vector<std::string> wrapped = Wrap(font, it->text, textW, indent);
         for (int k = static_cast<int>(wrapped.size()) - 1; k >= 0 && static_cast<int>(rows.size()) < kShownLines; --k) {
-            rows.push_back({k == 0 ? prefix : "", wrapped[static_cast<std::size_t>(k)], it->system, alpha});
+            rows.push_back({k == 0 ? stamp : "", k == 0 ? prefix : "", wrapped[static_cast<std::size_t>(k)], it->kind, alpha});
         }
     }
 
@@ -190,10 +264,14 @@ void ChatBox::Draw(Canvas& canvas, const Font& font, int screenWidth, int screen
         }
         const float a = m_typing ? 1.0f : r.alpha;
         float x = left + kPad;
+        if (!r.stamp.empty()) {
+            x += canvas.TextHalo(font, {x, y}, r.stamp, WithAlpha(kTextFaint, a), {0.0f, 0.0f, 0.0f, 0.6f * a}, 1.2f);
+        }
         if (!r.from.empty()) {
             x += canvas.TextHalo(font, {x, y}, r.from, WithAlpha(kAccent, a), {0.0f, 0.0f, 0.0f, 0.6f * a}, 1.2f);
         }
-        canvas.TextHalo(font, {x, y}, r.text, WithAlpha(r.system ? kInfo : kText, a), {0.0f, 0.0f, 0.0f, 0.6f * a}, 1.2f);
+        const glm::vec4 colour = r.kind == Kind::Error ? kDanger : r.kind == Kind::System ? kInfo : kText;
+        canvas.TextHalo(font, {x, y}, r.text, WithAlpha(colour, a), {0.0f, 0.0f, 0.0f, 0.6f * a}, 1.2f);
         y -= rowH;
     }
 

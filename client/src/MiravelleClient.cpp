@@ -960,9 +960,11 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
     // While typing in the chat box, the keyboard is all its own; Enter (once Speak Up opens chat) starts typing.
     if (m_chat->IsTyping()) {
         if (m_chat->HandleEvent(event)) return;
-    } else if (event.type == SDL_EVENT_KEY_DOWN && (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER) && !event.key.repeat &&
-               game::CanChat(m_character) && !m_dialogue->IsOpen() && m_mode == CameraMode::Player) {
-        m_chat->Open();
+    } else if (event.type == SDL_EVENT_KEY_DOWN && (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER || event.key.key == SDLK_SLASH ||
+                                                       event.key.key == SDLK_KP_DIVIDE) &&
+               !event.key.repeat && game::CanChat(m_character) && !m_dialogue->IsOpen() && m_mode == CameraMode::Player) {
+        // / opens it ready for a command (the key itself was pressed before typing began, so put it in by hand).
+        m_chat->Open(event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER ? "" : "/");
         return;
     }
     // The menu bar in the corner.
@@ -1147,12 +1149,12 @@ void MiravelleClient::UpdateChat()
     }
     if (!m_chatIntroduced) {
         m_chatIntroduced = true;
-        m_chat->AddLine("", "Press Enter to chat. Everyone on the island hears what you say.", true, m_time);
+        m_chat->AddLine("", "Press Enter to chat. Everyone on the island hears what you say.", ChatBox::Kind::System, m_time);
+    }
+    if (!m_options.say.empty() && (m_net.Joined() || m_options.offline) && m_time > 3.0f) {
+        m_chat->Submit(std::exchange(m_options.say, {})); // as if typed, commands and all
     }
     std::optional<std::string> sent = m_chat->TakeSent();
-    if (!sent && !m_options.say.empty() && (m_net.Joined() || m_options.offline) && m_time > 3.0f) {
-        sent = std::exchange(m_options.say, {});
-    }
     if (!sent) return;
     if (!PlayingOffline()) {
         m_net.Say(*sent); // the server sends it back to everyone, us included
@@ -1161,7 +1163,7 @@ void MiravelleClient::UpdateChat()
     // Offline there's nobody to hear it, but it still counts.
     const std::string text = game::CleanChat(*sent);
     if (text.empty()) return;
-    m_chat->AddLine(m_characterName.empty() ? "Traveller" : m_characterName, text, false, m_time);
+    Hear(m_characterName.empty() ? "Traveller" : m_characterName, text);
     game::CreditChat(m_character);
 }
 
@@ -1430,6 +1432,7 @@ void MiravelleClient::OnRender()
         m_minimap->Draw(view.width, view.height, {m_player.position.x, m_player.position.z}, m_playerYaw, destination, m_time);
         DrawWaypointHud(view.width);
         DrawRemoteLabels(view.width, view.height);
+        DrawSpeechBubbles(view.width, view.height);
         DrawNpcLabels(view.width, view.height);
         DrawConnectionStatus(view.width, view.height);
         DrawQuestHud(view.width, view.height);

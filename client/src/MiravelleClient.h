@@ -198,6 +198,14 @@ private:
     void UpdateRemoteCharacters(float deltaSeconds);
     void AppendRemoteDrawItems(std::vector<DrawItem>& items) const;
     void DrawRemoteLabels(int screenWidth, int screenHeight);
+    // What people last said in general chat, shown in a bubble over their heads for a few seconds. By name.
+    struct SpeechBubble {
+        std::string text;
+        float time = 0.0f;
+    };
+    std::map<std::string, SpeechBubble> m_speech;
+    void Hear(const std::string& from, const std::string& text); // a general chat line: into the chat box and over their head
+    void DrawSpeechBubbles(int screenWidth, int screenHeight);
     void DrawConnectionStatus(int screenWidth, int screenHeight);
     bool ExportCollision(const std::string& path) const;
     // The screens before the world: logging in and choosing a character.
