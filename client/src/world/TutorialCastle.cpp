@@ -1,4 +1,4 @@
-#include "TutorialCastle.h"
+﻿#include "TutorialCastle.h"
 
 #include "miravelle/shared/world/TutorialTerrain.h"
 
@@ -639,6 +639,41 @@ void BuildHill(PropBuilder& b)
         b.WarmLight({q.x - dir.y * 0.8f, y + 0.6f, q.y + dir.x * 0.8f}, 0.5f, 5.0f);
     }
 
+    // Fences either side of the path, from just above the pen to the monastery's gate, so the way up stays the way up.
+    // They stand outside the lanterns, the bench and the shrine, which all keep to the path's side of them.
+    {
+        constexpr float kFenceOffset = 4.6f;
+        for (float s : {-1.0f, 1.0f}) {
+            glm::vec3 prev{};
+            bool have = false;
+            for (float t = 0.05f; t <= 1.0f; t += 0.012f) {
+                glm::vec2 dir;
+                const glm::vec2 p = pathPoint(t, dir);
+                const glm::vec2 q = p + glm::vec2(-dir.y, dir.x) * s * kFenceOffset;
+                if (glm::length(q - kHillCenter) < 22.0f) break; // close to the top: the last length is joined to the wall below
+                const glm::vec3 here(q.x, Ground(q.x, q.y), q.y);
+                if (have && glm::distance(glm::vec2(prev.x, prev.z), q) > 1.6f) {
+                    b.Fence(prev, here, 0.0f);
+                    prev = here;
+                } else if (!have) {
+                    prev = here;
+                    have = true;
+                }
+            }
+            // Run the last length straight onto the ring wall beside the gateway, whichever side is this fence's, leaving no gap.
+            const glm::vec2 wa = kHillCenter + glm::vec2(-18.6f, 2.9f), wb = kHillCenter + glm::vec2(-18.6f, -2.9f);
+            const glm::vec2 here(prev.x, prev.z);
+            const glm::vec2 w = s > 0.0f ? wa : wb; // the path arrives heading north-east, so its left (+1) side is the north one
+            for (int k = 1; k <= 3; ++k) {
+                // In a few lengths, so each follows the ground.
+                const glm::vec2 m = glm::mix(here, w, static_cast<float>(k) / 3.0f);
+                const glm::vec3 next(m.x, Ground(m.x, m.y), m.y);
+                b.Fence(prev, next, 0.0f);
+                prev = next;
+            }
+        }
+    }
+
     // The hillside: pines and broadleaf trees, bushes, ferns, outcrops of rock, wildflowers and long grass.
     auto onHill = [&](float x, float z) {
         const float hd = glm::length(glm::vec2(x, z) - kHillCenter);
@@ -699,7 +734,7 @@ void BuildHill(PropBuilder& b)
         // A fallen trunk by the path, grown over with mushrooms.
         glm::vec2 dir;
         const glm::vec2 p = pathPoint(0.66f, dir);
-        const glm::vec2 q = p + glm::vec2(-dir.y, dir.x) * 4.2f;
+        const glm::vec2 q = p + glm::vec2(-dir.y, dir.x) * 6.5f;
         const glm::vec3 a(q.x - dir.x * 2.5f, Ground(q.x - dir.x * 2.5f, q.y - dir.y * 2.5f) + 0.3f, q.y - dir.y * 2.5f);
         const glm::vec3 c(q.x + dir.x * 2.5f, Ground(q.x + dir.x * 2.5f, q.y + dir.y * 2.5f) + 0.3f, q.y + dir.y * 2.5f);
         b.Log(a, c, 0.32f, b.WoodColor(0.15f));

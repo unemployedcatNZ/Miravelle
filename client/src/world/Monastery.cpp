@@ -188,11 +188,11 @@ void PropBuilder::Monastery(glm::vec2 centerXZ, float groundY)
     }
     for (float s : {-1.0f, 1.0f}) {
         deco({x0 - T * 0.5f - 0.1f, F + doorH * 0.5f - 0.3f, zC + s * (doorW * 0.5f + 0.25f)}, {0.3f, doorH - 0.6f, 0.45f}, PaleStone());
-        // The door leaves, swung in against the wall.
+        // The door leaves, thrown wide open: swung right round on their hinges, flat against the wall either side.
         const float hingeZ = zC + s * doorW * 0.5f;
-        const glm::vec3 leaf(x0 + T * 0.5f + 0.1f, F + (doorH - 0.4f) * 0.5f, hingeZ - s * 0.7f);
-        deco(leaf, {0.12f, doorH - 0.4f, 1.5f}, Lit(kDarkWood * 1.6f), s * 0.35f);
-        for (float h : {-1.6f, 1.6f}) deco(leaf + glm::vec3(0.07f, h, 0), {0.05f, 0.1f, 1.4f}, Lit(kIron), s * 0.35f);
+        const glm::vec3 leaf(x0 + T * 0.5f + 0.8f, F + (doorH - 0.4f) * 0.5f, hingeZ + s * 0.08f);
+        deco(leaf, {1.5f, doorH - 0.4f, 0.12f}, Lit(kDarkWood * 1.6f));
+        for (float h : {-1.6f, 1.6f}) deco(leaf + glm::vec3(0, h, -s * 0.07f), {1.4f, 0.1f, 0.05f}, Lit(kIron));
     }
     {
         // The rose window: a wheel of coloured glass.
@@ -545,7 +545,7 @@ void PropBuilder::Monastery(glm::vec2 centerXZ, float groundY)
     // ---- The grounds: a wall round the hilltop with a gate toward the path, a forecourt, graves and gardens.
     {
         constexpr float wallR = 18.8f;
-        const float gateAngle = std::atan2(0.8f, -wallR); // just south of due west: where the path arrives
+        const float gateAngle = kPi; // due west, where the path arrives: on a seam between wall segments, so the gap sits centred on the pillars
         const int segments = 44;
         for (int i = 0; i < segments; ++i) {
             const float a0 = 2.0f * kPi * static_cast<float>(i) / segments, a1 = 2.0f * kPi * static_cast<float>(i + 1) / segments;
