@@ -66,6 +66,9 @@ void GameSettings::Load(const std::string& path)
         if (key == "fullscreen") Read(value, fullscreen);
         else if (key == "vsync") Read(value, vsync);
         else if (key == "field_of_view") Read(value, fieldOfView, 60.0f, 100.0f);
+        else if (key == "ambient_occlusion") Read(value, ambientOcclusion);
+        else if (key == "bloom") Read(value, bloom);
+        else if (key == "outlines") Read(value, outlines);
         else if (key == "mouse_sensitivity") Read(value, mouseSensitivity, 0.25f, 3.0f);
         else if (key == "turn_speed") Read(value, turnSpeed, 0.25f, 3.0f);
         else if (key == "invert_tilt") Read(value, invertTilt);
@@ -89,6 +92,10 @@ void GameSettings::Save(const std::string& path) const
          << "fullscreen = " << b(fullscreen) << "\n"
          << "vsync = " << b(vsync) << "\n"
          << "field_of_view = " << fieldOfView << "\n"
+         << "[graphics]\n"
+         << "ambient_occlusion = " << b(ambientOcclusion) << "\n"
+         << "bloom = " << b(bloom) << "\n"
+         << "outlines = " << b(outlines) << "\n"
          << "[camera]\n"
          << "mouse_sensitivity = " << mouseSensitivity << "\n"
          << "turn_speed = " << turnSpeed << "\n"

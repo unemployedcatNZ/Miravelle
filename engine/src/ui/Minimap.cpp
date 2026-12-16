@@ -144,14 +144,15 @@ void main()
     col = mix(col, vec3(0.02), 1.0 - smoothstep(0.0, pixel, tri - 1.5 * pixel));
     col = mix(col, vec3(1.0, 0.86, 0.45), 1.0 - smoothstep(0.0, pixel, tri));
 
-    // Frame: a bronze ring with a dark inner line, and a north marker at the top.
-    float ring = smoothstep(0.915, 0.915 + pixel, r);
-    col = mix(col, vec3(0.30, 0.22, 0.12) * (0.8 + 0.4 * p.y), ring);
-    col = mix(col, vec3(0.03), (1.0 - smoothstep(pixel, 2.0 * pixel, abs(r - 0.915))) * 0.8);
+    // Frame: a slim dark slate ring with a soft inner shade, a faint highlight, and a gold north marker.
+    col *= mix(1.0, 0.7, smoothstep(0.8, 0.94, r)); // vignette into the ring
+    float ring = smoothstep(0.94, 0.94 + pixel, r);
+    col = mix(col, vec3(0.055, 0.062, 0.082), ring);
+    col = mix(col, vec3(0.9, 0.88, 0.85), (1.0 - smoothstep(0.0, 1.2 * pixel, abs(r - 0.94))) * 0.22);
     vec2 n = normalize(vec2(uRight.y, uUp.y)); // where world north (+Z) is on the map
     vec2 nSide = vec2(n.y, -n.x);
-    float north = Triangle(p, n * 0.995, n * 0.925 - nSide * 0.045, n * 0.925 + nSide * 0.045);
-    col = mix(col, vec3(0.75, 0.15, 0.1), 1.0 - smoothstep(0.0, pixel, north));
+    float north = Triangle(p, n * 0.995, n * 0.945 - nSide * 0.04, n * 0.945 + nSide * 0.04);
+    col = mix(col, vec3(0.886, 0.714, 0.361), 1.0 - smoothstep(0.0, pixel, north));
 
     float alpha = 1.0 - smoothstep(1.0 - pixel, 1.0, r);
     oColor = vec4(col, alpha);
@@ -207,6 +208,8 @@ void Minimap::Capture(Renderer& renderer, SceneLighting lighting, const std::vec
     view.width = m_textureSize;
     view.height = m_textureSize;
     view.framebuffer = m_framebuffer;
+    view.vignette = false; // a map, not a view: no darkened corners or inked edges
+    view.outlines = false;
     m_mapViewProj = view.projection * view.view;
 
     // Clear air, and shadows across the whole map.

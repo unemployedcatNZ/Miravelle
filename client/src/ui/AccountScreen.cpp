@@ -1,6 +1,7 @@
 #include "ui/AccountScreen.h"
 
 #include "player/Looks.h"
+#include "ui/Theme.h"
 
 #include "miravelle/shared/progression/Experience.h"
 
@@ -12,17 +13,9 @@
 
 namespace mv {
 
-namespace {
+using namespace ui;
 
-const glm::vec4 kInk{0.24f, 0.15f, 0.08f, 1.0f};
-const glm::vec4 kInkFaded{0.24f, 0.15f, 0.08f, 0.55f};
-const glm::vec4 kInkFaint{0.24f, 0.15f, 0.08f, 0.22f};
-const glm::vec4 kRedInk{0.55f, 0.13f, 0.08f, 1.0f};
-const glm::vec4 kPaper{0.93f, 0.86f, 0.7f, 0.98f};
-const glm::vec4 kPaperLight{0.97f, 0.92f, 0.8f, 1.0f};
-const glm::vec4 kPaperDark{0.84f, 0.74f, 0.55f, 1.0f};
-const glm::vec4 kLeather{0.17f, 0.1f, 0.055f, 0.97f};
-const glm::vec4 kGilt{0.62f, 0.47f, 0.24f, 1.0f};
+namespace {
 
 bool Inside(glm::vec2 p, const glm::vec4& r) { return p.x >= r.x && p.y >= r.y && p.x < r.z && p.y < r.w; }
 
@@ -38,10 +31,10 @@ AccountScreen::AccountScreen(const std::string& assetsDirectory)
 void AccountScreen::LoadFonts(float scale)
 {
     const std::string dir = m_assets + "fonts/";
-    m_titleFont = Font::Load(dir + "Cinzel.ttf", std::round(40.0f * scale));
-    m_headingFont = Font::Load(dir + "Cinzel.ttf", std::round(18.0f * scale));
-    m_bodyFont = Font::Load(dir + "EBGaramond.ttf", std::round(21.0f * scale));
-    m_smallFont = Font::Load(dir + "EBGaramond.ttf", std::round(17.0f * scale));
+    m_titleFont = Font::Load(dir + kFontDisplay, std::round(44.0f * scale));
+    m_headingFont = Font::Load(dir + kFontSemiBold, std::round(15.0f * scale));
+    m_bodyFont = Font::Load(dir + kFontRegular, std::round(16.5f * scale));
+    m_smallFont = Font::Load(dir + kFontMedium, std::round(13.0f * scale));
     m_fontScale = scale;
 }
 
@@ -231,15 +224,7 @@ bool AccountScreen::DrawButton(Canvas& canvas, glm::vec2 min, glm::vec2 max, con
     bool primary, std::function<void()> click)
 {
     const float s = m_fontScale;
-    const bool hover = enabled && mouse.x >= min.x && mouse.y >= min.y && mouse.x < max.x && mouse.y < max.y;
-    const glm::vec4 fill = primary ? (hover ? glm::vec4(0.62f, 0.2f, 0.12f, 1.0f) : glm::vec4(0.52f, 0.15f, 0.09f, 1.0f))
-                                   : (hover ? kPaperLight : kPaperDark);
-    canvas.Rect(min + 2.0f * s, max + 2.0f * s, {0.0f, 0.0f, 0.0f, 0.25f}, 6.0f * s);
-    canvas.Rect(min, max, enabled ? fill : glm::vec4(fill.r, fill.g, fill.b, 0.45f), 6.0f * s, 1.5f * s, primary ? kGilt : kInkFaded);
-    const float w = m_headingFont->Measure(label);
-    glm::vec4 ink = primary ? glm::vec4(0.98f, 0.93f, 0.82f, 1.0f) : kInk;
-    if (!enabled) ink.a *= 0.45f;
-    canvas.Text(*m_headingFont, {(min.x + max.x - w) * 0.5f, (min.y + max.y) * 0.5f - m_headingFont->LineHeight() * 0.5f}, label, ink);
+    const bool hover = ui::Button(canvas, *m_headingFont, min, max, label, mouse, primary ? ButtonStyle::Primary : ButtonStyle::Secondary, s, enabled);
     if (enabled) m_buttons.push_back({min, max, std::move(click)});
     return hover;
 }
@@ -248,8 +233,12 @@ void AccountScreen::DrawField(Canvas& canvas, glm::vec2 min, glm::vec2 max, cons
     bool secret, float time, int index)
 {
     const float s = m_fontScale;
-    canvas.Text(*m_smallFont, {min.x, min.y - m_smallFont->LineHeight() - 3.0f * s}, label, kInkFaded);
-    canvas.Rect(min, max, kPaperLight, 5.0f * s, (focused ? 2.0f : 1.0f) * s, focused ? kRedInk : kInkFaded);
+    canvas.Text(*m_smallFont, {min.x, min.y - m_smallFont->LineHeight() - 6.0f * s}, label, kTextDim);
+    canvas.Rect(min, max, focused ? glm::vec4(0.0f, 0.0f, 0.0f, 0.35f) : glm::vec4(0.0f, 0.0f, 0.0f, 0.25f), 8.0f * s, 1.0f * s,
+        focused ? kAccent : kBorderStrong);
+    if (focused) {
+        canvas.Shadow(min, max, WithAlpha(kAccent, 0.12f), 8.0f * s, 4.0f * s);
+    }
     std::string shown = field.Text();
     std::size_t caret = field.Caret();
     if (secret) {
@@ -260,13 +249,13 @@ void AccountScreen::DrawField(Canvas& canvas, glm::vec2 min, glm::vec2 max, cons
         shown.assign(count, '*');
         caret = before;
     }
-    const glm::vec2 textAt(min.x + 10.0f * s, (min.y + max.y) * 0.5f - m_bodyFont->LineHeight() * 0.5f);
+    const glm::vec2 textAt(min.x + 14.0f * s, (min.y + max.y) * 0.5f - m_bodyFont->LineHeight() * 0.5f);
     canvas.PushClip(min + 2.0f * s, max - 2.0f * s);
     const float caretX = textAt.x + m_bodyFont->Measure(std::string_view(shown).substr(0, caret));
     const float shift = std::max(0.0f, caretX - (max.x - 14.0f * s));
-    canvas.Text(*m_bodyFont, textAt - glm::vec2(shift, 0.0f), shown, kInk);
+    canvas.Text(*m_bodyFont, textAt - glm::vec2(shift, 0.0f), shown, kText);
     if (focused && std::fmod(time, 1.0f) < 0.6f) {
-        canvas.Rect({caretX - shift, textAt.y + 2.0f * s}, {caretX - shift + 1.5f * s, textAt.y + m_bodyFont->LineHeight() - 2.0f * s}, kInk);
+        canvas.Rect({caretX - shift, textAt.y + 2.0f * s}, {caretX - shift + 1.5f * s, textAt.y + m_bodyFont->LineHeight() - 2.0f * s}, kAccent);
     }
     canvas.PopClip();
     if (static_cast<int>(m_fieldRects.size()) <= index) m_fieldRects.resize(static_cast<std::size_t>(index) + 1);
@@ -284,26 +273,25 @@ void AccountScreen::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm:
     m_rowRects.clear();
 
     canvas.Begin(screenWidth, screenHeight);
-    canvas.Rect({0.0f, 0.0f}, {w * 0.5f, h}, {0.0f, 0.0f, 0.0f, 0.25f});
+    // A soft dark wash down the left so the panel reads against the world.
+    canvas.Shadow({-200.0f * s, -200.0f * s}, {w * 0.28f, h + 200.0f * s}, {0.0f, 0.0f, 0.0f, 0.45f}, 0.0f, w * 0.2f);
 
-    // The game's name, top left.
-    canvas.TextHalo(*m_titleFont, {60.0f * s, 40.0f * s}, "Miravelle", {0.95f, 0.85f, 0.6f, 1.0f}, {0.0f, 0.0f, 0.0f, 0.8f}, 2.0f * s);
+    // The game's name, top left, with a thin gold rule under it.
+    canvas.TextHalo(*m_titleFont, {64.0f * s, 44.0f * s}, "Miravelle", kText, {0.0f, 0.0f, 0.0f, 0.5f}, 2.0f * s);
+    canvas.Rect({66.0f * s, 44.0f * s + m_titleFont->LineHeight() + 6.0f * s}, {106.0f * s, 46.0f * s + m_titleFont->LineHeight() + 6.0f * s},
+        kAccent, 1.0f * s);
 
     const float panelWidth = 460.0f * s;
-    const float panelHeight = m_page == Page::Login ? 400.0f * s : m_page == Page::Characters ? 520.0f * s : 500.0f * s;
-    const glm::vec2 panelMin(60.0f * s, std::max(120.0f * s, (h - panelHeight) * 0.5f));
+    const float panelHeight = m_page == Page::Login ? 340.0f * s : m_page == Page::Characters ? 520.0f * s : 500.0f * s;
+    const glm::vec2 panelMin(64.0f * s, std::max(120.0f * s, (h - panelHeight) * 0.5f));
     const glm::vec2 panelMax = panelMin + glm::vec2(panelWidth, panelHeight);
-    canvas.Rect(panelMin + 6.0f * s, panelMax + 6.0f * s, {0.0f, 0.0f, 0.0f, 0.4f}, 16.0f * s);
-    canvas.Rect(panelMin, panelMax, kLeather, 16.0f * s, 2.0f * s, kGilt);
+    Panel(canvas, panelMin, panelMax, s, 18.0f);
     const glm::vec2 pageMin = panelMin + 12.0f * s, pageMax = panelMax - 12.0f * s;
-    canvas.Rect(pageMin, pageMax, kPaper, 8.0f * s, 1.0f * s, kInkFaded);
-    const float left = pageMin.x + 30.0f * s, right = pageMax.x - 30.0f * s;
+    const float left = pageMin.x + 28.0f * s, right = pageMax.x - 28.0f * s;
     float y = pageMin.y + 26.0f * s;
     const auto heading = [&](const std::string& text) {
-        canvas.Text(*m_headingFont, {left, y}, text, kRedInk);
-        y += m_headingFont->LineHeight() + 8.0f * s;
-        canvas.Rect({left, y}, {right, y + 1.0f * s}, kInkFaint);
-        y += 26.0f * s;
+        canvas.Text(*m_bodyFont, {left, y}, text, kText);
+        y += m_bodyFont->LineHeight() + 30.0f * s;
     };
     const bool can = !m_busy;
     const float buttonHeight = 44.0f * s;
@@ -337,17 +325,22 @@ void AccountScreen::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm:
         heading("Choose a character");
         const float rowHeight = 58.0f * s;
         if (m_characters.empty()) {
-            canvas.Text(*m_bodyFont, {left, y}, "You have no characters yet.", kInkFaded);
+            canvas.Text(*m_bodyFont, {left, y}, "You have no characters yet.", kTextFaint);
         }
         for (std::size_t i = 0; i < m_characters.size(); ++i) {
             const net::CharacterInfo& c = m_characters[i];
             const glm::vec2 rMin(left, y), rMax(right, y + rowHeight - 8.0f * s);
             const bool selected = static_cast<int>(i) == m_selected;
             const bool hover = Inside(mouse, {rMin.x, rMin.y, rMax.x, rMax.y});
-            canvas.Rect(rMin, rMax, selected ? kPaperLight : (hover ? glm::vec4(0.95f, 0.89f, 0.75f, 1.0f) : glm::vec4(0.0f)), 6.0f * s,
-                (selected ? 2.0f : 1.0f) * s, selected ? kRedInk : kInkFaint);
-            canvas.Text(*m_bodyFont, {rMin.x + 14.0f * s, rMin.y + 4.0f * s}, c.name, kInk);
-            canvas.Text(*m_smallFont, {rMin.x + 14.0f * s, rMin.y + 6.0f * s + m_bodyFont->LineHeight()}, std::format("Level {}", c.level), kInkFaded);
+            canvas.Rect(rMin, rMax, selected ? kCardHover : (hover ? kCard : glm::vec4(0.0f)), 10.0f * s, 1.0f * s,
+                selected ? WithAlpha(kAccent, 0.7f) : kBorder);
+            // A round initial on the left.
+            const glm::vec2 ic(rMin.x + 28.0f * s, (rMin.y + rMax.y) * 0.5f);
+            canvas.Rect(ic - 16.0f * s, ic + 16.0f * s, selected ? kAccent : kCard, 16.0f * s);
+            TextCentred(canvas, *m_headingFont, ic, c.name.substr(0, 1), selected ? kOnAccent : kTextDim);
+            const float textTop = (rMin.y + rMax.y) * 0.5f - (m_bodyFont->LineHeight() + m_smallFont->LineHeight() + 2.0f * s) * 0.5f;
+            canvas.Text(*m_bodyFont, {rMin.x + 56.0f * s, textTop}, c.name, kText);
+            canvas.Text(*m_smallFont, {rMin.x + 56.0f * s, textTop + 2.0f * s + m_bodyFont->LineHeight()}, std::format("Level {}", c.level), kTextFaint);
             m_rowRects.push_back({rMin.x, rMin.y, rMax.x, rMax.y});
             y += rowHeight;
         }
@@ -388,11 +381,11 @@ void AccountScreen::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm:
         y += 42.0f * s + 8.0f * s;
         if (!m_name.Empty()) {
             const std::string problem = game::CheckCharacterName(m_name.Text());
-            canvas.Text(*m_smallFont, {left, y}, problem.empty() ? "A fine name." : problem, problem.empty() ? kInkFaded : kRedInk);
+            canvas.Text(*m_smallFont, {left, y}, problem.empty() ? "A fine name." : problem, problem.empty() ? kSuccess : kDanger);
         }
         y += m_smallFont->LineHeight() + 18.0f * s;
 
-        canvas.Text(*m_smallFont, {left, y}, "Body", kInkFaded);
+        canvas.Text(*m_smallFont, {left, y}, "Body", kTextDim);
         y += m_smallFont->LineHeight() + 6.0f * s;
         const float half = (right - left - 14.0f * s) * 0.5f;
         DrawButton(canvas, {left, y}, {left + half, y + 38.0f * s}, "Masculine", mouse, can, !m_look.female, [this] { m_look.female = false; });
@@ -400,14 +393,16 @@ void AccountScreen::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm:
         y += 38.0f * s + 18.0f * s;
 
         const auto swatches = [&](const std::string& label, int count, int& value, glm::vec4 (*colour)(int)) {
-            canvas.Text(*m_smallFont, {left, y}, label, kInkFaded);
+            canvas.Text(*m_smallFont, {left, y}, label, kTextDim);
             y += m_smallFont->LineHeight() + 6.0f * s;
             const float size = 36.0f * s;
             for (int i = 0; i < count; ++i) {
                 const glm::vec2 min(left + static_cast<float>(i) * (size + 10.0f * s), y);
                 const bool chosen = value == i;
-                canvas.Rect(min - (chosen ? 3.0f : 0.0f) * s, min + size + (chosen ? 3.0f : 0.0f) * s, colour(i), size * 0.5f, (chosen ? 2.5f : 1.0f) * s,
-                    chosen ? kRedInk : kInkFaded);
+                if (chosen) {
+                    canvas.Rect(min - 4.0f * s, min + size + 4.0f * s, glm::vec4(0.0f), size * 0.5f + 4.0f * s, 2.0f * s, kAccent);
+                }
+                canvas.Rect(min, min + size, colour(i), size * 0.5f, 1.0f * s, kBorderStrong);
                 if (can) m_buttons.push_back({min, min + size, [&value, i] { value = i; }});
             }
             y += size + 18.0f * s;
@@ -428,10 +423,12 @@ void AccountScreen::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm:
     if (!status.empty()) {
         const float statusY = panelMax.y + 16.0f * s;
         const float sw = m_bodyFont->Measure(status);
-        canvas.Rect({panelMin.x, statusY}, {panelMin.x + std::max(panelWidth, sw + 30.0f * s), statusY + m_bodyFont->LineHeight() + 14.0f * s},
-            {0.0f, 0.0f, 0.0f, 0.55f}, 8.0f * s);
-        canvas.Text(*m_bodyFont, {panelMin.x + 15.0f * s, statusY + 7.0f * s}, status,
-            m_problem && !m_busy ? glm::vec4(1.0f, 0.62f, 0.5f, 1.0f) : glm::vec4(0.95f, 0.92f, 0.82f, 1.0f));
+        const bool bad = m_problem && !m_busy;
+        const glm::vec2 sMin(panelMin.x, statusY);
+        const glm::vec2 sMax(panelMin.x + std::max(panelWidth, sw + 44.0f * s), statusY + m_bodyFont->LineHeight() + 20.0f * s);
+        Panel(canvas, sMin, sMax, s, 12.0f);
+        canvas.Rect({sMin.x + 14.0f * s, sMin.y + 12.0f * s}, {sMin.x + 17.0f * s, sMax.y - 12.0f * s}, bad ? kDanger : kAccent, 1.5f * s);
+        TextMid(canvas, *m_bodyFont, sMin.x + 28.0f * s, (sMin.y + sMax.y) * 0.5f, status, bad ? kDanger : kText);
     }
     canvas.End();
 }

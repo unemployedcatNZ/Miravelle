@@ -11,6 +11,11 @@ struct GameSettings {
     bool vsync = true;
     float fieldOfView = 70.0f; // degrees
 
+    // Graphics (each can be turned off on slower computers)
+    bool ambientOcclusion = true; // soft shading where things meet
+    bool bloom = true;            // glow around bright things
+    bool outlines = true;         // soft inked edges
+
     // Camera
     float mouseSensitivity = 1.0f; // multiplier
     float turnSpeed = 1.0f;        // arrow-key turning, multiplier

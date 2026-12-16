@@ -33,6 +33,19 @@ struct SceneLighting {
 
     std::vector<PointLight> pointLights;      // up to Renderer::kMaxPointLights are used
     float time = 0.0f;                        // seconds, drives flicker of glowing surfaces
+
+    // The painterly finish applied after the scene is drawn.
+    struct Grade {
+        float saturation = 1.12f;
+        float contrast = 1.06f;
+        glm::vec3 shadowTint{0.92f, 0.97f, 1.08f};    // shadows lean cool
+        glm::vec3 highlightTint{1.05f, 1.0f, 0.93f};  // highlights lean warm
+        float bloom = 0.22f;          // glow around bright things
+        float bloomThreshold = 1.1f;  // how bright (before exposure) something must be to glow
+        float ambientOcclusion = 0.75f;
+        float outline = 0.6f;         // soft dark edges where shapes meet the background
+        float vignette = 0.28f;
+    } grade;
 };
 
 // One mesh placed in the world. Transforms must be rigid (rotation + translation) or uniformly scaled.
@@ -51,9 +64,15 @@ struct RenderView {
     int width = 1;
     int height = 1;
     unsigned framebuffer = 0; // 0 = the window; otherwise an offscreen target
+    bool vignette = true;     // darken the corners (the main view only)
+    bool outlines = true;
+    bool ambientOcclusion = true;
+    bool bloom = true;
 };
 
-// Draws a lit 3D scene: shadow pass, sky, then all meshes with sun, ambient, point lights and fog.
+// Draws a lit 3D scene: a shadow pass, then sky and meshes (sun, ambient, point lights, fog) into a
+// high-dynamic-range image, then the finish: ambient occlusion, bloom, soft outlines, colour grading,
+// tone mapping and a vignette, into the view's framebuffer.
 class Renderer {
 public:
     static constexpr int kMaxPointLights = 16;
@@ -68,6 +87,22 @@ public:
     void Render(const RenderView& view, const SceneLighting& lighting, const std::vector<DrawItem>& items);
 
 private:
+    // The images one view size needs. Kept per size, since the main view and the portrait differ.
+    struct Targets {
+        int width = 0, height = 0, samples = 0;
+        unsigned msaaFramebuffer = 0, msaaColor = 0, msaaDepth = 0; // drawn into
+        unsigned framebuffer = 0, color = 0, depth = 0;             // resolved, for the effects to read
+        unsigned aoFramebuffer = 0, ao = 0;                         // half size
+        std::vector<unsigned> bloomFramebuffers, bloom;             // each half the size of the one before
+        std::vector<glm::ivec2> bloomSizes;
+    };
+    Targets& TargetsFor(int width, int height);
+    void Release(Targets& t);
+    void PostProcess(const RenderView& view, const SceneLighting& lighting, Targets& t);
+
+    std::vector<std::unique_ptr<Targets>> m_targets;
+    int m_samples = 4;
+    std::unique_ptr<Shader> m_aoShader, m_bloomDownShader, m_bloomUpShader, m_compositeShader;
     std::unique_ptr<Shader> m_sceneShader;
     std::unique_ptr<Shader> m_shadowShader;
     std::unique_ptr<Shader> m_skyShader;

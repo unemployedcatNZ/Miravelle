@@ -229,13 +229,13 @@ Miravelle's central idea is that **your decisions change how people react to you
 |---|---|---|---|
 | Minimap (rotating, north snap, icons, waypoints) | ✅ Done | — | |
 | World map (M) with search and waypoints | ✅ Done | — | |
-| Menu bar: Skills, Quest Log, Bag, Settings | ✅ Done | — | |
+| Menu bar: Character, Skills, Quest Log, Bag, Settings | ✅ Done | — | |
 | XP bar and level badge | ✅ Done | — | |
 | Message feed | ✅ Done | — | |
 | New-player tips (for example the Quest Log card) | ✅ Done | — | |
-| Settings (Esc) | 🟡 Partial | P1 | Display, camera and interface options exist. Needs audio, key bindings and graphics quality. |
-| Main menu and login screen | ⬜ Not started | P0 | |
-| Character creation and selection screens | ⬜ Not started | P0 | |
+| Settings (Esc) | 🟡 Partial | P1 | Display, graphics, camera and interface options exist. Needs audio and key bindings. |
+| Main menu and login screen | 🟡 Partial | P0 | The login screen is done; there is no main menu yet. |
+| Character creation and selection screens | 🟡 Partial | P0 | Choose, create and delete characters; looks are limited to body, skin and hair. |
 | Health and status display | ⬜ Not started | P0 | |
 | Target frame (what you've selected) | ⬜ Not started | P1 | |
 | Action bar for abilities | ⬜ Not started | P1 | |
@@ -243,6 +243,7 @@ Miravelle's central idea is that **your decisions change how people react to you
 | Interface scaling for different screen sizes | 🟡 Partial | P1 | Some windows scale; the HUD uses fixed sizes. |
 | Rebindable keys | ⬜ Not started | P1 | |
 | Accessibility (colourblind-friendly markers, text size, subtitles) | ⬜ Not started | P1 | |
+| Modern interface style | ✅ Done | — | One shared theme: dark glass panels with soft shadows, Inter for text, Cinzel for titles, and a gold accent. Covers every window, the HUD, the login screens, the minimap frame and the world map controls. |
 
 ---
 
@@ -251,11 +252,12 @@ Miravelle's central idea is that **your decisions change how people react to you
 | Feature | Status | Priority | Notes |
 |---|---|---|---|
 | Renderer with lighting, shadows, fog and fires | ✅ Done | — | OpenGL 4.6. |
+| Stylised, painterly look | 🟡 Partial | P1 | HDR rendering with bloom, ambient occlusion, soft inked outlines, soft shadows, wrapped lighting, brush-like colour variation and colour grading. |
 | Real character models | ⬜ Not started | P0 | Characters are built from boxes as placeholders. |
 | Asset pipeline (importing models, textures and animations) | ⬜ Not started | P0 | Everything is currently made from shapes in code. |
 | Skeletal animation | ⬜ Not started | P0 | Today's walking and chopping are made by rotating boxes. |
 | Textures and materials | ⬜ Not started | P1 | |
-| Graphics quality settings | ⬜ Not started | P1 | Must run well on modest graphics cards (the target includes a GTX 1050 Ti). |
+| Graphics quality settings | 🟡 Partial | P1 | Ambient occlusion, bloom and outlines can be turned off in Settings. Must run well on modest graphics cards (the target includes a GTX 1050 Ti). |
 | Distance culling and levels of detail | ⬜ Not started | P1 | Needed once the world is larger. |
 | Particle effects | 🟡 Partial | P1 | Fires only. |
 | Sound effects | ⬜ Not started | P0 | No audio system exists yet. |

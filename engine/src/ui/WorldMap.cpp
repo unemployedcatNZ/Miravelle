@@ -27,11 +27,17 @@ constexpr int kMaxResults = 7;
 constexpr glm::vec4 kInk{0.24f, 0.15f, 0.08f, 1.0f};
 constexpr glm::vec4 kInkFaded{0.24f, 0.15f, 0.08f, 0.55f};
 constexpr glm::vec4 kRedInk{0.55f, 0.13f, 0.08f, 1.0f};
-constexpr glm::vec4 kPaper{0.93f, 0.86f, 0.7f, 1.0f};
 constexpr glm::vec4 kPaperLight{0.97f, 0.92f, 0.8f, 1.0f};
-constexpr glm::vec4 kPaperDark{0.84f, 0.74f, 0.55f, 1.0f};
-constexpr glm::vec4 kLeather{0.17f, 0.1f, 0.055f, 1.0f};
-constexpr glm::vec4 kGilt{0.62f, 0.47f, 0.24f, 1.0f};
+// The controls over the map: light frosted chips in the interface's minimal style.
+constexpr glm::vec4 kChip{0.975f, 0.97f, 0.96f, 0.94f};
+constexpr glm::vec4 kChipHover{0.92f, 0.91f, 0.89f, 0.97f};
+constexpr glm::vec4 kChipText{0.11f, 0.12f, 0.15f, 1.0f};
+constexpr glm::vec4 kChipDim{0.11f, 0.12f, 0.15f, 0.55f};
+constexpr glm::vec4 kChipBorder{0.0f, 0.0f, 0.0f, 0.1f};
+constexpr glm::vec4 kChipShadow{0.1f, 0.06f, 0.02f, 0.18f};
+constexpr glm::vec4 kAccentGold{0.78f, 0.58f, 0.2f, 1.0f};
+constexpr glm::vec4 kFrame{0.06f, 0.068f, 0.09f, 0.97f};
+constexpr glm::vec4 kFrameBorder{1.0f, 1.0f, 1.0f, 0.08f};
 
 constexpr const char* kVS = R"(#version 460 core
 void main()
@@ -391,11 +397,11 @@ void WorldMap::LoadFonts(float scale)
 {
     const std::string dir = m_assets + "fonts/";
     m_fonts.title = Font::Load(dir + "Cinzel.ttf", std::round(30.0f * scale));
-    m_fonts.heading = Font::Load(dir + "Cinzel.ttf", std::round(15.0f * scale));
+    m_fonts.heading = Font::Load(dir + "InterSemiBold.ttf", std::round(13.5f * scale));
     m_fonts.major = Font::Load(dir + "Cinzel.ttf", std::round(19.0f * scale));
     m_fonts.label = Font::Load(dir + "EBGaramond.ttf", std::round(18.0f * scale));
-    m_fonts.ui = Font::Load(dir + "EBGaramond.ttf", std::round(19.0f * scale));
-    m_fonts.small = Font::Load(dir + "EBGaramond.ttf", std::round(15.5f * scale));
+    m_fonts.ui = Font::Load(dir + "InterMedium.ttf", std::round(15.0f * scale));
+    m_fonts.small = Font::Load(dir + "Inter.ttf", std::round(12.5f * scale));
     m_fontScale = scale;
 }
 
@@ -857,7 +863,9 @@ void WorldMap::Draw(Canvas& canvas, int screenWidth, int screenHeight, float pla
     // Dim the game and draw the leather frame.
     canvas.Begin(screenWidth, screenHeight);
     canvas.Rect({0.0f, 0.0f}, {static_cast<float>(screenWidth), static_cast<float>(screenHeight)}, {0.0f, 0.0f, 0.0f, 0.55f});
-    canvas.Rect(m_layout.panel.min, m_layout.panel.max, kLeather, 10.0f * m_layout.scale, 2.0f * m_layout.scale, kGilt);
+    canvas.Shadow(m_layout.panel.min + glm::vec2(0.0f, 6.0f), m_layout.panel.max + glm::vec2(0.0f, 6.0f), {0.0f, 0.0f, 0.0f, 0.45f},
+        14.0f * m_layout.scale, 18.0f * m_layout.scale);
+    canvas.Rect(m_layout.panel.min, m_layout.panel.max, kFrame, 14.0f * m_layout.scale, 1.0f * m_layout.scale, kFrameBorder);
     canvas.End();
 
     DrawParchment(screenWidth, screenHeight, playerYaw, destination, time);
@@ -1029,15 +1037,15 @@ void WorldMap::DrawOverlay(Canvas& canvas, std::vector<Icon>& uiIcons)
         m_waypointBar = {min, min + glm::vec2(width, height)};
         m_waypointBarClear = {{m_waypointBar.max.x - 30.0f * s, min.y + 3.0f * s}, {m_waypointBar.max.x - 3.0f * s, m_waypointBar.max.y - 3.0f * s}};
         const bool barHovered = m_waypointBar.Contains(m_mouse) && !m_waypointBarClear.Contains(m_mouse);
-        canvas.Rect(m_waypointBar.min + 2.0f * s, m_waypointBar.max + 2.0f * s, {0.2f, 0.12f, 0.05f, 0.25f}, 16.0f * s);
-        canvas.Rect(m_waypointBar.min, m_waypointBar.max, barHovered ? kPaperDark : kPaperLight, 16.0f * s, 1.5f * s, kInk);
+        canvas.Rect(m_waypointBar.min + 2.0f * s, m_waypointBar.max + 2.0f * s, kChipShadow, 16.0f * s);
+        canvas.Rect(m_waypointBar.min, m_waypointBar.max, barHovered ? kChipHover : kChip, 16.0f * s, 1.0f * s, kChipBorder);
         uiIcons.push_back({{min.x + 17.0f * s, m_waypointBar.Center().y}, kSymbolWaypoint, 10.0f * s, false});
-        canvas.Text(*f.ui, {min.x + 30.0f * s, m_waypointBar.Center().y - f.ui->LineHeight() * 0.5f}, text, kInk);
+        canvas.Text(*f.ui, {min.x + 30.0f * s, m_waypointBar.Center().y - f.ui->LineHeight() * 0.5f}, text, kChipText);
         if (m_waypointBarClear.Contains(m_mouse)) {
-            canvas.Rect(m_waypointBarClear.min, m_waypointBarClear.max, kPaperDark, 12.0f * s);
+            canvas.Rect(m_waypointBarClear.min, m_waypointBarClear.max, kChipHover, 12.0f * s);
         }
         const float xw = f.ui->Measure("\xC3\x97");
-        canvas.Text(*f.ui, {m_waypointBarClear.Center().x - xw * 0.5f, m_waypointBarClear.Center().y - f.ui->LineHeight() * 0.5f}, "\xC3\x97", kInk);
+        canvas.Text(*f.ui, {m_waypointBarClear.Center().x - xw * 0.5f, m_waypointBarClear.Center().y - f.ui->LineHeight() * 0.5f}, "\xC3\x97", kChipText);
 
         const bool onLandmark = std::any_of(m_landmarks.begin(), m_landmarks.end(), [&](const MapLandmark& lm) { return IsWaypoint(lm); });
         if (!onLandmark) {
@@ -1051,39 +1059,39 @@ void WorldMap::DrawOverlay(Canvas& canvas, std::vector<Icon>& uiIcons)
     // Search box.
     {
         const Box& b = l.search;
-        canvas.Rect(b.min + 2.0f * s, b.max + 2.0f * s, {0.2f, 0.12f, 0.05f, 0.25f}, 7.0f * s);
-        canvas.Rect(b.min, b.max, kPaperLight, 7.0f * s, (m_searchFocused ? 2.0f : 1.5f) * s, m_searchFocused ? kRedInk : kInk);
+        canvas.Rect(b.min + 2.0f * s, b.max + 2.0f * s, kChipShadow, 7.0f * s);
+        canvas.Rect(b.min, b.max, kChip, 9.0f * s, (m_searchFocused ? 1.5f : 1.0f) * s, m_searchFocused ? kAccentGold : kChipBorder);
         uiIcons.push_back({{b.min.x + 21.0f * s, b.Center().y}, kSymbolSearch, 11.0f * s, false});
         if (haveFonts) {
             const glm::vec2 textPos(b.min.x + 40.0f * s, b.Center().y - f.ui->LineHeight() * 0.5f);
             const float room = b.Size().x - 40.0f * s - 40.0f * s;
             canvas.PushClip(b.min, {b.max.x - 36.0f * s, b.max.y});
             if (m_search.Empty()) {
-                canvas.Text(*f.ui, textPos, "Search places\xE2\x80\xA6", kInkFaded);
+                canvas.Text(*f.ui, textPos, "Search places\xE2\x80\xA6", kChipDim);
             } else {
                 // Scroll long text so the caret stays visible.
                 const float caretX = f.ui->Measure(std::string_view(m_search.Text()).substr(0, m_search.Caret()));
                 const float scroll = std::max(0.0f, caretX - room);
-                canvas.Text(*f.ui, textPos - glm::vec2(scroll, 0.0f), m_search.Text(), kInk);
+                canvas.Text(*f.ui, textPos - glm::vec2(scroll, 0.0f), m_search.Text(), kChipText);
                 if (m_searchFocused && std::fmod(m_caretTime, 1.0f) < 0.55f) {
                     const float x = textPos.x + caretX - scroll;
-                    canvas.Rect({x, b.min.y + 9.0f * s}, {x + 1.5f * s, b.max.y - 9.0f * s}, kInk);
+                    canvas.Rect({x, b.min.y + 9.0f * s}, {x + 1.5f * s, b.max.y - 9.0f * s}, kChipText);
                 }
             }
             if (m_searchFocused && m_search.Empty() && std::fmod(m_caretTime, 1.0f) < 0.55f) {
-                canvas.Rect({textPos.x, b.min.y + 9.0f * s}, {textPos.x + 1.5f * s, b.max.y - 9.0f * s}, kInk);
+                canvas.Rect({textPos.x, b.min.y + 9.0f * s}, {textPos.x + 1.5f * s, b.max.y - 9.0f * s}, kChipText);
             }
             canvas.PopClip();
             if (!m_search.Empty()) {
                 const Box& c = l.searchClear;
                 if (hoveredButton == Button::ClearSearch) {
-                    canvas.Rect(c.min, c.max, kPaperDark, 5.0f * s);
+                    canvas.Rect(c.min, c.max, kChipHover, 5.0f * s);
                 }
                 const float w = f.ui->Measure("\xC3\x97");
-                canvas.Text(*f.ui, {c.Center().x - w * 0.5f, c.Center().y - f.ui->LineHeight() * 0.5f}, "\xC3\x97", kInk);
+                canvas.Text(*f.ui, {c.Center().x - w * 0.5f, c.Center().y - f.ui->LineHeight() * 0.5f}, "\xC3\x97", kChipText);
             } else if (!m_searchFocused) {
                 const float w = f.small->Measure("Ctrl+F");
-                canvas.Text(*f.small, {b.max.x - 12.0f * s - w, b.Center().y - f.small->LineHeight() * 0.5f}, "Ctrl+F", kInkFaded);
+                canvas.Text(*f.small, {b.max.x - 12.0f * s - w, b.Center().y - f.small->LineHeight() * 0.5f}, "Ctrl+F", kChipDim);
             }
         }
     }
@@ -1093,11 +1101,11 @@ void WorldMap::DrawOverlay(Canvas& canvas, std::vector<Icon>& uiIcons)
         const int rows = std::min(static_cast<int>(m_results.size()), kMaxResults);
         const float height = l.rowHeight * static_cast<float>(std::max(rows, 1));
         const Box list{l.results.min, {l.results.max.x, l.results.min.y + height}};
-        canvas.Rect(list.min + 3.0f * s, list.max + 3.0f * s, {0.2f, 0.12f, 0.05f, 0.25f}, 7.0f * s);
-        canvas.Rect(list.min, list.max, kPaperLight, 7.0f * s, 1.5f * s, kInk);
+        canvas.Rect(list.min + 3.0f * s, list.max + 3.0f * s, kChipShadow, 7.0f * s);
+        canvas.Rect(list.min, list.max, kChip, 9.0f * s, 1.0f * s, kChipBorder);
         if (rows == 0) {
             canvas.TextFit(*f.ui, {list.min.x + 14.0f * s, list.Center().y - f.ui->LineHeight() * 0.5f},
-                std::format("No places match \xE2\x80\x9C{}\xE2\x80\x9D", m_search.Text()), kInkFaded, list.Size().x - 28.0f * s);
+                std::format("No places match \xE2\x80\x9C{}\xE2\x80\x9D", m_search.Text()), kChipDim, list.Size().x - 28.0f * s);
         }
         for (int row = 0; row < rows; ++row) {
             const MapLandmark& landmark = m_landmarks[static_cast<std::size_t>(m_results[static_cast<std::size_t>(row)])];
@@ -1105,7 +1113,7 @@ void WorldMap::DrawOverlay(Canvas& canvas, std::vector<Icon>& uiIcons)
             const Box r{{list.min.x + 3.0f * s, y0 + 2.0f * s}, {list.max.x - 3.0f * s, y0 + l.rowHeight - 2.0f * s}};
             const bool selected = row == m_selectedResult;
             if (selected) {
-                canvas.Rect(r.min, r.max, kPaperDark, 5.0f * s);
+                canvas.Rect(r.min, r.max, kChipHover, 5.0f * s);
             }
             uiIcons.push_back({{r.min.x + 17.0f * s, r.Center().y}, static_cast<int>(landmark.icon), 11.0f * s, false});
             const float distance = glm::distance(landmark.position, m_player);
@@ -1113,37 +1121,37 @@ void WorldMap::DrawOverlay(Canvas& canvas, std::vector<Icon>& uiIcons)
             const float walkWidth = 84.0f * s;
             const float distanceWidth = f.small->Measure(distanceText);
             const float nameRoom = r.Size().x - 36.0f * s - walkWidth - distanceWidth - 18.0f * s;
-            canvas.TextFit(*f.ui, {r.min.x + 34.0f * s, r.Center().y - f.ui->LineHeight() * 0.5f}, landmark.name, kInk, nameRoom);
+            canvas.TextFit(*f.ui, {r.min.x + 34.0f * s, r.Center().y - f.ui->LineHeight() * 0.5f}, landmark.name, kChipText, nameRoom);
             canvas.Text(*f.small, {r.max.x - walkWidth - 10.0f * s - distanceWidth, r.Center().y - f.small->LineHeight() * 0.5f}, distanceText,
-                kInkFaded);
+                kChipDim);
             // Waypoint button (Remove when this place is already the waypoint).
             const Box button{{r.max.x - walkWidth, r.min.y + 4.0f * s}, {r.max.x - 4.0f * s, r.max.y - 4.0f * s}};
             const bool buttonHovered = selected && button.Contains(m_mouse);
             const std::string_view buttonText = IsWaypoint(landmark) ? "Remove" : "Waypoint";
-            canvas.Rect(button.min, button.max, buttonHovered ? kRedInk : (selected ? kPaperLight : kPaper), 5.0f * s, 1.0f * s,
-                selected ? kRedInk : kInkFaded);
+            canvas.Rect(button.min, button.max, buttonHovered ? kAccentGold : glm::vec4(0.0f), 6.0f * s, 1.0f * s,
+                selected ? kAccentGold : kChipBorder);
             const float bw = f.small->Measure(buttonText);
             canvas.Text(*f.small, {button.Center().x - bw * 0.5f, button.Center().y - f.small->LineHeight() * 0.5f}, buttonText,
-                buttonHovered ? kPaperLight : (selected ? kRedInk : kInkFaded));
+                buttonHovered ? kChip : (selected ? kChipText : kChipDim));
         }
     }
 
     // Buttons with tooltips.
     const auto button = [&](const Box& b, Button id, std::string_view label, int symbol, std::string_view tooltip) {
         const bool hovered = hoveredButton == id;
-        canvas.Rect(b.min + 2.0f * s, b.max + 2.0f * s, {0.2f, 0.12f, 0.05f, 0.25f}, 7.0f * s);
-        canvas.Rect(b.min, b.max, hovered ? kPaperDark : kPaperLight, 7.0f * s, 1.5f * s, kInk);
+        canvas.Rect(b.min + 2.0f * s, b.max + 2.0f * s, kChipShadow, 7.0f * s);
+        canvas.Rect(b.min, b.max, hovered ? kChipHover : kChip, 9.0f * s, 1.0f * s, kChipBorder);
         if (symbol >= 0) {
             uiIcons.push_back({b.Center(), symbol, 12.0f * s, false});
         } else if (haveFonts) {
-            const float w = f.title->Measure(label);
-            canvas.Text(*f.title, {b.Center().x - w * 0.5f, b.Center().y - f.title->LineHeight() * 0.5f - 1.0f * s}, label, kInk);
+            const float w = f.ui->Measure(label);
+            canvas.Text(*f.ui, {b.Center().x - w * 0.5f, b.Center().y - f.ui->LineHeight() * 0.5f}, label, kChipText);
         }
         if (hovered && haveFonts) {
             const float w = f.small->Measure(tooltip) + 16.0f * s;
             const glm::vec2 tip(b.min.x - 8.0f * s - w, b.Center().y - 14.0f * s);
-            canvas.Rect(tip, tip + glm::vec2(w, 28.0f * s), kLeather, 5.0f * s);
-            canvas.Text(*f.small, {tip.x + 8.0f * s, tip.y + 14.0f * s - f.small->LineHeight() * 0.5f}, tooltip, kPaperLight);
+            canvas.Rect(tip, tip + glm::vec2(w, 28.0f * s), kFrame, 7.0f * s);
+            canvas.Text(*f.small, {tip.x + 8.0f * s, tip.y + 14.0f * s - f.small->LineHeight() * 0.5f}, tooltip, {0.925f, 0.91f, 0.882f, 1.0f});
         }
     };
     button(l.close, Button::Close, "\xC3\x97", -1, "Close map (M)");
@@ -1162,9 +1170,9 @@ void WorldMap::DrawOverlay(Canvas& canvas, std::vector<Icon>& uiIcons)
     // Legend.
     if (haveFonts) {
         const Box& b = l.legend;
-        canvas.Rect(b.min + 3.0f * s, b.max + 3.0f * s, {0.2f, 0.12f, 0.05f, 0.25f}, 7.0f * s);
-        canvas.Rect(b.min, b.max, WithAlpha(kPaperLight, 0.94f), 7.0f * s, 1.5f * s, kInk);
-        canvas.Text(*f.heading, {b.min.x + 14.0f * s, b.min.y + 9.0f * s}, "Legend", kInk);
+        canvas.Rect(b.min + 3.0f * s, b.max + 3.0f * s, kChipShadow, 7.0f * s);
+        canvas.Rect(b.min, b.max, kChip, 10.0f * s, 1.0f * s, kChipBorder);
+        canvas.Text(*f.heading, {b.min.x + 14.0f * s, b.min.y + 9.0f * s}, "LEGEND", kChipDim);
         struct Entry {
             int symbol;
             const char* name;
@@ -1183,7 +1191,7 @@ void WorldMap::DrawOverlay(Canvas& canvas, std::vector<Icon>& uiIcons)
         float y = b.min.y + 34.0f * s;
         for (const Entry& e : kEntries) {
             uiIcons.push_back({{b.min.x + 24.0f * s, y + 12.0f * s}, e.symbol, 10.0f * s, false});
-            canvas.Text(*f.label, {b.min.x + 44.0f * s, y + 12.0f * s - f.label->LineHeight() * 0.5f}, e.name, kInk);
+            canvas.Text(*f.small, {b.min.x + 44.0f * s, y + 12.0f * s - f.small->LineHeight() * 0.5f}, e.name, kChipText);
             y += 25.0f * s;
         }
     }
@@ -1210,9 +1218,9 @@ void WorldMap::DrawOverlay(Canvas& canvas, std::vector<Icon>& uiIcons)
         const float w = f.small->Measure(hint);
         const glm::vec2 p(l.map.Center().x - w * 0.5f, l.map.max.y - 24.0f * s - f.small->LineHeight() * 0.5f);
         if (p.x > l.legend.max.x + 190.0f * s && p.x + w < l.map.max.x - 150.0f * s) {
-            canvas.Rect(p - glm::vec2(12.0f * s, 4.0f * s), p + glm::vec2(w + 12.0f * s, f.small->LineHeight() + 4.0f * s), WithAlpha(kPaperLight, 0.8f),
-                6.0f * s);
-            canvas.Text(*f.small, p, hint, kInk);
+            canvas.Rect(p - glm::vec2(12.0f * s, 4.0f * s), p + glm::vec2(w + 12.0f * s, f.small->LineHeight() + 4.0f * s), kChip,
+                (f.small->LineHeight() + 8.0f * s) * 0.5f);
+            canvas.Text(*f.small, p, hint, kChipDim);
         }
     }
 }

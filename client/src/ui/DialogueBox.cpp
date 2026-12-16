@@ -1,5 +1,6 @@
 #include "DialogueBox.h"
 
+#include "Theme.h"
 #include "miravelle/shared/Log.h"
 
 #include <algorithm>
@@ -7,18 +8,11 @@
 
 namespace mv {
 
+using namespace ui;
+
 namespace {
 
 constexpr float kLettersPerSecond = 55.0f;
-
-const glm::vec4 kInk{0.24f, 0.15f, 0.08f, 1.0f};
-const glm::vec4 kInkFaded{0.24f, 0.15f, 0.08f, 0.55f};
-const glm::vec4 kRedInk{0.55f, 0.13f, 0.08f, 1.0f};
-const glm::vec4 kPaper{0.93f, 0.86f, 0.7f, 0.97f};
-const glm::vec4 kPaperLight{0.97f, 0.92f, 0.8f, 1.0f};
-const glm::vec4 kPaperDark{0.84f, 0.74f, 0.55f, 1.0f};
-const glm::vec4 kLeather{0.17f, 0.1f, 0.055f, 0.96f};
-const glm::vec4 kGilt{0.62f, 0.47f, 0.24f, 1.0f};
 
 // Number of UTF-8 characters (not bytes) in a string.
 std::size_t Characters(const std::string& s)
@@ -51,9 +45,9 @@ DialogueBox::DialogueBox(const std::string& assetsDirectory)
 void DialogueBox::LoadFonts(float scale)
 {
     const std::string dir = m_assets + "fonts/";
-    m_nameFont = Font::Load(dir + "Cinzel.ttf", std::round(24.0f * scale));
-    m_bodyFont = Font::Load(dir + "EBGaramond.ttf", std::round(22.0f * scale));
-    m_buttonFont = Font::Load(dir + "EBGaramond.ttf", std::round(17.0f * scale));
+    m_nameFont = Font::Load(dir + kFontDisplay, std::round(20.0f * scale));
+    m_bodyFont = Font::Load(dir + kFontRegular, std::round(18.0f * scale));
+    m_buttonFont = Font::Load(dir + kFontMedium, std::round(14.5f * scale));
     m_fontScale = scale;
 }
 
@@ -151,48 +145,37 @@ void DialogueBox::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::v
     m_panelMax = m_panelMin + glm::vec2(width, height);
 
     canvas.Begin(screenWidth, screenHeight);
-    // Leather backing with a gilt edge, and the parchment page inside it.
-    canvas.Rect(m_panelMin + 4.0f * s, m_panelMax + 4.0f * s, {0.0f, 0.0f, 0.0f, 0.35f}, 12.0f * s);
-    canvas.Rect(m_panelMin, m_panelMax, kLeather, 12.0f * s, 2.0f * s, kGilt);
+    Panel(canvas, m_panelMin, m_panelMax, s, 16.0f);
     const glm::vec2 pageMin = m_panelMin + 8.0f * s, pageMax = m_panelMax - 8.0f * s;
-    canvas.Rect(pageMin, pageMax, kPaper, 7.0f * s, 1.0f * s, kInkFaded);
 
-    // Speaker's name on a small banner over the top edge.
-    const float nameWidth = m_nameFont->Measure(m_speaker) + 44.0f * s;
-    const glm::vec2 bannerMin(pageMin.x + 22.0f * s, m_panelMin.y - 18.0f * s);
-    const glm::vec2 bannerMax = bannerMin + glm::vec2(nameWidth, 40.0f * s);
-    canvas.Rect(bannerMin + 2.0f * s, bannerMax + 2.0f * s, {0.0f, 0.0f, 0.0f, 0.3f}, 7.0f * s);
-    canvas.Rect(bannerMin, bannerMax, kPaperLight, 7.0f * s, 2.0f * s, kInk);
-    canvas.Text(*m_nameFont, {bannerMin.x + 22.0f * s, (bannerMin.y + bannerMax.y) * 0.5f - m_nameFont->LineHeight() * 0.5f}, m_speaker, kRedInk);
+    // The speaker's name, with a short gold rule under it.
+    const float textLeft = m_panelMin.x + 34.0f * s;
+    Title(canvas, *m_nameFont, {textLeft, m_panelMin.y + 22.0f * s}, m_speaker, s);
 
     // The words, wrapped, appearing a few letters at a time.
-    const float textLeft = pageMin.x + 30.0f * s;
-    const float textWidth = pageMax.x - pageMin.x - 60.0f * s;
+    const float textWidth = m_panelMax.x - m_panelMin.x - 68.0f * s;
     std::size_t budget = VisibleCharacters();
-    float y = pageMin.y + 34.0f * s;
+    float y = m_panelMin.y + 22.0f * s + m_nameFont->LineHeight() + 20.0f * s;
     for (const std::string& line : Wrap(m_pages[m_page], textWidth)) {
         if (budget == 0) {
             break;
         }
         const std::size_t count = Characters(line);
-        canvas.Text(*m_bodyFont, {textLeft, y}, budget >= count ? line : Prefix(line, budget), kInk);
+        canvas.Text(*m_bodyFont, {textLeft, y}, budget >= count ? line : Prefix(line, budget), kText);
         budget = budget >= count ? budget - count : 0;
-        y += m_bodyFont->LineHeight() * 1.08f;
+        y += m_bodyFont->LineHeight() * 1.2f;
     }
 
     // Continue (or Farewell on the last page), with the page count beside it.
     const bool last = m_page + 1 >= m_pages.size();
     const std::string label = last ? "Farewell" : "Continue";
-    const float bw = m_buttonFont->Measure(label) + 36.0f * s;
-    m_buttonMax = pageMax - glm::vec2(18.0f * s, 14.0f * s);
-    m_buttonMin = m_buttonMax - glm::vec2(bw, 34.0f * s);
-    const bool hovered = ButtonContains(mouse);
-    canvas.Rect(m_buttonMin, m_buttonMax, hovered ? kRedInk : kPaperLight, 6.0f * s, 1.5f * s, hovered ? kRedInk : kInk);
-    canvas.Text(*m_buttonFont, {m_buttonMin.x + 18.0f * s, (m_buttonMin.y + m_buttonMax.y) * 0.5f - m_buttonFont->LineHeight() * 0.5f}, label,
-        hovered ? kPaperLight : kInk);
-    const std::string hint = m_pages.size() > 1 ? std::to_string(m_page + 1) + " / " + std::to_string(m_pages.size()) + "    Space to continue"
+    const float bw = m_buttonFont->Measure(label) + 40.0f * s;
+    m_buttonMax = pageMax - glm::vec2(18.0f * s, 12.0f * s);
+    m_buttonMin = m_buttonMax - glm::vec2(bw, 36.0f * s);
+    Button(canvas, *m_buttonFont, m_buttonMin, m_buttonMax, label, mouse, ButtonStyle::Primary, s);
+    const std::string hint = m_pages.size() > 1 ? std::to_string(m_page + 1) + " / " + std::to_string(m_pages.size()) + "  \xC2\xB7  Space to continue"
                                                 : "Space to continue";
-    canvas.Text(*m_buttonFont, {textLeft, (m_buttonMin.y + m_buttonMax.y) * 0.5f - m_buttonFont->LineHeight() * 0.5f}, hint, kInkFaded);
+    TextMid(canvas, *m_buttonFont, textLeft, (m_buttonMin.y + m_buttonMax.y) * 0.5f, hint, kTextFaint);
     canvas.End();
 }
 

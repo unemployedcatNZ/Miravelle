@@ -28,6 +28,9 @@ public:
     void Rect(glm::vec2 min, glm::vec2 max, const glm::vec4& color, float radius = 0.0f, float borderWidth = 0.0f,
         const glm::vec4& borderColor = glm::vec4(0.0f));
 
+    // A soft shadow under a rounded rectangle, fading out over `blur` pixels either side of its edge.
+    void Shadow(glm::vec2 min, glm::vec2 max, const glm::vec4& color, float radius, float blur);
+
     // Draws a texture (RGBA) into a rectangle. For an image rendered by the Renderer, pass uvMin (0,1) and uvMax (1,0):
     // its rows run bottom to top.
     void Image(glm::vec2 min, glm::vec2 max, unsigned texture, glm::vec2 uvMin = {0.0f, 0.0f}, glm::vec2 uvMax = {1.0f, 1.0f},

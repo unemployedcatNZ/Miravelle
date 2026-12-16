@@ -19,8 +19,8 @@ namespace {
 
 constexpr float kMessageSeconds = 8.0f;
 constexpr std::size_t kMaxMessages = 6;
-const glm::vec4 kWarningColor{1.0f, 0.6f, 0.5f, 1.0f};
-const glm::vec4 kRewardColor{1.0f, 0.84f, 0.4f, 1.0f};
+const glm::vec4 kWarningColor{0.95f, 0.5f, 0.45f, 1.0f};
+const glm::vec4 kRewardColor{0.886f, 0.714f, 0.361f, 1.0f};
 
 } // namespace
 
@@ -152,7 +152,7 @@ void MiravelleClient::ApplyGameEvents(const game::Events& events)
     for (const game::Event& e : events) {
         switch (e.type) {
         case game::EventType::Message:
-            ShowMessage(e.text, e.warning ? kWarningColor : glm::vec4(0.95f, 0.92f, 0.82f, 1.0f));
+            ShowMessage(e.text, e.warning ? kWarningColor : glm::vec4(0.925f, 0.91f, 0.882f, 1.0f));
             break;
         case game::EventType::QuestStarted:
             if (const Quest* quest = m_character.quests.Find(e.id)) {
@@ -357,14 +357,16 @@ void MiravelleClient::RenderPortrait()
     view.width = size.x;
     view.height = size.y;
     view.framebuffer = m_portrait.Framebuffer();
+    view.vignette = false;
     view.cameraPosition = glm::vec3(0.0f, 1.05f, 4.6f);
     view.view = glm::lookAt(view.cameraPosition, glm::vec3(0.0f, 0.92f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
     view.projection = glm::perspective(glm::radians(27.0f), static_cast<float>(size.x) / static_cast<float>(size.y), 0.1f, 50.0f);
     SceneLighting lighting = m_scene->lighting;
     lighting.fogDensity = 0.0f;
     lighting.pointLights.clear();
-    lighting.skyZenith = {0.55f, 0.42f, 0.28f};
-    lighting.skyHorizon = {0.78f, 0.66f, 0.48f};
+    // A dark studio backdrop to match the interface.
+    lighting.skyZenith = {0.035f, 0.04f, 0.055f};
+    lighting.skyHorizon = {0.2f, 0.17f, 0.15f};
     lighting.shadowCenter = glm::vec3(0.0f);
     lighting.shadowExtent = 4.0f;
     m_renderer->Render(view, lighting, items);
@@ -391,14 +393,14 @@ void MiravelleClient::DrawMessages(int screenWidth, int screenHeight)
     }
     // Newest at the bottom, just above the XP bar; each fades in its last second.
     m_canvas->Begin(screenWidth, screenHeight);
-    float y = static_cast<float>(screenHeight) - 64.0f - m_hudFont->LineHeight();
+    float y = static_cast<float>(screenHeight) - 74.0f - m_hudFont->LineHeight();
     for (auto it = m_messages.rbegin(); it != m_messages.rend(); ++it) {
         const float age = m_time - it->time;
         const float a = std::min({1.0f, age / 0.2f, (kMessageSeconds - age) / 1.0f});
         glm::vec4 color = it->color;
         color.a *= a;
-        m_canvas->TextHalo(*m_hudFont, {22.0f, y}, it->text, color, {0.0f, 0.0f, 0.0f, 0.85f * a}, 1.4f);
-        y -= m_hudFont->LineHeight() + 2.0f;
+        m_canvas->TextHalo(*m_hudFont, {24.0f, y}, it->text, color, {0.0f, 0.0f, 0.0f, 0.7f * a}, 1.6f);
+        y -= m_hudFont->LineHeight() + 4.0f;
     }
     m_canvas->End();
 }

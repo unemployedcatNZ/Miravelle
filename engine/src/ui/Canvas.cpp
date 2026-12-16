@@ -54,6 +54,11 @@ void main()
     float radius = min(vShape.z, min(halfSize.x, halfSize.y));
     vec2 q = abs(vUV) - halfSize + radius;
     float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
+    if (vShape.w < 0.0) { // soft shadow: blurred by -w pixels
+        float blur = -vShape.w;
+        oColor = vec4(vColor.rgb, vColor.a * (1.0 - smoothstep(-blur, blur, d)));
+        return;
+    }
     float fill = clamp(0.5 - d, 0.0, 1.0);
     vec4 color = vColor;
     if (vShape.w > 0.0) {
@@ -185,6 +190,16 @@ void Canvas::Rect(glm::vec2 min, glm::vec2 max, const glm::vec4& color, float ra
     // Shapes ignore the bound texture, so they can join any batch.
     const glm::vec2 half = (max - min) * 0.5f;
     Quad(min, max, -half, half, color, borderColor, glm::vec4(half, radius, borderWidth));
+}
+
+void Canvas::Shadow(glm::vec2 min, glm::vec2 max, const glm::vec4& color, float radius, float blur)
+{
+    if (max.x <= min.x || max.y <= min.y || blur <= 0.0f) {
+        return;
+    }
+    const glm::vec2 half = (max - min) * 0.5f;
+    const glm::vec2 outer = half + blur;
+    Quad(min - blur, max + blur, -outer, outer, color, glm::vec4(0.0f), glm::vec4(half, radius, -blur));
 }
 
 void Canvas::Image(glm::vec2 min, glm::vec2 max, unsigned texture, glm::vec2 uvMin, glm::vec2 uvMax, const glm::vec4& tint)

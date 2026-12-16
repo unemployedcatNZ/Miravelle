@@ -67,16 +67,16 @@ void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec
 
         // Pulse a slot that just received something.
         const float flash = item && slot.item == m_flashItem ? std::max(0.0f, 1.0f - (time - m_flashTime) / 1.5f) : 0.0f;
-        canvas.Rect(min, max, hover && item ? kPaperLight : glm::vec4(0.8f, 0.7f, 0.52f, 1.0f), 6.0f, 1.0f + 2.0f * flash,
-            flash > 0.0f ? glm::vec4(0.95f, 0.7f, 0.15f, 0.6f + 0.4f * flash) : kInkFaded);
-        canvas.Rect(min + 2.0f, max - 2.0f, {0.0f, 0.0f, 0.0f, 0.0f}, 5.0f, 1.0f, {1.0f, 1.0f, 1.0f, 0.15f}); // inner bevel
+        canvas.Rect(min, max, hover && item ? kCardHover : kCard, 8.0f, 1.0f + 1.0f * flash,
+            flash > 0.0f ? WithAlpha(kAccent, 0.4f + 0.6f * flash) : (hover && item ? kBorderStrong : kBorder));
         if (!item) {
             continue;
         }
         DrawItemIcon(canvas, item->icon, (min + max) * 0.5f + glm::vec2(0.0f, 2.0f), kSlot * 1.05f);
         if (item->stackable && slot.count > 1) {
             const std::string count = std::to_string(slot.count);
-            canvas.TextHalo(*m_headingFont, {min.x + 4.0f, min.y + 1.0f}, count, {1.0f, 0.95f, 0.55f, 1.0f}, {0.1f, 0.05f, 0.02f, 1.0f}, 2.0f);
+            const float cw = m_smallFont->Measure(count);
+            canvas.TextHalo(*m_headingFont, {max.x - cw - 7.0f, max.y - m_headingFont->LineHeight() - 2.0f}, count, kText, {0.0f, 0.0f, 0.0f, 0.8f}, 1.5f);
         }
         if (hover) {
             hovered = item;
@@ -88,7 +88,7 @@ void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec
     // Free space along the bottom.
     const std::string free = std::to_string(bag.FreeSlots()) + " of " + std::to_string(Inventory::kSlots) + " slots free";
     const float fw = m_smallFont->Measure(free);
-    canvas.Text(*m_smallFont, {(pageMin.x + pageMax.x - fw) * 0.5f, pageMax.y - 8.0f - m_smallFont->LineHeight()}, free, kInkFaded);
+    canvas.Text(*m_smallFont, {(pageMin.x + pageMax.x - fw) * 0.5f, pageMax.y - 8.0f - m_smallFont->LineHeight()}, free, kTextFaint);
 
     // Tooltip to the left of the panel: name, then description wrapped to a narrow column.
     if (hovered) {
@@ -121,17 +121,18 @@ void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec
                         (equippable ? 6.0f : 0.0f);
         const glm::vec2 tmax(m_min.x - 10.0f, std::min(hoveredAt.y + h + 20.0f, static_cast<float>(screenHeight) - 10.0f));
         const glm::vec2 tmin = tmax - glm::vec2(width + 24.0f, h + 20.0f);
-        canvas.Rect(tmin, tmax, {0.06f, 0.05f, 0.04f, 0.94f}, 8.0f, 1.0f, kGilt);
+        canvas.Shadow(tmin, tmax, kShadow, 10.0f, 12.0f);
+        canvas.Rect(tmin, tmax, kPanelSolid, 10.0f, 1.0f, kBorderStrong);
         float y = tmin.y + 10.0f;
-        canvas.Text(*m_headingFont, {tmin.x + 12.0f, y}, title, {1.0f, 0.84f, 0.45f, 1.0f});
+        canvas.Text(*m_headingFont, {tmin.x + 12.0f, y}, title, kText);
         y += m_headingFont->LineHeight() + 6.0f;
         for (const std::string& l : lines) {
-            canvas.Text(*m_smallFont, {tmin.x + 12.0f, y}, l, {0.9f, 0.86f, 0.76f, 1.0f});
+            canvas.Text(*m_smallFont, {tmin.x + 12.0f, y}, l, kTextDim);
             y += m_smallFont->LineHeight();
         }
         if (equippable) {
             canvas.Text(*m_smallFont, {tmin.x + 12.0f, y + 6.0f}, std::string("Click to equip (") + EquipSlotName(hovered->slot) + ")",
-                {1.0f, 0.86f, 0.5f, 1.0f});
+                kAccent);
         }
     }
     canvas.End();

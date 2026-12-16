@@ -2,6 +2,8 @@
 
 #include "MiravelleClient.h"
 
+#include "ui/Theme.h"
+
 #include "player/Looks.h"
 
 #include "miravelle/shared/Log.h"
@@ -374,9 +376,9 @@ void MiravelleClient::DrawRemoteLabels(int screenWidth, int screenHeight)
         const glm::vec2 at(p.x - w * 0.5f, p.y - m_hudFont->LineHeight());
         if (!tag.empty()) {
             const glm::vec4 tagColor = character.role == game::Role::Admin ? glm::vec4(1.0f, 0.45f, 0.35f, 1.0f) : glm::vec4(0.5f, 0.95f, 0.55f, 1.0f);
-            m_canvas->TextHalo(*m_hudFont, at, tag, tagColor, {0.0f, 0.0f, 0.0f, 1.0f}, 1.4f);
+            m_canvas->TextHalo(*m_hudFont, at, tag, tagColor, {0.0f, 0.0f, 0.0f, 0.75f}, 1.6f);
         }
-        m_canvas->TextHalo(*m_hudFont, at + glm::vec2(tw, 0.0f), character.name, {0.72f, 0.86f, 1.0f, 1.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, 1.4f);
+        m_canvas->TextHalo(*m_hudFont, at + glm::vec2(tw, 0.0f), character.name, {0.72f, 0.86f, 1.0f, 1.0f}, {0.0f, 0.0f, 0.0f, 0.75f}, 1.6f);
     }
     m_canvas->End();
 }
@@ -414,11 +416,13 @@ void MiravelleClient::DrawConnectionStatus(int screenWidth, int screenHeight)
     m_canvas->Begin(screenWidth, screenHeight);
     const glm::vec2 mapMin = m_minimap->ScreenMin(screenWidth);
     const glm::vec2 mapMax = m_minimap->ScreenMax(screenWidth);
-    const float width = m_hudFont->Measure(text) + 16.0f;
-    const glm::vec2 at((mapMin.x + mapMax.x) * 0.5f - width * 0.5f, mapMax.y + 16.0f + m_hudFont->LineHeight());
+    const float width = m_hudFont->Measure(text) + 18.0f;
+    const glm::vec2 at((mapMin.x + mapMax.x) * 0.5f - width * 0.5f, mapMax.y + 22.0f + m_hudFont->LineHeight());
     const float mid = at.y + m_hudFont->LineHeight() * 0.5f;
-    m_canvas->Rect({at.x, mid - 5.0f}, {at.x + 10.0f, mid + 5.0f}, dot, 5.0f);
-    m_canvas->TextHalo(*m_hudFont, at + glm::vec2(16.0f, 0.0f), text, {0.92f, 0.9f, 0.84f, 0.9f}, {0.0f, 0.0f, 0.0f, 0.8f}, 1.2f);
+    const glm::vec2 pMin(at.x - 12.0f, at.y - 5.0f), pMax(at.x + width + 12.0f, at.y + m_hudFont->LineHeight() + 5.0f);
+    m_canvas->Rect(pMin, pMax, ui::kPanel, (pMax.y - pMin.y) * 0.5f, 1.0f, ui::kBorder);
+    m_canvas->Rect({at.x, mid - 4.0f}, {at.x + 8.0f, mid + 4.0f}, dot, 4.0f);
+    m_canvas->Text(*m_hudFont, at + glm::vec2(18.0f, 0.0f), text, ui::kTextDim);
     m_canvas->End();
 }
 

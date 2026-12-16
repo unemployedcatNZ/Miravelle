@@ -94,45 +94,44 @@ void CharacterWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, gl
     float y = pageMin.y + pad;
 
     // Name and level.
-    const float nameW = canvas.Text(*m_titleFont, {left, y}, name.empty() ? "Traveller" : name, kInk);
+    const float nameW = canvas.Text(*m_titleFont, {left, y}, name.empty() ? "Traveller" : name, kText);
     if (role != game::Role::Player) {
-        // A small badge after the name: red for Admin, green for Mod.
+        // A small pill after the name: red for Admin, green for Mod.
         const std::string badge = game::RoleName(role);
-        const glm::vec4 colour = role == game::Role::Admin ? glm::vec4(0.6f, 0.12f, 0.08f, 1.0f) : glm::vec4(0.15f, 0.42f, 0.18f, 1.0f);
-        const glm::vec2 bMin(left + nameW + 10.0f, y + 4.0f);
-        const glm::vec2 bMax = bMin + glm::vec2(m_headingFont->Measure(badge) + 14.0f, m_headingFont->LineHeight() + 4.0f);
-        canvas.Rect(bMin, bMax, colour, 5.0f, 1.0f, kGilt);
-        canvas.Text(*m_headingFont, bMin + glm::vec2(7.0f, 2.0f), badge, kPaperLight);
+        const glm::vec4 colour = role == game::Role::Admin ? kDanger : kSuccess;
+        const glm::vec2 bMin(left + nameW + 10.0f, y + 3.0f);
+        const glm::vec2 bMax = bMin + glm::vec2(m_smallFont->Measure(badge) + 16.0f, m_smallFont->LineHeight() + 4.0f);
+        canvas.Rect(bMin, bMax, WithAlpha(colour, 0.18f), (bMax.y - bMin.y) * 0.5f, 1.0f, WithAlpha(colour, 0.6f));
+        canvas.Text(*m_smallFont, bMin + glm::vec2(8.0f, 2.0f), badge, colour);
     }
     const std::string level = std::to_string(c.experience.Level());
     const float lw = m_titleFont->Measure(level);
-    canvas.Text(*m_smallFont, {right - lw - m_smallFont->Measure("Level ") - 2.0f, y + 5.0f}, "Level", kInkFaded);
-    canvas.Text(*m_titleFont, {right - lw, y}, level, kRedInk);
+    canvas.Text(*m_smallFont, {right - lw - m_smallFont->Measure("Level ") - 2.0f, y + 5.0f}, "Level", kTextFaint);
+    canvas.Text(*m_titleFont, {right - lw, y}, level, kAccent);
     y += m_titleFont->LineHeight() + 8.0f;
 
     // Experience toward the next level.
     const glm::vec2 barMin(left, y), barMax(right, y + 10.0f);
-    canvas.Rect(barMin, barMax, {0.3f, 0.2f, 0.1f, 0.35f}, 5.0f);
-    const float f = std::clamp(c.experience.Progress(), 0.0f, 1.0f);
-    if (f > 0.0f) canvas.Rect(barMin, {barMin.x + std::max(10.0f, (barMax.x - barMin.x) * f), barMax.y}, kGold, 5.0f);
+    ProgressBar(canvas, barMin, barMax - glm::vec2(0.0f, 4.0f), c.experience.Progress());
     y += 14.0f;
     const std::string xp = c.experience.IsMaxLevel()
         ? std::format("{} XP  \xC2\xB7  the highest level", c.experience.Total())
         : std::format("{} / {} XP to level {}", c.experience.IntoLevel(), c.experience.LevelSize(), c.experience.Level() + 1);
-    canvas.Text(*m_smallFont, {left, y}, xp, kInkFaded);
+    canvas.Text(*m_smallFont, {left, y}, xp, kTextDim);
     y += m_smallFont->LineHeight() + 4.0f;
-    canvas.Text(*m_smallFont, {left, y}, std::format("{} XP earned in all", c.experience.Total()), kInkFaded);
+    canvas.Text(*m_smallFont, {left, y}, std::format("{} XP earned in all", c.experience.Total()), kTextFaint);
     y += m_smallFont->LineHeight() + 12.0f;
 
     const auto section = [&](const std::string& title) {
-        canvas.Text(*m_headingFont, {left, y}, title, kRedInk);
-        y += m_headingFont->LineHeight() + 4.0f;
-        canvas.Rect({left, y}, {right, y + 1.0f}, kInkFaint);
-        y += 10.0f;
+        canvas.Text(*m_smallFont, {left, y}, title, kTextFaint);
+        const float lx = left + m_smallFont->Measure(title) + 10.0f;
+        const float ly = y + m_smallFont->LineHeight() * 0.55f;
+        canvas.Rect({lx, ly}, {right, ly + 1.0f}, kDivider);
+        y += m_smallFont->LineHeight() + 10.0f;
     };
 
     // Equipment: slots in two columns either side of a figure.
-    section("Equipment");
+    section("EQUIPMENT");
     const float rowStep = kSlot + m_smallFont->LineHeight() + 6.0f;
     const float figureX = (left + right) * 0.5f;
     {
@@ -140,7 +139,7 @@ void CharacterWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, gl
         m_portraitMin = glm::vec2(left + kSlot + 10.0f, y);
         m_portraitMax = glm::vec2(right - kSlot - 10.0f, y + 4.0f * rowStep - 8.0f);
         m_portraitSize = glm::ivec2(m_portraitMax - m_portraitMin);
-        canvas.Rect(m_portraitMin - 1.0f, m_portraitMax + 1.0f, {0.0f, 0.0f, 0.0f, 0.0f}, 8.0f, 1.0f, kInkFaded);
+        canvas.Rect(m_portraitMin - 1.0f, m_portraitMax + 1.0f, {0.0f, 0.0f, 0.0f, 0.25f}, 10.0f, 1.0f, kBorder);
         if (portrait) {
             canvas.Image(m_portraitMin, m_portraitMax, portrait, {0.0f, 1.0f}, {1.0f, 0.0f});
         }
@@ -148,7 +147,7 @@ void CharacterWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, gl
         if (hover || m_dragging) {
             const std::string turn = "Drag to turn";
             const float tw = m_smallFont->Measure(turn);
-            canvas.Text(*m_smallFont, {figureX - tw * 0.5f, m_portraitMax.y - m_smallFont->LineHeight() - 4.0f}, turn, kInkFaded);
+            canvas.Text(*m_smallFont, {figureX - tw * 0.5f, m_portraitMax.y - m_smallFont->LineHeight() - 4.0f}, turn, kTextDim);
         }
     }
     const ItemDef* hovered = nullptr;
@@ -161,14 +160,13 @@ void CharacterWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, gl
         const std::string& id = c.gear.In(slot);
         const ItemDef* item = id.empty() ? nullptr : FindItem(id);
         const bool hover = item && Inside(mouse, min, max);
-        canvas.Rect(min, max, hover ? kPaperLight : glm::vec4(0.8f, 0.7f, 0.52f, 1.0f), 6.0f, 1.0f, item ? kInk : kInkFaded);
-        canvas.Rect(min + 2.0f, max - 2.0f, {0.0f, 0.0f, 0.0f, 0.0f}, 5.0f, 1.0f, {1.0f, 1.0f, 1.0f, 0.15f});
+        canvas.Rect(min, max, hover ? kCardHover : kCard, 8.0f, 1.0f, item ? (hover ? kBorderStrong : WithAlpha(kAccent, 0.45f)) : kBorder);
         if (item) {
             DrawItemIcon(canvas, item->icon, (min + max) * 0.5f + glm::vec2(0.0f, 2.0f), kSlot * 1.05f);
         }
         const std::string label = EquipSlotName(slot);
         const float labelW = m_smallFont->Measure(label);
-        canvas.Text(*m_smallFont, {(min.x + max.x - labelW) * 0.5f, max.y + 2.0f}, label, item ? kInk : kInkFaded);
+        canvas.Text(*m_smallFont, {(min.x + max.x - labelW) * 0.5f, max.y + 2.0f}, label, item ? kTextDim : kTextFaint);
         m_slotRects[static_cast<std::size_t>(i)] = {min.x, min.y, max.x, max.y};
         m_filled[static_cast<std::size_t>(i)] = item != nullptr;
         if (hover) {
@@ -179,23 +177,23 @@ void CharacterWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, gl
     y += 4.0f * rowStep + 4.0f;
 
     // Skills, briefly (the Skills window has the detail).
-    section("Skills");
+    section("SKILLS");
     int shown = 0;
     for (const Skill& skill : c.skills.All()) {
         if (!skill.unlocked) continue;
         ++shown;
-        canvas.Text(*m_bodyFont, {left, y}, skill.name, kInk);
+        canvas.Text(*m_bodyFont, {left, y}, skill.name, kText);
         const std::string lv = std::format("Level {}", skill.xp.Level());
-        canvas.Text(*m_bodyFont, {right - m_bodyFont->Measure(lv), y}, lv, kInk);
+        canvas.Text(*m_bodyFont, {right - m_bodyFont->Measure(lv), y}, lv, kTextDim);
         y += m_bodyFont->LineHeight() + 2.0f;
     }
     if (shown == 0) {
-        canvas.Text(*m_smallFont, {left, y}, "None yet.", kInkFaded);
+        canvas.Text(*m_smallFont, {left, y}, "None yet.", kTextFaint);
     }
 
     const std::string hint = "Click your gear to put it in your Bag.";
     const float hw = m_smallFont->Measure(hint);
-    canvas.Text(*m_smallFont, {(pageMin.x + pageMax.x - hw) * 0.5f, pageMax.y - 8.0f - m_smallFont->LineHeight()}, hint, kInkFaded);
+    canvas.Text(*m_smallFont, {(pageMin.x + pageMax.x - hw) * 0.5f, pageMax.y - 8.0f - m_smallFont->LineHeight()}, hint, kTextFaint);
 
     // Tooltip to the left of the panel.
     if (hovered) {
@@ -224,16 +222,17 @@ void CharacterWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, gl
         const float h = m_headingFont->LineHeight() + 12.0f + static_cast<float>(lines.size() + 1) * m_smallFont->LineHeight();
         const glm::vec2 tmax(m_min.x - 10.0f, std::min(hoveredAt.y + h + 20.0f, static_cast<float>(screenHeight) - 10.0f));
         const glm::vec2 tmin = tmax - glm::vec2(width + 24.0f, h + 20.0f);
-        canvas.Rect(tmin, tmax, {0.06f, 0.05f, 0.04f, 0.94f}, 8.0f, 1.0f, kGilt);
+        canvas.Shadow(tmin, tmax, kShadow, 10.0f, 12.0f);
+        canvas.Rect(tmin, tmax, kPanelSolid, 10.0f, 1.0f, kBorderStrong);
         float ty = tmin.y + 10.0f;
-        canvas.Text(*m_headingFont, {tmin.x + 12.0f, ty}, hovered->name, {1.0f, 0.84f, 0.45f, 1.0f});
+        canvas.Text(*m_headingFont, {tmin.x + 12.0f, ty}, hovered->name, kText);
         ty += m_headingFont->LineHeight() + 6.0f;
         for (const std::string& l : lines) {
-            canvas.Text(*m_smallFont, {tmin.x + 12.0f, ty}, l, {0.9f, 0.86f, 0.76f, 1.0f});
+            canvas.Text(*m_smallFont, {tmin.x + 12.0f, ty}, l, kTextDim);
             ty += m_smallFont->LineHeight();
         }
         ty += 6.0f;
-        canvas.Text(*m_smallFont, {tmin.x + 12.0f, ty}, action, {1.0f, 0.86f, 0.5f, 1.0f});
+        canvas.Text(*m_smallFont, {tmin.x + 12.0f, ty}, action, kAccent);
     }
     canvas.End();
 }

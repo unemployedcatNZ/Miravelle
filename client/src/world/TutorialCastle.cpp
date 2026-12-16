@@ -532,16 +532,18 @@ void BuildNature(PropBuilder& b, const std::vector<Clearing>& clearings)
 
 SceneLighting MakeLighting()
 {
-    // Late evening after the battle: a low, smoky sun in the west and a heavy haze.
+    // Late evening after the battle: a low, smoky sun in the west, painted warm, with cool violet in the shadows
+    // and a deep blue sky overhead.
     SceneLighting l;
     l.sunDirection = glm::normalize(glm::vec3(-0.85f, 0.22f, 0.25f));
-    l.sunColor = glm::vec3(1.25f, 0.62f, 0.32f);
-    l.skyAmbient = glm::vec3(0.13f, 0.12f, 0.15f);
-    l.groundAmbient = glm::vec3(0.05f, 0.04f, 0.035f);
-    l.skyZenith = glm::vec3(0.035f, 0.04f, 0.065f);
-    l.skyHorizon = glm::vec3(0.30f, 0.20f, 0.15f);
-    l.fogDensity = 0.0065f;
-    l.exposure = 0.95f;
+    l.sunColor = glm::vec3(1.5f, 0.76f, 0.38f);
+    l.skyAmbient = glm::vec3(0.25f, 0.24f, 0.40f);
+    l.groundAmbient = glm::vec3(0.13f, 0.08f, 0.05f);
+    l.skyZenith = glm::vec3(0.07f, 0.09f, 0.21f);
+    l.skyHorizon = glm::vec3(0.52f, 0.30f, 0.19f);
+    l.fogDensity = 0.0042f;
+    l.exposure = 1.0f;
+    l.grade.saturation = 1.2f;
     l.shadowCenter = glm::vec3(0.0f);
     l.shadowExtent = 70.0f;
     return l;
