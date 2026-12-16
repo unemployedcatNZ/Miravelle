@@ -1,0 +1,130 @@
+#pragma once
+
+// Game content that designers write as data files rather than code: quests, and what NPCs say.
+//
+//   assets/data/quests/<id>.json   one quest each
+//   assets/data/npcs/<id>.json     an NPC's everyday lines (what they say when no quest needs them)
+//
+// Files are checked strictly when they're loaded: an unknown field, NPC, item, skill or quest is reported with the
+// file and field it's in, and a set of files with any problem is not used at all. The world server refuses to start
+// on a problem; a reload that finds one keeps the content it already had. See docs/QUESTS.md for the format.
+
+#include "miravelle/shared/game/Quest.h"
+
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace mv::game {
+
+// A test on the character: "quest X is complete", and so on. All of a list must hold.
+// (Decisions and reputation will be further kinds of condition.)
+struct Condition {
+    enum class Is : std::uint8_t { NotStarted, Active, Complete, Started, NotComplete };
+    std::string quest;
+    Is is = Is::Complete;
+};
+
+// Something that happens: on accepting or completing a quest.
+struct Action {
+    enum class Do : std::uint8_t { GiveItem, TakeItem, UnlockSkill };
+    Do what = Do::GiveItem;
+    std::string item;
+    int count = 1;       // TakeItem: 0 means all of them
+    std::string skill;
+    std::string message; // shown to the player (may be empty)
+    std::string messageMany; // TakeItem: used instead when more than one is taken; {count} is replaced
+};
+
+struct ObjectiveDef {
+    enum class Type : std::uint8_t {
+        TurnIn,   // done when the quest is handed in
+        HaveItem, // done while carrying `count` of `item`
+    };
+    Type type = Type::TurnIn;
+    std::string text;
+    std::string item;
+    int count = 1;
+};
+
+struct ItemReward {
+    std::string item;
+    int count = 1;
+};
+
+struct QuestDef {
+    std::string id;
+    std::string title;
+    std::string location;
+    std::string giver;  // NPC id
+    std::string turnIn; // NPC id (the giver unless the file says otherwise)
+    std::vector<std::string> requiresQuests; // complete before it's offered
+    int requiresLevel = 1;
+    std::string description;
+    std::string completedText;
+    std::vector<ObjectiveDef> objectives;
+    std::vector<Action> onAccept;
+    std::vector<Action> onComplete;
+    std::int64_t xpReward = 0;
+    std::vector<ItemReward> itemRewards;
+    // Dialogue pages. Each is a plain line today; choices will come with Decisions.
+    std::vector<std::string> offer;    // the giver, while it's on offer; hearing it out accepts the quest
+    std::vector<std::string> active;   // the giver, while it's under way
+    std::vector<std::string> turnInPages; // the turn-in NPC, once every other objective is done; hearing it out completes it
+    std::vector<std::string> complete; // the giver, afterwards (unless one of their everyday lines applies)
+};
+
+struct NpcLine {
+    std::vector<Condition> when; // empty: always
+    std::vector<std::string> pages;
+};
+
+struct NpcDialogue {
+    std::string id;
+    std::vector<NpcLine> lines; // the first whose conditions hold is used
+};
+
+struct Content {
+    std::vector<QuestDef> quests; // in file name order
+    std::vector<NpcDialogue> npcs;
+
+    const QuestDef* FindQuest(const std::string& id) const;
+    const NpcDialogue* FindNpc(const std::string& id) const;
+};
+
+// Parses and checks one file's text. Problems are added to `errors` as "<file>: <field>: <what's wrong>".
+bool ParseQuest(const std::string& text, const std::string& file, QuestDef& out, std::vector<std::string>& errors);
+bool ParseNpc(const std::string& text, const std::string& file, NpcDialogue& out, std::vector<std::string>& errors);
+// Checks across files: quests and NPCs that refer to each other exist, ids are unique, and so on.
+void CheckContent(const Content& content, std::vector<std::string>& errors);
+
+// Loads every file under `directory` (quests/ and npcs/). On success it becomes the content the game uses.
+// On any problem nothing changes and the problems are listed in `errors`.
+bool LoadContent(const std::filesystem::path& directory, std::vector<std::string>& errors);
+// Uses this content directly (tests).
+void SetContent(Content content);
+// The content in use. Empty until LoadContent succeeds.
+const Content& GetContent();
+// Changes each time new content is put in use.
+std::uint32_t ContentVersion();
+
+// Notices when files under a content directory change (for reloading while developing).
+class ContentWatcher {
+public:
+    explicit ContentWatcher(std::filesystem::path directory);
+    // True when files were added, removed or changed since the last call (or construction).
+    bool Changed();
+    const std::filesystem::path& Directory() const { return m_directory; }
+
+private:
+    std::uint64_t Signature() const;
+    std::filesystem::path m_directory;
+    std::uint64_t m_signature = 0;
+};
+
+// Brings a character's quest log in line with the content: adds new quests, updates the words of known ones and
+// drops ones that no longer exist, keeping each quest's progress.
+void RefreshQuests(QuestLog& log);
+
+} // namespace mv::game

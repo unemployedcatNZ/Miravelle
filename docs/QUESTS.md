@@ -1,0 +1,140 @@
+# Writing quests
+
+Quests and what NPCs say live in data files, not in code. Changing a quest's words, objectives or rewards needs no
+programming, and adding a new quest only needs code if it uses something the format can't express yet.
+
+```
+assets/data/quests/<id>.json   one quest per file
+assets/data/npcs/<id>.json     an NPC's everyday lines
+```
+
+The file name must match the `id` inside it, for example `logs_for_carla.json` holds `"id": "logs_for_carla"`.
+
+## Trying out a change
+
+Start the game as usual (`MiravelleLogin`, `MiravelleServer --dev`, then `Miravelle`). On your own machine, both the
+server and the game read the files in `assets/data` directly, and **reload them within a second of you saving**.
+The game shows "Quests reloaded." when it picks up a change.
+
+If a file has a mistake, nothing breaks: the old quests stay in use, the game shows "The quest files have a problem",
+and the log says exactly what and where, for example:
+
+```
+quests/logs_for_carla.json: tilte: isn't a field here (expected one of: id, title, ...)
+quests/logs_for_carla.json: title: is missing
+```
+
+The world server won't start at all with a mistake in the files, so a broken quest never reaches players. The
+automated tests also load every file.
+
+## A quest
+
+```json
+{
+    "id": "logs_for_carla",
+    "title": "Logs for Carla",
+    "location": "Abandoned Village",
+    "giver": "carla",
+    "turnIn": "carla",
+
+    "requires": { "quests": ["report_for_duty"], "level": 1 },
+
+    "description": "Shown in the Quest Log while it's under way.",
+    "completedText": "Shown in the Quest Log once it's done.",
+
+    "objectives": [
+        { "type": "have_item", "text": "Cut down a tree with your Stone Axe.", "item": "logs", "count": 1 },
+        { "type": "turn_in", "text": "Bring the logs to Carla the Maid." }
+    ],
+
+    "onAccept": [
+        { "do": "give_item", "item": "stone_axe", "count": 1, "message": "Carla hands you a Stone Axe." },
+        { "do": "unlock_skill", "skill": "lumbering" }
+    ],
+    "onComplete": [
+        { "do": "take_item", "item": "logs", "count": "all", "message": "You give Carla the logs.", "messageMany": "You give Carla {count} logs." }
+    ],
+
+    "rewards": { "xp": 150, "items": [{ "item": "stone_axe", "count": 1 }] },
+
+    "dialogue": {
+        "offer":    ["Page one.", "Page two."],
+        "active":   ["What the giver says while you're working on it."],
+        "turnIn":   ["What the turn-in NPC says when you hand it in."],
+        "complete": ["What the giver says afterwards."]
+    }
+}
+```
+
+| Field | Needed | Meaning |
+|---|---|---|
+| `id` | yes | A unique name in lower case with underscores. Saved characters refer to it, so don't change it once players have the quest. |
+| `title`, `location` | yes | Shown in the Quest Log and tracker. |
+| `giver` | yes | The NPC who offers it (see the NPC ids below). |
+| `turnIn` | no | The NPC you hand it in to. Leave it out to hand it back to the giver. |
+| `requires` | no | `quests`: ones that must be complete first. `level`: the lowest character level. |
+| `description`, `completedText` | yes | The Quest Log's story, before and after. Written as the player's own notes. |
+| `objectives` | yes | The steps, in order. The tracker shows the first one not yet done. |
+| `onAccept`, `onComplete` | no | Actions that happen when the quest is accepted or handed in. |
+| `rewards` | no | `xp`, and `items` given on completion. |
+| `dialogue` | yes | Each line in a list is one page of the dialogue box. `offer` and `turnIn` are needed; `active` and `complete` are optional. |
+
+### Objectives
+
+| `type` | Done when | Extra fields |
+|---|---|---|
+| `turn_in` | the quest is handed in | |
+| `have_item` | you're carrying enough of the item (it un-ticks if you drop them) | `item`, `count` (default 1) |
+
+A quest can be handed in once every objective except `turn_in` is done. More types (going somewhere, defeating
+enemies, talking to someone on the way) will be added as the game needs them.
+
+### Actions
+
+| `do` | Fields |
+|---|---|
+| `give_item` | `item`, `count` (default 1), `message` (optional) |
+| `take_item` | `item`, `count` (a number, or `"all"`), `message`, and `messageMany` for when more than one is taken (`{count}` becomes the number) |
+| `unlock_skill` | `skill`, `message` (optional) |
+
+### Who says what
+
+When the player talks to an NPC, the first of these that applies is used:
+
+1. A quest they can **hand in** to this NPC: its `turnIn` lines. Hearing them out completes the quest.
+2. A quest this NPC can **offer** them: its `offer` lines. Hearing them out accepts it, and the NPC shows `!` until then.
+3. A quest of this NPC's that's **under way**: its `active` lines.
+4. The NPC's **everyday lines** (below).
+5. The most recent quest done for this NPC: its `complete` lines.
+
+An NPC shows `?` while a quest can be handed in to them.
+
+## An NPC's everyday lines
+
+What someone says when no quest needs them. The first entry whose `when` conditions all hold is used; an entry with
+no `when` always applies, so put it last.
+
+```json
+{
+    "id": "kylia",
+    "lines": [
+        { "when": [{ "quest": "logs_for_carla", "is": "complete" }], "pages": ["Carla says you swing an axe well enough."] },
+        { "pages": ["I have no time for strangers."] }
+    ]
+}
+```
+
+`is` can be `not_started`, `active`, `complete`, `started` (active or complete) or `not_complete`.
+
+## Ids you can use
+
+| NPCs | Items | Skills |
+|---|---|---|
+| `kyron`, `kylia`, `carla` | `logs`, `stone_axe` | `lumbering` |
+
+NPCs, their names and where they stand are still set in code, as are items and skills; these will move into data too.
+
+## Coming later
+
+Dialogue choices, recording what the player decided, and reputation (section 4.6 of FEATURES.md) will add new kinds
+of `when` conditions and actions, and pages that offer choices. Existing files will keep working.

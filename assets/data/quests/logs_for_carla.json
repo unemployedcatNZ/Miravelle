@@ -1,0 +1,45 @@
+{
+    "id": "logs_for_carla",
+    "title": "Logs for Carla",
+    "location": "Abandoned Village",
+    "giver": "carla",
+
+    "requires": { "quests": ["report_for_duty"] },
+
+    "description": "Carla, a maid who stayed behind when the village emptied, keeps the fires going for the garrison. She gave me a stone axe and asked me to cut down a tree and bring her the logs.",
+    "completedText": "I felled my first tree and brought the logs to Carla. She told me to keep the axe; I'll need it.",
+
+    "objectives": [
+        { "type": "have_item", "text": "Cut down a tree with your Stone Axe.", "item": "logs", "count": 1 },
+        { "type": "turn_in", "text": "Bring the logs to Carla the Maid." }
+    ],
+
+    "onAccept": [
+        { "do": "give_item", "item": "stone_axe", "count": 1, "message": "Carla hands you a Stone Axe." },
+        { "do": "unlock_skill", "skill": "lumbering" }
+    ],
+    "onComplete": [
+        { "do": "take_item", "item": "logs", "count": "all", "message": "You give Carla the logs.", "messageMany": "You give Carla {count} logs." }
+    ],
+
+    "rewards": { "xp": 150 },
+
+    "dialogue": {
+        "offer": [
+            "The lieutenant sent you? Bless her. I'm Carla. I kept house for the families here, before the siege came and they all fled.",
+            "Somebody has to keep the fires going for the soldiers, and every woodpile in the village is burned or buried.",
+            "Here, take this. It's only a stone axe, but it'll bite. There are good trees just past the houses, on the castle side of the village.",
+            "Take it in hand first (open your Bag and click it), then cut one down and bring me the logs. And mind your fingers, dear."
+        ],
+        "active": [
+            "The trees are just past the houses, on the castle side of the village. Click on one to start chopping, then bring me the logs."
+        ],
+        "turnIn": [
+            "Oh, lovely! Those will keep the fires burning a good while.",
+            "You've a knack for it. Keep that axe, you'll want it again before long."
+        ],
+        "complete": [
+            "Thank you again, dear. Those logs are already crackling away."
+        ]
+    }
+}

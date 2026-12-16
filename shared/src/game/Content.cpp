@@ -1,0 +1,525 @@
+#include "miravelle/shared/game/Content.h"
+
+#include "miravelle/shared/game/Game.h"
+#include "miravelle/shared/game/Inventory.h"
+#include "miravelle/shared/game/Skills.h"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <fstream>
+#include <initializer_list>
+#include <set>
+#include <sstream>
+#include <system_error>
+
+namespace mv::game {
+
+using nlohmann::json;
+
+namespace {
+
+// Reads fields from one JSON object, noting every problem against the file and the field's path.
+class Reader {
+public:
+    Reader(const std::string& file, std::vector<std::string>& errors)
+        : m_file(file), m_errors(errors)
+    {
+    }
+
+    void Error(const std::string& path, const std::string& what) { m_errors.push_back(m_file + ": " + (path.empty() ? "" : path + ": ") + what); }
+    bool Ok() const { return m_count == m_errors.size(); }
+    void Begin() { m_count = m_errors.size(); }
+
+    // Every field in `o` must be one of `known` (catches spelling mistakes, which would otherwise be silently ignored).
+    bool Object(const json& o, const std::string& path, std::initializer_list<const char*> known)
+    {
+        if (!o.is_object()) {
+            Error(path, "should be an object { ... }");
+            return false;
+        }
+        for (auto it = o.begin(); it != o.end(); ++it) {
+            if (std::none_of(known.begin(), known.end(), [&](const char* k) { return it.key() == k; })) {
+                std::string list;
+                for (const char* k : known) list += (list.empty() ? "" : ", ") + std::string(k);
+                Error(Join(path, it.key()), "isn't a field here (expected one of: " + list + ")");
+            }
+        }
+        return true;
+    }
+
+    std::string String(const json& o, const std::string& path, const char* key, bool required)
+    {
+        if (!o.contains(key)) {
+            if (required) Error(Join(path, key), "is missing");
+            return {};
+        }
+        const json& v = o[key];
+        if (!v.is_string()) {
+            Error(Join(path, key), "should be text in quotes");
+            return {};
+        }
+        std::string s = v.get<std::string>();
+        if (required && s.empty()) Error(Join(path, key), "is empty");
+        return s;
+    }
+
+    std::int64_t Number(const json& o, const std::string& path, const char* key, std::int64_t fallback, std::int64_t min, std::int64_t max)
+    {
+        if (!o.contains(key)) return fallback;
+        const json& v = o[key];
+        if (!v.is_number_integer()) {
+            Error(Join(path, key), "should be a whole number");
+            return fallback;
+        }
+        const auto n = v.get<std::int64_t>();
+        if (n < min || n > max) {
+            Error(Join(path, key), "should be between " + std::to_string(min) + " and " + std::to_string(max));
+            return fallback;
+        }
+        return n;
+    }
+
+    std::vector<std::string> Strings(const json& o, const std::string& path, const char* key, bool required)
+    {
+        std::vector<std::string> out;
+        if (!o.contains(key)) {
+            if (required) Error(Join(path, key), "is missing");
+            return out;
+        }
+        const json& v = o[key];
+        if (!v.is_array()) {
+            Error(Join(path, key), "should be a list [ ... ]");
+            return out;
+        }
+        for (std::size_t i = 0; i < v.size(); ++i) {
+            if (!v[i].is_string() || v[i].get<std::string>().empty()) {
+                Error(Join(path, key) + "[" + std::to_string(i) + "]", "should be text in quotes");
+                continue;
+            }
+            out.push_back(v[i].get<std::string>());
+        }
+        if (required && out.empty() && Ok()) Error(Join(path, key), "needs at least one entry");
+        return out;
+    }
+
+    static std::string Join(const std::string& path, const std::string& key) { return path.empty() ? key : path + "." + key; }
+
+private:
+    std::string m_file;
+    std::vector<std::string>& m_errors;
+    std::size_t m_count = 0;
+};
+
+bool Parse(const std::string& text, Reader& r, json& out)
+{
+    try {
+        out = json::parse(text, nullptr, true, /*ignore_comments=*/true);
+        return true;
+    } catch (const json::parse_error& e) {
+        // nlohmann reports a byte offset; turn it into a line and column.
+        const std::size_t at = std::min<std::size_t>(e.byte > 0 ? e.byte - 1 : 0, text.size());
+        const auto line = 1 + std::count(text.begin(), text.begin() + static_cast<std::ptrdiff_t>(at), '\n');
+        const std::size_t lineStart = text.rfind('\n', at > 0 ? at - 1 : 0);
+        const std::size_t column = lineStart == std::string::npos ? at + 1 : at - lineStart;
+        r.Error("", "isn't valid JSON near line " + std::to_string(line) + ", column " + std::to_string(column) +
+                        " (check for a missing comma, quote or bracket)");
+        return false;
+    }
+}
+
+std::vector<Condition> ParseConditions(Reader& r, const json& o, const std::string& path)
+{
+    std::vector<Condition> out;
+    if (!o.contains("when")) return out;
+    const json& list = o["when"];
+    if (!list.is_array()) {
+        r.Error(Reader::Join(path, "when"), "should be a list [ ... ]");
+        return out;
+    }
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        const std::string p = Reader::Join(path, "when") + "[" + std::to_string(i) + "]";
+        if (!r.Object(list[i], p, {"quest", "is"})) continue;
+        Condition c;
+        c.quest = r.String(list[i], p, "quest", true);
+        const std::string is = r.String(list[i], p, "is", true);
+        if (is == "not_started") c.is = Condition::Is::NotStarted;
+        else if (is == "active") c.is = Condition::Is::Active;
+        else if (is == "complete") c.is = Condition::Is::Complete;
+        else if (is == "started") c.is = Condition::Is::Started;
+        else if (is == "not_complete") c.is = Condition::Is::NotComplete;
+        else if (!is.empty()) r.Error(p + ".is", "\"" + is + "\" isn't a stage (use not_started, active, complete, started or not_complete)");
+        out.push_back(std::move(c));
+    }
+    return out;
+}
+
+std::vector<Action> ParseActions(Reader& r, const json& o, const std::string& key)
+{
+    std::vector<Action> out;
+    if (!o.contains(key)) return out;
+    const json& list = o[key];
+    if (!list.is_array()) {
+        r.Error(key, "should be a list [ ... ]");
+        return out;
+    }
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        const std::string p = key + "[" + std::to_string(i) + "]";
+        const json& a = list[i];
+        if (!a.is_object()) {
+            r.Error(p, "should be an object { ... }");
+            continue;
+        }
+        Action action;
+        const std::string what = r.String(a, p, "do", true);
+        if (what == "give_item") {
+            r.Object(a, p, {"do", "item", "count", "message"});
+            action.what = Action::Do::GiveItem;
+            action.item = r.String(a, p, "item", true);
+            action.count = static_cast<int>(r.Number(a, p, "count", 1, 1, 1000));
+        } else if (what == "take_item") {
+            r.Object(a, p, {"do", "item", "count", "message", "messageMany"});
+            action.what = Action::Do::TakeItem;
+            action.item = r.String(a, p, "item", true);
+            if (a.contains("count") && a["count"].is_string()) {
+                if (a["count"].get<std::string>() == "all") action.count = 0;
+                else r.Error(p + ".count", "should be a whole number or \"all\"");
+            } else {
+                action.count = static_cast<int>(r.Number(a, p, "count", 1, 1, 1000));
+            }
+            action.messageMany = r.String(a, p, "messageMany", false);
+        } else if (what == "unlock_skill") {
+            r.Object(a, p, {"do", "skill", "message"});
+            action.what = Action::Do::UnlockSkill;
+            action.skill = r.String(a, p, "skill", true);
+        } else if (!what.empty()) {
+            r.Error(p + ".do", "\"" + what + "\" isn't an action (use give_item, take_item or unlock_skill)");
+            continue;
+        }
+        action.message = r.String(a, p, "message", false);
+        out.push_back(std::move(action));
+    }
+    return out;
+}
+
+std::string ReadFile(const std::filesystem::path& path)
+{
+    std::ifstream in(path, std::ios::binary);
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
+
+std::vector<std::filesystem::path> JsonFiles(const std::filesystem::path& dir)
+{
+    std::vector<std::filesystem::path> files;
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+        if (entry.is_regular_file() && entry.path().extension() == ".json") files.push_back(entry.path());
+    }
+    std::sort(files.begin(), files.end());
+    return files;
+}
+
+Content& Current()
+{
+    static Content content;
+    return content;
+}
+
+std::uint32_t& Version()
+{
+    static std::uint32_t version = 0;
+    return version;
+}
+
+} // namespace
+
+const QuestDef* Content::FindQuest(const std::string& id) const
+{
+    for (const QuestDef& q : quests) {
+        if (q.id == id) return &q;
+    }
+    return nullptr;
+}
+
+const NpcDialogue* Content::FindNpc(const std::string& id) const
+{
+    for (const NpcDialogue& n : npcs) {
+        if (n.id == id) return &n;
+    }
+    return nullptr;
+}
+
+bool ParseQuest(const std::string& text, const std::string& file, QuestDef& q, std::vector<std::string>& errors)
+{
+    Reader r(file, errors);
+    r.Begin();
+    json o;
+    if (!Parse(text, r, o)) return false;
+    if (!r.Object(o, "", {"id", "title", "location", "giver", "turnIn", "requires", "description", "completedText", "objectives", "onAccept",
+                         "onComplete", "rewards", "dialogue"})) {
+        return false;
+    }
+    q = {};
+    q.id = r.String(o, "", "id", true);
+    q.title = r.String(o, "", "title", true);
+    q.location = r.String(o, "", "location", true);
+    q.giver = r.String(o, "", "giver", true);
+    q.turnIn = r.String(o, "", "turnIn", false);
+    if (q.turnIn.empty()) q.turnIn = q.giver;
+    q.description = r.String(o, "", "description", true);
+    q.completedText = r.String(o, "", "completedText", true);
+
+    if (o.contains("requires") && r.Object(o["requires"], "requires", {"quests", "level"})) {
+        q.requiresQuests = r.Strings(o["requires"], "requires", "quests", false);
+        q.requiresLevel = static_cast<int>(r.Number(o["requires"], "requires", "level", 1, 1, 1000));
+    }
+
+    if (!o.contains("objectives") || !o["objectives"].is_array() || o["objectives"].empty()) {
+        r.Error("objectives", "needs a list of at least one objective");
+    } else {
+        const json& list = o["objectives"];
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            const std::string p = "objectives[" + std::to_string(i) + "]";
+            const json& j = list[i];
+            if (!j.is_object()) {
+                r.Error(p, "should be an object { ... }");
+                continue;
+            }
+            ObjectiveDef obj;
+            const std::string type = r.String(j, p, "type", true);
+            obj.text = r.String(j, p, "text", true);
+            if (type == "turn_in") {
+                r.Object(j, p, {"type", "text"});
+                obj.type = ObjectiveDef::Type::TurnIn;
+            } else if (type == "have_item") {
+                r.Object(j, p, {"type", "text", "item", "count"});
+                obj.type = ObjectiveDef::Type::HaveItem;
+                obj.item = r.String(j, p, "item", true);
+                obj.count = static_cast<int>(r.Number(j, p, "count", 1, 1, 1000));
+            } else if (!type.empty()) {
+                r.Error(p + ".type", "\"" + type + "\" isn't an objective type (use turn_in or have_item)");
+            }
+            q.objectives.push_back(std::move(obj));
+        }
+        if (q.objectives.size() > 32) r.Error("objectives", "has more than 32 objectives");
+    }
+
+    q.onAccept = ParseActions(r, o, "onAccept");
+    q.onComplete = ParseActions(r, o, "onComplete");
+
+    if (o.contains("rewards") && r.Object(o["rewards"], "rewards", {"xp", "items"})) {
+        const json& rw = o["rewards"];
+        q.xpReward = r.Number(rw, "rewards", "xp", 0, 0, 100'000'000);
+        if (rw.contains("items")) {
+            if (!rw["items"].is_array()) {
+                r.Error("rewards.items", "should be a list [ ... ]");
+            } else {
+                for (std::size_t i = 0; i < rw["items"].size(); ++i) {
+                    const std::string p = "rewards.items[" + std::to_string(i) + "]";
+                    const json& j = rw["items"][i];
+                    if (!r.Object(j, p, {"item", "count"})) continue;
+                    q.itemRewards.push_back({r.String(j, p, "item", true), static_cast<int>(r.Number(j, p, "count", 1, 1, 1000))});
+                }
+            }
+        }
+    }
+
+    if (!o.contains("dialogue")) {
+        r.Error("dialogue", "is missing");
+    } else if (r.Object(o["dialogue"], "dialogue", {"offer", "active", "turnIn", "complete"})) {
+        const json& d = o["dialogue"];
+        q.offer = r.Strings(d, "dialogue", "offer", true);
+        q.active = r.Strings(d, "dialogue", "active", false);
+        q.turnInPages = r.Strings(d, "dialogue", "turnIn", true);
+        q.complete = r.Strings(d, "dialogue", "complete", false);
+    }
+    return r.Ok();
+}
+
+bool ParseNpc(const std::string& text, const std::string& file, NpcDialogue& n, std::vector<std::string>& errors)
+{
+    Reader r(file, errors);
+    r.Begin();
+    json o;
+    if (!Parse(text, r, o)) return false;
+    if (!r.Object(o, "", {"id", "lines"})) return false;
+    n = {};
+    n.id = r.String(o, "", "id", true);
+    if (o.contains("lines")) {
+        if (!o["lines"].is_array()) {
+            r.Error("lines", "should be a list [ ... ]");
+        } else {
+            for (std::size_t i = 0; i < o["lines"].size(); ++i) {
+                const std::string p = "lines[" + std::to_string(i) + "]";
+                const json& j = o["lines"][i];
+                if (!r.Object(j, p, {"when", "pages"})) continue;
+                NpcLine line;
+                line.when = ParseConditions(r, j, p);
+                line.pages = r.Strings(j, p, "pages", true);
+                n.lines.push_back(std::move(line));
+            }
+        }
+    }
+    return r.Ok();
+}
+
+void CheckContent(const Content& content, std::vector<std::string>& errors)
+{
+    const SkillBook skills;
+    const auto npcKnown = [](const std::string& id) { return id.empty() || FindNpc(id) != nullptr; };
+    const auto itemKnown = [](const std::string& id) { return id.empty() || FindItem(id) != nullptr; };
+
+    std::set<std::string> ids;
+    for (const QuestDef& q : content.quests) {
+        const std::string file = "quests/" + q.id + ".json";
+        const auto error = [&](const std::string& field, const std::string& what) { errors.push_back(file + ": " + field + ": " + what); };
+        if (!ids.insert(q.id).second) error("id", "another quest already uses \"" + q.id + "\"");
+        if (!npcKnown(q.giver)) error("giver", "there's no NPC called \"" + q.giver + "\"");
+        if (!npcKnown(q.turnIn)) error("turnIn", "there's no NPC called \"" + q.turnIn + "\"");
+        for (const std::string& r : q.requiresQuests) {
+            if (r == q.id) error("requires.quests", "a quest can't require itself");
+            else if (!content.FindQuest(r)) error("requires.quests", "there's no quest called \"" + r + "\"");
+        }
+        for (std::size_t i = 0; i < q.objectives.size(); ++i) {
+            if (!itemKnown(q.objectives[i].item)) error("objectives[" + std::to_string(i) + "].item", "there's no item called \"" + q.objectives[i].item + "\"");
+        }
+        const auto checkActions = [&](const std::vector<Action>& actions, const std::string& key) {
+            for (std::size_t i = 0; i < actions.size(); ++i) {
+                const std::string p = key + "[" + std::to_string(i) + "]";
+                if (!itemKnown(actions[i].item)) error(p + ".item", "there's no item called \"" + actions[i].item + "\"");
+                if (!actions[i].skill.empty() && !skills.Find(actions[i].skill)) error(p + ".skill", "there's no skill called \"" + actions[i].skill + "\"");
+            }
+        };
+        checkActions(q.onAccept, "onAccept");
+        checkActions(q.onComplete, "onComplete");
+        for (std::size_t i = 0; i < q.itemRewards.size(); ++i) {
+            if (!itemKnown(q.itemRewards[i].item)) error("rewards.items[" + std::to_string(i) + "].item", "there's no item called \"" + q.itemRewards[i].item + "\"");
+        }
+    }
+    // A chain of requirements that loops back on itself means none of its quests can ever be offered.
+    for (const QuestDef& q : content.quests) {
+        std::vector<std::string> stack(q.requiresQuests.begin(), q.requiresQuests.end());
+        std::set<std::string> seen;
+        while (!stack.empty()) {
+            const std::string id = stack.back();
+            stack.pop_back();
+            if (id == q.id) {
+                errors.push_back("quests/" + q.id + ".json: requires.quests: the requirements loop back to this quest, so it can never be offered");
+                break;
+            }
+            if (!seen.insert(id).second) continue;
+            if (const QuestDef* d = content.FindQuest(id)) stack.insert(stack.end(), d->requiresQuests.begin(), d->requiresQuests.end());
+        }
+    }
+
+    std::set<std::string> npcIds;
+    for (const NpcDialogue& n : content.npcs) {
+        const std::string file = "npcs/" + n.id + ".json";
+        if (!FindNpc(n.id)) errors.push_back(file + ": id: there's no NPC called \"" + n.id + "\" in the world");
+        if (!npcIds.insert(n.id).second) errors.push_back(file + ": id: another file already has lines for \"" + n.id + "\"");
+        for (std::size_t i = 0; i < n.lines.size(); ++i) {
+            for (std::size_t k = 0; k < n.lines[i].when.size(); ++k) {
+                const std::string& quest = n.lines[i].when[k].quest;
+                if (!quest.empty() && !content.FindQuest(quest)) {
+                    errors.push_back(file + ": lines[" + std::to_string(i) + "].when[" + std::to_string(k) + "].quest: there's no quest called \"" + quest + "\"");
+                }
+            }
+        }
+    }
+}
+
+bool LoadContent(const std::filesystem::path& directory, std::vector<std::string>& errors)
+{
+    const std::size_t before = errors.size();
+    std::error_code ec;
+    if (!std::filesystem::is_directory(directory / "quests", ec)) {
+        errors.push_back((directory / "quests").string() + ": the folder is missing");
+        return false;
+    }
+    Content content;
+    const auto load = [&](const char* folder, auto& list, auto parse) {
+        for (const auto& path : JsonFiles(directory / folder)) {
+            const std::string file = std::string(folder) + "/" + path.filename().string();
+            typename std::remove_reference_t<decltype(list)>::value_type item;
+            if (!parse(ReadFile(path), file, item, errors)) continue;
+            // The id must match the file name, so each quest is easy to find.
+            if (item.id + ".json" != path.filename().string()) {
+                errors.push_back(file + ": id: \"" + item.id + "\" should match the file name (rename one of them)");
+                continue;
+            }
+            list.push_back(std::move(item));
+        }
+    };
+    load("quests", content.quests, &ParseQuest);
+    load("npcs", content.npcs, &ParseNpc);
+    if (errors.size() == before) CheckContent(content, errors);
+    if (errors.size() != before) return false;
+    SetContent(std::move(content));
+    return true;
+}
+
+void SetContent(Content content)
+{
+    Current() = std::move(content);
+    ++Version();
+}
+
+const Content& GetContent() { return Current(); }
+
+std::uint32_t ContentVersion() { return Version(); }
+
+ContentWatcher::ContentWatcher(std::filesystem::path directory)
+    : m_directory(std::move(directory))
+{
+    m_signature = Signature();
+}
+
+bool ContentWatcher::Changed()
+{
+    const std::uint64_t now = Signature();
+    if (now == m_signature) return false;
+    m_signature = now;
+    return true;
+}
+
+std::uint64_t ContentWatcher::Signature() const
+{
+    // A hash of every file's name, size and modification time.
+    std::uint64_t h = 1469598103934665603ull;
+    const auto mix = [&](std::uint64_t v) { h = (h ^ v) * 1099511628211ull; };
+    for (const char* folder : {"quests", "npcs"}) {
+        for (const auto& path : JsonFiles(m_directory / folder)) {
+            std::error_code ec;
+            for (char ch : path.filename().string()) mix(static_cast<unsigned char>(ch));
+            mix(static_cast<std::uint64_t>(std::filesystem::file_size(path, ec)));
+            mix(static_cast<std::uint64_t>(std::filesystem::last_write_time(path, ec).time_since_epoch().count()));
+        }
+    }
+    return h;
+}
+
+void RefreshQuests(QuestLog& log)
+{
+    QuestLog fresh;
+    for (const QuestDef& def : GetContent().quests) {
+        Quest q;
+        q.id = def.id;
+        q.title = def.title;
+        q.giver = FindNpc(def.giver) ? FindNpc(def.giver)->name : def.giver;
+        q.location = def.location;
+        q.description = def.description;
+        q.completedText = def.completedText;
+        q.xpReward = def.xpReward;
+        for (const ObjectiveDef& o : def.objectives) q.objectives.push_back({o.text});
+        if (const Quest* old = log.Find(def.id)) {
+            q.stage = old->stage;
+            for (std::size_t i = 0; i < q.objectives.size() && i < old->objectives.size(); ++i) q.objectives[i].done = old->objectives[i].done;
+        }
+        fresh.Add(std::move(q));
+    }
+    log = std::move(fresh);
+}
+
+} // namespace mv::game

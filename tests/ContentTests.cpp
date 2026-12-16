@@ -1,0 +1,136 @@
+#include "TestFramework.h"
+
+#include "miravelle/shared/game/Content.h"
+#include "miravelle/shared/game/Game.h"
+
+#include <algorithm>
+
+using namespace mv;
+
+namespace {
+
+bool Mentions(const std::vector<std::string>& errors, const std::string& text)
+{
+    return std::any_of(errors.begin(), errors.end(), [&](const std::string& e) { return e.find(text) != std::string::npos; });
+}
+
+const char* kMinimalQuest = R"({
+    "id": "q", "title": "Q", "location": "Here", "giver": "kyron",
+    "description": "d", "completedText": "c",
+    "objectives": [{ "type": "turn_in", "text": "Talk to Kyron." }],
+    "dialogue": { "offer": ["Hello."], "turnIn": ["Thanks."] }
+})";
+
+} // namespace
+
+MV_TEST("Every shipped quest and NPC file loads without problems")
+{
+    std::vector<std::string> errors;
+    MV_CHECK(game::LoadContent(MV_DATA_DIR, errors));
+    for (const std::string& e : errors) ::mv::test::ReportFailure(__FILE__, __LINE__, e);
+    MV_CHECK(game::GetContent().FindQuest("report_for_duty") && game::GetContent().FindQuest("logs_for_carla"));
+}
+
+MV_TEST("Quest files: mistakes are reported with the file and field")
+{
+    game::QuestDef q;
+    std::vector<std::string> errors;
+    MV_CHECK(game::ParseQuest(kMinimalQuest, "quests/q.json", q, errors) && errors.empty());
+    MV_CHECK(q.turnIn == "kyron"); // the giver, when not given
+
+    errors.clear();
+    MV_CHECK(!game::ParseQuest(R"({ "id": "q", )", "quests/q.json", q, errors));
+    MV_CHECK(Mentions(errors, "quests/q.json: isn't valid JSON near line 1"));
+
+    errors.clear();
+    std::string typo = kMinimalQuest;
+    typo.replace(typo.find("\"title\""), 7, "\"tilte\"");
+    MV_CHECK(!game::ParseQuest(typo, "quests/q.json", q, errors));
+    MV_CHECK(Mentions(errors, "tilte: isn't a field here"));
+    MV_CHECK(Mentions(errors, "title: is missing"));
+
+    errors.clear();
+    std::string badType = kMinimalQuest;
+    badType.replace(badType.find("turn_in"), 7, "slay");
+    MV_CHECK(!game::ParseQuest(badType, "quests/q.json", q, errors));
+    MV_CHECK(Mentions(errors, "objectives[0].type: \"slay\" isn't an objective type"));
+}
+
+MV_TEST("Quest files: references to unknown NPCs, items and quests are caught")
+{
+    game::Content content;
+    game::QuestDef q;
+    std::vector<std::string> errors;
+    MV_CHECK(game::ParseQuest(kMinimalQuest, "quests/q.json", q, errors));
+    q.giver = "nobody";
+    q.requiresQuests = {"missing"};
+    q.itemRewards = {{"gold_crown", 1}};
+    content.quests.push_back(q);
+    game::CheckContent(content, errors);
+    MV_CHECK(Mentions(errors, "giver: there's no NPC called \"nobody\""));
+    MV_CHECK(Mentions(errors, "requires.quests: there's no quest called \"missing\""));
+    MV_CHECK(Mentions(errors, "rewards.items[0].item: there's no item called \"gold_crown\""));
+
+    // Requirements that loop back mean the quest can never be offered.
+    game::Content loop;
+    game::QuestDef a = q, b = q;
+    a.id = "a", a.giver = "kyron", a.requiresQuests = {"b"}, a.itemRewards.clear();
+    b.id = "b", b.giver = "kyron", b.requiresQuests = {"a"}, b.itemRewards.clear();
+    loop.quests = {a, b};
+    errors.clear();
+    game::CheckContent(loop, errors);
+    MV_CHECK(Mentions(errors, "loop back"));
+}
+
+MV_TEST("A quest written as data runs: offer, item rewards, and hand-in to another NPC")
+{
+    const game::Content shipped = game::GetContent();
+    game::Content content;
+    game::QuestDef q;
+    std::vector<std::string> errors;
+    MV_CHECK(game::ParseQuest(R"({
+        "id": "errand", "title": "An Errand", "location": "Gate", "giver": "kyron", "turnIn": "carla",
+        "requires": { "level": 1 },
+        "description": "d", "completedText": "c",
+        "objectives": [
+            { "type": "have_item", "text": "Get two logs.", "item": "logs", "count": 2 },
+            { "type": "turn_in", "text": "Take them to Carla." }
+        ],
+        "onComplete": [{ "do": "take_item", "item": "logs", "count": 2, "message": "You hand over the logs." }],
+        "rewards": { "xp": 40, "items": [{ "item": "stone_axe" }] },
+        "dialogue": { "offer": ["Fetch logs."], "active": ["Still waiting."], "turnIn": ["Thank you."], "complete": ["Done, then."] }
+    })", "quests/errand.json", q, errors));
+    content.quests.push_back(q);
+    game::CheckContent(content, errors);
+    MV_CHECK(errors.empty());
+    game::SetContent(content);
+
+    game::Character c = game::NewCharacter();
+    MV_CHECK(game::QuestMarkerFor(c, "kyron") == "!" && game::DialogueFor(c, "kyron").front() == "Fetch logs.");
+    game::Events events;
+    game::FinishConversation(c, "kyron", events);
+    MV_CHECK(c.quests.Stage("errand") == QuestStage::Active && game::DialogueFor(c, "kyron").front() == "Still waiting.");
+
+    c.bag.Add("logs", 1);
+    game::UpdateObjectives(c);
+    MV_CHECK(game::QuestMarkerFor(c, "carla").empty()); // one log isn't enough
+    c.bag.Add("logs", 1);
+    game::UpdateObjectives(c);
+    MV_CHECK(game::QuestMarkerFor(c, "carla") == "?" && game::DialogueFor(c, "carla").front() == "Thank you.");
+
+    events.clear();
+    const std::int64_t xp = c.experience.Total();
+    game::FinishConversation(c, "carla", events);
+    MV_CHECK(c.quests.Stage("errand") == QuestStage::Complete);
+    MV_CHECK(!c.bag.Has("logs") && c.bag.Has("stone_axe"));
+    MV_CHECK(c.experience.Total() == xp + 40);
+    MV_CHECK(game::DialogueFor(c, "kyron").front() == "Done, then.");
+
+    // Changing the words keeps the progress.
+    content.quests[0].title = "A Better Name";
+    game::SetContent(content);
+    game::RefreshQuests(c.quests);
+    MV_CHECK(c.quests.Find("errand")->title == "A Better Name" && c.quests.Stage("errand") == QuestStage::Complete);
+
+    game::SetContent(shipped);
+}

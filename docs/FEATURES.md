@@ -162,10 +162,10 @@ There is no combat yet. It is the largest gameplay system still to design.
 | Quest log (Q), tracker, banners and rewards | ✅ Done | — | |
 | Quest markers over NPCs and on the minimap | ✅ Done | — | `!` to pick up, `?` to hand in. |
 | Multi-step objectives | ✅ Done | — | |
-| Quests defined as data | ⬜ Not started | P0 | Quests are written in code today. Designers need a format for steps, dialogue, triggers and rewards. |
+| Quests defined as data | ✅ Done | — | One JSON file per quest (steps, dialogue, requirements, actions and rewards) plus NPC everyday lines, checked strictly on load and reloaded on save during development. See [QUESTS.md](QUESTS.md). |
 | Tutorial questline on Velthymyr | 🟡 Partial | P0 | Two quests so far, with placeholder dialogue. Needs the full tutorial and the one-way exit to the mainland. |
 | Mainland quests | ⬜ Not started | P0 | Enough content for players to level through. |
-| Item rewards from quests | 🟡 Partial | P1 | Carla gives an axe; there's no general item-reward field yet. |
+| Item rewards from quests | ✅ Done | — | Quest files can give items on accepting (`onAccept`) and on completion (`rewards.items`). |
 | Final dialogue and lore | ⬜ Not started | P1 | All current lines are placeholders. |
 | Real place names | 🟡 Partial | P1 | "The Castle" and "Abandoned Village" are working titles. |
 

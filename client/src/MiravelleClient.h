@@ -4,6 +4,7 @@
 #include "player/ClickMarker.h"
 #include "player/WaypointMarker.h"
 #include "npc/Npc.h"
+#include "miravelle/shared/game/Content.h"
 #include "miravelle/shared/game/Game.h"
 #include "ui/DialogueBox.h"
 #include "ui/MenuBar.h"
@@ -198,6 +199,9 @@ private:
     std::vector<Npc> m_npcs;
     int m_talkTarget = -1; // walking over to talk to this NPC
     int m_talkingTo = -1;  // in conversation with this NPC
+    std::unique_ptr<game::ContentWatcher> m_contentWatcher;
+    float m_lastContentCheck = 0.0f;
+    void ReloadContentIfChanged();
     game::Character m_character = game::NewCharacter(); // XP, bag, skills and quests, as the server has them
     std::unique_ptr<Font> m_bannerFont, m_bannerTitleFont;
     struct Banner {

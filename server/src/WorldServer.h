@@ -3,6 +3,7 @@
 #include "Database.h"
 #include "Store.h"
 
+#include "miravelle/shared/game/Content.h"
 #include "miravelle/shared/game/Game.h"
 #include "miravelle/shared/net/Movement.h"
 #include "miravelle/shared/net/Protocol.h"
@@ -38,6 +39,8 @@ struct ServerConfig {
     // The server's identity key; without one a new key is made each run.
     std::optional<net::ServerIdentity> identity;
     double autosaveSeconds = 60.0;
+    // Quest and NPC files, reloaded whenever they change (developer servers only). Empty: never reloaded.
+    std::string watchContent;
 };
 
 // The authoritative world server. It owns the true state of the world;
@@ -129,6 +132,9 @@ private:
     std::unique_ptr<DatabaseWorker> m_db;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true); // database replies check this first
     double m_lastAutosave = 0.0;
+    std::unique_ptr<game::ContentWatcher> m_contentWatcher; // developer servers: reload quests when their files change
+    double m_lastContentCheck = 0.0;
+    void ReloadContentIfChanged();
 };
 
 } // namespace mv

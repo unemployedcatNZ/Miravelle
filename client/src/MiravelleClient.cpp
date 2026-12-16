@@ -11,6 +11,7 @@
 
 #include <cctype>
 #include <cmath>
+#include <filesystem>
 #include <format>
 #include <string>
 
@@ -66,6 +67,20 @@ MiravelleClient::~MiravelleClient() = default;
 
 void MiravelleClient::OnStart()
 {
+    // Quests and NPC lines, from data files (the server has its own copy and decides what happens).
+    {
+        std::vector<std::string> errors;
+        std::filesystem::path dir = AssetsDirectory() + "data";
+        if (std::error_code ec; std::filesystem::is_directory(std::filesystem::path(MIRAVELLE_SOURCE_DATA) / "quests", ec)) dir = MIRAVELLE_SOURCE_DATA;
+        if (game::LoadContent(dir, errors)) {
+            MV_INFO("Loaded {} quests", game::GetContent().quests.size());
+        } else {
+            MV_ERROR("The quest files have problems, so there are no quests:");
+            for (const std::string& e : errors) MV_ERROR("  {}", e);
+        }
+        m_contentWatcher = std::make_unique<game::ContentWatcher>(dir);
+        m_character = game::NewCharacter();
+    }
     m_renderer = std::make_unique<Renderer>();
 
     const Uint64 start = SDL_GetTicks();
@@ -998,9 +1013,29 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
     }
 }
 
+void MiravelleClient::ReloadContentIfChanged()
+{
+    // Edited quest files show up straight away (the words; on a server, progress still comes from it).
+    if (!m_contentWatcher || m_time - m_lastContentCheck < 1.0f) return;
+    m_lastContentCheck = m_time;
+    if (!m_contentWatcher->Changed()) return;
+    std::vector<std::string> errors;
+    if (!game::LoadContent(m_contentWatcher->Directory(), errors)) {
+        MV_WARN("Quest files changed but have problems, so the old ones stay in use:");
+        for (const std::string& e : errors) MV_WARN("  {}", e);
+        ShowMessage("The quest files have a problem (see the log).", {0.95f, 0.5f, 0.45f, 1.0f});
+        return;
+    }
+    game::RefreshQuests(m_character.quests);
+    game::UpdateObjectives(m_character);
+    MV_INFO("Reloaded quests");
+    ShowMessage("Quests reloaded.", {0.5f, 0.72f, 0.95f, 1.0f});
+}
+
 void MiravelleClient::OnUpdate(float deltaSeconds)
 {
     m_time += deltaSeconds;
+    ReloadContentIfChanged();
 
     if (m_inAccountScreens) {
         UpdateAccountScreens(deltaSeconds);

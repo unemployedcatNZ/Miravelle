@@ -2,6 +2,7 @@ find_package(spdlog CONFIG REQUIRED)
 find_package(glm CONFIG REQUIRED)
 find_package(unofficial-enet CONFIG REQUIRED)
 find_package(unofficial-sodium CONFIG REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
 
 add_library(miravelle_shared STATIC
     src/Log.cpp
@@ -13,6 +14,7 @@ add_library(miravelle_shared STATIC
     src/text/TextSearch.cpp
     src/progression/Experience.cpp
     src/game/Inventory.cpp
+    src/game/Content.cpp
     src/game/Game.cpp
     src/game/Accounts.cpp
     src/net/Protocol.cpp
@@ -24,7 +26,7 @@ add_library(miravelle_shared STATIC
 add_library(Miravelle::Shared ALIAS miravelle_shared)
 
 target_include_directories(miravelle_shared PUBLIC include)
-target_link_libraries(miravelle_shared PUBLIC spdlog::spdlog glm::glm PRIVATE unofficial::enet::enet unofficial-sodium::sodium)
+target_link_libraries(miravelle_shared PUBLIC spdlog::spdlog glm::glm PRIVATE unofficial::enet::enet unofficial-sodium::sodium nlohmann_json::nlohmann_json)
 if(WIN32)
     target_link_libraries(miravelle_shared PRIVATE ws2_32 winmm)
 endif()

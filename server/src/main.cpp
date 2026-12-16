@@ -186,6 +186,21 @@ int main(int argc, char* argv[])
             MV_INFO("Developer mode: clients may choose where they start");
         }
 
+        // Quests and what NPCs say, from data files. Any problem stops the server, so it's fixed before players see it.
+        {
+            namespace fs = std::filesystem;
+            fs::path dir = "assets/data";
+            if (!fs::exists(dir)) dir = fs::absolute(argv[0]).parent_path() / "assets/data";
+            if (options.config.allowSpawnRequests && fs::is_directory(fs::path(MIRAVELLE_SOURCE_DATA) / "quests")) dir = MIRAVELLE_SOURCE_DATA;
+            std::vector<std::string> errors;
+            if (!mv::game::LoadContent(dir, errors)) {
+                for (const std::string& e : errors) MV_ERROR("  {}", e);
+                throw std::runtime_error("The quest files in " + dir.string() + " have problems (listed above)");
+            }
+            MV_INFO("Loaded {} quests from {}", mv::game::GetContent().quests.size(), dir.string());
+            if (options.config.allowSpawnRequests) options.config.watchContent = dir.string();
+        }
+
         auto world = LoadWorld(options.worldFile, argv[0]);
         auto server = std::make_unique<mv::WorldServer>(options.config, std::move(world), rules, LoadTrees(options.worldFile, argv[0]));
         if (!server->Start()) {

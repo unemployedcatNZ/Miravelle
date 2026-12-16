@@ -36,6 +36,8 @@ target_link_libraries(miravelle_client PRIVATE
 set_target_properties(miravelle_client PROPERTIES OUTPUT_NAME "Miravelle")
 
 miravelle_configure_target(miravelle_client)
+# On a developer's machine, quests are read straight from the source folder, so edits show without a rebuild.
+target_compile_definitions(miravelle_client PRIVATE MIRAVELLE_SOURCE_DATA="${CMAKE_SOURCE_DIR}/assets/data")
 
 # Game assets (fonts and so on) are copied next to the executable after every build.
 add_custom_command(TARGET miravelle_client POST_BUILD

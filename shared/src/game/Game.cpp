@@ -1,5 +1,7 @@
 #include "miravelle/shared/game/Game.h"
 
+#include "miravelle/shared/game/Content.h"
+
 #include "miravelle/shared/Log.h"
 #include "miravelle/shared/world/TutorialTerrain.h"
 
@@ -7,6 +9,7 @@
 #include <cmath>
 #include <cstring>
 #include <format>
+#include <functional>
 #include <numbers>
 
 namespace mv::game {
@@ -16,32 +19,7 @@ namespace mv::game {
 Character NewCharacter()
 {
     Character c;
-    {
-        Quest duty;
-        duty.id = "report_for_duty";
-        duty.title = "Report for Duty";
-        duty.giver = "Kyron";
-        duty.location = "The Castle";
-        duty.description = "Kyron, who commands what remains of the garrison, met me at the castle gate. The defenders are short of every hand "
-                           "they had, and he has asked me to report to Lieutenant Kylia in the courtyard beyond the gate.";
-        duty.completedText = "I reported to Lieutenant Kylia in the courtyard. My first orders: help Carla, a maid who stayed behind in the village to the east.";
-        duty.objectives = {{"Report to Lieutenant Kylia in the castle courtyard."}};
-        duty.xpReward = 100;
-        c.quests.Add(std::move(duty));
-    }
-    {
-        Quest logs;
-        logs.id = "logs_for_carla";
-        logs.title = "Logs for Carla";
-        logs.giver = "Carla the Maid";
-        logs.location = "Abandoned Village";
-        logs.description = "Carla, a maid who stayed behind when the village emptied, keeps the fires going for the garrison. "
-                           "She gave me a stone axe and asked me to cut down a tree and bring her the logs.";
-        logs.completedText = "I felled my first tree and brought the logs to Carla. She told me to keep the axe; I'll need it.";
-        logs.objectives = {{"Cut down a tree with your Stone Axe."}, {"Bring the logs to Carla the Maid."}};
-        logs.xpReward = 150;
-        c.quests.Add(std::move(logs));
-    }
+    RefreshQuests(c.quests); // every quest in the content, none started
     return c;
 }
 
@@ -90,9 +68,13 @@ void GainSkillXp(Character& c, const std::string& id, std::int64_t amount, Event
 
 void UpdateObjectives(Character& c)
 {
-    // Logs for Carla: the first step is done while you're carrying logs.
-    if (c.quests.Stage("logs_for_carla") == QuestStage::Active) {
-        c.quests.SetObjectiveDone("logs_for_carla", 0, c.bag.Has("logs"));
+    // "Have an item" objectives are done while you carry enough of it.
+    for (const QuestDef& def : GetContent().quests) {
+        if (c.quests.Stage(def.id) != QuestStage::Active) continue;
+        for (std::size_t i = 0; i < def.objectives.size(); ++i) {
+            const ObjectiveDef& o = def.objectives[i];
+            if (o.type == ObjectiveDef::Type::HaveItem) c.quests.SetObjectiveDone(def.id, i, c.bag.Count(o.item) >= o.count);
+        }
     }
 }
 
@@ -125,110 +107,115 @@ const NpcDef* FindNpc(const std::string& id)
     return nullptr;
 }
 
-std::vector<std::string> DialogueFor(const Character& c, const std::string& npc)
+namespace {
+
+bool Holds(const Character& c, const Condition& cond)
 {
-    // Placeholder words for the opening quest; the real script comes later.
-    const QuestStage duty = c.quests.Stage("report_for_duty");
-    if (npc == "kyron") {
-        switch (duty) {
-        case QuestStage::NotStarted:
-            return {
-                "Easy there, traveller. You have the look of someone who has walked a long, hard road to reach these gates.",
-                "I am Kyron. What remains of the garrison answers to me now. Velthymyr has known kinder days than these.",
-                "We are short of every hand we had. If you can hold a blade, you can earn your bread here.",
-                "Go through the gate and report to Lieutenant Kylia in the courtyard. Tell the lieutenant I sent you.",
-            };
-        case QuestStage::Active:
-            return {"Lieutenant Kylia is in the courtyard, just past the gate. Go on, report for duty."};
-        case QuestStage::Complete:
-            return {"So the lieutenant has put you to work. Good. Do as Kylia says and you may yet live to see the mainland."};
-        }
+    const QuestStage stage = c.quests.Stage(cond.quest);
+    switch (cond.is) {
+    case Condition::Is::NotStarted: return stage == QuestStage::NotStarted;
+    case Condition::Is::Active: return stage == QuestStage::Active;
+    case Condition::Is::Complete: return stage == QuestStage::Complete;
+    case Condition::Is::Started: return stage != QuestStage::NotStarted;
+    case Condition::Is::NotComplete: return stage != QuestStage::Complete;
     }
-    if (npc == "kylia") {
-        switch (duty) {
-        case QuestStage::NotStarted:
-            return {"I have no time for strangers. If you mean to be of use, speak with Kyron at the gate first."};
-        case QuestStage::Active:
-            return {
-                "Kyron sent you? Then stand straight when you speak to me.",
-                "Lieutenant Kylia, of what is left of the castle guard. We held these walls for nine days. Most of my soldiers are still out there.",
-                "You are under my command now, recruit, and here are your first orders.",
-                "Carla, a maid, stayed behind when the village to the east emptied. She keeps our fires going, and she needs a strong back. Go and help her.",
-            };
-        case QuestStage::Complete:
-            if (c.quests.Stage("logs_for_carla") == QuestStage::Complete) {
-                return {"Carla says you swing an axe well enough. Good. Rest while you can, recruit."};
-            }
-            return {"Carla is waiting for you in the village to the east, recruit. Off you go."};
-        }
-    }
-    if (npc == "carla") {
-        if (duty != QuestStage::Complete) {
-            return {"Oh! A new face. You'll want to see the soldiers up at the castle first, dear. They'll not thank me for keeping you."};
-        }
-        switch (c.quests.Stage("logs_for_carla")) {
-        case QuestStage::NotStarted:
-            return {
-                "The lieutenant sent you? Bless her. I'm Carla. I kept house for the families here, before the siege came and they all fled.",
-                "Somebody has to keep the fires going for the soldiers, and every woodpile in the village is burned or buried.",
-                "Here, take this. It's only a stone axe, but it'll bite. There are good trees just past the houses, on the castle side of the village.",
-                "Take it in hand first (open your Bag and click it), then cut one down and bring me the logs. And mind your fingers, dear.",
-            };
-        case QuestStage::Active:
-            if (c.bag.Has("logs")) {
-                return {
-                    "Oh, lovely! Those will keep the fires burning a good while.",
-                    "You've a knack for it. Keep that axe, you'll want it again before long.",
-                };
-            }
-            return {"The trees are just past the houses, on the castle side of the village. Click on one to start chopping, then bring me the logs."};
-        case QuestStage::Complete:
-            return {"Thank you again, dear. Those logs are already crackling away."};
-        }
-    }
-    return {"..."};
+    return false;
 }
 
-std::string QuestMarkerFor(const Character& c, const std::string& npc)
+// Offered to this character now: not started, and the level and earlier quests it needs are done.
+bool OnOffer(const Character& c, const QuestDef& q)
 {
-    const QuestStage duty = c.quests.Stage("report_for_duty");
-    if (npc == "kyron" && duty == QuestStage::NotStarted) {
-        return "!";
+    if (c.quests.Stage(q.id) != QuestStage::NotStarted || c.experience.Level() < q.requiresLevel) return false;
+    return std::all_of(q.requiresQuests.begin(), q.requiresQuests.end(), [&](const std::string& r) { return c.quests.Stage(r) == QuestStage::Complete; });
+}
+
+// Under way with every objective but handing it in done.
+bool ReadyToHandIn(const Character& c, const QuestDef& q)
+{
+    const Quest* quest = c.quests.Find(q.id);
+    if (!quest || quest->stage != QuestStage::Active) return false;
+    for (std::size_t i = 0; i < q.objectives.size(); ++i) {
+        if (q.objectives[i].type != ObjectiveDef::Type::TurnIn && (i >= quest->objectives.size() || !quest->objectives[i].done)) return false;
     }
-    if (npc == "kylia" && duty == QuestStage::Active) {
-        return "?";
+    return true;
+}
+
+// What talking to an NPC comes to: the words, and what hearing them out does.
+struct Talk {
+    enum class Then { Nothing, Accept, HandIn } then = Then::Nothing;
+    const QuestDef* quest = nullptr;
+    const std::vector<std::string>* pages = nullptr;
+};
+
+Talk TalkWith(const Character& c, const std::string& npc)
+{
+    const Content& content = GetContent();
+    // A quest you can hand in to them comes first, then one they can give you, then one you're doing for them.
+    for (const QuestDef& q : content.quests) {
+        if (q.turnIn == npc && ReadyToHandIn(c, q)) return {Talk::Then::HandIn, &q, &q.turnInPages};
     }
-    if (npc == "carla" && duty == QuestStage::Complete) {
-        const QuestStage logs = c.quests.Stage("logs_for_carla");
-        if (logs == QuestStage::NotStarted) {
-            return "!";
+    for (const QuestDef& q : content.quests) {
+        if (q.giver == npc && OnOffer(c, q)) return {Talk::Then::Accept, &q, &q.offer};
+    }
+    for (const QuestDef& q : content.quests) {
+        if (q.giver == npc && c.quests.Stage(q.id) == QuestStage::Active && !q.active.empty()) return {Talk::Then::Nothing, &q, &q.active};
+    }
+    // Then their everyday lines, the first that applies.
+    if (const NpcDialogue* n = content.FindNpc(npc)) {
+        for (const NpcLine& line : n->lines) {
+            if (std::all_of(line.when.begin(), line.when.end(), [&](const Condition& cond) { return Holds(c, cond); })) {
+                return {Talk::Then::Nothing, nullptr, &line.pages};
+            }
         }
-        if (logs == QuestStage::Active && c.bag.Has("logs")) {
-            return "?";
-        }
+    }
+    // Last, a word about the most recent quest done for them.
+    for (auto it = content.quests.rbegin(); it != content.quests.rend(); ++it) {
+        if (it->giver == npc && c.quests.Stage(it->id) == QuestStage::Complete && !it->complete.empty()) return {Talk::Then::Nothing, &*it, &it->complete};
     }
     return {};
 }
 
-namespace {
-
-void StartQuest(Character& c, const std::string& id, Events& events)
+void Run(Character& c, const Action& a, Events& events)
 {
-    if (c.quests.SetStage(id, QuestStage::Active)) {
-        events.push_back({.type = EventType::QuestStarted, .id = id});
+    switch (a.what) {
+    case Action::Do::GiveItem:
+        GiveItem(c, a.item, a.count, a.message, events);
+        break;
+    case Action::Do::TakeItem: {
+        const int taken = c.bag.Remove(a.item, a.count == 0 ? c.bag.Count(a.item) : a.count);
+        if (taken > 0 && !a.message.empty()) {
+            std::string text = taken > 1 && !a.messageMany.empty() ? a.messageMany : a.message;
+            if (const auto at = text.find("{count}"); at != std::string::npos) text.replace(at, 7, std::to_string(taken));
+            events.push_back({.type = EventType::Message, .text = std::move(text)});
+        }
+        break;
     }
-}
-
-void CompleteQuest(Character& c, const std::string& id, Events& events)
-{
-    const Quest* quest = c.quests.Find(id);
-    if (quest && c.quests.SetStage(id, QuestStage::Complete)) {
-        events.push_back({.type = EventType::QuestCompleted, .id = id});
-        GainExperience(c, quest->xpReward, quest->title, events);
+    case Action::Do::UnlockSkill:
+        UnlockSkill(c, a.skill, events);
+        if (!a.message.empty()) events.push_back({.type = EventType::Message, .text = a.message});
+        break;
     }
 }
 
 } // namespace
+
+std::vector<std::string> DialogueFor(const Character& c, const std::string& npc)
+{
+    const Talk talk = TalkWith(c, npc);
+    return talk.pages ? *talk.pages : std::vector<std::string>{"..."};
+}
+
+std::string QuestMarkerFor(const Character& c, const std::string& npc)
+{
+    const Content& content = GetContent();
+    for (const QuestDef& q : content.quests) {
+        if (q.turnIn == npc && ReadyToHandIn(c, q)) return "?";
+    }
+    for (const QuestDef& q : content.quests) {
+        if (q.giver == npc && OnOffer(c, q)) return "!";
+    }
+    return {};
+}
 
 bool Equip(Character& c, int bagSlot, Events& events)
 {
@@ -269,21 +256,19 @@ bool HoldingAxe(const Character& c) { return c.gear.In(EquipSlot::MainHand) == "
 
 void FinishConversation(Character& c, const std::string& npc, Events& events)
 {
-    const QuestStage duty = c.quests.Stage("report_for_duty");
-    if (npc == "kyron" && duty == QuestStage::NotStarted) {
-        StartQuest(c, "report_for_duty", events);
-    } else if (npc == "kylia" && duty == QuestStage::Active) {
-        CompleteQuest(c, "report_for_duty", events);
-    } else if (npc == "carla" && duty == QuestStage::Complete) {
-        const QuestStage logs = c.quests.Stage("logs_for_carla");
-        if (logs == QuestStage::NotStarted) {
-            StartQuest(c, "logs_for_carla", events);
-            GiveItem(c, "stone_axe", 1, "Carla hands you a Stone Axe.", events);
-            UnlockSkill(c, "lumbering", events);
-        } else if (logs == QuestStage::Active && c.bag.Has("logs")) {
-            const int given = c.bag.Remove("logs", c.bag.Count("logs"));
-            events.push_back({.type = EventType::Message, .text = given == 1 ? "You give Carla the logs." : std::format("You give Carla {} logs.", given)});
-            CompleteQuest(c, "logs_for_carla", events);
+    const Talk talk = TalkWith(c, npc);
+    if (talk.then == Talk::Then::Accept && c.quests.SetStage(talk.quest->id, QuestStage::Active)) {
+        events.push_back({.type = EventType::QuestStarted, .id = talk.quest->id});
+        for (const Action& a : talk.quest->onAccept) Run(c, a, events);
+    } else if (talk.then == Talk::Then::HandIn) {
+        for (const Action& a : talk.quest->onComplete) Run(c, a, events);
+        if (c.quests.SetStage(talk.quest->id, QuestStage::Complete)) {
+            events.push_back({.type = EventType::QuestCompleted, .id = talk.quest->id});
+            GainExperience(c, talk.quest->xpReward, talk.quest->title, events);
+            for (const ItemReward& r : talk.quest->itemRewards) {
+                const ItemDef* item = FindItem(r.item);
+                GiveItem(c, r.item, r.count, item ? "Reward: " + item->name + (r.count > 1 ? std::format(" \xC3\x97{}", r.count) : "") : "", events);
+            }
         }
     }
     UpdateObjectives(c);
@@ -442,11 +427,29 @@ void UpdateChopping(Character& c, Chopping& chop, TreeField& trees, glm::vec2 po
 void ApplyDevSetup(Character& c, const DevSetup& setup)
 {
     for (const auto& [id, stage] : setup.quests) {
+        // As if everything before it had been done: earlier quests complete, and what accepting it hands over.
+        std::vector<std::string> before;
+        const std::function<void(const std::string&)> collect = [&](const std::string& q) {
+            if (const QuestDef* def = GetContent().FindQuest(q)) {
+                for (const std::string& r : def->requiresQuests) {
+                    if (std::find(before.begin(), before.end(), r) == before.end()) {
+                        collect(r);
+                        before.push_back(r);
+                    }
+                }
+            }
+        };
+        collect(id);
+        for (const std::string& r : before) c.quests.SetStage(r, QuestStage::Complete);
         c.quests.SetStage(id, stage);
-        if (id == "logs_for_carla") { // as if Carla had given us the axe
-            c.quests.SetStage("report_for_duty", QuestStage::Complete);
-            if (Skill* s = c.skills.Find("lumbering")) s->unlocked = true;
-            if (!c.bag.Has("stone_axe") && !c.gear.Wearing("stone_axe")) c.bag.Add("stone_axe");
+        if (const QuestDef* def = GetContent().FindQuest(id); def && stage != QuestStage::NotStarted) {
+            for (const Action& a : def->onAccept) {
+                if (a.what == Action::Do::UnlockSkill) {
+                    if (Skill* s = c.skills.Find(a.skill)) s->unlocked = true;
+                } else if (a.what == Action::Do::GiveItem && !c.bag.Has(a.item) && !c.gear.Wearing(a.item)) {
+                    c.bag.Add(a.item, a.count);
+                }
+            }
         }
     }
     for (const auto& [item, count] : setup.items) {

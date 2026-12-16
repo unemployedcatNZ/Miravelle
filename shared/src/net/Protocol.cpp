@@ -640,7 +640,7 @@ bool Decode(std::span<const std::uint8_t> data, Progress& m)
         std::vector<bool> done;
         for (int o = 0; o < objectives; ++o) done.push_back(r.GetBool());
         if (stage != QuestStage::NotStarted && stage != QuestStage::Active && stage != QuestStage::Complete) return false;
-        if (!c.quests.Restore(id, stage, done)) return false;
+        c.quests.Restore(id, stage, done); // a quest this side doesn't have (older content) is left out
     }
     if (!Finish(r)) return false;
     m.character = std::move(c);

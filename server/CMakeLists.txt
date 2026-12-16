@@ -20,10 +20,13 @@ target_link_libraries(miravelle_server PRIVATE
 set_target_properties(miravelle_server PROPERTIES OUTPUT_NAME "MiravelleServer")
 
 miravelle_configure_target(miravelle_server)
+# On a developer's machine, --dev reads quests straight from the source folder, so edits show without a rebuild.
+target_compile_definitions(miravelle_server PRIVATE MIRAVELLE_SOURCE_DATA="${CMAKE_SOURCE_DIR}/assets/data")
 
 # The world's data (solid shapes and trees, exported by the client) goes next to the server, on every build.
 add_custom_target(miravelle_world_data ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/world ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets/world
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/data ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets/data
     COMMENT "Copying world data"
 )
 add_dependencies(miravelle_server miravelle_world_data)

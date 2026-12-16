@@ -1,0 +1,9 @@
+{
+    "id": "carla",
+    "lines": [
+        {
+            "when": [{ "quest": "report_for_duty", "is": "not_complete" }],
+            "pages": ["Oh! A new face. You'll want to see the soldiers up at the castle first, dear. They'll not thank me for keeping you."]
+        }
+    ]
+}

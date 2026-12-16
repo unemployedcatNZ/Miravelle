@@ -1,5 +1,7 @@
 #include "TestFramework.h"
 
+#include "miravelle/shared/game/Content.h"
+
 #include <cstdio>
 
 namespace mv::test {
@@ -25,6 +27,12 @@ void ReportFailure(const char* file, int line, const std::string& message)
 int main()
 {
     using namespace mv::test;
+    std::vector<std::string> errors;
+    if (!mv::game::LoadContent(MV_DATA_DIR, errors)) {
+        for (const std::string& e : errors) std::printf("  %s\n", e.c_str());
+        std::printf("The quest files have problems; tests can't run\n");
+        return 1;
+    }
     int failedTests = 0;
     for (const TestCase& test : Registry()) {
         const int before = g_failures;

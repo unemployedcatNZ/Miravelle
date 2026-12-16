@@ -11,6 +11,7 @@
     "stb",
     "enet",
     "libpq",
-    "libsodium"
+    "libsodium",
+    "nlohmann-json"
   ]
 }

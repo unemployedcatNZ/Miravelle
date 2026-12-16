@@ -1,0 +1,16 @@
+{
+    "id": "kylia",
+    "lines": [
+        {
+            "when": [{ "quest": "logs_for_carla", "is": "complete" }],
+            "pages": ["Carla says you swing an axe well enough. Good. Rest while you can, recruit."]
+        },
+        {
+            "when": [{ "quest": "report_for_duty", "is": "complete" }],
+            "pages": ["Carla is waiting for you in the village to the east, recruit. Off you go."]
+        },
+        {
+            "pages": ["I have no time for strangers. If you mean to be of use, speak with Kyron at the gate first."]
+        }
+    ]
+}

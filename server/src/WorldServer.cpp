@@ -91,6 +91,30 @@ void WorldServer::Run()
     MV_INFO("World server stopped after {} ticks", m_tickCount);
 }
 
+void WorldServer::ReloadContentIfChanged()
+{
+    if (m_config.watchContent.empty() || m_time - m_lastContentCheck < 1.0) return;
+    m_lastContentCheck = m_time;
+    if (!m_contentWatcher) {
+        m_contentWatcher = std::make_unique<game::ContentWatcher>(m_config.watchContent);
+        MV_INFO("Watching {} for quest changes", m_config.watchContent);
+        return;
+    }
+    if (!m_contentWatcher->Changed()) return;
+    std::vector<std::string> errors;
+    if (!game::LoadContent(m_config.watchContent, errors)) {
+        MV_WARN("Quest files changed but have problems, so the old ones stay in use:");
+        for (const std::string& e : errors) MV_WARN("  {}", e);
+        return;
+    }
+    MV_INFO("Reloaded quests ({} quests, {} NPCs with lines)", game::GetContent().quests.size(), game::GetContent().npcs.size());
+    for (auto& [id, player] : m_players) {
+        game::RefreshQuests(player.character.quests);
+        game::UpdateObjectives(player.character);
+        if (player.peer != 0) m_net.Send(player.peer, net::Channel::Reliable, net::Encode(net::Progress{player.character}));
+    }
+}
+
 void WorldServer::Tick()
 {
     const double tickSeconds = 1.0 / m_config.tickRate;
@@ -141,6 +165,7 @@ void WorldServer::Tick()
         }
     }
 
+    ReloadContentIfChanged();
     SendUpdates();
     m_net.Flush();
 
