@@ -27,6 +27,10 @@ public:
     void CreateCharacter(const std::string& name, std::uint8_t appearance);
     void DeleteCharacter(std::int64_t id);
     void Play(std::int64_t id);
+    // Our characters again, on the login we still have (after leaving the world).
+    void ListCharacters();
+    // Still logged in: connected, with nothing failed since.
+    bool Connected() const { return m_client.IsConnected(); }
     void Close();
 
     Events Poll(double localTime);

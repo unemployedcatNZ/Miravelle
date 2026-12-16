@@ -134,12 +134,18 @@ void MiravelleClient::OnStart()
     m_menuBar->Add({"quests", "Quest Log", "Q", MenuBar::Icon::QuestLog});
     m_menuBar->Add({"bag", "Bag", "B", MenuBar::Icon::Bag});
     m_menuBar->Add({"settings", "Settings", "Esc", MenuBar::Icon::Settings});
+    m_menuBar->Add({"logout", "Log Out or Exit", "", MenuBar::Icon::Power});
+    m_logoutMenu = std::make_unique<LogoutMenu>(AssetsDirectory());
     m_bagWindow = std::make_unique<BagWindow>(AssetsDirectory());
     m_skillsWindow = std::make_unique<SkillsWindow>(AssetsDirectory());
     m_characterWindow = std::make_unique<CharacterWindow>(AssetsDirectory());
     m_characterName = m_options.name;
     m_settingsWindow = std::make_unique<SettingsWindow>(AssetsDirectory());
     m_accountScreen = std::make_unique<AccountScreen>(AssetsDirectory());
+    m_accountScreen->SetFaces([this](std::uint8_t look) {
+        const auto it = m_characterFaces.find(look);
+        return it == m_characterFaces.end() ? 0u : it->second->Texture();
+    });
     m_settingsPath = GameSettings::DefaultPath();
     m_settings.Load(m_settingsPath);
     ApplySettings();
@@ -991,6 +997,21 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
     if (m_worldMap->IsOpen() && m_worldMap->HandleEvent(event, window.PixelScale())) {
         return;
     }
+    // The power menu: a choice, or a click anywhere else puts it away. Esc does too.
+    if (m_logoutMenu->IsOpen()) {
+        if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT && m_menuBar->ButtonAt(CursorPixels()) != "logout") {
+            const bool onMenu = m_logoutMenu->Contains(CursorPixels());
+            switch (m_logoutMenu->HandleClick(CursorPixels())) {
+            case LogoutMenu::Choice::LogOut: LogOutToCharacters(); return;
+            case LogoutMenu::Choice::Exit: RequestQuit(); return;
+            case LogoutMenu::Choice::None: break;
+            }
+            if (onMenu) return;
+        } else if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE) {
+            m_logoutMenu->Close();
+            return;
+        }
+    }
     // The report windows sit over everything: they take the keyboard and mouse (the menu bar still works).
     if (m_reportWindow->IsOpen() || m_staffWindow->IsOpen()) {
         const bool onMenu = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && m_menuBar->Contains(CursorPixels());
@@ -1025,6 +1046,15 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
         const std::string button = m_menuBar->ButtonAt(CursorPixels());
         if (button != "report") m_reportWindow->Close();
         if (button != "staff") m_staffWindow->Close();
+        if (button == "logout") {
+            if (m_logoutMenu->IsOpen()) {
+                m_logoutMenu->Close();
+            } else if (glm::vec2 bMin, bMax; m_menuBar->ButtonRect("logout", bMin, bMax)) {
+                m_logoutMenu->Open(bMin, bMax);
+            }
+            return;
+        }
+        m_logoutMenu->Close();
         if (button == "report") {
             ToggleReportWindow();
         } else if (button == "staff") {
@@ -1368,6 +1398,7 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
         return;
     }
     UpdateNetwork(deltaSeconds);
+    m_login.Poll(LocalClock()); // keeps the login alive while we play (for Log Out)
     if (m_mode == CameraMode::Player) {
         UpdatePlayer(deltaSeconds);
     } else {
@@ -1592,6 +1623,7 @@ void MiravelleClient::OnRender()
         m_minimap->upDirection = m_settings.rotateMinimap ? m_orbitCamera.FlatForward() : glm::vec2(0.0f, 1.0f);
     }
     if (m_inAccountScreens) {
+        RenderCharacterFaces();
         m_accountScreen->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_time);
     } else if (m_worldMap->IsOpen()) {
         m_worldMap->Draw(*m_canvas, view.width, view.height, m_playerYaw, destination, m_time);
@@ -1613,7 +1645,13 @@ void MiravelleClient::OnRender()
             m_canvas->End();
         }
         m_menuBar->Find("quests")->active = m_journal->IsOpen();
+        if (m_options.openLogoutMenu && m_time > 0.5f) {
+            m_options.openLogoutMenu = false; // once the bar has been laid out
+            if (glm::vec2 bMin, bMax; m_menuBar->ButtonRect("logout", bMin, bMax)) m_logoutMenu->Open(bMin, bMax);
+        }
+        if (MenuBar::Button* b = m_menuBar->Find("logout")) b->active = m_logoutMenu->IsOpen();
         m_menuBar->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_time);
+        m_logoutMenu->Draw(*m_canvas, view.width, view.height, CursorPixels());
         DrawSidePanels(view.width, view.height);
         DrawQuestLogHint(view.width, view.height);
         m_journal->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_character.quests);

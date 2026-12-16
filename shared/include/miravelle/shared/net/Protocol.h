@@ -20,7 +20,7 @@
 
 namespace mv::net {
 
-inline constexpr std::uint32_t kProtocolVersion = 10;
+inline constexpr std::uint32_t kProtocolVersion = 11;
 inline constexpr std::uint16_t kDefaultPort = 27500;      // world server
 inline constexpr std::uint16_t kDefaultLoginPort = 27400; // login server
 inline constexpr int kTickRate = 20; // server simulation and update rate (per second)
@@ -74,6 +74,7 @@ enum class MessageType : std::uint8_t {
     RequestReports, // client -> server, staff only: send me the reports
     ReportList,    // server -> client, staff only: the newest reports
     UpdateReport,  // client -> server, staff only: change a report's status and note
+    ListCharacters, // client -> login, your characters again (after logging out of the world)
 };
 
 enum class RejectReason : std::uint8_t { VersionMismatch = 1, ServerFull, BadRequest, LoginRequired };
@@ -199,6 +200,7 @@ struct DeleteCharacterRequest {
 struct PlayRequest {
     std::int64_t id = 0;
 };
+struct ListCharactersRequest {};
 struct PlayTicket {
     std::string ticket;
     std::string host;
@@ -217,6 +219,8 @@ bool Decode(std::span<const std::uint8_t> data, CreateCharacterRequest& m);
 bool Decode(std::span<const std::uint8_t> data, DeleteCharacterRequest& m);
 bool Decode(std::span<const std::uint8_t> data, PlayRequest& m);
 bool Decode(std::span<const std::uint8_t> data, PlayTicket& m);
+std::vector<std::uint8_t> Encode(const ListCharactersRequest& m);
+bool Decode(std::span<const std::uint8_t> data, ListCharactersRequest& m);
 
 struct EquipItem {
     std::uint8_t bagSlot = 0;

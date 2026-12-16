@@ -15,7 +15,7 @@ namespace mv {
 // (the Quest Log for now). A button can be highlighted to draw a new player's eye to it.
 class MenuBar {
 public:
-    enum class Icon { QuestLog, Settings, Skills, Bag, Character, Report, Staff };
+    enum class Icon { QuestLog, Settings, Skills, Bag, Character, Report, Staff, Power };
 
     struct Button {
         std::string id;

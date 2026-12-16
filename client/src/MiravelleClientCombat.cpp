@@ -1,6 +1,7 @@
 // Fighting: creatures in the world, picking a target, attacking it, and the frames that show how a fight is going.
 
 #include "MiravelleClient.h"
+#include "player/Looks.h"
 
 #include "ui/Theme.h"
 
@@ -431,6 +432,42 @@ void MiravelleClient::RenderFramePortraits()
         for (DrawItem& item : items) item.visible = true;
         const float face = CharacterModel::kFaceHeight;
         render(m_targetPortrait, items, {0.15f, face, 1.2f}, {0.0f, face - 0.06f, 0.0f}, 30.0f, {0.0f, face, 0.0f});
+    }
+}
+
+void MiravelleClient::RenderCharacterFaces()
+{
+    constexpr int kSize = 96;
+    for (const net::CharacterInfo& c : m_accountScreen->Characters()) {
+        if (m_characterFaces.contains(c.appearance)) continue; // a look doesn't change, so once is enough
+        auto target = std::make_unique<RenderTarget>();
+        target->Resize(kSize, kSize);
+        CharacterModel model(LookFor(game::Appearance::Unpack(c.appearance)));
+        model.Animate(0.0f, true, 1.0f / 60.0f);
+        std::vector<DrawItem> items;
+        model.AppendDrawItems(glm::vec3(0.0f), 0.0f, items);
+        for (DrawItem& item : items) item.visible = true;
+        SceneLighting lighting = m_scene->lighting;
+        lighting.fogDensity = 0.0f;
+        lighting.pointLights.clear();
+        lighting.sunDirection = glm::normalize(glm::vec3(0.6f, 0.55f, 0.6f));
+        lighting.sunColor *= 0.6f;
+        lighting.skyZenith = {0.035f, 0.04f, 0.055f};
+        lighting.skyHorizon = {0.1f, 0.085f, 0.08f};
+        const float face = CharacterModel::kFaceHeight;
+        lighting.shadowCenter = {0.0f, face, 0.0f};
+        lighting.shadowExtent = 1.5f;
+        RenderView view;
+        view.width = kSize;
+        view.height = kSize;
+        view.framebuffer = target->Framebuffer();
+        view.vignette = false;
+        view.outlines = true;
+        view.cameraPosition = {0.15f, face, 1.2f};
+        view.view = glm::lookAt(view.cameraPosition, glm::vec3(0.0f, face - 0.06f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+        view.projection = glm::perspective(glm::radians(30.0f), 1.0f, 0.05f, 20.0f);
+        m_renderer->Render(view, lighting, items);
+        m_characterFaces.emplace(c.appearance, std::move(target));
     }
 }
 

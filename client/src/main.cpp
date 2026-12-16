@@ -58,6 +58,10 @@ mv::ClientOptions ParseOptions(int argc, char* argv[])
             options.talkTo = argv[++i];
         } else if (arg == "--ask" && i + 1 < argc) {
             options.ask = argv[++i];
+        } else if (arg == "--sample-characters") {
+            options.sampleCharacters = true;
+        } else if (arg == "--logout-menu") {
+            options.openLogoutMenu = true;
         } else if (arg == "--report") {
             options.openReport = true;
         } else if (arg == "--staff") {

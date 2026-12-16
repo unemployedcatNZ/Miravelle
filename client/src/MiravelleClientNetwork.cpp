@@ -54,6 +54,10 @@ void MiravelleClient::StartNetwork()
         return;
     }
     ShowAccountScreens();
+    if (m_options.sampleCharacters) {
+        m_accountScreen->ShowCharacters({{1, "Charlie", game::Appearance{false, 1, 0}.Pack(), 4}, {2, "Maren", game::Appearance{true, 3, 2}.Pack(), 2},
+            {3, "Tobin", game::Appearance{false, 4, 4}.Pack(), 1}});
+    }
     if (!m_options.loginEmail.empty()) {
         m_accountScreen->SetEmail(m_options.loginEmail);
         m_accountScreen->SetBusy(true);
@@ -61,11 +65,24 @@ void MiravelleClient::StartNetwork()
     }
 }
 
-void MiravelleClient::ShowAccountScreens(std::string message, bool problem)
+void MiravelleClient::LogOutToCharacters()
+{
+    MV_INFO("Logging out of the world");
+    if (PlayingOffline() || !m_login.Connected()) {
+        ShowAccountScreens(); // a guest, offline, or the login was lost: log in again
+        return;
+    }
+    ShowAccountScreens({}, false, true);
+    m_accountScreen->SetBusy(true);
+    m_login.ListCharacters(); // the answer shows the character list
+}
+
+void MiravelleClient::ShowAccountScreens(std::string message, bool problem, bool keepLogin)
 {
     m_inAccountScreens = true;
     m_net.Shutdown();
-    m_login.Close();
+    if (!keepLogin) m_login.Close();
+    m_logoutMenu->Close();
     m_remoteCharacters.clear();
     StopChopping(false);
     m_dialogue->Close();
@@ -84,7 +101,7 @@ void MiravelleClient::ShowAccountScreens(std::string message, bool problem)
     m_character = game::NewCharacter();
     m_characterRole = game::Role::Player;
     Respawn();
-    m_accountScreen->ShowLogin(std::move(message), problem);
+    if (!keepLogin) m_accountScreen->ShowLogin(std::move(message), problem);
 }
 
 void MiravelleClient::SetPlayerLook(const game::Appearance& look)
@@ -154,7 +171,7 @@ void MiravelleClient::UpdateAccountScreens(float deltaSeconds)
     if (events.ticket) {
         // In we go: the world server takes it from here.
         const game::Appearance look = screen.PreviewLook();
-        m_login.Close();
+        // The login stays open while we play, so Log Out can go straight back to the character list.
         m_inAccountScreens = false;
         SetPlayerLook(look);
         Respawn();

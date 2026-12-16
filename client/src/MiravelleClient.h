@@ -11,6 +11,7 @@
 #include "ui/MenuBar.h"
 #include "ui/QuestJournal.h"
 #include "ui/ReportWindow.h"
+#include "ui/LogoutMenu.h"
 #include "ui/StaffReportsWindow.h"
 #include "ui/SettingsWindow.h"
 #include "ui/BagWindow.h"
@@ -86,6 +87,8 @@ struct ClientOptions {
     std::string talkTo;    // --talk-to <npc id>: walk up to them and talk on start
     std::string ask;       // --ask "<question>": then ask them this (a question button's text)
     bool openReport = false; // --report: open the report window on start
+    bool openLogoutMenu = false; // --logout-menu: open the power button's menu on start
+    bool sampleCharacters = false; // --sample-characters: show the character list with made-up characters (no login)
     bool openStaff = false;  // --staff: open the staff Reports window on start (offline: as an Admin, with made-up reports)
     std::string say;       // say this in chat as soon as we can (once chat is open, and joined if online)
     std::string shotPath;  // save a screenshot (PNG) here after shotSeconds, then quit
@@ -217,7 +220,10 @@ private:
     void DrawConnectionStatus(int screenWidth, int screenHeight);
     bool ExportCollision(const std::string& path) const;
     // The screens before the world: logging in and choosing a character.
-    void ShowAccountScreens(std::string message = {}, bool problem = false);
+    // `keepLogin`: we're still logged in (leaving the world), so go to the character list instead of the login page.
+    void ShowAccountScreens(std::string message = {}, bool problem = false, bool keepLogin = false);
+    // Log Out from the power menu: leave the world for the character list (or the login page if that's gone).
+    void LogOutToCharacters();
     void UpdateAccountScreens(float deltaSeconds);
     void SetPlayerLook(const game::Appearance& look);
     glm::vec3 PlayerDrawPosition() const { return m_player.position + m_drawOffset; }
@@ -293,6 +299,9 @@ private:
     void ShowCreatureHit(const game::Event& e);
     void DrawFloaters(int screenWidth, int screenHeight);
     void RenderFramePortraits();
+    // Draws the face of each character on the character list (once per look) for the account screen.
+    void RenderCharacterFaces();
+    std::map<std::uint8_t, std::unique_ptr<RenderTarget>> m_characterFaces;
     void DrawUnitFrames(int screenWidth, int screenHeight);
     int m_talkTarget = -1; // walking over to talk to this NPC
     int m_talkingTo = -1;  // in conversation with this NPC
@@ -315,6 +324,7 @@ private:
     float m_xpBarShown = 0.0f;    // the bar's fill, easing toward the real value
     std::unique_ptr<QuestJournal> m_journal;
     std::unique_ptr<ReportWindow> m_reportWindow;
+    std::unique_ptr<LogoutMenu> m_logoutMenu;
     std::unique_ptr<StaffReportsWindow> m_staffWindow;
     std::vector<net::ReportEntry> m_offlineReports; // --staff offline: made-up reports to look at
     bool m_reportsFetched = false; // staff: asked the server for the reports since joining (for the badge)

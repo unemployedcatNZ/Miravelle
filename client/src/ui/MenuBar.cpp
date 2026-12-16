@@ -145,6 +145,18 @@ void MenuBar::DrawIcon(Canvas& canvas, Icon icon, glm::vec2 c, float size, bool 
         canvas.Rect({c.x - t * 0.5f, top + size * 0.07f}, {c.x + t * 0.5f, bottom - size * 0.08f}, ink);
         break;
     }
+    case Icon::Power: {
+        // The power sign: a ring open at the top (dots around it, skipping the gap) and a bar through the gap.
+        const float r = size * 0.19f;
+        for (int i = 0; i < 48; ++i) {
+            const float a = static_cast<float>(i) / 48.0f * 6.2831853f; // 0 is straight up
+            if (a < 0.62f || a > 6.2831853f - 0.62f) continue;
+            const glm::vec2 p = c + glm::vec2(std::sin(a), -std::cos(a)) * r;
+            canvas.Rect(p - t * 0.6f, p + t * 0.6f, ink, t * 0.6f);
+        }
+        canvas.Rect({c.x - t * 0.6f, c.y - r - size * 0.06f}, {c.x + t * 0.6f, c.y - size * 0.02f}, ink, t * 0.6f);
+        break;
+    }
     case Icon::Settings: {
         // A cog: eight teeth around a ring.
         const float ring = size * 0.17f;

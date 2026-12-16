@@ -196,6 +196,14 @@ void LoginServer::Handle(std::uint32_t peer, const std::vector<std::uint8_t>& da
         });
         break;
     }
+    case net::MessageType::ListCharacters: {
+        // Back from the world: the same login, so no password again.
+        net::ListCharactersRequest m;
+        if (!net::Decode(data, m) || session.accountId == 0) return;
+        session.busy = true;
+        SendList(peer, session.accountId, true, "");
+        break;
+    }
     case net::MessageType::PlayRequest: {
         net::PlayRequest m;
         if (!net::Decode(data, m) || session.accountId == 0) return;

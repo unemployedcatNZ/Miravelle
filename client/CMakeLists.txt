@@ -9,6 +9,7 @@ add_executable(miravelle_client
     src/ui/DialogueBox.cpp
     src/ui/ChatBox.cpp
     src/ui/ReportWindow.cpp
+    src/ui/LogoutMenu.cpp
     src/ui/StaffReportsWindow.cpp
     src/ui/QuestJournal.cpp
     src/ui/MenuBar.cpp

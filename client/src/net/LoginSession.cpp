@@ -33,6 +33,8 @@ void LoginSession::DeleteCharacter(std::int64_t id) { Send(net::Encode(net::Dele
 
 void LoginSession::Play(std::int64_t id) { Send(net::Encode(net::PlayRequest{id})); }
 
+void LoginSession::ListCharacters() { Send(net::Encode(net::ListCharactersRequest{})); }
+
 void LoginSession::Close()
 {
     m_client.Disconnect();

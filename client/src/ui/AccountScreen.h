@@ -42,6 +42,10 @@ public:
 
     // The character to show beside the panel: the one chosen, or the one being made.
     game::Appearance PreviewLook() const;
+    // The characters on the list (to draw their faces for it).
+    const std::vector<net::CharacterInfo>& Characters() const { return m_characters; }
+    // Gives the face to show on the list for each look (Appearance::Pack()); 0 for none yet.
+    void SetFaces(std::function<unsigned(std::uint8_t look)> faces) { m_faces = std::move(faces); }
     bool HasPreview() const;
 
     bool WantsTextInput() const { return m_page == Page::Login || m_page == Page::Create; }
@@ -79,6 +83,7 @@ private:
     TextField m_name{static_cast<std::size_t>(game::kMaxNameLength)};
     int m_focus = 0; // which field on the page
     std::vector<net::CharacterInfo> m_characters;
+    std::function<unsigned(std::uint8_t)> m_faces;
     int m_selected = 0;
     bool m_confirmDelete = false;
     double m_lastClickTime = -1.0;

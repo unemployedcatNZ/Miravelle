@@ -334,10 +334,18 @@ void AccountScreen::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm:
             const bool hover = Inside(mouse, {rMin.x, rMin.y, rMax.x, rMax.y});
             canvas.Rect(rMin, rMax, selected ? kCardHover : (hover ? kCard : glm::vec4(0.0f)), 10.0f * s, 1.0f * s,
                 selected ? WithAlpha(kAccent, 0.7f) : kBorder);
-            // A round initial on the left.
+            // Their face in a round frame on the left (their initial until it's drawn).
             const glm::vec2 ic(rMin.x + 28.0f * s, (rMin.y + rMax.y) * 0.5f);
-            canvas.Rect(ic - 16.0f * s, ic + 16.0f * s, selected ? kAccent : kCard, 16.0f * s);
-            TextCentred(canvas, *m_headingFont, ic, c.name.substr(0, 1), selected ? kOnAccent : kTextDim);
+            const float fr = 18.0f * s;
+            const unsigned face = m_faces ? m_faces(c.appearance) : 0u;
+            if (face) {
+                canvas.Rect(ic - fr, ic + fr, {0.02f, 0.025f, 0.035f, 1.0f}, fr);
+                canvas.Image(ic - fr, ic + fr, face, {0.0f, 1.0f}, {1.0f, 0.0f}, glm::vec4(1.0f), fr);
+                canvas.Rect(ic - fr, ic + fr, glm::vec4(0.0f), fr, (selected ? 2.0f : 1.0f) * s, selected ? kAccent : kBorderStrong);
+            } else {
+                canvas.Rect(ic - fr, ic + fr, selected ? kAccent : kCard, fr);
+                TextCentred(canvas, *m_headingFont, ic, c.name.substr(0, 1), selected ? kOnAccent : kTextDim);
+            }
             const float textTop = (rMin.y + rMax.y) * 0.5f - (m_bodyFont->LineHeight() + m_smallFont->LineHeight() + 2.0f * s) * 0.5f;
             canvas.Text(*m_bodyFont, {rMin.x + 56.0f * s, textTop}, c.name, kText);
             canvas.Text(*m_smallFont, {rMin.x + 56.0f * s, textTop + 2.0f * s + m_bodyFont->LineHeight()}, std::format("Level {}", c.level), kTextFaint);

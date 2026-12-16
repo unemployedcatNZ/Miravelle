@@ -81,7 +81,7 @@ bool GetEntity(ByteReader& r, EntityState& e)
 
 std::optional<MessageType> PeekType(std::span<const std::uint8_t> data)
 {
-    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::UpdateReport)) {
+    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::ListCharacters)) {
         return std::nullopt;
     }
     return static_cast<MessageType>(data[0]);
@@ -408,6 +408,14 @@ bool Decode(std::span<const std::uint8_t> data, PlayRequest& m)
     if (!Open(data, MessageType::PlayRequest, r)) return false;
     m.id = r.Get<std::int64_t>();
     return Finish(r);
+}
+
+std::vector<std::uint8_t> Encode(const ListCharactersRequest&) { return Begin(MessageType::ListCharacters).Take(); }
+
+bool Decode(std::span<const std::uint8_t> data, ListCharactersRequest&)
+{
+    ByteReader r(data);
+    return Open(data, MessageType::ListCharacters, r) && Finish(r);
 }
 
 std::vector<std::uint8_t> Encode(const PlayTicket& m)
