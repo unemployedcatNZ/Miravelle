@@ -136,6 +136,15 @@ MV_TEST("The tutorial quests play through from Kyron to Carla")
     events.clear();
     game::FinishConversation(c, "father_joshua", events);
     MV_CHECK(Has(events, game::EventType::QuestCompleted, "speak_up") && c.experience.Total() == 385 && game::CanChat(c));
+
+    // Then he sends us down to the village chapel, to Father Abraham.
+    MV_CHECK(game::QuestMarkerFor(c, "father_joshua") == "!");
+    events.clear();
+    game::FinishConversation(c, "father_joshua", events);
+    MV_CHECK(Has(events, game::EventType::QuestStarted, "meet_father_abraham") && game::QuestMarkerFor(c, "father_abraham") == "?");
+    events.clear();
+    game::FinishConversation(c, "father_abraham", events);
+    MV_CHECK(Has(events, game::EventType::QuestCompleted, "meet_father_abraham") && c.experience.Total() == 435);
 }
 
 MV_TEST("Abandoning a quest resets it and hands back what it gave")

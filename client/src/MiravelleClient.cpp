@@ -384,6 +384,19 @@ void MiravelleClient::SpawnNpcs()
     joshua.model.emplace(monk);
     m_npcs.push_back(std::move(joshua));
 
+    // Father Abraham, who stayed with the village chapel: a younger monk in a dark grey habit, dark hair round his tonsure.
+    Npc abraham;
+    place(abraham, "father_abraham");
+    CharacterAppearance chaplain = monk;
+    chaplain.beard = false;
+    chaplain.skin = {0.5f, 0.34f, 0.24f, 1.0f};
+    chaplain.hair = {0.1f, 0.07f, 0.05f, 1.0f};
+    chaplain.tunic = {0.17f, 0.17f, 0.18f, 1.0f}; // weathered grey habit
+    chaplain.trousers = chaplain.tunic;
+    chaplain.cloth = {0.5f, 0.44f, 0.32f, 1.0f};
+    abraham.model.emplace(chaplain);
+    m_npcs.push_back(std::move(abraham));
+
     // NPCs are solid: you walk around them, not through them.
     for (const Npc& npc : m_npcs) {
         m_scene->collision->AddCylinder({npc.position.x, npc.position.z}, Npc::kRadius - 0.05f, npc.position.y, npc.position.y + Npc::kHeight);

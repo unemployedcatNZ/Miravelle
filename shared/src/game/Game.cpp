@@ -96,6 +96,8 @@ const std::vector<NpcDef>& TutorialNpcs()
             {"chum", "Chum", tutorial::kPigPenCenter + glm::vec2(1.6f, -tutorial::kPigPenHalfSize.y - 1.4f), kPi, 4},
             // Father Joshua keeps the monastery on the hill, standing in the nave before the chancel steps, facing the door.
             {"father_joshua", "Father Joshua", tutorial::kHillCenter + glm::vec2(4.2f, 2.0f), kPi * 1.5f, 10},
+            // Father Abraham keeps the old village chapel, standing beside its steps and looking out over the village.
+            {"father_abraham", "Father Abraham", {-149.4f, -55.6f}, 0.0f, 9},
         };
     }();
     return npcs;

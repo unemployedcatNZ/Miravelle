@@ -1,0 +1,33 @@
+{
+    "id": "meet_father_abraham",
+    "title": "The Village Chapel",
+    "location": "Abandoned Village",
+    "giver": "father_joshua",
+    "turnIn": "father_abraham",
+
+    "requires": { "quests": ["speak_up"] },
+
+    "description": "Father Joshua asked me to go down to the old chapel in the village and meet Father Abraham, who stayed behind to look after it when everyone else left.",
+    "completedText": "I found Father Abraham outside the old village chapel, keeping watch over it as he has since the village emptied.",
+
+    "objectives": [
+        { "type": "turn_in", "text": "Go down to the old Village Chapel and meet Father Abraham." }
+    ],
+
+    "rewards": { "xp": 50 },
+
+    "dialogue": {
+        "offer": [
+            "There's someone you should meet. Father Abraham keeps the old chapel down in the village.",
+            "Abraham is a good man, he'll teach you more about Velthymyr. ",
+            "Go down and see him, child. Tell him I sent you. He'll be glad of the company, though he'd never say so."
+        ],
+        "active": [
+            "The chapel's on the south-west side of the village, past the houses. Father Abraham will be outside it, I expect. He usually is."
+        ],
+        "turnIn": [
+            "Aye, so you're the new kid? Heard you washed up on Velthymyr. Haven't heard of that before.",
+            "Not really the sort of place, I'd want to get washed up on. Especially since Chalzron."
+        ]
+    }
+}

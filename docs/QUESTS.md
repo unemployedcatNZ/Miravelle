@@ -167,7 +167,7 @@ Where creatures live, and how many, is still set in code (the four pigs in Chum'
 
 | NPCs | Items | Skills | Creatures |
 |---|---|---|---|
-| `kyron`, `kylia`, `carla`, `chum`, `father_joshua` | `logs`, `stone_axe`, `raw_pork` | `lumbering` | `pig` |
+| `kyron`, `kylia`, `carla`, `chum`, `father_joshua`, `father_abraham` | `logs`, `stone_axe`, `raw_pork` | `lumbering` | `pig` |
 
 NPCs, their names and where they stand are still set in code, as are items and skills; these will move into data too.
 

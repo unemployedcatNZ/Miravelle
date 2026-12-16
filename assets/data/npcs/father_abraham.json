@@ -1,0 +1,13 @@
+{
+    "id": "father_abraham",
+    "lines": [
+        {
+            "when": [{ "quest": "meet_father_abraham", "is": "not_complete" }],
+            "pages": ["The chapel's open, if you need a quiet moment. Mind the third step, it's loose."]
+        },
+        {
+            "when": [{ "quest": "meet_father_abraham", "is": "complete" }],
+            "pages": ["Give Joshua my regards next time you're up the hill. And tell him the stairs won't climb themselves."]
+        }
+    ]
+}
