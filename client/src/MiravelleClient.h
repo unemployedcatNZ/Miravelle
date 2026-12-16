@@ -14,6 +14,7 @@
 #include "ui/SkillsWindow.h"
 #include "ui/CharacterWindow.h"
 #include "world/ChoppableTree.h"
+#include "world/GateModel.h"
 #include "world/Pigs.h"
 #include "settings/GameSettings.h"
 #include "miravelle/shared/progression/Experience.h"
@@ -74,6 +75,7 @@ struct ClientOptions {
     bool openCharacter = false; // --character
     // Developer option: --chop (walks to the nearest tree in the grove and starts chopping)
     bool chop = false;
+    bool gate = false; // walk to the nearest gate and open it
 
     // The world server to join: --server host[:port]. --offline plays without one.
     std::string serverHost = "127.0.0.1";
@@ -150,6 +152,12 @@ private:
     void SpawnTrees();
     int PickTree(glm::vec2 pixel) const; // index into m_trees, or -1
     void GoChop(int tree);
+    // Gates: clicking one walks over and opens or closes it.
+    int PickGate(glm::vec2 pixel) const; // index into m_gateModels, or -1
+    void GoUseGate(int gate);
+    void UseGate(int gate);
+    void SetGates(const std::vector<std::uint32_t>& open, bool snap);
+    void UpdateGates(float deltaSeconds);
     void StartChopping(int tree);
     void StopChopping(bool tellServer = true); // false: the rules already stopped us
     void UpdateGathering(float deltaSeconds);
@@ -200,6 +208,10 @@ private:
     std::unique_ptr<DialogueBox> m_dialogue;
 
     std::vector<Npc> m_npcs;
+    game::Gates m_gates;                 // their solid shapes, and which are open
+    std::vector<GateModel> m_gateModels; // how they look
+    bool m_gatesSynced = false;          // heard from the server once (later changes swing rather than jump)
+    int m_gateTarget = -1;               // walking over to open or close this gate
     std::unique_ptr<PigHerd> m_pigs; // pottering about in the pen north of the village
     int m_talkTarget = -1; // walking over to talk to this NPC
     int m_talkingTo = -1;  // in conversation with this NPC

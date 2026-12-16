@@ -24,6 +24,11 @@ public:
     void AddBox(const glm::vec3& center, const glm::vec3& size, float yaw = 0.0f);
     void AddCylinder(const glm::vec2& center, float radius, float bottom, float top);
 
+    // A box that can be switched off and on again (a gate that opens). Built in code on both sides,
+    // so it isn't saved with the other shapes or counted in their fingerprint. Returns its handle.
+    std::size_t AddSwitchableBox(const glm::vec3& center, const glm::vec3& size, float yaw = 0.0f);
+    void SetSolid(std::size_t handle, bool solid);
+
     // Terrain height only.
     float TerrainHeight(float x, float z) const { return m_ground(x, z); }
 
@@ -58,6 +63,8 @@ private:
         float bottom;
         float top;
         bool cylinder;
+        bool switchable = false; // see AddSwitchableBox
+        float solidBottom = 0.0f, solidTop = 0.0f; // its heights while solid
     };
 
     void AddShape(const Shape& s);

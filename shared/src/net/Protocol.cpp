@@ -81,7 +81,7 @@ bool GetEntity(ByteReader& r, EntityState& e)
 
 std::optional<MessageType> PeekType(std::span<const std::uint8_t> data)
 {
-    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::UnequipItem)) {
+    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::GateStates)) {
         return std::nullopt;
     }
     return static_cast<MessageType>(data[0]);
@@ -460,6 +460,42 @@ bool Decode(std::span<const std::uint8_t> data, UnequipItem& m)
     const auto slot = r.Get<std::uint8_t>();
     m.slot = static_cast<EquipSlot>(slot);
     return Finish(r) && slot < kEquipSlots;
+}
+
+std::vector<std::uint8_t> Encode(const UseGate& m)
+{
+    ByteWriter w = Begin(MessageType::UseGate);
+    w.Put(m.gate);
+    w.PutBool(m.open);
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, UseGate& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::UseGate, r)) return false;
+    m.gate = r.Get<std::uint8_t>();
+    m.open = r.GetBool();
+    return Finish(r);
+}
+
+std::vector<std::uint8_t> Encode(const GateStates& m)
+{
+    ByteWriter w = Begin(MessageType::GateStates);
+    w.Put(static_cast<std::uint16_t>(m.open.size()));
+    for (const std::uint32_t g : m.open) w.Put(g);
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, GateStates& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::GateStates, r)) return false;
+    const auto count = r.Get<std::uint16_t>();
+    if (count > 1000) return false;
+    m.open.resize(count);
+    for (std::uint32_t& g : m.open) g = r.Get<std::uint32_t>();
+    return Finish(r);
 }
 
 // ---- Gameplay messages ----

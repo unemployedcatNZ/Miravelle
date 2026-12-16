@@ -7,6 +7,7 @@ find_package(nlohmann_json CONFIG REQUIRED)
 add_library(miravelle_shared STATIC
     src/Log.cpp
     src/world/CollisionWorld.cpp
+    src/world/Gates.cpp
     src/world/CharacterMotor.cpp
     src/world/Pathfinder.cpp
     src/world/TutorialTerrain.cpp

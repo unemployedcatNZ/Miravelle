@@ -53,6 +53,7 @@ public:
         std::optional<game::Character> progress;     // the newest word on our character
         game::Events gameEvents;                     // what happened, oldest first
         std::optional<std::vector<std::uint32_t>> felledTrees; // which trees are down (on joining)
+        std::optional<std::vector<std::uint32_t>> openGates;   // which gates are open (on joining, and when one moves)
     };
 
     ~NetSession();
@@ -71,6 +72,7 @@ public:
     void FinishTalk(const std::string& npc);
     void StartChop(std::uint32_t tree);
     void StopChop();
+    void UseGate(std::uint8_t gate, bool open);
     void Equip(int bagSlot);
     void Unequip(EquipSlot slot);
     void SendDevSetup(const game::DevSetup& setup);

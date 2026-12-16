@@ -48,6 +48,8 @@ mv::ClientOptions ParseOptions(int argc, char* argv[])
         } else if (arg == "--item" && i + 2 < argc) {
             options.items.emplace_back(argv[i + 1], std::atoi(argv[i + 2]));
             i += 2;
+        } else if (arg == "--gate") {
+            options.gate = true;
         } else if (arg == "--chop") {
             options.chop = true;
         } else if (arg == "--bag") {

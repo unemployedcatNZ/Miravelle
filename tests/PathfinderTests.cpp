@@ -2,6 +2,7 @@
 
 #include "miravelle/shared/world/CharacterMotor.h"
 #include "miravelle/shared/world/CollisionWorld.h"
+#include "miravelle/shared/world/Gates.h"
 #include "miravelle/shared/world/Pathfinder.h"
 
 #include <cmath>
@@ -81,4 +82,31 @@ MV_TEST("Clicking a solid block walks beside it")
     MV_CHECK(result.reachedGoal);
     const glm::vec3 end = result.waypoints.back();
     MV_CHECK(glm::distance(glm::vec2(end.x, end.z), glm::vec2(0.0f, 10.0f)) < 2.5f);
+}
+
+MV_TEST("A gate blocks the way shut and lets you through open")
+{
+    CollisionWorld world = FlatWorld();
+    // A fence across the way with a 2 m gap, and a gate hung in the gap.
+    world.AddBox({-26.0f, 0.6f, 5.0f}, {50.0f, 1.2f, 0.2f}); // wall to wall
+    world.AddBox({26.0f, 0.6f, 5.0f}, {50.0f, 1.2f, 0.2f});
+    const std::uint64_t hash = world.ShapesHash();
+    const std::size_t saved = world.SaveShapes().size();
+    game::GateDef def;
+    def.hinge = {-1.0f, 5.0f};
+    def.latch = {1.0f, 5.0f};
+    def.opensToward = {0.0f, 1.0f};
+    game::Gates gates(world, {def});
+    // Gates are built in code on both sides, so they don't change the world's fingerprint.
+    MV_CHECK(world.ShapesHash() == hash && world.SaveShapes().size() == saved);
+
+    Pathfinder finder(world, MotorSettings{});
+    MV_CHECK(!finder.FindPath({0, 0, 0}, {0, 0, 8}, 20000).reachedGoal);
+    MV_CHECK(gates.Set(0, true) && gates.IsOpen(0) && !gates.Set(0, true));
+    finder.Forget();
+    const auto route = finder.FindPath({0, 0, 0}, {0, 0, 8}, 20000);
+    MV_CHECK(route.reachedGoal);
+    const glm::vec3 end = FollowRoute(world, {0, 0, 0}, route);
+    MV_CHECK(glm::distance(glm::vec2(end.x, end.z), glm::vec2(0.0f, 8.0f)) < 0.5f);
+    MV_CHECK(gates.Set(0, false) && gates.OpenGates().empty());
 }

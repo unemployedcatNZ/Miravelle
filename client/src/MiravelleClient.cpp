@@ -95,6 +95,8 @@ void MiravelleClient::OnStart()
     }
     m_minimap->Capture(*m_renderer, m_scene->lighting, mapItems, glm::vec2(-tutorial::kWorldHalfSize), glm::vec2(tutorial::kWorldHalfSize));
     SpawnNpcs();
+    m_gates = game::Gates(*m_scene->collision, game::TutorialGates());
+    for (const game::GateDef& gate : game::TutorialGates()) m_gateModels.emplace_back(gate);
     {
         CollisionWorld* collision = m_scene->collision.get();
         m_pigs = std::make_unique<PigHerd>(tutorial::kPigPenCenter, tutorial::kPigPenHalfSize, 4,
@@ -172,6 +174,9 @@ void MiravelleClient::OnStart()
             }
         }
         GoChop(nearest);
+    }
+    if (m_options.gate && m_gates.Count() > 0) {
+        GoUseGate(0);
     }
     if (m_options.openBag) {
         ToggleBag();
@@ -721,6 +726,7 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
                         m_journal->Contains(CursorPixels()) || m_settingsWindow->Contains(CursorPixels()) || m_bagWindow->Contains(CursorPixels()) ||
                         m_skillsWindow->Contains(CursorPixels());
     const int hoveredTree = hovered < 0 && !overUi ? PickTree(CursorPixels()) : -1;
+    const int hoveredGate = hovered < 0 && hoveredTree < 0 && !overUi ? PickGate(CursorPixels()) : -1;
     m_canvas->Begin(screenWidth, screenHeight);
     for (int i = 0; i < static_cast<int>(m_npcs.size()); ++i) {
         const Npc& n = m_npcs[static_cast<std::size_t>(i)];
@@ -748,8 +754,11 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
         }
     }
     // "Talk to Kyron" (or "Chop down Tree") beside the cursor while hovering someone or something.
-    if (hovered >= 0 || hoveredTree >= 0) {
-        const std::string text = hovered >= 0 ? "Talk to " + m_npcs[static_cast<std::size_t>(hovered)].name : std::string("Chop down Tree");
+    if (hovered >= 0 || hoveredTree >= 0 || hoveredGate >= 0) {
+        const std::string text = hovered >= 0       ? "Talk to " + m_npcs[static_cast<std::size_t>(hovered)].name
+                                 : hoveredTree >= 0 ? std::string("Chop down Tree")
+                                 : m_gates.IsOpen(static_cast<std::size_t>(hoveredGate)) ? std::string("Close Gate")
+                                                                                          : std::string("Open Gate");
         const glm::vec2 at = CursorPixels() + glm::vec2(18.0f, 14.0f);
         const float w = m_hudFont->Measure(text);
         const glm::vec2 tMin = at - glm::vec2(10.0f, 5.0f), tMax = at + glm::vec2(w + 10.0f, m_hudFont->LineHeight() + 5.0f);
@@ -807,16 +816,25 @@ bool MiravelleClient::MoveToCursor(bool showMarker)
     }
     if (showMarker) { // a fresh click (not steering with the button held) can pick an NPC
         if (const int npc = PickNpc(pixel); npc >= 0) {
+            m_gateTarget = -1;
             StopChopping();
             TalkTo(npc);
             return true;
         }
         if (const int tree = PickTree(pixel); tree >= 0) {
             m_talkTarget = -1;
+            m_gateTarget = -1;
             GoChop(tree);
             return true;
         }
+        if (const int gate = PickGate(pixel); gate >= 0) {
+            m_talkTarget = -1;
+            StopChopping();
+            GoUseGate(gate);
+            return true;
+        }
     }
+    m_gateTarget = -1;
     StopChopping(); // walking off somewhere else
     if (auto hit = PickWorld(pixel)) {
         m_talkTarget = -1;
@@ -961,7 +979,7 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             }
             const bool onMinimap = m_minimap->ScreenToWorld(pixel, window.PixelWidth(), window.PixelHeight(), {}).has_value();
             if (MoveToCursor(true)) {
-                m_holdingMove = !onMinimap && m_talkTarget < 0 && m_talkingTo < 0 && m_chopTarget < 0 && m_choppingTree < 0;
+                m_holdingMove = !onMinimap && m_talkTarget < 0 && m_talkingTo < 0 && m_chopTarget < 0 && m_choppingTree < 0 && m_gateTarget < 0;
                 // Clicking away from the person you're talking to ends the conversation.
                 if (m_talkingTo >= 0 && m_destination) {
                     m_dialogue->Close();
@@ -1073,6 +1091,7 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
     m_time += deltaSeconds;
     ReloadContentIfChanged();
     if (m_pigs) m_pigs->Update(deltaSeconds);
+    UpdateGates(deltaSeconds);
 
     if (m_inAccountScreens) {
         UpdateAccountScreens(deltaSeconds);
@@ -1264,6 +1283,7 @@ void MiravelleClient::OnRender()
         npc.model->AppendDrawItems(npc.position, npc.yaw, items);
     }
     if (m_pigs) m_pigs->AppendDrawItems(items);
+    for (const GateModel& gate : m_gateModels) gate.AppendDrawItems(items);
     AppendRemoteDrawItems(items);
     for (const ChoppableTree& tree : m_trees) {
         tree.AppendDrawItems(items);

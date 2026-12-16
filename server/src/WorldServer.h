@@ -9,6 +9,7 @@
 #include "miravelle/shared/net/Protocol.h"
 #include "miravelle/shared/net/Transport.h"
 #include "miravelle/shared/world/CollisionWorld.h"
+#include "miravelle/shared/world/Gates.h"
 
 #include <atomic>
 #include <cstdint>
@@ -67,6 +68,7 @@ public:
     std::size_t ConnectedCount() const { return m_peerToPlayer.size(); }
     double Time() const { return m_time; }
     const game::TreeField& Trees() const { return m_trees; }
+    const game::Gates& Gates() const { return m_gates; }
 
 private:
     struct Player {
@@ -122,6 +124,7 @@ private:
     std::mt19937_64 m_random;
     std::mt19937 m_gameRandom;
     game::TreeField m_trees;
+    game::Gates m_gates; // open and closed by players; everyone shares them
 
     std::map<std::uint32_t, Player> m_players;                     // by player id
     std::unordered_map<std::uint32_t, std::uint32_t> m_peerToPlayer; // connection -> player id

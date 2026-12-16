@@ -69,7 +69,8 @@ void MiravelleClient::ShowAccountScreens(std::string message, bool problem)
     m_remoteCharacters.clear();
     StopChopping(false);
     m_dialogue->Close();
-    m_talkingTo = m_talkTarget = m_chopTarget = -1;
+    m_talkingTo = m_talkTarget = m_chopTarget = m_gateTarget = -1;
+    m_gatesSynced = false;
     m_journal->Close();
     m_bagWindow->Close();
     m_skillsWindow->Close();
@@ -260,6 +261,10 @@ void MiravelleClient::UpdateNetwork(float deltaSeconds)
                 m_trees[tree].SetFelled(true);
             }
         }
+    }
+    if (events.openGates) {
+        SetGates(*events.openGates, !m_gatesSynced);
+        m_gatesSynced = true;
     }
     ApplyGameEvents(events.gameEvents);
 

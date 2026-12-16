@@ -31,6 +31,9 @@ public:
 
     float CellSize() const { return m_cellSize; }
 
+    // Forgets which cells are walkable, after something in the world moved (a gate opened or closed).
+    void Forget();
+
 private:
     enum : std::uint8_t { Unknown = 0, Open = 1, Blocked = 2 };
 

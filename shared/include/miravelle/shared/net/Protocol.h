@@ -18,7 +18,7 @@
 
 namespace mv::net {
 
-inline constexpr std::uint32_t kProtocolVersion = 5;
+inline constexpr std::uint32_t kProtocolVersion = 6;
 inline constexpr std::uint16_t kDefaultPort = 27500;      // world server
 inline constexpr std::uint16_t kDefaultLoginPort = 27400; // login server
 inline constexpr int kTickRate = 20; // server simulation and update rate (per second)
@@ -59,6 +59,8 @@ enum class MessageType : std::uint8_t {
 
     EquipItem,   // client -> server, put on the item in this bag slot
     UnequipItem, // client -> server, take off what's in this equipment slot
+    UseGate,     // client -> server, open or close a gate
+    GateStates,  // server -> client, which gates are open (on joining, and whenever one moves)
 };
 
 enum class RejectReason : std::uint8_t { VersionMismatch = 1, ServerFull, BadRequest, LoginRequired };
@@ -213,6 +215,18 @@ std::vector<std::uint8_t> Encode(const EquipItem& m);
 std::vector<std::uint8_t> Encode(const UnequipItem& m);
 bool Decode(std::span<const std::uint8_t> data, EquipItem& m);
 bool Decode(std::span<const std::uint8_t> data, UnequipItem& m);
+
+struct UseGate {
+    std::uint8_t gate = 0;
+    bool open = true;
+};
+struct GateStates {
+    std::vector<std::uint32_t> open;
+};
+std::vector<std::uint8_t> Encode(const UseGate& m);
+std::vector<std::uint8_t> Encode(const GateStates& m);
+bool Decode(std::span<const std::uint8_t> data, UseGate& m);
+bool Decode(std::span<const std::uint8_t> data, GateStates& m);
 
 struct FinishTalk {
     std::string npc;

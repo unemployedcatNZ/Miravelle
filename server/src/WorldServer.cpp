@@ -30,6 +30,7 @@ WorldServer::WorldServer(const ServerConfig& config, std::unique_ptr<CollisionWo
     , m_trees(std::move(trees))
 {
     m_worldHash = m_world->ShapesHash();
+    m_gates = game::Gates(*m_world, game::TutorialGates()); // after the fingerprint: gates are built in code on both sides
     if (!m_config.databaseConnection.empty()) {
         m_db = std::make_unique<DatabaseWorker>(m_config.databaseConnection);
     }
@@ -224,7 +225,8 @@ void WorldServer::HandleEvent(const net::NetEvent& event)
             }
         } else if (player && (*type == net::MessageType::FinishTalk || *type == net::MessageType::StartChop ||
                                  *type == net::MessageType::StopChop || *type == net::MessageType::DevSetup ||
-                                 *type == net::MessageType::EquipItem || *type == net::MessageType::UnequipItem)) {
+                                 *type == net::MessageType::EquipItem || *type == net::MessageType::UnequipItem ||
+                                 *type == net::MessageType::UseGate)) {
             HandleGameplay(*player, *type, event.data);
         } else if (*type == net::MessageType::Goodbye && player) {
             const std::uint32_t id = player->id;
@@ -370,6 +372,7 @@ void WorldServer::Admit(std::uint32_t peer, Player& player, bool resumed)
     // Then everything about their character, and which trees are down.
     m_net.Send(peer, net::Channel::Reliable, net::Encode(net::Progress{player.character}));
     m_net.Send(peer, net::Channel::Reliable, net::Encode(net::TreeStates{m_trees.Felled()}));
+    m_net.Send(peer, net::Channel::Reliable, net::Encode(net::GateStates{m_gates.OpenGates()}));
 }
 
 void WorldServer::Save(const Player& player)
@@ -420,6 +423,22 @@ void WorldServer::HandleGameplay(Player& player, net::MessageType type, const st
     case net::MessageType::StopChop:
         player.chop = {};
         return;
+    case net::MessageType::UseGate: {
+        net::UseGate use;
+        if (!net::Decode(data, use) || use.gate >= m_gates.Count()) return;
+        // Within reach of the latch, with a little slack for lag.
+        if (glm::distance(position, game::GateMiddle(m_gates.Def(use.gate))) > game::kGateReach + 1.0f) {
+            MV_WARN("{} tried to work a gate from too far away", player.name);
+            return;
+        }
+        if (m_gates.Set(use.gate, use.open)) {
+            const std::vector<std::uint8_t> message = net::Encode(net::GateStates{m_gates.OpenGates()});
+            for (const auto& [peer, id] : m_peerToPlayer) {
+                m_net.Send(peer, net::Channel::Reliable, message);
+            }
+        }
+        return;
+    }
     case net::MessageType::EquipItem: {
         net::EquipItem m;
         if (!net::Decode(data, m)) return;

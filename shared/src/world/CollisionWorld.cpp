@@ -32,6 +32,25 @@ void CollisionWorld::AddBox(const glm::vec3& center, const glm::vec3& size, floa
     AddShape(s);
 }
 
+std::size_t CollisionWorld::AddSwitchableBox(const glm::vec3& center, const glm::vec3& size, float yaw)
+{
+    AddBox(center, size, yaw);
+    Shape& s = m_shapes.back();
+    s.switchable = true;
+    s.solidBottom = s.bottom;
+    s.solidTop = s.top;
+    return m_shapes.size() - 1;
+}
+
+void CollisionWorld::SetSolid(std::size_t handle, bool solid)
+{
+    if (handle >= m_shapes.size() || !m_shapes[handle].switchable) return;
+    Shape& s = m_shapes[handle];
+    // Not solid = sunk far below the world, where nothing stands on it, bumps into it or hits it.
+    s.bottom = solid ? s.solidBottom : -1e9f;
+    s.top = solid ? s.solidTop : -1e9f;
+}
+
 void CollisionWorld::AddCylinder(const glm::vec2& center, float radius, float bottom, float top)
 {
     Shape s{};
@@ -66,10 +85,11 @@ void PutFloat(std::vector<std::uint8_t>& out, float v)
 std::vector<std::uint8_t> CollisionWorld::SaveShapes() const
 {
     std::vector<std::uint8_t> out(kShapeMagic, kShapeMagic + 8);
-    const auto count = static_cast<std::uint32_t>(m_shapes.size());
+    const auto count = static_cast<std::uint32_t>(std::count_if(m_shapes.begin(), m_shapes.end(), [](const Shape& s) { return !s.switchable; }));
     const auto* c = reinterpret_cast<const std::uint8_t*>(&count);
     out.insert(out.end(), c, c + 4);
     for (const Shape& s : m_shapes) {
+        if (s.switchable) continue;
         for (const float v : {s.center.x, s.center.y, s.axisX.x, s.axisX.y, s.axisZ.x, s.axisZ.y, s.halfExtents.x, s.halfExtents.y, s.radius,
                  s.bottom, s.top, 0.0f, 0.0f}) {
             PutFloat(out, v);

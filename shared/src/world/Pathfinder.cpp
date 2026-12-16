@@ -63,6 +63,11 @@ bool Pathfinder::Standable(glm::vec2 p, float fromHeight, float& height) const
     return glm::distance(pushed, p) < 1e-3f;
 }
 
+void Pathfinder::Forget()
+{
+    std::fill(m_state.begin(), m_state.end(), static_cast<std::uint8_t>(Unknown));
+}
+
 bool Pathfinder::Visit(int x, int z, float fromHeight)
 {
     const int i = Index(x, z);

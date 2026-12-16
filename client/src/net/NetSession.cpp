@@ -215,6 +215,14 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
         }
         break;
     }
+    case net::MessageType::GateStates: {
+        net::GateStates gates;
+        if (net::Decode(data, gates)) {
+            events.openGates = std::move(gates.open);
+        }
+        break;
+    }
+    case net::MessageType::UseGate:
     case net::MessageType::Hello:
     case net::MessageType::Input:
     case net::MessageType::FinishTalk:
@@ -233,6 +241,11 @@ void NetSession::FinishTalk(const std::string& npc)
 void NetSession::StartChop(std::uint32_t tree)
 {
     if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::StartChop{tree}));
+}
+
+void NetSession::UseGate(std::uint8_t gate, bool open)
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::UseGate{gate, open}));
 }
 
 void NetSession::StopChop()

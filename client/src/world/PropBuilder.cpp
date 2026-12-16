@@ -653,15 +653,14 @@ void PropBuilder::PigPen(glm::vec2 c, glm::vec2 half)
     // The fence all round, kept in good repair: someone still looks after these pigs.
     const glm::vec2 corners[] = {c + glm::vec2(-half.x, -half.y), c + glm::vec2(half.x, -half.y), c + glm::vec2(half.x, half.y),
         c + glm::vec2(-half.x, half.y)};
-    for (int i = 0; i < 4; ++i) {
+    // The south side is two lengths with a gap for the gate (the gate itself moves, so the client builds it apart).
+    const float gx = 0.8f;
+    Fence({corners[0].x, 0.0f, corners[0].y}, {c.x - gx, 0.0f, corners[0].y}, 0.0f);
+    Fence({c.x + gx, 0.0f, corners[0].y}, {corners[1].x, 0.0f, corners[1].y}, 0.0f);
+    for (int i = 1; i < 4; ++i) {
         const glm::vec2 a = corners[i], e = corners[(i + 1) % 4];
         Fence({a.x, 0.0f, a.y}, {e.x, 0.0f, e.y}, 0.0f);
     }
-    // A gate in the middle of the south side: a frame of planks with a diagonal brace.
-    const float gy = m_collision.TerrainHeight(c.x, c.y - half.y);
-    const glm::vec3 g0(c.x - 0.8f, gy, c.y - half.y - 0.12f), g1(c.x + 0.8f, gy, c.y - half.y - 0.12f);
-    for (float h : {0.25f, 0.65f, 1.05f}) Beam(g0 + glm::vec3(0, h, 0), g1 + glm::vec3(0, h, 0), 0.09f, WoodColor(0.05f));
-    Beam(g0 + glm::vec3(0, 0.25f, 0), g1 + glm::vec3(0, 1.05f, 0), 0.08f, WoodColor(0.1f));
 }
 
 void PropBuilder::Fence(const glm::vec3& a, const glm::vec3& b, float broken)
