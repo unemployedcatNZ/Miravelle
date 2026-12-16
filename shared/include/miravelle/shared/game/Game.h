@@ -123,7 +123,8 @@ public:
     void Update(float deltaSeconds, Events& events);
     std::vector<std::uint32_t> Felled() const;
 
-    static constexpr float kRegrowSeconds = 48.0f;
+    // Every tree on Velthymyr is a regular tree. Other kinds (with their own times) come with the mainland.
+    static constexpr float kRegrowSeconds = 18.0f;
 
 private:
     std::vector<TreeInfo> m_trees;

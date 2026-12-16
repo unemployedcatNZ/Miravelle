@@ -69,7 +69,7 @@ The rules live in shared code (`shared/game/Game.h`). The server runs them for e
 | Experience and levels | ✅ Done | — | |
 | Skills and skill XP | ✅ Done | — | |
 | Bag contents and item rewards | ✅ Done | — | The server sends your whole character after every change. An item that doesn't exist is refused. |
-| Tree chopping, felling and regrowth (shared by everyone) | ✅ Done | — | The server checks that you have an axe and are next to the tree, swings, and rolls each blow. Everyone sees the tree fall, newcomers see the stumps, and trees grow back 48 s after being felled. |
+| Tree chopping, felling and regrowth (shared by everyone) | ✅ Done | — | The server checks that you have an axe and are next to the tree, swings, and rolls each blow. Everyone sees the tree fall, newcomers see the stumps, and trees grow back 18 s after being felled. These are all regular trees; other kinds come with the mainland. |
 | Developer shortcuts (`--quest`, `--item`, `--xp`) | ✅ Done | — | Only `--dev` servers accept them; a live server ignores them. |
 | NPC dialogue choices that change the world | ⬜ Not started | P0 | Comes with the decisions pillar (4.6). |
 | Saving progress | ⬜ Not started | P0 | The server forgets a character once they've been gone 60 s, or when it restarts (section 3). |
