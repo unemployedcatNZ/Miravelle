@@ -166,6 +166,8 @@ private:
     void DrawSidePanels(int screenWidth, int screenHeight);
     // Draws the character, turned as the player wants, into m_portrait for the Character window.
     void RenderPortrait();
+    // Draws the face of whoever we're talking to into m_dialoguePortrait for the dialogue box.
+    void RenderDialoguePortrait();
     // A line of text in the message feed above the XP bar ("You get some logs.").
     void ShowMessage(std::string text, glm::vec4 color = {0.95f, 0.92f, 0.82f, 1.0f});
     void DrawMessages(int screenWidth, int screenHeight);
@@ -225,6 +227,7 @@ private:
     std::unique_ptr<SkillsWindow> m_skillsWindow;
     std::unique_ptr<CharacterWindow> m_characterWindow;
     RenderTarget m_portrait;                     // the character, as shown in the Character window
+    RenderTarget m_dialoguePortrait;             // the face of whoever we're talking to
     std::optional<CharacterModel> m_portraitModel;
     std::uint8_t m_portraitLook = 0xFF;
     std::string m_characterName; // as the server has it (or --name offline)

@@ -372,6 +372,43 @@ void MiravelleClient::RenderPortrait()
     m_renderer->Render(view, lighting, items);
 }
 
+void MiravelleClient::RenderDialoguePortrait()
+{
+    const glm::ivec2 size = m_dialogue->PortraitSize();
+    if (!m_dialogue->IsOpen() || m_talkingTo < 0 || m_talkingTo >= static_cast<int>(m_npcs.size()) || size.x <= 0 || size.y <= 0) {
+        return;
+    }
+    const Npc& npc = m_npcs[static_cast<std::size_t>(m_talkingTo)];
+    if (!npc.model) {
+        return;
+    }
+    m_dialoguePortrait.Resize(size.x, size.y);
+
+    // Head and shoulders, facing us, in a dark studio with a warm key light from the front and side.
+    std::vector<DrawItem> items;
+    npc.model->AppendDrawItems(glm::vec3(0.0f), 0.0f, items);
+    RenderView view;
+    view.width = size.x;
+    view.height = size.y;
+    view.framebuffer = m_dialoguePortrait.Framebuffer();
+    view.vignette = false;
+    view.outlines = true;
+    const float face = CharacterModel::kFaceHeight;
+    view.cameraPosition = glm::vec3(0.2f, face - 0.02f, 1.6f);
+    view.view = glm::lookAt(view.cameraPosition, glm::vec3(0.0f, face - 0.12f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    view.projection = glm::perspective(glm::radians(30.0f), static_cast<float>(size.x) / static_cast<float>(size.y), 0.05f, 20.0f);
+    SceneLighting lighting = m_scene->lighting;
+    lighting.fogDensity = 0.0f;
+    lighting.pointLights.clear();
+    lighting.sunDirection = glm::normalize(glm::vec3(0.6f, 0.55f, 0.6f));
+    lighting.sunColor *= 0.6f;
+    lighting.skyZenith = {0.035f, 0.04f, 0.055f};
+    lighting.skyHorizon = {0.1f, 0.085f, 0.08f};
+    lighting.shadowCenter = glm::vec3(0.0f, face, 0.0f);
+    lighting.shadowExtent = 1.5f;
+    m_renderer->Render(view, lighting, items);
+}
+
 // --- Messages -----------------------------------------------------------------------------------
 
 void MiravelleClient::ShowMessage(std::string text, glm::vec4 color)

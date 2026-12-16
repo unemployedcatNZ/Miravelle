@@ -11,8 +11,8 @@
 
 namespace mv {
 
-// A parchment conversation panel along the bottom of the screen: the speaker's name, their words
-// (wrapped and revealed a few letters at a time), and a Continue button.
+// A conversation panel along the bottom of the screen: a framed portrait of the speaker (talking while their
+// words appear), their name, their words (wrapped and revealed a few letters at a time), and a Continue button.
 class DialogueBox {
 public:
     explicit DialogueBox(const std::string& assetsDirectory);
@@ -29,7 +29,12 @@ public:
     void Advance();
 
     void Update(float deltaSeconds) { m_time += deltaSeconds; }
-    void Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 mouse);
+    // `portrait`: a texture of the speaker's face (0 for none), sized as PortraitSize() asks.
+    void Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 mouse, unsigned portrait = 0);
+    // True while the words are still appearing (the speaker's mouth should move).
+    bool Speaking() const;
+    // The size, in pixels, the portrait is drawn at (from the last Draw).
+    glm::ivec2 PortraitSize() const { return m_portraitSize; }
 
     // True if the pixel is over the panel (clicks there belong to the dialogue, not the world).
     bool Contains(glm::vec2 pixel) const;
@@ -53,6 +58,7 @@ private:
     float m_time = 0.0f; // since the page started
     bool m_revealed = false;
 
+    glm::ivec2 m_portraitSize{0};
     glm::vec2 m_panelMin{0.0f}, m_panelMax{0.0f}, m_buttonMin{0.0f}, m_buttonMax{0.0f};
 };
 

@@ -73,14 +73,11 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         b.AddBox({0, 0.18f, 0.01f}, {0.24f, 0.27f, 0.26f}, kSkin); // face
         b.AddBox({0, 0.31f, -0.01f}, {0.27f, 0.08f, 0.29f}, kHair);
         b.AddBox({0, 0.22f, -0.12f}, {0.27f, 0.22f, 0.06f}, kHair);
-        b.AddBox({-0.06f, 0.2f, 0.14f}, {0.04f, 0.03f, 0.01f}, {0.02f, 0.02f, 0.02f, 1.0f}); // eyes
-        b.AddBox({0.06f, 0.2f, 0.14f}, {0.04f, 0.03f, 0.01f}, {0.02f, 0.02f, 0.02f, 1.0f});
         if (look.headscarf) {
             // A cloth over the head, knotted at the back; hair shows at the front.
             b.AddBox({0, 0.33f, -0.02f}, {0.29f, 0.09f, 0.3f}, look.cloth);
             b.AddBox({0, 0.24f, -0.13f}, {0.29f, 0.2f, 0.07f}, look.cloth);
             b.AddBox({0, 0.17f, -0.18f}, {0.08f, 0.08f, 0.05f}, look.cloth); // knot
-            b.AddBox({0, 0.105f, 0.14f}, {0.07f, 0.02f, 0.01f}, {0.45f, 0.18f, 0.15f, 1.0f}); // lips
         } else if (look.female) {
             // Long hair: falling to the shoulders at the back, framing the face at the sides,
             // and a braid down the back.
@@ -91,13 +88,27 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
             b.AddBox({0, -0.1f, -0.17f}, {0.08f, 0.22f, 0.06f}, kHair); // braid
             b.AddBox({0, -0.25f, -0.175f}, {0.065f, 0.14f, 0.05f}, kHair);
             b.AddBox({0, -0.34f, -0.175f}, {0.075f, 0.04f, 0.06f}, look.leather); // tie
-            b.AddBox({0, 0.105f, 0.14f}, {0.07f, 0.02f, 0.01f}, {0.45f, 0.18f, 0.15f, 1.0f}); // lips
         }
         if (look.beard) {
             b.AddBox({0, 0.08f, 0.1f}, {0.25f, 0.12f, 0.1f}, kHair);
             b.AddBox({0, 0.12f, 0.14f}, {0.12f, 0.04f, 0.02f}, kHair); // moustache
         }
         m_head.emplace(b.Build());
+    }
+    // Eyes and mouth, built at the head's pivot so they can be scaled on their own (to blink and to talk).
+    {
+        MeshBuilder b;
+        b.AddBox({-0.06f, 0.0f, 0.14f}, {0.04f, 0.03f, 0.012f}, {0.02f, 0.02f, 0.02f, 1.0f});
+        b.AddBox({0.06f, 0.0f, 0.14f}, {0.04f, 0.03f, 0.012f}, {0.02f, 0.02f, 0.02f, 1.0f});
+        m_eyes.emplace(b.Build());
+    }
+    {
+        MeshBuilder b;
+        // In front of the beard when there is one, so it still shows.
+        const float front = look.beard ? 0.156f : 0.141f;
+        const glm::vec4 colour = look.female ? glm::vec4(0.3f, 0.07f, 0.07f, 1.0f) : glm::vec4(0.12f, 0.03f, 0.03f, 1.0f);
+        b.AddBox({0.0f, 0.0f, front}, {0.06f, 0.04f, 0.012f}, colour);
+        m_mouth.emplace(b.Build());
     }
     // Arm, pivot at the shoulder, hanging down.
     {
@@ -135,6 +146,23 @@ void CharacterModel::SetChopping(bool chopping)
 
 void CharacterModel::Animate(float speed, bool grounded, float dt)
 {
+    // Talking: the mouth flaps in uneven syllables; closed again soon after they stop.
+    m_talkTime += dt;
+    float targetMouth = 0.0f;
+    if (m_talking) {
+        const float t = m_talkTime;
+        const float syllable = std::abs(std::sin(t * 11.0f)) * (0.55f + 0.45f * std::sin(t * 3.7f + 1.3f));
+        targetMouth = std::clamp(syllable, 0.0f, 1.0f);
+    }
+    m_mouthOpen += (targetMouth - m_mouthOpen) * std::min(1.0f, dt * 25.0f);
+    // A blink every few seconds, lasting a moment.
+    m_blinkTimer -= dt;
+    if (m_blinkTimer <= 0.0f) {
+        m_blink = 1.0f;
+        m_blinkTimer = 2.5f + std::fmod(m_talkTime * 1.618f, 2.5f);
+    }
+    m_blink = std::max(0.0f, m_blink - dt / 0.12f);
+
     const float targetStride = std::clamp(speed / 6.0f, 0.0f, 1.0f);
     m_stride += (targetStride - m_stride) * std::min(1.0f, dt * 10.0f);
     m_airborne += ((grounded ? 0.0f : 1.0f) - m_airborne) * std::min(1.0f, dt * 12.0f);
@@ -172,7 +200,13 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
     out.push_back({&*m_torso, glm::translate(torso, {0, idleBreath, 0})});
 
     const glm::mat4 neck = glm::translate(torso, {0, kNeckY - kHipY + idleBreath, 0});
-    out.push_back({&*m_head, glm::rotate(neck, -lean * 0.7f, glm::vec3(1, 0, 0))});
+    // A little nod and tilt while talking.
+    const float nod = m_talking ? std::sin(m_talkTime * 2.3f) * 0.05f : 0.0f;
+    const float tilt = m_talking ? std::sin(m_talkTime * 1.3f) * 0.04f : 0.0f;
+    const glm::mat4 head = glm::rotate(glm::rotate(neck, -lean * 0.7f + nod, glm::vec3(1, 0, 0)), tilt, glm::vec3(0, 0, 1));
+    out.push_back({&*m_head, head});
+    out.push_back({&*m_eyes, glm::scale(glm::translate(head, {0, 0.2f, 0}), {1.0f, m_blink > 0.0f ? 0.15f : 1.0f, 1.0f})});
+    out.push_back({&*m_mouth, glm::scale(glm::translate(head, {0, 0.1f, 0}), {1.0f - 0.25f * m_mouthOpen, 0.35f + 1.6f * m_mouthOpen, 1.0f})});
 
     for (int side = -1; side <= 1; side += 2) {
         const float s = static_cast<float>(side);

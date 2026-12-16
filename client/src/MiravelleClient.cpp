@@ -405,6 +405,7 @@ void MiravelleClient::UpdateNpcs(float deltaSeconds)
             target = std::atan2(toPlayer.x, toPlayer.y);
         }
         n.yaw += AngleDelta(n.yaw, target) * std::min(1.0f, deltaSeconds * 6.0f);
+        n.model->SetTalking(i == m_talkingTo && m_dialogue->Speaking());
         n.model->Animate(0.0f, true, deltaSeconds);
     }
     m_dialogue->Update(deltaSeconds);
@@ -1264,7 +1265,9 @@ void MiravelleClient::OnRender()
         m_journal->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_character.quests);
         m_menuBar->Find("settings")->active = m_settingsWindow->IsOpen();
         m_settingsWindow->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_settings);
-        m_dialogue->Draw(*m_canvas, view.width, view.height, CursorPixels());
+        RenderDialoguePortrait();
+        m_dialogue->Draw(*m_canvas, view.width, view.height, CursorPixels(),
+            m_dialogue->IsOpen() && m_talkingTo >= 0 ? m_dialoguePortrait.Texture() : 0u);
     }
 }
 

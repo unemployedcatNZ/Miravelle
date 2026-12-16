@@ -115,6 +115,11 @@ std::vector<std::string> DialogueBox::Wrap(const std::string& text, float width)
     return lines;
 }
 
+bool DialogueBox::Speaking() const
+{
+    return m_open && m_page < m_pages.size() && VisibleCharacters() < Characters(m_pages[m_page]);
+}
+
 bool DialogueBox::Contains(glm::vec2 p) const
 {
     return m_open && p.x >= m_panelMin.x && p.y >= m_panelMin.y && p.x < m_panelMax.x && p.y < m_panelMax.y;
@@ -125,7 +130,7 @@ bool DialogueBox::ButtonContains(glm::vec2 p) const
     return m_open && p.x >= m_buttonMin.x && p.y >= m_buttonMin.y && p.x < m_buttonMax.x && p.y < m_buttonMax.y;
 }
 
-void DialogueBox::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 mouse)
+void DialogueBox::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 mouse, unsigned portrait)
 {
     if (!m_open) {
         return;
@@ -139,7 +144,7 @@ void DialogueBox::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::v
         return;
     }
 
-    const float width = std::min(760.0f * s, w - 40.0f * s);
+    const float width = std::min(900.0f * s, w - 40.0f * s);
     const float height = 190.0f * s;
     m_panelMin = {(w - width) * 0.5f, h - height - 26.0f * s};
     m_panelMax = m_panelMin + glm::vec2(width, height);
@@ -148,12 +153,22 @@ void DialogueBox::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::v
     Panel(canvas, m_panelMin, m_panelMax, s, 16.0f);
     const glm::vec2 pageMin = m_panelMin + 8.0f * s, pageMax = m_panelMax - 8.0f * s;
 
+    // The speaker's face in a rounded frame on the left, with a soft gold edge.
+    const float frame = height - 32.0f * s;
+    const glm::vec2 faceMin = m_panelMin + 16.0f * s, faceMax = faceMin + frame;
+    m_portraitSize = glm::ivec2(static_cast<int>(frame), static_cast<int>(frame));
+    canvas.Rect(faceMin, faceMax, {0.02f, 0.025f, 0.035f, 1.0f}, 12.0f * s);
+    if (portrait) {
+        canvas.Image(faceMin, faceMax, portrait, {0.0f, 1.0f}, {1.0f, 0.0f}, glm::vec4(1.0f), 12.0f * s);
+    }
+    canvas.Rect(faceMin, faceMax, glm::vec4(0.0f), 12.0f * s, 1.0f * s, Speaking() ? WithAlpha(kAccent, 0.8f) : kBorderStrong);
+
     // The speaker's name, with a short gold rule under it.
-    const float textLeft = m_panelMin.x + 34.0f * s;
+    const float textLeft = faceMax.x + 26.0f * s;
     Title(canvas, *m_nameFont, {textLeft, m_panelMin.y + 22.0f * s}, m_speaker, s);
 
     // The words, wrapped, appearing a few letters at a time.
-    const float textWidth = m_panelMax.x - m_panelMin.x - 68.0f * s;
+    const float textWidth = m_panelMax.x - textLeft - 34.0f * s;
     std::size_t budget = VisibleCharacters();
     float y = m_panelMin.y + 22.0f * s + m_nameFont->LineHeight() + 20.0f * s;
     for (const std::string& line : Wrap(m_pages[m_page], textWidth)) {

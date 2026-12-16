@@ -42,6 +42,11 @@ public:
     bool IsChopping() const { return m_chopping; }
     // An axe carried in the right hand (equipped), hanging at the side when not in use.
     void SetHoldingAxe(bool holding) { m_holdingAxe = holding; }
+    // Talking: the mouth moves and the head nods a little while true. Eyes blink on their own.
+    void SetTalking(bool talking) { m_talking = talking; }
+    // Where the middle of the face is, relative to the feet (for framing a portrait).
+    static constexpr float kFaceHeight = 1.74f;
+
     // Counts axe blows that have landed, for the game to react to each one.
     int ChopsLanded() const { return m_chopsLanded; }
     static constexpr float kChopSeconds = 1.2f; // one swing
@@ -55,6 +60,13 @@ private:
     std::optional<Mesh> m_arm;
     std::optional<Mesh> m_leg;
     std::optional<Mesh> m_axe;
+    std::optional<Mesh> m_eyes;  // drawn apart from the head so they can blink
+    std::optional<Mesh> m_mouth; // opens and closes when talking
+    bool m_talking = false;
+    float m_talkTime = 0.0f;
+    float m_mouthOpen = 0.0f; // 0 closed, 1 wide
+    float m_blinkTimer = 2.0f; // until the next blink
+    float m_blink = 0.0f;      // 1 while the eyes are shut
     bool m_chopping = false;
     bool m_holdingAxe = false;
     float m_chopBlend = 0.0f; // 0 = normal pose, 1 = chopping

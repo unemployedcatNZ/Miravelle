@@ -41,8 +41,18 @@ uniform sampler2D uAtlas;
 out vec4 oColor;
 void main()
 {
-    if (vShape.x < -1.5) { // image
-        oColor = texture(uAtlas, vUV) * vColor;
+    if (vShape.x < -1.5) { // image, with corners rounded by vShape.y (border colour holds its UV range)
+        vec4 c = texture(uAtlas, vUV) * vColor;
+        if (vShape.y > 0.0) {
+            vec2 t = (vUV - vBorderColor.xy) / (vBorderColor.zw - vBorderColor.xy);
+            vec2 hs = vShape.zw;
+            vec2 local = (t - 0.5) * 2.0 * hs;
+            float radius = min(vShape.y, min(hs.x, hs.y));
+            vec2 q = abs(local) - hs + radius;
+            float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
+            c.a *= clamp(0.5 - d, 0.0, 1.0);
+        }
+        oColor = c;
         return;
     }
     if (vShape.x < 0.0) { // text
@@ -202,13 +212,14 @@ void Canvas::Shadow(glm::vec2 min, glm::vec2 max, const glm::vec4& color, float 
     Quad(min - blur, max + blur, -outer, outer, color, glm::vec4(0.0f), glm::vec4(half, radius, -blur));
 }
 
-void Canvas::Image(glm::vec2 min, glm::vec2 max, unsigned texture, glm::vec2 uvMin, glm::vec2 uvMax, const glm::vec4& tint)
+void Canvas::Image(glm::vec2 min, glm::vec2 max, unsigned texture, glm::vec2 uvMin, glm::vec2 uvMax, const glm::vec4& tint, float radius)
 {
     if (max.x <= min.x || max.y <= min.y) {
         return;
     }
     UseTexture(texture);
-    Quad(min, max, uvMin, uvMax, tint, glm::vec4(0.0f), glm::vec4(-2.0f, 0.0f, 0.0f, 0.0f));
+    const glm::vec2 half = (max - min) * 0.5f;
+    Quad(min, max, uvMin, uvMax, tint, glm::vec4(uvMin, uvMax), glm::vec4(-2.0f, radius, half));
 }
 
 float Canvas::Text(const Font& font, glm::vec2 topLeft, std::string_view utf8, const glm::vec4& color)
