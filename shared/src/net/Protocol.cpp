@@ -81,7 +81,7 @@ bool GetEntity(ByteReader& r, EntityState& e)
 
 std::optional<MessageType> PeekType(std::span<const std::uint8_t> data)
 {
-    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::GateStates)) {
+    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::Creatures)) {
         return std::nullopt;
     }
     return static_cast<MessageType>(data[0]);
@@ -498,6 +498,98 @@ bool Decode(std::span<const std::uint8_t> data, GateStates& m)
     return Finish(r);
 }
 
+std::vector<std::uint8_t> Encode(const Attack& m)
+{
+    ByteWriter w = Begin(MessageType::Attack);
+    w.Put(m.creature);
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, Attack& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::Attack, r)) return false;
+    m.creature = r.Get<std::uint32_t>();
+    return Finish(r);
+}
+
+std::vector<std::uint8_t> Encode(const StopAttack&)
+{
+    return Begin(MessageType::StopAttack).Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, StopAttack&)
+{
+    ByteReader r(data);
+    return Open(data, MessageType::StopAttack, r) && Finish(r);
+}
+
+std::vector<std::uint8_t> Encode(const Creatures& m)
+{
+    ByteWriter w = Begin(MessageType::Creatures);
+    w.Put(m.health);
+    w.Put(m.maxHealth);
+    w.Put(m.target);
+    w.PutBool(m.swinging);
+    const auto count = static_cast<std::uint16_t>(std::min<std::size_t>(m.creatures.size(), 500));
+    w.Put(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        const CreatureState& c = m.creatures[i];
+        w.Put(c.id);
+        w.PutString(c.kind);
+        w.PutVec2(c.position);
+        w.Put(c.yaw);
+        w.Put(c.health);
+        w.Put(c.flags);
+    }
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, Creatures& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::Creatures, r)) return false;
+    m.health = r.Get<std::int32_t>();
+    m.maxHealth = r.Get<std::int32_t>();
+    m.target = r.Get<std::uint32_t>();
+    m.swinging = r.GetBool();
+    const auto count = r.Get<std::uint16_t>();
+    if (count > 500) return false;
+    m.creatures.resize(count);
+    for (CreatureState& c : m.creatures) {
+        c.id = r.Get<std::uint32_t>();
+        c.kind = r.GetString(64);
+        c.position = r.GetVec2();
+        c.yaw = r.Get<float>();
+        c.health = r.Get<std::int32_t>();
+        c.flags = r.Get<std::uint8_t>();
+    }
+    return Finish(r);
+}
+
+Creatures CreaturesFor(const game::CreatureWorld& world, const game::Fighter& fighter)
+{
+    Creatures m;
+    m.health = fighter.health;
+    m.maxHealth = fighter.maxHealth;
+    m.target = fighter.target;
+    m.swinging = fighter.swinging;
+    for (const game::Creature& c : world.All()) {
+        CreatureState s;
+        s.id = c.id;
+        s.kind = c.kind;
+        s.position = c.position;
+        s.yaw = c.yaw;
+        s.health = c.health;
+        s.flags = static_cast<std::uint8_t>((c.moving ? kCreatureMoving : 0) | (c.rooting ? kCreatureRooting : 0) |
+                                            (c.attacking ? kCreatureAttacking : 0) |
+                                            (c.state == game::Creature::State::Dead ? kCreatureDead : 0) |
+                                            (c.state == game::Creature::State::Fight || c.state == game::Creature::State::Flee ? kCreatureFighting : 0));
+        m.creatures.push_back(std::move(s));
+    }
+    return m;
+}
+
 // ---- Gameplay messages ----
 
 namespace {
@@ -698,6 +790,7 @@ std::vector<std::uint8_t> Encode(const GameEvents& m)
         w.Put(e.tree);
         w.PutVec2(e.position);
         w.PutBool(e.warning);
+        w.Put(e.entity);
     }
     return w.Take();
 }
@@ -717,7 +810,8 @@ bool Decode(std::span<const std::uint8_t> data, GameEvents& m)
         e.tree = r.Get<std::uint32_t>();
         e.position = r.GetVec2();
         e.warning = r.GetBool();
-        if (e.type < game::EventType::Message || e.type > game::EventType::Unequipped) return false;
+        e.entity = r.Get<std::uint32_t>();
+        if (e.type < game::EventType::Message || e.type > game::EventType::AttackStopped) return false;
     }
     return Finish(r);
 }

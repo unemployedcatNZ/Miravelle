@@ -1,0 +1,32 @@
+{
+    "id": "kill_pig",
+    "title": "Supper for the Garrison",
+    "location": "Abandoned Village",
+    "giver": "chum",
+    "turnIn": "chum",
+
+    "requires": { "quests": ["help_chum"] },
+
+    "description": "Chum needs one of his pigs killed for the garrison's supper, and he hasn't the heart to do it himself. Pigs bite when they're cornered.",
+    "completedText": "I killed one of Chum's pigs. He didn't watch.",
+
+    "objectives": [
+        { "type": "kill", "creature": "pig", "text": "Kill one of the pigs." },
+        { "type": "turn_in", "text": "Go back to Chum." }
+    ],
+
+    "rewards": { "xp": 30 },
+
+    "dialogue": {
+        "offer": [
+            "The soldiers want pork for their supper, and I've raised these pigs since they were piglets. I can't do it.",
+            "Kill one of the pigs for me. Mind them, mind: a cornered pig bites. The gate's just there."
+        ],
+        "active": [
+            "Still need that pig killed. Pick a big one, the soldiers are hungry."
+        ],
+        "turnIn": [
+            "It's done, then. Don't tell me which one. Here, the soldiers will be glad of you."
+        ]
+    }
+}

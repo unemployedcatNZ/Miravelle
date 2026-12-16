@@ -4,6 +4,10 @@
         {
             "when": [{ "quest": "help_chum", "is": "not_complete" }],
             "pages": ["Don't lean on that fence, it's the only thing keeping them in. Off you go, I'm busy."]
+        },
+        {
+            "when": [{ "quest": "kill_pig", "is": "complete" }],
+            "pages": ["They've settled down again. Pigs forget. I don't."]
         }
     ]
 }

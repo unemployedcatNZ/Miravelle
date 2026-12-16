@@ -49,6 +49,11 @@ enum class EventType : std::uint8_t {
     TreeRegrown,     // tree
     Equipped,        // id, count = the EquipSlot it went into
     Unequipped,      // id, count = the EquipSlot it came out of
+    CreatureHit,     // entity, amount = damage, position = where it is
+    CreatureDied,    // entity, text = its name, position
+    PlayerHurt,      // amount = damage, text = what did it, entity = the creature
+    PlayerDied,      // text = what did it, entity = the creature
+    AttackStopped,   // entity: you're no longer attacking it (you walked away)
 };
 
 struct Event {
@@ -60,6 +65,7 @@ struct Event {
     std::uint32_t tree = 0;
     glm::vec2 position{0.0f};
     bool warning = false;
+    std::uint32_t entity = 0; // a creature
 };
 using Events = std::vector<Event>;
 

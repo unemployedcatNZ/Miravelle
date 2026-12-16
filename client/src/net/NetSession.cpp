@@ -222,6 +222,15 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
         }
         break;
     }
+    case net::MessageType::Creatures: {
+        net::Creatures creatures;
+        if (net::Decode(data, creatures)) {
+            events.creatures = std::move(creatures);
+        }
+        break;
+    }
+    case net::MessageType::Attack:
+    case net::MessageType::StopAttack:
     case net::MessageType::UseGate:
     case net::MessageType::Hello:
     case net::MessageType::Input:
@@ -246,6 +255,16 @@ void NetSession::StartChop(std::uint32_t tree)
 void NetSession::UseGate(std::uint8_t gate, bool open)
 {
     if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::UseGate{gate, open}));
+}
+
+void NetSession::Attack(std::uint32_t creature)
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::Attack{creature}));
+}
+
+void NetSession::StopAttack()
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::StopAttack{}));
 }
 
 void NetSession::StopChop()

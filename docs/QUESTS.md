@@ -85,9 +85,10 @@ automated tests also load every file.
 |---|---|---|
 | `turn_in` | the quest is handed in | |
 | `have_item` | you're carrying enough of the item (it un-ticks if you drop them) | `item`, `count` (default 1) |
+| `kill` | you've killed one of that creature while the quest is under way | `creature` |
 
-A quest can be handed in once every objective except `turn_in` is done. More types (going somewhere, defeating
-enemies, talking to someone on the way) will be added as the game needs them.
+A quest can be handed in once every objective except `turn_in` is done. More types (going somewhere, killing several,
+talking to someone on the way) will be added as the game needs them.
 
 ### Actions
 
@@ -126,11 +127,46 @@ no `when` always applies, so put it last.
 
 `is` can be `not_started`, `active`, `complete`, `started` (active or complete) or `not_complete`.
 
+## A creature
+
+Each kind of creature you can fight has a file in `assets/data/creatures/`. For example, `pig.json`:
+
+```json
+{
+    "id": "pig",
+    "name": "Pig",
+    "model": "pig",
+    "level": 1,
+    "health": 8,
+    "damage": [1, 2],
+    "attackSeconds": 2.6,
+    "temper": "defensive",
+    "walkSpeed": 0.7,
+    "runSpeed": 2.6,
+    "xp": 20,
+    "respawnSeconds": 30,
+    "loot": [{ "item": "raw_pork", "count": 1, "chance": 100 }]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `model` | how it's drawn. Only `pig` for now. |
+| `damage` | the least and most each of its blows does |
+| `attackSeconds` | the time between its blows |
+| `temper` | `passive` (runs away when hit), `defensive` (fights back, the default) or `hostile` (attacks anyone who comes within `aggroRange` metres, 6 by default) |
+| `walkSpeed`, `runSpeed` | metres a second, pottering about and chasing or fleeing |
+| `xp` | given to whoever kills it |
+| `respawnSeconds` | how long until a new one turns up |
+| `loot` | items the killer gets; `chance` is a percentage (100 = always) |
+
+Where creatures live, and how many, is still set in code (the four pigs in Chum's pen).
+
 ## Ids you can use
 
-| NPCs | Items | Skills |
-|---|---|---|
-| `kyron`, `kylia`, `carla`, `chum` | `logs`, `stone_axe` | `lumbering` |
+| NPCs | Items | Skills | Creatures |
+|---|---|---|---|
+| `kyron`, `kylia`, `carla`, `chum` | `logs`, `stone_axe`, `raw_pork` | `lumbering` | `pig` |
 
 NPCs, their names and where they stand are still set in code, as are items and skills; these will move into data too.
 

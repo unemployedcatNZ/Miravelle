@@ -10,6 +10,7 @@
 #include "miravelle/shared/net/Transport.h"
 #include "miravelle/shared/world/CollisionWorld.h"
 #include "miravelle/shared/world/Gates.h"
+#include "miravelle/shared/game/Combat.h"
 
 #include <atomic>
 #include <cstdint>
@@ -69,6 +70,7 @@ public:
     double Time() const { return m_time; }
     const game::TreeField& Trees() const { return m_trees; }
     const game::Gates& Gates() const { return m_gates; }
+    const game::CreatureWorld& Creatures() const { return m_creatures; }
 
 private:
     struct Player {
@@ -89,6 +91,7 @@ private:
         std::unordered_set<std::uint32_t> known; // characters this player has been told about
         game::Character character = game::NewCharacter();
         game::Chopping chop;
+        game::Fighter fighter;
         std::int64_t characterId = 0; // 0: a guest, never saved
         game::Role role = game::Role::Player;
         double lastSaved = 0.0;
@@ -124,6 +127,7 @@ private:
     std::mt19937_64 m_random;
     std::mt19937 m_gameRandom;
     game::TreeField m_trees;
+    game::CreatureWorld m_creatures;
     game::Gates m_gates; // open and closed by players; everyone shares them
 
     std::map<std::uint32_t, Player> m_players;                     // by player id

@@ -115,15 +115,18 @@ The rules live in shared code (`shared/game/Game.h`). The server runs them for e
 
 ### 4.2 Combat
 
-There is no combat yet. It is the largest gameplay system still to design.
+Auto-attack combat, decided by the server. Hovering over a creature shows a sword cursor. Left click selects it, and
+its frame (portrait, name, level, health) appears beside yours at the top of the screen. Right click attacks: you walk
+into reach and swing every 2.4 s, with damage numbers floating up. Creatures are data files (see docs/QUESTS.md).
+Dying sends you back to the start with full health; health comes back slowly out of combat. Abilities wait for classes.
 
 | Feature | Status | Priority |
 |---|---|---|
-| Combat design (style, pacing, targeting) | ⬜ Not started | P0 |
-| Attacking, damage and hit feedback | ⬜ Not started | P0 |
-| Enemies and their behaviour (AI) | ⬜ Not started | P0 |
+| Combat design (style, pacing, targeting) | ✅ Done | P0 |
+| Attacking, damage and hit feedback | ✅ Done | P0 |
+| Enemies and their behaviour (AI) | 🟡 Partial | P0 |
 | Abilities and cooldowns | ⬜ Not started | P0 |
-| Loot drops | ⬜ Not started | P0 |
+| Loot drops | ✅ Done | P0 |
 | Combat animations and effects | ⬜ Not started | P1 |
 | Player-versus-player rules, if any | ⬜ Not started | P2 |
 
@@ -163,7 +166,7 @@ There is no combat yet. It is the largest gameplay system still to design.
 | Quest markers over NPCs and on the minimap | ✅ Done | — | `!` to pick up, `?` to hand in. |
 | Multi-step objectives | ✅ Done | — | |
 | Quests defined as data | ✅ Done | — | One JSON file per quest (steps, dialogue, requirements, actions and rewards) plus NPC everyday lines, checked strictly on load and reloaded on save during development. See [QUESTS.md](QUESTS.md). |
-| Tutorial questline on Velthymyr | 🟡 Partial | P0 | Four quests so far (Report for Duty, A Strong Back, Logs for Carla, Helping Chum), with placeholder dialogue. Needs the full tutorial and the one-way exit to the mainland. |
+| Tutorial questline on Velthymyr | 🟡 Partial | P0 | Five quests so far (Report for Duty, A Strong Back, Logs for Carla, Helping Chum, Supper for the Garrison), with placeholder dialogue. Needs the full tutorial and the one-way exit to the mainland. |
 | Mainland quests | ⬜ Not started | P0 | Enough content for players to level through. |
 | Item rewards from quests | ✅ Done | — | Quest files can give items on accepting (`onAccept`) and on completion (`rewards.items`). |
 | Final dialogue and lore | ⬜ Not started | P1 | All current lines are placeholders. |

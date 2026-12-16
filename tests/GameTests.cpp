@@ -1,5 +1,7 @@
 #include "TestFramework.h"
 
+#include "miravelle/shared/game/Combat.h"
+
 #include "WorldServer.h"
 
 #include "miravelle/shared/game/Game.h"
@@ -101,6 +103,17 @@ MV_TEST("The tutorial quests play through from Kyron to Carla")
     events.clear();
     game::FinishConversation(c, "chum", events);
     MV_CHECK(Has(events, game::EventType::QuestCompleted, "help_chum") && c.experience.Total() == 275);
+
+    // And Chum has a pig that needs killing.
+    MV_CHECK(game::QuestMarkerFor(c, "chum") == "!");
+    events.clear();
+    game::FinishConversation(c, "chum", events);
+    MV_CHECK(Has(events, game::EventType::QuestStarted, "kill_pig") && game::QuestMarkerFor(c, "chum").empty());
+    game::CreditKill(c, "pig");
+    MV_CHECK(game::QuestMarkerFor(c, "chum") == "?");
+    events.clear();
+    game::FinishConversation(c, "chum", events);
+    MV_CHECK(Has(events, game::EventType::QuestCompleted, "kill_pig") && c.experience.Total() == 305);
 }
 
 MV_TEST("Gear is equipped from the bag and taken off into it")

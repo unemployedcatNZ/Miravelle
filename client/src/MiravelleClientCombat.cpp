@@ -1,0 +1,420 @@
+// Fighting: creatures in the world, picking a target, attacking it, and the frames that show how a fight is going.
+
+#include "MiravelleClient.h"
+
+#include "ui/Theme.h"
+
+#include "miravelle/shared/Log.h"
+
+#include <SDL3/SDL.h>
+#include <glm/gtc/matrix_transform.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+
+namespace mv {
+
+namespace {
+
+constexpr float kFloaterSeconds = 1.3f;
+const glm::vec4 kHitColor{1.0f, 0.93f, 0.7f, 1.0f};    // damage we do
+const glm::vec4 kHurtColor{0.98f, 0.38f, 0.32f, 1.0f}; // damage done to us
+const glm::vec4 kHealthGreen{0.36f, 0.72f, 0.33f, 1.0f};
+
+float AngleDelta(float from, float to)
+{
+    float d = std::fmod(to - from + 3.14159265f, 6.2831853f);
+    if (d < 0.0f) d += 6.2831853f;
+    return d - 3.14159265f;
+}
+
+// A little sword for the cursor, point up and to the left (where the click lands), drawn pixel by pixel.
+SDL_Cursor* MakeSwordCursor()
+{
+    constexpr int kSize = 32;
+    SDL_Surface* surface = SDL_CreateSurface(kSize, kSize, SDL_PIXELFORMAT_RGBA32);
+    if (!surface) return nullptr;
+    auto* px = static_cast<std::uint8_t*>(surface->pixels);
+    auto segmentDistance = [](glm::vec2 p, glm::vec2 a, glm::vec2 b) {
+        const glm::vec2 ab = b - a;
+        const float t = std::clamp(glm::dot(p - a, ab) / glm::dot(ab, ab), 0.0f, 1.0f);
+        return glm::distance(p, a + ab * t);
+    };
+    for (int y = 0; y < kSize; ++y) {
+        for (int x = 0; x < kSize; ++x) {
+            const glm::vec2 p(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f);
+            glm::vec4 c(0.0f);
+            const float blade = segmentDistance(p, {2.0f, 2.0f}, {19.0f, 19.0f});
+            const float guard = segmentDistance(p, {15.0f, 23.0f}, {23.0f, 15.0f});
+            const float grip = segmentDistance(p, {20.0f, 20.0f}, {26.5f, 26.5f});
+            const float pommel = glm::distance(p, glm::vec2(28.0f, 28.0f));
+            // Each part with a dark outline one pixel wider than itself.
+            const bool outline = blade < 2.6f || guard < 2.4f || grip < 2.3f || pommel < 3.0f;
+            if (outline) c = {0.08f, 0.06f, 0.05f, 1.0f};
+            if (blade < 1.6f) c = glm::mix(glm::vec4(0.86f, 0.88f, 0.92f, 1.0f), glm::vec4(0.6f, 0.63f, 0.7f, 1.0f), (p.x - p.y + 2.0f) * 0.25f + 0.5f);
+            if (guard < 1.4f) c = {0.86f, 0.66f, 0.3f, 1.0f};
+            if (grip < 1.3f) c = {0.45f, 0.27f, 0.13f, 1.0f};
+            if (pommel < 2.0f) c = {0.86f, 0.66f, 0.3f, 1.0f};
+            std::uint8_t* o = px + y * surface->pitch + x * 4;
+            for (int k = 0; k < 4; ++k) o[k] = static_cast<std::uint8_t>(std::clamp(c[k], 0.0f, 1.0f) * 255.0f);
+        }
+    }
+    SDL_Cursor* cursor = SDL_CreateColorCursor(surface, 1, 1);
+    SDL_DestroySurface(surface);
+    return cursor;
+}
+
+} // namespace
+
+void MiravelleClient::SpawnCreatures()
+{
+    m_pigModel = std::make_unique<PigModel>();
+    m_swordCursor = MakeSwordCursor();
+    // Offline, the creatures live here; online, the server's take their place as soon as we join.
+    m_offlineCreatures.Populate(game::TutorialSpawns(), m_random);
+    game::CreatureWorld::Prepare(m_character, m_fighter);
+}
+
+glm::vec3 MiravelleClient::CreatureFeet(const CreatureView& v) const
+{
+    return {v.shown.x, m_scene->collision->GroundHeight(v.shown.x, v.shown.y, 50.0f, 0.0f), v.shown.y};
+}
+
+void MiravelleClient::ApplyCreatures(const net::Creatures& m)
+{
+    m_health = m.health;
+    m_maxHealth = m.maxHealth;
+    m_attacking = m.target;
+    m_swinging = m.swinging;
+    std::map<std::uint32_t, CreatureView> next;
+    for (const net::CreatureState& s : m.creatures) {
+        CreatureView v;
+        if (auto it = m_creatureViews.find(s.id); it != m_creatureViews.end()) {
+            v = it->second;
+        } else {
+            v.id = s.id;
+            v.shown = s.position;
+            v.yaw = s.yaw;
+            v.size = 0.82f + 0.3f * static_cast<float>((s.id * 2654435761u) % 1000u) / 1000.0f;
+            v.tail = static_cast<float>(s.id) * 1.7f;
+        }
+        const bool wasDead = (v.flags & net::kCreatureDead) != 0;
+        v.kind = s.kind;
+        v.target = s.position;
+        v.targetYaw = s.yaw;
+        v.health = s.health;
+        v.flags = s.flags;
+        // Back from the dead somewhere new: appear there rather than slide over.
+        if (wasDead && !(s.flags & net::kCreatureDead)) {
+            v.shown = s.position;
+            v.dead = 0.0f;
+        }
+        next[s.id] = v;
+    }
+    m_creatureViews = std::move(next);
+}
+
+void MiravelleClient::UpdateCreatures(float dt)
+{
+    // Offline, the rules run here, as the server would run them.
+    if (PlayingOffline() && !m_inAccountScreens) {
+        game::Events own, world;
+        std::vector<game::CreatureWorld::Combatant> players(1);
+        players[0].id = 1;
+        players[0].position = {m_player.position.x, m_player.position.z};
+        players[0].character = &m_character;
+        players[0].fighter = &m_fighter;
+        players[0].own = &own;
+        m_offlineCreatures.Update(dt, players, m_random, world);
+        ApplyGameEvents(world);
+        ApplyGameEvents(own);
+        if (players[0].died) Respawn();
+        ApplyCreatures(net::CreaturesFor(m_offlineCreatures, m_fighter));
+    }
+
+    for (auto& [id, v] : m_creatureViews) {
+        const glm::vec2 before = v.shown;
+        if (glm::distance(v.shown, v.target) > 4.0f) {
+            v.shown = v.target;
+        } else {
+            v.shown += (v.target - v.shown) * std::min(1.0f, dt * 10.0f);
+        }
+        v.yaw += AngleDelta(v.yaw, v.targetYaw) * std::min(1.0f, dt * 10.0f);
+        const float speed = dt > 0.0f ? glm::distance(before, v.shown) / dt : 0.0f;
+        const float wantStride = (v.flags & net::kCreatureMoving) ? std::clamp(speed / 0.6f, 0.4f, 1.0f) : 0.0f;
+        v.stride += (wantStride - v.stride) * std::min(1.0f, dt * 6.0f);
+        v.phase += dt * 9.0f * std::max(v.stride, std::min(speed / 0.7f, 2.5f) * v.stride);
+        v.tail += dt * (3.0f + v.stride * 5.0f);
+        v.rooting += (((v.flags & net::kCreatureRooting) ? 1.0f : 0.0f) - v.rooting) * std::min(1.0f, dt * 3.0f);
+        v.dead += (((v.flags & net::kCreatureDead) ? 1.0f : 0.0f) - v.dead) * std::min(1.0f, dt * 5.0f);
+        // A quick lunge every so often while biting.
+        const float lunge = std::pow(std::max(0.0f, std::sin(m_time * 2.6f + static_cast<float>(id))), 6.0f);
+        v.attack += (((v.flags & net::kCreatureAttacking) ? lunge : 0.0f) - v.attack) * std::min(1.0f, dt * 12.0f);
+    }
+    if (m_selected != 0 && !m_creatureViews.contains(m_selected)) m_selected = 0;
+    if (m_fightOnStart && !m_creatureViews.empty()) {
+        m_fightOnStart = false;
+        std::uint32_t nearest = 0;
+        float best = 1e9f;
+        for (const auto& [id, v] : m_creatureViews) {
+            const float d = glm::distance(v.shown, glm::vec2(m_player.position.x, m_player.position.z));
+            if (d < best) {
+                best = d;
+                nearest = id;
+            }
+        }
+        AttackCreature(nearest);
+    }
+
+    // Walking over to whatever we're attacking, and keeping up with it.
+    if (m_attackTarget != 0) {
+        const auto it = m_creatureViews.find(m_attackTarget);
+        if (it == m_creatureViews.end() || (it->second.flags & net::kCreatureDead)) {
+            StopAttacking(false);
+        } else {
+            const glm::vec2 here(m_player.position.x, m_player.position.z);
+            const glm::vec2 at = it->second.shown;
+            const float distance = glm::distance(here, at);
+            m_chaseTimer -= dt;
+            if (distance > game::kMeleeReach - 0.35f) {
+                if (!m_destination || (m_chaseTimer <= 0.0f && glm::distance(glm::vec2(m_destination->x, m_destination->z), at) > 1.2f)) {
+                    const glm::vec2 dir = distance > 0.01f ? (here - at) / distance : glm::vec2(0.0f, -1.0f);
+                    const glm::vec2 spot = at + dir * (game::kMeleeReach - 0.7f);
+                    SetDestination(glm::vec3(spot.x, m_scene->collision->GroundHeight(spot.x, spot.y, m_player.position.y + 1.0f, 0.6f), spot.y), false);
+                    m_chaseTimer = 0.4f;
+                }
+            } else {
+                // In reach: stand and face it.
+                m_destination.reset();
+                m_route.clear();
+                const glm::vec2 d = at - here;
+                if (glm::length(d) > 0.01f) m_playerYaw = std::atan2(d.x, d.y);
+            }
+        }
+    }
+    if (m_choppingTree < 0) m_playerModel.SetChopping(m_swinging && (m_attackTarget != 0 || m_attacking != 0));
+
+    // Damage numbers drift up and fade.
+    std::erase_if(m_floaters, [&](const Floater& f) { return m_time - f.time > kFloaterSeconds; });
+}
+
+void MiravelleClient::AppendCreatureDrawItems(std::vector<DrawItem>& items) const
+{
+    if (!m_pigModel) return;
+    for (const auto& [id, v] : m_creatureViews) {
+        PigPose pose;
+        pose.feet = CreatureFeet(v);
+        pose.yaw = v.yaw;
+        pose.size = v.size;
+        pose.stride = v.stride;
+        pose.phase = v.phase;
+        pose.rooting = v.rooting * (1.0f - v.dead);
+        pose.tail = v.tail;
+        pose.attack = v.attack;
+        pose.dead = v.dead;
+        m_pigModel->AppendDrawItems(pose, items);
+    }
+}
+
+std::uint32_t MiravelleClient::PickCreature(glm::vec2 pixel, bool livingOnly) const
+{
+    glm::vec3 origin, direction, hit;
+    PixelRay(pixel, origin, direction);
+    direction = glm::normalize(direction);
+    const float blocked = m_scene->collision->Raycast(origin, direction, 400.0f, hit) ? glm::distance(origin, hit) + 0.8f : 1e9f;
+    std::uint32_t best = 0;
+    float bestT = blocked;
+    for (const auto& [id, v] : m_creatureViews) {
+        if (livingOnly && (v.flags & net::kCreatureDead)) continue;
+        // A sphere around its body.
+        const glm::vec3 c = CreatureFeet(v) + glm::vec3(0.0f, 0.42f * v.size * (1.0f - 0.5f * v.dead), 0.0f);
+        const float r = game::kCreatureRadius * v.size;
+        const glm::vec3 oc = origin - c;
+        const float b = glm::dot(oc, direction);
+        const float disc = b * b - (glm::dot(oc, oc) - r * r);
+        if (disc < 0.0f) continue;
+        const float t = -b - std::sqrt(disc);
+        if (t > 0.0f && t < bestT) {
+            bestT = t;
+            best = id;
+        }
+    }
+    return best;
+}
+
+void MiravelleClient::SelectCreature(std::uint32_t id)
+{
+    m_selected = id;
+}
+
+void MiravelleClient::AttackCreature(std::uint32_t id)
+{
+    const auto it = m_creatureViews.find(id);
+    if (it == m_creatureViews.end() || (it->second.flags & net::kCreatureDead)) return;
+    m_selected = id;
+    m_attackTarget = id;
+    m_chaseTimer = 0.0f;
+    StopChopping();
+    m_talkTarget = -1;
+    m_gateTarget = -1;
+    if (PlayingOffline()) {
+        game::Events own;
+        m_offlineCreatures.StartAttack(m_fighter, id, own);
+        ApplyGameEvents(own);
+    } else {
+        m_net.Attack(id);
+    }
+}
+
+void MiravelleClient::StopAttacking(bool tellServer)
+{
+    const bool was = m_attackTarget != 0 || m_attacking != 0;
+    m_attackTarget = 0;
+    if (!was) return;
+    if (m_choppingTree < 0) m_playerModel.SetChopping(false);
+    if (!tellServer) return;
+    if (PlayingOffline()) {
+        game::CreatureWorld::StopAttack(m_fighter);
+        m_attacking = 0;
+    } else {
+        m_net.StopAttack();
+    }
+}
+
+void MiravelleClient::UpdateCursor(bool overUi)
+{
+    m_hoveredCreature = 0;
+    if (!overUi && m_mode == CameraMode::Player && !GetWindow().IsMouseCaptured()) {
+        m_hoveredCreature = PickCreature(CursorPixels(), true);
+    }
+    const bool sword = m_hoveredCreature != 0 && m_swordCursor;
+    if (sword != m_cursorIsSword) {
+        SDL_SetCursor(sword ? m_swordCursor : SDL_GetDefaultCursor());
+        m_cursorIsSword = sword;
+    }
+}
+
+void MiravelleClient::AddFloater(glm::vec3 at, std::string text, glm::vec4 color)
+{
+    m_floaters.push_back({at, std::move(text), color, m_time});
+}
+
+void MiravelleClient::ShowCreatureHit(const game::Event& e)
+{
+    const auto it = m_creatureViews.find(e.entity);
+    const glm::vec3 at = it != m_creatureViews.end() ? CreatureFeet(it->second)
+                                                     : glm::vec3(e.position.x, m_scene->collision->GroundHeight(e.position.x, e.position.y, 50.0f, 0.0f), e.position.y);
+    AddFloater(at + glm::vec3(0.0f, PigModel::kHeight + 0.2f, 0.0f), std::to_string(e.amount), kHitColor);
+}
+
+void MiravelleClient::DrawFloaters(int screenWidth, int screenHeight)
+{
+    if (m_floaters.empty() || !m_floaterFont) return;
+    m_canvas->Begin(screenWidth, screenHeight);
+    for (const Floater& f : m_floaters) {
+        const float age = (m_time - f.time) / kFloaterSeconds;
+        const glm::vec4 clip = m_lastViewProj * glm::vec4(f.at + glm::vec3(0.0f, 0.9f * age, 0.0f), 1.0f);
+        if (clip.w <= 0.1f) continue;
+        const glm::vec2 ndc = glm::vec2(clip) / clip.w;
+        const glm::vec2 p((ndc.x * 0.5f + 0.5f) * static_cast<float>(screenWidth), (0.5f - ndc.y * 0.5f) * static_cast<float>(screenHeight));
+        const float alpha = std::min(1.0f, (1.0f - age) * 3.0f);
+        glm::vec4 color = f.color;
+        color.a *= alpha;
+        // Pops in a little larger, then settles.
+        const float w = m_floaterFont->Measure(f.text);
+        m_canvas->TextHalo(*m_floaterFont, {p.x - w * 0.5f, p.y - m_floaterFont->LineHeight()}, f.text, color, {0.0f, 0.0f, 0.0f, 0.85f * alpha}, 2.4f);
+    }
+    m_canvas->End();
+}
+
+void MiravelleClient::RenderFramePortraits()
+{
+    constexpr int kSize = 112; // drawn at half this, for crisp edges
+    SceneLighting lighting = m_scene->lighting;
+    lighting.fogDensity = 0.0f;
+    lighting.pointLights.clear();
+    lighting.sunDirection = glm::normalize(glm::vec3(0.6f, 0.55f, 0.6f));
+    lighting.sunColor *= 0.6f;
+    lighting.skyZenith = {0.035f, 0.04f, 0.055f};
+    lighting.skyHorizon = {0.1f, 0.085f, 0.08f};
+    auto render = [&](RenderTarget& target, const std::vector<DrawItem>& items, glm::vec3 eye, glm::vec3 look, float fov, glm::vec3 shadowAt) {
+        target.Resize(kSize, kSize);
+        RenderView view;
+        view.width = kSize;
+        view.height = kSize;
+        view.framebuffer = target.Framebuffer();
+        view.vignette = false;
+        view.outlines = true;
+        view.cameraPosition = eye;
+        view.view = glm::lookAt(eye, look, glm::vec3(0.0f, 1.0f, 0.0f));
+        view.projection = glm::perspective(glm::radians(fov), 1.0f, 0.05f, 20.0f);
+        SceneLighting l = lighting;
+        l.shadowCenter = shadowAt;
+        l.shadowExtent = 1.5f;
+        m_renderer->Render(view, l, items);
+    };
+
+    // Our own face, as in the dialogue box.
+    {
+        std::vector<DrawItem> items;
+        m_playerModel.AppendDrawItems(glm::vec3(0.0f), 0.0f, items);
+        for (DrawItem& item : items) item.visible = true; // even in first person
+        const float face = CharacterModel::kFaceHeight;
+        render(m_playerFramePortrait, items, {0.15f, face, 1.2f}, {0.0f, face - 0.06f, 0.0f}, 30.0f, {0.0f, face, 0.0f});
+    }
+    // The target: a pig's head and shoulders.
+    if (const auto it = m_creatureViews.find(m_selected); it != m_creatureViews.end() && m_pigModel) {
+        std::vector<DrawItem> items;
+        PigPose pose;
+        pose.tail = it->second.tail;
+        pose.dead = it->second.dead;
+        m_pigModel->AppendDrawItems(pose, items);
+        render(m_targetPortrait, items, {0.35f, 0.72f, 1.25f}, {0.0f, 0.5f, 0.35f}, 34.0f, {0.0f, 0.5f, 0.0f});
+    }
+}
+
+void MiravelleClient::DrawUnitFrames(int screenWidth, int screenHeight)
+{
+    using namespace ui;
+    if (!m_bannerFont || !m_hudFont) return;
+    RenderFramePortraits();
+    m_canvas->Begin(screenWidth, screenHeight);
+
+    // One frame: a portrait, a name and level, and a health bar with the numbers on it.
+    auto frame = [&](glm::vec2 min, unsigned portrait, const std::string& name, int level, int health, int maxHealth, bool dead, bool hostile) {
+        const glm::vec2 size(264.0f, 70.0f);
+        const glm::vec2 max = min + size;
+        m_canvas->Shadow(min, max, WithAlpha(kShadow, 0.7f), 12.0f, 14.0f);
+        m_canvas->Rect(min, max, WithAlpha(kPanel, 0.88f), 12.0f, 1.0f, hostile ? WithAlpha(kDanger, 0.7f) : kBorder);
+        const glm::vec2 pMin = min + glm::vec2(8.0f, 8.0f), pMax = pMin + glm::vec2(54.0f);
+        m_canvas->Rect(pMin - glm::vec2(1.0f), pMax + glm::vec2(1.0f), kCard, 10.0f, 1.0f, kBorderStrong);
+        if (portrait) m_canvas->Image(pMin, pMax, portrait, {0.0f, 1.0f}, {1.0f, 0.0f}, dead ? glm::vec4(0.55f, 0.55f, 0.55f, 1.0f) : glm::vec4(1.0f), 9.0f);
+        const float x = pMax.x + 12.0f;
+        m_canvas->Text(*m_bannerFont, {x, min.y + 10.0f}, name, kText);
+        const std::string lvl = "Level " + std::to_string(level);
+        const float lw = m_hudFont->Measure(lvl);
+        m_canvas->Text(*m_hudFont, {max.x - 12.0f - lw, min.y + 11.0f}, lvl, kTextDim);
+        const glm::vec2 bMin(x, min.y + 38.0f), bMax(max.x - 12.0f, min.y + 56.0f);
+        m_canvas->Rect(bMin, bMax, kCard, 6.0f, 1.0f, kBorder);
+        const float f = maxHealth > 0 ? std::clamp(static_cast<float>(health) / static_cast<float>(maxHealth), 0.0f, 1.0f) : 0.0f;
+        if (f > 0.0f) m_canvas->Rect(bMin + glm::vec2(1.5f), glm::vec2(bMin.x + 1.5f + (bMax.x - bMin.x - 3.0f) * f, bMax.y - 1.5f), kHealthGreen, 4.5f);
+        const std::string text = dead ? "Dead" : std::format("{} / {}", std::max(0, health), maxHealth);
+        TextCentred(*m_canvas, *m_hudFont, (bMin + bMax) * 0.5f, text, kText);
+    };
+
+    const float gap = 16.0f;
+    const float top = 18.0f;
+    const float cx = static_cast<float>(screenWidth) * 0.5f;
+    frame({cx - 264.0f - gap * 0.5f, top}, m_playerFramePortrait.Texture(), m_characterName.empty() ? "Traveller" : m_characterName,
+        m_character.experience.Level(), m_health, m_maxHealth, false, false);
+    if (const auto it = m_creatureViews.find(m_selected); it != m_creatureViews.end()) {
+        const CreatureView& v = it->second;
+        const game::CreatureDef* def = game::GetContent().FindCreature(v.kind);
+        frame({cx + gap * 0.5f, top}, m_targetPortrait.Texture(), def ? def->name : v.kind, def ? def->level : 1, v.health, def ? def->health : v.health,
+            (v.flags & net::kCreatureDead) != 0, (v.flags & net::kCreatureFighting) != 0);
+    }
+    m_canvas->End();
+}
+
+} // namespace mv

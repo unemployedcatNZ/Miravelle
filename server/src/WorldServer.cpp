@@ -31,6 +31,7 @@ WorldServer::WorldServer(const ServerConfig& config, std::unique_ptr<CollisionWo
 {
     m_worldHash = m_world->ShapesHash();
     m_gates = game::Gates(*m_world, game::TutorialGates()); // after the fingerprint: gates are built in code on both sides
+    m_creatures.Populate(game::TutorialSpawns(), m_gameRandom);
     if (!m_config.databaseConnection.empty()) {
         m_db = std::make_unique<DatabaseWorker>(m_config.databaseConnection);
     }
@@ -226,7 +227,8 @@ void WorldServer::HandleEvent(const net::NetEvent& event)
         } else if (player && (*type == net::MessageType::FinishTalk || *type == net::MessageType::StartChop ||
                                  *type == net::MessageType::StopChop || *type == net::MessageType::DevSetup ||
                                  *type == net::MessageType::EquipItem || *type == net::MessageType::UnequipItem ||
-                                 *type == net::MessageType::UseGate)) {
+                                 *type == net::MessageType::UseGate || *type == net::MessageType::Attack ||
+                                 *type == net::MessageType::StopAttack)) {
             HandleGameplay(*player, *type, event.data);
         } else if (*type == net::MessageType::Goodbye && player) {
             const std::uint32_t id = player->id;
@@ -439,6 +441,16 @@ void WorldServer::HandleGameplay(Player& player, net::MessageType type, const st
         }
         return;
     }
+    case net::MessageType::Attack: {
+        net::Attack attack;
+        if (!net::Decode(data, attack)) return;
+        player.chop = {}; // one thing at a time
+        m_creatures.StartAttack(player.fighter, attack.creature, events);
+        break;
+    }
+    case net::MessageType::StopAttack:
+        game::CreatureWorld::StopAttack(player.fighter);
+        return;
     case net::MessageType::EquipItem: {
         net::EquipItem m;
         if (!net::Decode(data, m)) return;
@@ -481,8 +493,38 @@ void WorldServer::UpdateGameplay(double tickSeconds)
             static_cast<float>(tickSeconds), m_gameRandom, own, world);
         SendEvents(player, own);
     }
+    // Fighting: everyone who's here takes part (creatures can go for anyone near them).
+    std::vector<game::CreatureWorld::Combatant> fighters;
+    std::vector<game::Events> fighterEvents(m_players.size());
+    std::vector<Player*> fighterPlayers;
     for (auto& [id, player] : m_players) {
-        player.action = player.chop.tree >= 0 ? net::Action::Chopping : net::Action::None;
+        if (player.peer == 0) continue;
+        game::CreatureWorld::Combatant c;
+        c.id = id;
+        c.position = {player.state.position.x, player.state.position.z};
+        c.character = &player.character;
+        c.fighter = &player.fighter;
+        c.own = &fighterEvents[fighters.size()];
+        fighters.push_back(c);
+        fighterPlayers.push_back(&player);
+    }
+    m_creatures.Update(static_cast<float>(tickSeconds), fighters, m_gameRandom, world);
+    for (std::size_t i = 0; i < fighters.size(); ++i) {
+        Player& player = *fighterPlayers[i];
+        if (fighters[i].died) {
+            // Wakes up back at the start.
+            player.state.position = m_rules.spawn;
+            player.state.velocity = glm::vec3(0.0f);
+            player.queue.clear();
+            player.respawned = true;
+            player.chop = {};
+            MV_INFO("{} was killed; back to the start", player.name);
+        }
+        SendEvents(player, fighterEvents[i]);
+    }
+
+    for (auto& [id, player] : m_players) {
+        player.action = player.chop.tree >= 0 ? net::Action::Chopping : player.fighter.swinging ? net::Action::Fighting : net::Action::None;
     }
     // Trees falling and growing back: everyone hears about it.
     if (!world.empty()) {
@@ -592,6 +634,11 @@ void WorldServer::SendUpdates()
         }
         if (!snapshot.entities.empty() || player.known.empty()) {
             m_net.Send(player.peer, net::Channel::Unreliable, net::Encode(snapshot));
+        }
+
+        // The creatures, a few times a second (there are few of them, so everyone hears about all of them).
+        if (m_tickCount % 2 == 0) {
+            m_net.Send(player.peer, net::Channel::Unreliable, net::Encode(net::CreaturesFor(m_creatures, player.fighter)));
         }
 
         net::PlayerState state;

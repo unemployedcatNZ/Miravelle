@@ -7,7 +7,7 @@
 namespace mv {
 
 // How an item's picture is drawn in the bag (see ui/Icons).
-enum class ItemIcon { StoneAxe, Logs };
+enum class ItemIcon { StoneAxe, Logs, RawPork };
 
 // Where on the body a piece of gear goes. Count means "not something you wear or hold".
 enum class EquipSlot : std::uint8_t { Head, Chest, Hands, Legs, Feet, MainHand, OffHand, Count };

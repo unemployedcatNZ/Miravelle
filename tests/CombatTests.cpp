@@ -1,0 +1,125 @@
+#include "TestFramework.h"
+
+#include "miravelle/shared/game/Combat.h"
+#include "miravelle/shared/game/Content.h"
+#include "miravelle/shared/net/Protocol.h"
+
+#include <algorithm>
+
+using namespace mv;
+
+namespace {
+
+bool Mentions(const std::vector<std::string>& errors, const std::string& text)
+{
+    return std::any_of(errors.begin(), errors.end(), [&](const std::string& e) { return e.find(text) != std::string::npos; });
+}
+
+bool Has(const game::Events& events, game::EventType type)
+{
+    return std::any_of(events.begin(), events.end(), [&](const game::Event& e) { return e.type == type; });
+}
+
+struct Fight {
+    game::Character character = game::NewCharacter();
+    game::Fighter fighter;
+    game::CreatureWorld world;
+    std::mt19937 random{7};
+    game::Events own, everyone;
+    bool died = false;
+
+    Fight() { world.Populate(game::TutorialSpawns(), random); }
+
+    // One step with the character standing at `at`.
+    void Step(glm::vec2 at, float seconds = 0.05f)
+    {
+        std::vector<game::CreatureWorld::Combatant> players(1);
+        players[0] = {1, at, &character, &fighter, &own};
+        world.Update(seconds, players, random, everyone);
+        died = died || players[0].died;
+    }
+};
+
+} // namespace
+
+MV_TEST("Killing a pig gives XP, pork and the quest objective; it fights back, then comes back later")
+{
+    std::vector<std::string> errors;
+    MV_CHECK(game::LoadContent(MV_DATA_DIR, errors));
+    Fight f;
+    f.character.quests.SetStage("kill_pig", QuestStage::Active);
+    MV_CHECK(f.world.All().size() == 4);
+    const std::uint32_t pig = f.world.All()[0].id;
+
+    MV_CHECK(f.world.StartAttack(f.fighter, pig, f.own));
+    // Follow it about, just beside it, until it's dead (fists only: it takes a few blows).
+    for (int i = 0; i < 2000 && f.world.Find(pig)->state != game::Creature::State::Dead; ++i) {
+        f.Step(f.world.Find(pig)->position + glm::vec2(1.0f, 0.0f));
+    }
+    MV_CHECK(f.world.Find(pig)->state == game::Creature::State::Dead);
+    MV_CHECK(Has(f.everyone, game::EventType::CreatureHit) && Has(f.everyone, game::EventType::CreatureDied));
+    MV_CHECK(Has(f.own, game::EventType::PlayerHurt)); // it bit back
+    MV_CHECK(!f.died && f.fighter.health < f.fighter.maxHealth);
+    MV_CHECK(f.character.experience.Total() == 20 && f.character.bag.Has("raw_pork"));
+    MV_CHECK(f.character.quests.Find("kill_pig")->objectives[0].done && game::QuestMarkerFor(f.character, "chum") == "?");
+    MV_CHECK(f.fighter.target == 0);
+
+    // Out of the fight, health comes back; and after a while a new pig turns up.
+    for (int i = 0; i < 40 * 20; ++i) f.Step({0.0f, 0.0f}); // 40 s, far away
+    MV_CHECK(f.fighter.health == f.fighter.maxHealth);
+    MV_CHECK(f.world.Find(pig)->state != game::Creature::State::Dead && f.world.Find(pig)->health == 8);
+}
+
+MV_TEST("A character killed in a fight is told so and comes back with full health")
+{
+    std::vector<std::string> errors;
+    MV_CHECK(game::LoadContent(MV_DATA_DIR, errors));
+    Fight f;
+    const std::uint32_t pig = f.world.All()[0].id;
+    MV_CHECK(f.world.StartAttack(f.fighter, pig, f.own));
+    f.Step(f.world.Find(pig)->position + glm::vec2(1.0f, 0.0f));
+    f.fighter.health = 1; // nearly done for
+    for (int i = 0; i < 400 && !f.died; ++i) {
+        f.Step(f.world.Find(pig)->position + glm::vec2(1.0f, 0.0f));
+        if (f.fighter.health > 1 && !f.died) f.fighter.health = 1; // no chance to recover
+    }
+    MV_CHECK(f.died && Has(f.own, game::EventType::PlayerDied));
+    MV_CHECK(f.fighter.health == f.fighter.maxHealth && f.fighter.target == 0);
+    // The pig calms down and heals.
+    MV_CHECK(f.world.Find(pig)->state == game::Creature::State::Wander && f.world.Find(pig)->health == 8);
+}
+
+MV_TEST("Creature reports survive the trip")
+{
+    std::vector<std::string> errors;
+    MV_CHECK(game::LoadContent(MV_DATA_DIR, errors));
+    Fight f;
+    game::CreatureWorld::Prepare(f.character, f.fighter);
+    f.fighter.target = f.world.All()[1].id;
+    const net::Creatures sent = net::CreaturesFor(f.world, f.fighter);
+    net::Creatures got;
+    MV_CHECK(net::Decode(net::Encode(sent), got));
+    MV_CHECK(got.creatures.size() == 4 && got.target == sent.target && got.maxHealth == 20);
+    MV_CHECK(got.creatures[2].kind == "pig" && got.creatures[2].position == sent.creatures[2].position);
+    net::Attack attack;
+    MV_CHECK(net::Decode(net::Encode(net::Attack{42}), attack) && attack.creature == 42);
+}
+
+MV_TEST("Creature files: mistakes are reported with the file and field")
+{
+    std::vector<std::string> errors;
+    game::CreatureDef def;
+    MV_CHECK(!game::ParseCreature(R"({ "id": "wolf", "name": "Wolf", "model": "dragon", "damage": [5, 2], "temper": "grumpy" })", "creatures/wolf.json",
+        def, errors));
+    MV_CHECK(Mentions(errors, "creatures/wolf.json: model:"));
+    MV_CHECK(Mentions(errors, "creatures/wolf.json: damage:"));
+    MV_CHECK(Mentions(errors, "creatures/wolf.json: temper:"));
+
+    // A kill objective must name a creature that exists.
+    MV_CHECK(game::LoadContent(MV_DATA_DIR, errors = {}));
+    game::Content content = game::GetContent();
+    content.quests[0].objectives[0].creature = "dragon";
+    errors.clear();
+    game::CheckContent(content, errors);
+    MV_CHECK(Mentions(errors, "there's no creature called \"dragon\""));
+}

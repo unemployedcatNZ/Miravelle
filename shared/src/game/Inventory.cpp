@@ -10,6 +10,7 @@ const ItemDef* FindItem(const std::string& id)
     static const std::vector<ItemDef> items = {
         {"stone_axe", "Stone Axe", "A sharpened stone lashed to a wooden haft. Good enough for felling trees.", ItemIcon::StoneAxe, false, EquipSlot::MainHand},
         {"logs", "Logs", "Freshly cut logs. Someone will be glad of these.", ItemIcon::Logs, true},
+        {"raw_pork", "Raw Pork", "A cut of fresh pork. It wants cooking before anyone eats it.", ItemIcon::RawPork, true},
     };
     for (const ItemDef& item : items) {
         if (item.id == id) {

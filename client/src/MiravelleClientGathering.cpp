@@ -295,6 +295,22 @@ void MiravelleClient::ApplyGameEvents(const game::Events& events)
                 }
             }
             break;
+        case game::EventType::CreatureHit:
+            ShowCreatureHit(e);
+            break;
+        case game::EventType::CreatureDied:
+            break; // the frame and the pig show it; the killer hears "You killed..."
+        case game::EventType::PlayerHurt:
+            AddFloater(PlayerDrawPosition() + glm::vec3(0.0f, 1.75f, 0.0f), "-" + std::to_string(e.amount), {0.98f, 0.38f, 0.32f, 1.0f});
+            break;
+        case game::EventType::PlayerDied:
+            StopAttacking(false);
+            ShowMessage("You were killed by the " + e.text + ".", kWarningColor);
+            ShowBanner("You died", "Back to the castle", "You wake up where you started, none the worse.");
+            break;
+        case game::EventType::AttackStopped:
+            if (m_attackTarget == e.entity) StopAttacking(false);
+            break;
         case game::EventType::ChopStopped:
             if (m_choppingTree == static_cast<int>(e.tree)) {
                 StopChopping(false);

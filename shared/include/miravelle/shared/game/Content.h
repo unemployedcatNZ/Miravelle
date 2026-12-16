@@ -4,6 +4,7 @@
 //
 //   assets/data/quests/<id>.json   one quest each
 //   assets/data/npcs/<id>.json     an NPC's everyday lines (what they say when no quest needs them)
+//   assets/data/creatures/<id>.json  a kind of creature you can fight: its level, health, damage, loot and so on
 //
 // Files are checked strictly when they're loaded: an unknown field, NPC, item, skill or quest is reported with the
 // file and field it's in, and a set of files with any problem is not used at all. The world server refuses to start
@@ -41,10 +42,12 @@ struct ObjectiveDef {
     enum class Type : std::uint8_t {
         TurnIn,   // done when the quest is handed in
         HaveItem, // done while carrying `count` of `item`
+        Kill,     // done once you've killed a `creature`
     };
     Type type = Type::TurnIn;
     std::string text;
     std::string item;
+    std::string creature;
     int count = 1;
 };
 
@@ -85,21 +88,55 @@ struct NpcDialogue {
     std::vector<NpcLine> lines; // the first whose conditions hold is used
 };
 
+struct LootDrop {
+    std::string item;
+    int count = 1;
+    int chance = 100; // percent
+};
+
+// A kind of creature: everything about it that doesn't change from one to the next.
+struct CreatureDef {
+    enum class Temper : std::uint8_t {
+        Passive,   // runs from you
+        Defensive, // fights back when attacked
+        Hostile,   // attacks whoever comes near
+    };
+    std::string id;
+    std::string name;
+    std::string model; // how the client draws it ("pig")
+    int level = 1;
+    int health = 10;
+    int damageMin = 1, damageMax = 2;
+    float attackSeconds = 2.4f; // between its blows
+    Temper temper = Temper::Defensive;
+    float aggroRange = 6.0f;    // Hostile: how close you can come before it attacks
+    float walkSpeed = 0.7f;     // pottering about (m/s)
+    float runSpeed = 3.0f;      // chasing or fleeing
+    std::int64_t xp = 0;        // for killing one
+    float respawnSeconds = 30.0f;
+    std::vector<LootDrop> loot;
+};
+// Models the client knows how to draw.
+bool KnownCreatureModel(const std::string& model);
+
 struct Content {
     std::vector<QuestDef> quests; // in file name order
     std::vector<NpcDialogue> npcs;
+    std::vector<CreatureDef> creatures;
 
     const QuestDef* FindQuest(const std::string& id) const;
+    const CreatureDef* FindCreature(const std::string& id) const;
     const NpcDialogue* FindNpc(const std::string& id) const;
 };
 
 // Parses and checks one file's text. Problems are added to `errors` as "<file>: <field>: <what's wrong>".
 bool ParseQuest(const std::string& text, const std::string& file, QuestDef& out, std::vector<std::string>& errors);
 bool ParseNpc(const std::string& text, const std::string& file, NpcDialogue& out, std::vector<std::string>& errors);
+bool ParseCreature(const std::string& text, const std::string& file, CreatureDef& out, std::vector<std::string>& errors);
 // Checks across files: quests and NPCs that refer to each other exist, ids are unique, and so on.
 void CheckContent(const Content& content, std::vector<std::string>& errors);
 
-// Loads every file under `directory` (quests/ and npcs/). On success it becomes the content the game uses.
+// Loads every file under `directory` (quests/, npcs/ and creatures/). On success it becomes the content the game uses.
 // On any problem nothing changes and the problems are listed in `errors`.
 bool LoadContent(const std::filesystem::path& directory, std::vector<std::string>& errors);
 // Uses this content directly (tests).

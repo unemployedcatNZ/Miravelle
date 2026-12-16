@@ -1,0 +1,370 @@
+#include "miravelle/shared/game/Combat.h"
+
+#include "miravelle/shared/world/TutorialTerrain.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace mv::game {
+
+namespace {
+
+constexpr float kPi = 3.14159265f;
+
+float AngleDelta(float from, float to)
+{
+    float d = std::fmod(to - from + kPi, 2.0f * kPi);
+    if (d < 0.0f) d += 2.0f * kPi;
+    return d - kPi;
+}
+
+int Roll(glm::ivec2 range, std::mt19937& random)
+{
+    return std::uniform_int_distribution<int>(range.x, std::max(range.x, range.y))(random);
+}
+
+} // namespace
+
+const std::vector<CreatureSpawn>& TutorialSpawns()
+{
+    static const std::vector<CreatureSpawn> spawns = [] {
+        using namespace tutorial;
+        // Chum's pigs: inside the fence, clear of it and of the trough along the back.
+        CreatureSpawn pigs;
+        pigs.creature = "pig";
+        pigs.center = kPigPenCenter + glm::vec2(0.0f, -0.4f);
+        pigs.halfSize = kPigPenHalfSize - glm::vec2(1.0f, 1.4f);
+        pigs.count = 4;
+        return std::vector<CreatureSpawn>{pigs};
+    }();
+    return spawns;
+}
+
+int MaxHealth(const Character& c) { return 20 + 5 * (c.experience.Level() - 1); }
+
+glm::ivec2 PlayerDamage(const Character& c)
+{
+    // Fists, or whatever is in hand. (Weapons will carry their own damage once there are more of them.)
+    glm::ivec2 base = HoldingAxe(c) ? glm::ivec2(2, 4) : glm::ivec2(1, 2);
+    return base + glm::ivec2((c.experience.Level() - 1) / 2);
+}
+
+void CreditKill(Character& c, const std::string& creature)
+{
+    for (const QuestDef& def : GetContent().quests) {
+        if (c.quests.Stage(def.id) != QuestStage::Active) continue;
+        for (std::size_t i = 0; i < def.objectives.size(); ++i) {
+            const ObjectiveDef& o = def.objectives[i];
+            if (o.type == ObjectiveDef::Type::Kill && o.creature == creature) c.quests.SetObjectiveDone(def.id, i, true);
+        }
+    }
+}
+
+void CreatureWorld::Populate(const std::vector<CreatureSpawn>& spawns, std::mt19937& random)
+{
+    m_spawns = spawns;
+    m_creatures.clear();
+    std::uniform_real_distribution<float> u(0.0f, 1.0f);
+    for (std::size_t s = 0; s < m_spawns.size(); ++s) {
+        const CreatureDef* def = GetContent().FindCreature(m_spawns[s].creature);
+        for (int i = 0; i < m_spawns[s].count; ++i) {
+            Creature c;
+            c.id = m_nextId++;
+            c.kind = m_spawns[s].creature;
+            c.spawn = s;
+            c.position = c.goal = RandomSpot(m_spawns[s], random);
+            c.yaw = u(random) * 2.0f * kPi;
+            c.health = def ? def->health : 1;
+            c.wait = 0.5f + u(random) * 4.0f;
+            m_creatures.push_back(c);
+        }
+    }
+}
+
+const Creature* CreatureWorld::Find(std::uint32_t id) const
+{
+    for (const Creature& c : m_creatures) {
+        if (c.id == id) return &c;
+    }
+    return nullptr;
+}
+
+Creature* CreatureWorld::FindMutable(std::uint32_t id) { return const_cast<Creature*>(Find(id)); }
+
+bool CreatureWorld::StartAttack(Fighter& f, std::uint32_t creature, Events& own) const
+{
+    const Creature* c = Find(creature);
+    if (!c || c->state == Creature::State::Dead) {
+        own.push_back({.type = EventType::Message, .text = "There's nothing there to fight.", .warning = true});
+        return false;
+    }
+    if (f.target != creature) {
+        f.target = creature;
+        f.swing = kPlayerAttackSeconds * 0.6f; // the first blow comes quickly
+    }
+    return true;
+}
+
+void CreatureWorld::StopAttack(Fighter& f)
+{
+    f.target = 0;
+    f.swinging = false;
+}
+
+void CreatureWorld::Prepare(const Character& c, Fighter& f)
+{
+    const int max = MaxHealth(c);
+    if (f.maxHealth == 0) {
+        f.health = max;
+    } else if (max > f.maxHealth) {
+        f.health += max - f.maxHealth; // levelling up tops you up by the difference
+    }
+    f.maxHealth = max;
+    f.health = std::clamp(f.health, 0, max);
+}
+
+glm::vec2 CreatureWorld::RandomSpot(const CreatureSpawn& spawn, std::mt19937& random) const
+{
+    std::uniform_real_distribution<float> x(-spawn.halfSize.x, spawn.halfSize.x), z(-spawn.halfSize.y, spawn.halfSize.y);
+    return spawn.center + glm::vec2(x(random), z(random));
+}
+
+bool CreatureWorld::Walk(Creature& c, glm::vec2 to, float speed, const CreatureSpawn& spawn, float dt)
+{
+    const glm::vec2 d = to - c.position;
+    if (glm::length(d) < 0.05f) return false;
+    const float want = std::atan2(d.x, d.y);
+    c.yaw += AngleDelta(c.yaw, want) * std::min(1.0f, dt * (speed > 1.5f ? 8.0f : 3.0f));
+    // Only set off once roughly facing the way, so it turns on the spot like an animal does.
+    if (std::abs(AngleDelta(c.yaw, want)) > 0.6f) return false;
+    const float step = std::min(glm::length(d), speed * dt);
+    const glm::vec2 next = glm::clamp(c.position + glm::vec2(std::sin(c.yaw), std::cos(c.yaw)) * step, spawn.center - spawn.halfSize,
+        spawn.center + spawn.halfSize);
+    const bool moved = glm::distance(next, c.position) > 1e-4f;
+    c.position = next;
+    return moved;
+}
+
+void CreatureWorld::Wander(Creature& c, const CreatureDef& def, const CreatureSpawn& spawn, float dt, std::mt19937& random)
+{
+    std::uniform_real_distribution<float> u(0.0f, 1.0f);
+    if (c.wait > 0.0f) {
+        c.wait -= dt;
+        if (c.wait <= 0.0f) {
+            c.goal = RandomSpot(spawn, random);
+            c.rooting = false;
+        }
+        return;
+    }
+    if (glm::distance(c.position, c.goal) < 0.15f) {
+        // Arrived: stand a while, often with the nose in the mud.
+        c.wait = 1.5f + u(random) * 5.0f;
+        c.rooting = u(random) < 0.6f;
+        return;
+    }
+    // Don't walk through each other: pick somewhere else if another is in the way.
+    for (const Creature& o : m_creatures) {
+        if (&o != &c && o.state != Creature::State::Dead && glm::distance(c.position, o.position) < 0.9f &&
+            glm::distance(c.goal, o.position) < glm::distance(c.goal, c.position)) {
+            c.goal = RandomSpot(spawn, random);
+            return;
+        }
+    }
+    c.moving = Walk(c, c.goal, def.walkSpeed, spawn, dt);
+}
+
+void CreatureWorld::Kill(Creature& c, const CreatureDef& def, Combatant& killer, std::vector<Combatant>& players, std::mt19937& random, Events& world)
+{
+    c.state = Creature::State::Dead;
+    c.deadFor = 0.0f;
+    c.health = 0;
+    c.foe = 0;
+    c.moving = c.attacking = false;
+    world.push_back({.type = EventType::CreatureDied, .text = def.name, .position = c.position, .entity = c.id});
+
+    Character& ch = *killer.character;
+    Events& own = *killer.own;
+    own.push_back({.type = EventType::Message, .text = "You killed the " + def.name + "."});
+    GainExperience(ch, def.xp, "Killed a " + def.name, own);
+    std::uniform_int_distribution<int> percent(1, 100);
+    for (const LootDrop& drop : def.loot) {
+        if (percent(random) <= drop.chance) {
+            const ItemDef* item = FindItem(drop.item);
+            GiveItem(ch, drop.item, drop.count, "You get " + (item ? item->name : drop.item) + ".", own);
+        }
+    }
+    CreditKill(ch, def.id);
+    UpdateObjectives(ch);
+    for (Combatant& p : players) {
+        if (p.fighter->target == c.id) StopAttack(*p.fighter);
+    }
+}
+
+void CreatureWorld::Update(float dt, std::vector<Combatant>& players, std::mt19937& random, Events& world)
+{
+    auto findPlayer = [&](std::uint32_t id) -> Combatant* {
+        for (Combatant& p : players) {
+            if (p.id == id && !p.died) return &p;
+        }
+        return nullptr;
+    };
+
+    // Characters: swinging at their targets, and getting their breath back.
+    for (Combatant& p : players) {
+        Fighter& f = *p.fighter;
+        Prepare(*p.character, f);
+        f.sinceCombat += dt;
+        f.swinging = false;
+        if (f.sinceCombat > kOutOfCombatSeconds && f.health < f.maxHealth) {
+            // A full recovery takes about 20 seconds, whatever your level.
+            f.regen += dt * static_cast<float>(f.maxHealth) / 20.0f;
+            const int whole = static_cast<int>(f.regen);
+            f.health = std::min(f.maxHealth, f.health + whole);
+            f.regen -= static_cast<float>(whole);
+        }
+        if (f.target == 0) continue;
+        Creature* c = FindMutable(f.target);
+        const CreatureDef* def = c ? GetContent().FindCreature(c->kind) : nullptr;
+        if (!c || !def || c->state == Creature::State::Dead) {
+            StopAttack(f);
+            continue;
+        }
+        const float distance = glm::distance(p.position, c->position);
+        if (distance > kGiveUpDistance) {
+            StopAttack(f);
+            p.own->push_back({.type = EventType::AttackStopped, .entity = c->id});
+            continue;
+        }
+        if (distance > kMeleeReach) {
+            f.swing = std::min(f.swing + dt, kPlayerAttackSeconds * 0.6f); // ready to strike as soon as you arrive
+            continue;
+        }
+        f.swinging = true;
+        f.swing += dt;
+        if (f.swing < kPlayerAttackSeconds) continue;
+        f.swing -= kPlayerAttackSeconds;
+        f.sinceCombat = 0.0f;
+
+        const int damage = Roll(PlayerDamage(*p.character), random);
+        c->health -= damage;
+        world.push_back({.type = EventType::CreatureHit, .amount = damage, .position = c->position, .entity = c->id});
+        if (c->health <= 0) {
+            Kill(*c, *def, p, players, random, world);
+            continue;
+        }
+        // It reacts: fights back, or runs.
+        c->rooting = false;
+        c->wait = 0.0f;
+        if (def->temper == CreatureDef::Temper::Passive) {
+            c->state = Creature::State::Flee;
+            c->foe = p.id;
+            c->deadFor = 0.0f; // reused: how long it has been running
+        } else {
+            c->state = Creature::State::Fight;
+            if (c->foe != p.id) {
+                c->foe = p.id;
+                c->swing = 0.0f;
+            }
+        }
+    }
+
+    // Creatures.
+    for (Creature& c : m_creatures) {
+        const CreatureDef* def = GetContent().FindCreature(c.kind);
+        if (!def || c.spawn >= m_spawns.size()) continue;
+        const CreatureSpawn& spawn = m_spawns[c.spawn];
+        c.moving = false;
+        c.attacking = false;
+
+        switch (c.state) {
+        case Creature::State::Dead:
+            c.deadFor += dt;
+            if (c.deadFor >= def->respawnSeconds) {
+                // A new one turns up somewhere in its patch.
+                c.state = Creature::State::Wander;
+                c.health = def->health;
+                c.position = c.goal = RandomSpot(spawn, random);
+                c.wait = 1.0f;
+                c.deadFor = 0.0f;
+            }
+            break;
+
+        case Creature::State::Flee: {
+            Combatant* foe = findPlayer(c.foe);
+            c.deadFor += dt;
+            if (!foe || c.deadFor > 6.0f) {
+                c.state = Creature::State::Wander;
+                c.foe = 0;
+                break;
+            }
+            // Away from them, as far as its patch allows.
+            const glm::vec2 away = c.position - foe->position;
+            const glm::vec2 dir = glm::length(away) > 0.01f ? glm::normalize(away) : glm::vec2(0.0f, 1.0f);
+            c.moving = Walk(c, c.position + dir * 3.0f, def->runSpeed, spawn, dt);
+            break;
+        }
+
+        case Creature::State::Fight: {
+            Combatant* foe = findPlayer(c.foe);
+            // Give up on someone who has gone, died or walked well away from its patch, and calm down.
+            const glm::vec2 nearest = foe ? glm::clamp(foe->position, spawn.center - spawn.halfSize, spawn.center + spawn.halfSize) : glm::vec2(0.0f);
+            if (!foe || glm::distance(foe->position, nearest) > 10.0f) {
+                c.state = Creature::State::Wander;
+                c.foe = 0;
+                c.health = def->health;
+                c.goal = c.position;
+                break;
+            }
+            const float distance = glm::distance(c.position, foe->position);
+            if (distance > kMeleeReach * 0.8f) {
+                c.moving = Walk(c, foe->position, def->runSpeed, spawn, dt);
+            } else {
+                const glm::vec2 d = foe->position - c.position;
+                c.yaw += AngleDelta(c.yaw, std::atan2(d.x, d.y)) * std::min(1.0f, dt * 8.0f);
+            }
+            if (distance > kMeleeReach) {
+                c.swing = std::min(c.swing + dt, def->attackSeconds * 0.5f);
+                break;
+            }
+            c.attacking = true;
+            c.swing += dt;
+            if (c.swing < def->attackSeconds) break;
+            c.swing -= def->attackSeconds;
+
+            Fighter& f = *foe->fighter;
+            const int damage = Roll({def->damageMin, def->damageMax}, random);
+            f.health -= damage;
+            f.sinceCombat = 0.0f;
+            foe->own->push_back({.type = EventType::PlayerHurt, .text = def->name, .amount = damage, .entity = c.id});
+            if (f.health <= 0) {
+                foe->died = true;
+                f.health = f.maxHealth;
+                StopAttack(f);
+                foe->own->push_back({.type = EventType::PlayerDied, .text = def->name, .entity = c.id});
+                c.state = Creature::State::Wander;
+                c.foe = 0;
+                c.health = def->health;
+            }
+            break;
+        }
+
+        case Creature::State::Wander:
+            // Hostile ones go for whoever comes too close.
+            if (def->temper == CreatureDef::Temper::Hostile) {
+                for (Combatant& p : players) {
+                    if (!p.died && glm::distance(p.position, c.position) < def->aggroRange) {
+                        c.state = Creature::State::Fight;
+                        c.foe = p.id;
+                        c.swing = 0.0f;
+                        break;
+                    }
+                }
+                if (c.state == Creature::State::Fight) break;
+            }
+            Wander(c, *def, spawn, dt, random);
+            break;
+        }
+    }
+}
+
+} // namespace mv::game

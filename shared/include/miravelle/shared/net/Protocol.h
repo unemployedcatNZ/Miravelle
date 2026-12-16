@@ -6,6 +6,7 @@
 // versions refuse to talk (the client is told to update) instead of misreading each other.
 
 #include "miravelle/shared/game/Accounts.h"
+#include "miravelle/shared/game/Combat.h"
 #include "miravelle/shared/game/Game.h"
 #include "miravelle/shared/net/ByteStream.h"
 #include "miravelle/shared/world/CharacterMotor.h"
@@ -18,7 +19,7 @@
 
 namespace mv::net {
 
-inline constexpr std::uint32_t kProtocolVersion = 6;
+inline constexpr std::uint32_t kProtocolVersion = 7;
 inline constexpr std::uint16_t kDefaultPort = 27500;      // world server
 inline constexpr std::uint16_t kDefaultLoginPort = 27400; // login server
 inline constexpr int kTickRate = 20; // server simulation and update rate (per second)
@@ -61,12 +62,15 @@ enum class MessageType : std::uint8_t {
     UnequipItem, // client -> server, take off what's in this equipment slot
     UseGate,     // client -> server, open or close a gate
     GateStates,  // server -> client, which gates are open (on joining, and whenever one moves)
+    Attack,      // client -> server, start attacking this creature
+    StopAttack,  // client -> server, stop attacking
+    Creatures,   // server -> client, the creatures near you, and your own health and target
 };
 
 enum class RejectReason : std::uint8_t { VersionMismatch = 1, ServerFull, BadRequest, LoginRequired };
 
 // What a character is doing, for others to see.
-enum class Action : std::uint8_t { None = 0, Chopping = 1 };
+enum class Action : std::uint8_t { None = 0, Chopping = 1, Fighting = 2 };
 
 // Bit flags in Hello::appearance and EntityEnter::appearance.
 inline constexpr std::uint8_t kAppearanceFemale = 1;
@@ -227,6 +231,35 @@ std::vector<std::uint8_t> Encode(const UseGate& m);
 std::vector<std::uint8_t> Encode(const GateStates& m);
 bool Decode(std::span<const std::uint8_t> data, UseGate& m);
 bool Decode(std::span<const std::uint8_t> data, GateStates& m);
+
+struct Attack {
+    std::uint32_t creature = 0;
+};
+struct StopAttack {};
+// A creature as everyone sees it.
+inline constexpr std::uint8_t kCreatureMoving = 1, kCreatureRooting = 2, kCreatureAttacking = 4, kCreatureDead = 8, kCreatureFighting = 16;
+struct CreatureState {
+    std::uint32_t id = 0;
+    std::string kind;
+    glm::vec2 position{0.0f};
+    float yaw = 0.0f;
+    std::int32_t health = 0;
+    std::uint8_t flags = 0;
+};
+struct Creatures {
+    std::int32_t health = 0, maxHealth = 0; // yours
+    std::uint32_t target = 0;              // what you're attacking (0: nothing)
+    bool swinging = false;                 // you're in reach and swinging
+    std::vector<CreatureState> creatures;
+};
+std::vector<std::uint8_t> Encode(const Attack& m);
+std::vector<std::uint8_t> Encode(const StopAttack& m);
+std::vector<std::uint8_t> Encode(const Creatures& m);
+bool Decode(std::span<const std::uint8_t> data, Attack& m);
+bool Decode(std::span<const std::uint8_t> data, StopAttack& m);
+bool Decode(std::span<const std::uint8_t> data, Creatures& m);
+// What a fighter sees of a creature world (the server sends this; offline, the client uses it directly).
+Creatures CreaturesFor(const game::CreatureWorld& world, const game::Fighter& fighter);
 
 struct FinishTalk {
     std::string npc;

@@ -7,6 +7,7 @@ add_executable(miravelle_tests
     NetTests.cpp
     GameTests.cpp
     ContentTests.cpp
+    CombatTests.cpp
     AccountTests.cpp
 )
 

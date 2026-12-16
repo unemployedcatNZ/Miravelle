@@ -16,6 +16,7 @@
 #include "world/ChoppableTree.h"
 #include "world/GateModel.h"
 #include "world/Pigs.h"
+#include "miravelle/shared/game/Combat.h"
 #include "settings/GameSettings.h"
 #include "miravelle/shared/progression/Experience.h"
 #include "world/TutorialCastle.h"
@@ -42,6 +43,8 @@
 #include <optional>
 #include <random>
 #include <string>
+
+struct SDL_Cursor;
 
 namespace mv {
 
@@ -75,6 +78,7 @@ struct ClientOptions {
     bool openCharacter = false; // --character
     // Developer option: --chop (walks to the nearest tree in the grove and starts chopping)
     bool chop = false;
+    bool fight = false; // attack the nearest creature
     bool gate = false; // walk to the nearest gate and open it
 
     // The world server to join: --server host[:port]. --offline plays without one.
@@ -212,7 +216,56 @@ private:
     std::vector<GateModel> m_gateModels; // how they look
     bool m_gatesSynced = false;          // heard from the server once (later changes swing rather than jump)
     int m_gateTarget = -1;               // walking over to open or close this gate
-    std::unique_ptr<PigHerd> m_pigs; // pottering about in the pen north of the village
+    // Fighting (MiravelleClientCombat.cpp). Creatures as the server (or, offline, the rules here) report them.
+    struct CreatureView {
+        std::uint32_t id = 0;
+        std::string kind;
+        glm::vec2 target{0.0f}, shown{0.0f}; // reported, and drawn (easing toward it)
+        float yaw = 0.0f, targetYaw = 0.0f;
+        int health = 0;
+        std::uint8_t flags = 0;
+        float size = 1.0f, stride = 0.0f, phase = 0.0f, tail = 0.0f, rooting = 0.0f, attack = 0.0f, dead = 0.0f;
+    };
+    std::map<std::uint32_t, CreatureView> m_creatureViews;
+    std::unique_ptr<PigModel> m_pigModel;
+    game::CreatureWorld m_offlineCreatures; // offline: the creatures, run here
+    game::Fighter m_fighter;                // offline: our side of the fight
+    int m_health = 0, m_maxHealth = 0;      // ours, as reported
+    std::uint32_t m_attacking = 0;          // what the rules have us attacking
+    bool m_swinging = false;                // in reach and swinging
+    std::uint32_t m_selected = 0;           // shown in the target frame
+    std::uint32_t m_attackTarget = 0;       // walking over to fight this
+    std::uint32_t m_hoveredCreature = 0;
+    float m_chaseTimer = 0.0f;
+    bool m_fightOnStart = false; // --fight
+    struct Floater {
+        glm::vec3 at;
+        std::string text;
+        glm::vec4 color;
+        float time;
+    };
+    std::vector<Floater> m_floaters; // damage numbers
+    std::unique_ptr<Font> m_floaterFont;
+    SDL_Cursor* m_swordCursor = nullptr;
+    bool m_cursorIsSword = false;
+    RenderTarget m_targetPortrait, m_playerFramePortrait;
+    glm::vec2 m_rightDownPixel{0.0f};
+    float m_rightDragged = 0.0f;
+    void SpawnCreatures();
+    void ApplyCreatures(const net::Creatures& m);
+    void UpdateCreatures(float deltaSeconds);
+    void AppendCreatureDrawItems(std::vector<DrawItem>& items) const;
+    glm::vec3 CreatureFeet(const CreatureView& v) const;
+    std::uint32_t PickCreature(glm::vec2 pixel, bool livingOnly) const; // 0: none
+    void SelectCreature(std::uint32_t id);
+    void AttackCreature(std::uint32_t id);
+    void StopAttacking(bool tellServer = true);
+    void UpdateCursor(bool overUi);
+    void AddFloater(glm::vec3 at, std::string text, glm::vec4 color);
+    void ShowCreatureHit(const game::Event& e);
+    void DrawFloaters(int screenWidth, int screenHeight);
+    void RenderFramePortraits();
+    void DrawUnitFrames(int screenWidth, int screenHeight);
     int m_talkTarget = -1; // walking over to talk to this NPC
     int m_talkingTo = -1;  // in conversation with this NPC
     // Just finished talking to this NPC: if they now have another quest for us, carry straight on.

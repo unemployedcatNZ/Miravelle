@@ -80,6 +80,30 @@ public:
         return n;
     }
 
+    float Decimal(const json& o, const std::string& path, const char* key, float fallback, float min, float max)
+    {
+        if (!o.contains(key)) return fallback;
+        const json& v = o[key];
+        if (!v.is_number()) {
+            Error(Join(path, key), "should be a number");
+            return fallback;
+        }
+        const auto n = v.get<double>();
+        if (n < min || n > max) {
+            Error(Join(path, key), "should be between " + Num(min) + " and " + Num(max));
+            return fallback;
+        }
+        return static_cast<float>(n);
+    }
+
+    static std::string Num(float v)
+    {
+        std::string s = std::to_string(v);
+        while (!s.empty() && s.back() == '0') s.pop_back();
+        if (!s.empty() && s.back() == '.') s.pop_back();
+        return s;
+    }
+
     std::vector<std::string> Strings(const json& o, const std::string& path, const char* key, bool required)
     {
         std::vector<std::string> out;
@@ -243,6 +267,72 @@ const QuestDef* Content::FindQuest(const std::string& id) const
     return nullptr;
 }
 
+const CreatureDef* Content::FindCreature(const std::string& id) const
+{
+    for (const CreatureDef& c : creatures) {
+        if (c.id == id) return &c;
+    }
+    return nullptr;
+}
+
+bool KnownCreatureModel(const std::string& model) { return model == "pig"; }
+
+bool ParseCreature(const std::string& text, const std::string& file, CreatureDef& c, std::vector<std::string>& errors)
+{
+    Reader r(file, errors);
+    r.Begin();
+    json o;
+    if (!Parse(text, r, o)) return false;
+    if (!r.Object(o, "", {"id", "name", "model", "level", "health", "damage", "attackSeconds", "temper", "aggroRange", "walkSpeed",
+            "runSpeed", "xp", "respawnSeconds", "loot"})) {
+        return false;
+    }
+    c = {};
+    c.id = r.String(o, "", "id", true);
+    c.name = r.String(o, "", "name", true);
+    c.model = r.String(o, "", "model", true);
+    if (!c.model.empty() && !KnownCreatureModel(c.model)) r.Error("model", "\"" + c.model + "\" isn't a model the game can draw (use pig)");
+    c.level = static_cast<int>(r.Number(o, "", "level", 1, 1, 1000));
+    c.health = static_cast<int>(r.Number(o, "", "health", 10, 1, 1'000'000));
+    if (!o.contains("damage")) {
+        r.Error("damage", "is missing (for example [1, 2]: the least and most it hits for)");
+    } else if (!o["damage"].is_array() || o["damage"].size() != 2 || !o["damage"][0].is_number_integer() || !o["damage"][1].is_number_integer()) {
+        r.Error("damage", "should be two whole numbers, the least and most it hits for, like [1, 2]");
+    } else {
+        c.damageMin = o["damage"][0].get<int>();
+        c.damageMax = o["damage"][1].get<int>();
+        if (c.damageMin < 0 || c.damageMax < c.damageMin) r.Error("damage", "the second number should be at least the first, and neither below 0");
+    }
+    c.attackSeconds = r.Decimal(o, "", "attackSeconds", 2.4f, 0.5f, 30.0f);
+    const std::string temper = o.contains("temper") ? r.String(o, "", "temper", true) : "defensive";
+    if (temper == "passive") c.temper = CreatureDef::Temper::Passive;
+    else if (temper == "defensive") c.temper = CreatureDef::Temper::Defensive;
+    else if (temper == "hostile") c.temper = CreatureDef::Temper::Hostile;
+    else if (!temper.empty()) r.Error("temper", "\"" + temper + "\" isn't a temper (use passive, defensive or hostile)");
+    c.aggroRange = r.Decimal(o, "", "aggroRange", 6.0f, 0.0f, 50.0f);
+    c.walkSpeed = r.Decimal(o, "", "walkSpeed", 0.7f, 0.1f, 10.0f);
+    c.runSpeed = r.Decimal(o, "", "runSpeed", 3.0f, 0.1f, 20.0f);
+    c.xp = r.Number(o, "", "xp", 0, 0, 100'000'000);
+    c.respawnSeconds = r.Decimal(o, "", "respawnSeconds", 30.0f, 1.0f, 86400.0f);
+    if (o.contains("loot")) {
+        if (!o["loot"].is_array()) {
+            r.Error("loot", "should be a list [ ... ]");
+        } else {
+            for (std::size_t i = 0; i < o["loot"].size(); ++i) {
+                const std::string p = "loot[" + std::to_string(i) + "]";
+                const json& j = o["loot"][i];
+                if (!r.Object(j, p, {"item", "count", "chance"})) continue;
+                LootDrop drop;
+                drop.item = r.String(j, p, "item", true);
+                drop.count = static_cast<int>(r.Number(j, p, "count", 1, 1, 1000));
+                drop.chance = static_cast<int>(r.Number(j, p, "chance", 100, 1, 100));
+                c.loot.push_back(std::move(drop));
+            }
+        }
+    }
+    return r.Ok();
+}
+
 const NpcDialogue* Content::FindNpc(const std::string& id) const
 {
     for (const NpcDialogue& n : npcs) {
@@ -298,8 +388,12 @@ bool ParseQuest(const std::string& text, const std::string& file, QuestDef& q, s
                 obj.type = ObjectiveDef::Type::HaveItem;
                 obj.item = r.String(j, p, "item", true);
                 obj.count = static_cast<int>(r.Number(j, p, "count", 1, 1, 1000));
+            } else if (type == "kill") {
+                r.Object(j, p, {"type", "text", "creature"});
+                obj.type = ObjectiveDef::Type::Kill;
+                obj.creature = r.String(j, p, "creature", true);
             } else if (!type.empty()) {
-                r.Error(p + ".type", "\"" + type + "\" isn't an objective type (use turn_in or have_item)");
+                r.Error(p + ".type", "\"" + type + "\" isn't an objective type (use turn_in, have_item or kill)");
             }
             q.objectives.push_back(std::move(obj));
         }
@@ -383,6 +477,10 @@ void CheckContent(const Content& content, std::vector<std::string>& errors)
             else if (!content.FindQuest(r)) error("requires.quests", "there's no quest called \"" + r + "\"");
         }
         for (std::size_t i = 0; i < q.objectives.size(); ++i) {
+            const std::string& creature = q.objectives[i].creature;
+            if (!creature.empty() && !content.FindCreature(creature)) {
+                error("objectives[" + std::to_string(i) + "].creature", "there's no creature called \"" + creature + "\"");
+            }
             if (!itemKnown(q.objectives[i].item)) error("objectives[" + std::to_string(i) + "].item", "there's no item called \"" + q.objectives[i].item + "\"");
         }
         const auto checkActions = [&](const std::vector<Action>& actions, const std::string& key) {
@@ -411,6 +509,15 @@ void CheckContent(const Content& content, std::vector<std::string>& errors)
             }
             if (!seen.insert(id).second) continue;
             if (const QuestDef* d = content.FindQuest(id)) stack.insert(stack.end(), d->requiresQuests.begin(), d->requiresQuests.end());
+        }
+    }
+
+    std::set<std::string> creatureIds;
+    for (const CreatureDef& c : content.creatures) {
+        const std::string file = "creatures/" + c.id + ".json";
+        if (!creatureIds.insert(c.id).second) errors.push_back(file + ": id: another creature already uses \"" + c.id + "\"");
+        for (std::size_t i = 0; i < c.loot.size(); ++i) {
+            if (!itemKnown(c.loot[i].item)) errors.push_back(file + ": loot[" + std::to_string(i) + "].item: there's no item called \"" + c.loot[i].item + "\"");
         }
     }
 
@@ -454,6 +561,7 @@ bool LoadContent(const std::filesystem::path& directory, std::vector<std::string
     };
     load("quests", content.quests, &ParseQuest);
     load("npcs", content.npcs, &ParseNpc);
+    load("creatures", content.creatures, &ParseCreature);
     if (errors.size() == before) CheckContent(content, errors);
     if (errors.size() != before) return false;
     SetContent(std::move(content));

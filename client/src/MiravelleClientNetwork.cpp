@@ -70,6 +70,7 @@ void MiravelleClient::ShowAccountScreens(std::string message, bool problem)
     StopChopping(false);
     m_dialogue->Close();
     m_talkingTo = m_talkTarget = m_chopTarget = m_gateTarget = -1;
+    m_attackTarget = m_attacking = m_selected = 0;
     m_gatesSynced = false;
     m_journal->Close();
     m_bagWindow->Close();
@@ -262,6 +263,9 @@ void MiravelleClient::UpdateNetwork(float deltaSeconds)
             }
         }
     }
+    if (events.creatures && m_net.Joined()) {
+        ApplyCreatures(*events.creatures);
+    }
     if (events.openGates) {
         SetGates(*events.openGates, !m_gatesSynced);
         m_gatesSynced = true;
@@ -345,7 +349,7 @@ void MiravelleClient::UpdateRemoteCharacters(float deltaSeconds)
             character.role = remote.role;
         }
         remote.snapshots.Sample(renderTime, character.shown);
-        character.model->SetChopping(character.shown.action == net::Action::Chopping);
+        character.model->SetChopping(character.shown.action == net::Action::Chopping || character.shown.action == net::Action::Fighting);
         character.model->Animate(character.shown.speed, character.shown.grounded, deltaSeconds);
     }
 }

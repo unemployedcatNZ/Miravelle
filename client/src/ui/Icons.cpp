@@ -38,6 +38,17 @@ void Logs(Canvas& c, glm::vec2 p, float s)
     log(p + glm::vec2(-0.12f, -0.22f) * s);
 }
 
+void RawPork(Canvas& c, glm::vec2 p, float s)
+{
+    // A pink joint with a white rind and a bone poking out.
+    const glm::vec4 meat{0.86f, 0.45f, 0.44f, 1.0f}, light{0.95f, 0.64f, 0.6f, 1.0f}, fat{0.97f, 0.93f, 0.86f, 1.0f};
+    c.Rect(p + glm::vec2(0.18f, -0.08f) * s, p + glm::vec2(0.44f, 0.04f) * s, fat, 0.06f * s, 1.2f, kOutline); // bone
+    c.Rect(p + glm::vec2(0.36f, -0.14f) * s, p + glm::vec2(0.46f, 0.1f) * s, fat, 0.05f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.4f, -0.32f) * s, p + glm::vec2(0.24f, 0.3f) * s, fat, 0.3f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.34f, -0.26f) * s, p + glm::vec2(0.18f, 0.24f) * s, meat, 0.25f * s);
+    c.Rect(p + glm::vec2(-0.26f, -0.18f) * s, p + glm::vec2(-0.04f, -0.04f) * s, light, 0.07f * s);
+}
+
 } // namespace
 
 void DrawItemIcon(Canvas& canvas, ItemIcon icon, glm::vec2 center, float size)
@@ -48,6 +59,9 @@ void DrawItemIcon(Canvas& canvas, ItemIcon icon, glm::vec2 center, float size)
         break;
     case ItemIcon::Logs:
         Logs(canvas, center, size);
+        break;
+    case ItemIcon::RawPork:
+        RawPork(canvas, center, size);
         break;
     }
 }

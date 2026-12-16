@@ -1,0 +1,17 @@
+{
+    "id": "pig",
+    "name": "Pig",
+    "model": "pig",
+    "level": 1,
+    "health": 8,
+    "damage": [1, 2],
+    "attackSeconds": 2.6,
+    "temper": "defensive",
+    "walkSpeed": 0.7,
+    "runSpeed": 2.6,
+    "xp": 20,
+    "respawnSeconds": 30,
+    "loot": [
+        { "item": "raw_pork", "count": 1, "chance": 100 }
+    ]
+}
