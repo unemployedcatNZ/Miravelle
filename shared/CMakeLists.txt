@@ -18,6 +18,7 @@ add_library(miravelle_shared STATIC
     src/game/Content.cpp
     src/game/Game.cpp
     src/game/Combat.cpp
+    src/game/Chat.cpp
     src/game/Accounts.cpp
     src/net/Protocol.cpp
     src/net/Transport.cpp

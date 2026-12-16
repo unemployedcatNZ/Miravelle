@@ -60,6 +60,9 @@ std::optional<SavedCharacter> RedeemTicket(Database& db, const std::string& tick
 std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t characterId);
 bool SaveCharacter(Database& db, const SavedCharacter& saved);
 // Makes a character a Mod, an Admin, or a player again. False if there's no character by that name.
+// Keeps a line of chat in the database (characterId 0 for a guest).
+bool LogChat(Database& db, std::int64_t characterId, const std::string& name, int channel, const std::string& message);
+
 bool SetRole(Database& db, const std::string& characterName, game::Role role);
 
 } // namespace mv::store

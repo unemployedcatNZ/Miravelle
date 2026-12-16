@@ -80,6 +80,19 @@ const char* const kMigrations[] = {
     R"sql(
     ALTER TABLE characters ADD COLUMN role SMALLINT NOT NULL DEFAULT 0;
     )sql",
+    // 4: everything said in chat, kept for moderation. The name is kept too, so lines outlive a deleted character.
+    R"sql(
+    CREATE TABLE chat_messages (
+        id             BIGSERIAL PRIMARY KEY,
+        character_id   BIGINT REFERENCES characters(id) ON DELETE SET NULL, -- NULL for guests and deleted characters
+        character_name TEXT NOT NULL,
+        channel        SMALLINT NOT NULL,          -- net::ChatChannel: 0 say
+        message        TEXT NOT NULL,
+        sent_at        TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX chat_messages_by_character ON chat_messages(character_id, sent_at);
+    CREATE INDEX chat_messages_by_time ON chat_messages(sent_at);
+    )sql",
 };
 
 std::string Lower(const std::string& s)
@@ -284,6 +297,17 @@ std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t character
     game::RefreshQuests(s.character.quests); // catches up with quests added since it was saved
     game::UpdateObjectives(s.character);
     return s;
+}
+
+bool LogChat(Database& db, std::int64_t characterId, const std::string& name, int channel, const std::string& message)
+{
+    const Database::Result r = characterId > 0
+        ? db.Exec("INSERT INTO chat_messages (character_id, character_name, channel, message) VALUES ($1, $2, $3, $4)",
+              {Str(characterId), name, Str(std::int64_t{channel}), message})
+        : db.Exec("INSERT INTO chat_messages (character_name, channel, message) VALUES ($1, $2, $3)",
+              {name, Str(std::int64_t{channel}), message});
+    if (!r.Ok()) MV_ERROR("Couldn't log chat from {}: {}", name, r.Error());
+    return r.Ok();
 }
 
 bool SetRole(Database& db, const std::string& characterName, game::Role role)

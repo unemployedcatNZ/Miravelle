@@ -1,6 +1,7 @@
 #include "WorldServer.h"
 
 #include "miravelle/shared/Log.h"
+#include "miravelle/shared/game/Chat.h"
 #include "miravelle/shared/Version.h"
 #include "miravelle/shared/net/Interest.h"
 
@@ -228,7 +229,7 @@ void WorldServer::HandleEvent(const net::NetEvent& event)
                                  *type == net::MessageType::StopChop || *type == net::MessageType::DevSetup ||
                                  *type == net::MessageType::EquipItem || *type == net::MessageType::UnequipItem ||
                                  *type == net::MessageType::UseGate || *type == net::MessageType::Attack ||
-                                 *type == net::MessageType::StopAttack)) {
+                                 *type == net::MessageType::StopAttack || *type == net::MessageType::ChatSay)) {
             HandleGameplay(*player, *type, event.data);
         } else if (*type == net::MessageType::Goodbye && player) {
             const std::uint32_t id = player->id;
@@ -451,6 +452,11 @@ void WorldServer::HandleGameplay(Player& player, net::MessageType type, const st
     case net::MessageType::StopAttack:
         game::CreatureWorld::StopAttack(player.fighter);
         return;
+    case net::MessageType::ChatSay: {
+        net::ChatSay say;
+        if (net::Decode(data, say)) HandleChat(player, say);
+        return;
+    }
     case net::MessageType::EquipItem: {
         net::EquipItem m;
         if (!net::Decode(data, m)) return;
@@ -478,6 +484,43 @@ void WorldServer::HandleGameplay(Player& player, net::MessageType type, const st
         return;
     }
     SendEvents(player, events);
+}
+
+void WorldServer::HandleChat(Player& player, const net::ChatSay& say)
+{
+    constexpr double kChatBurst = 4.0, kChatRefillSeconds = 1.5;
+    auto tell = [&](const std::string& text) {
+        m_net.Send(player.peer, net::Channel::Reliable, net::Encode(net::ChatLine{net::ChatChannel::System, "", text}));
+    };
+    if (!game::CanChat(player.character)) {
+        MV_WARN("{} tried to chat before Speak Up", player.name);
+        return;
+    }
+    const std::string text = game::CleanChat(say.text);
+    if (text.empty()) return;
+    player.chatTokens = std::min(kChatBurst, player.chatTokens + (m_time - player.chatRefilledAt) / kChatRefillSeconds);
+    player.chatRefilledAt = m_time;
+    if (player.chatTokens < 1.0) {
+        tell("You're speaking too quickly. Wait a moment.");
+        return;
+    }
+    player.chatTokens -= 1.0;
+
+    MV_INFO("[chat] {}: {}", player.name, text);
+    if (m_db) {
+        m_db->Post([id = player.characterId, name = player.name, text](Database& db) -> DatabaseWorker::Reply {
+            store::LogChat(db, id, name, static_cast<int>(net::ChatChannel::Say), text);
+            return {};
+        });
+    }
+    // Everyone in the world hears it (the island is small; nearby-only speech can come with bigger places).
+    const std::vector<std::uint8_t> line = net::Encode(net::ChatLine{net::ChatChannel::Say, player.name, text});
+    for (const auto& [peer, id] : m_peerToPlayer) {
+        m_net.Send(peer, net::Channel::Reliable, line);
+    }
+    if (game::CreditChat(player.character)) {
+        m_net.Send(player.peer, net::Channel::Reliable, net::Encode(net::Progress{player.character}));
+    }
 }
 
 void WorldServer::UpdateGameplay(double tickSeconds)

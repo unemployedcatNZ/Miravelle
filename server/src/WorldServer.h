@@ -95,6 +95,9 @@ private:
         std::int64_t characterId = 0; // 0: a guest, never saved
         game::Role role = game::Role::Player;
         double lastSaved = 0.0;
+        // Chat flood control: a few lines at once, then one every kChatRefillSeconds.
+        double chatTokens = 4.0;
+        double chatRefilledAt = 0.0;
     };
 
     void HandleEvent(const net::NetEvent& event);
@@ -110,6 +113,7 @@ private:
     void RunCommands(Player& player);
     void HandleGameplay(Player& player, net::MessageType type, const std::vector<std::uint8_t>& data);
     void UpdateGameplay(double tickSeconds);
+    void HandleChat(Player& player, const net::ChatSay& say);
     // Sends the player what happened and, if anything did, their character as it is now.
     void SendEvents(Player& player, const game::Events& events);
     void SendUpdates();

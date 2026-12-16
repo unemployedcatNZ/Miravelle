@@ -1,0 +1,34 @@
+{
+    "id": "speak_up",
+    "title": "Speak Up",
+    "location": "Monastery",
+    "giver": "father_joshua",
+    "turnIn": "father_joshua",
+
+    "requires": { "quests": ["meet_father_joshua"] },
+
+    "description": "Father Joshua says a voice is no use if it's never heard. He asked me to say something aloud, so that everyone on the island can hear it, and then come back to him.",
+    "completedText": "I spoke up so the whole island could hear, and Father Joshua seemed pleased.",
+
+    "objectives": [
+        { "type": "chat", "text": "Press Enter, type something and press Enter again to say it." },
+        { "type": "turn_in", "text": "Return to Father Joshua in the monastery." }
+    ],
+
+    "rewards": { "xp": 40 },
+
+    "dialogue": {
+        "offer": [
+            "You have a quiet way about you, child. That's no bad thing in a church, but out there, people need to hear you.",
+            "Say something. Anything. Let the whole island know you're here. Press Enter, say your piece, and press Enter again.",
+            "Go on. The saints won't mind."
+        ],
+        "active": [
+            "Press Enter, say something, and press Enter again. Don't be shy."
+        ],
+        "turnIn": [
+            "There. Was that so hard? Every voice on this island carries further than you'd think.",
+            "Remember that, child. What you say, people will remember."
+        ]
+    }
+}

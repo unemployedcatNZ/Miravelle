@@ -271,6 +271,9 @@ void MiravelleClient::UpdateNetwork(float deltaSeconds)
         m_gatesSynced = true;
     }
     ApplyGameEvents(events.gameEvents);
+    for (const net::ChatLine& line : events.chat) {
+        m_chat->AddLine(line.from, line.text, line.channel == net::ChatChannel::System, m_time);
+    }
 
     if (events.playerState && m_net.Joined()) {
         const glm::vec3 before = m_player.position;

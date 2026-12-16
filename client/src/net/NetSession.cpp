@@ -222,6 +222,11 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
         }
         break;
     }
+    case net::MessageType::ChatLine: {
+        net::ChatLine line;
+        if (net::Decode(data, line)) events.chat.push_back(std::move(line));
+        break;
+    }
     case net::MessageType::Creatures: {
         net::Creatures creatures;
         if (net::Decode(data, creatures)) {
@@ -231,6 +236,7 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
     }
     case net::MessageType::Attack:
     case net::MessageType::StopAttack:
+    case net::MessageType::ChatSay:
     case net::MessageType::UseGate:
     case net::MessageType::Hello:
     case net::MessageType::Input:
@@ -240,6 +246,11 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
     case net::MessageType::DevSetup:
         break; // only servers receive these
     }
+}
+
+void NetSession::Say(const std::string& text)
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::ChatSay{text}));
 }
 
 void NetSession::FinishTalk(const std::string& npc)

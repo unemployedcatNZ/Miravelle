@@ -1,3 +1,4 @@
+#include "miravelle/shared/game/Chat.h"
 #include "TestFramework.h"
 
 #include "miravelle/shared/game/Combat.h"
@@ -123,6 +124,31 @@ MV_TEST("The tutorial quests play through from Kyron to Carla")
     events.clear();
     game::FinishConversation(c, "father_joshua", events);
     MV_CHECK(Has(events, game::EventType::QuestCompleted, "meet_father_joshua") && c.experience.Total() == 345);
+
+    // Father Joshua asks us to speak up: the chat box opens with the quest, and saying anything ticks it off.
+    MV_CHECK(!game::CanChat(c) && game::QuestMarkerFor(c, "father_joshua") == "!");
+    events.clear();
+    game::FinishConversation(c, "father_joshua", events);
+    MV_CHECK(Has(events, game::EventType::QuestStarted, "speak_up") && game::CanChat(c));
+    MV_CHECK(game::QuestMarkerFor(c, "father_joshua").empty());
+    MV_CHECK(game::CreditChat(c) && !game::CreditChat(c));
+    MV_CHECK(game::QuestMarkerFor(c, "father_joshua") == "?");
+    events.clear();
+    game::FinishConversation(c, "father_joshua", events);
+    MV_CHECK(Has(events, game::EventType::QuestCompleted, "speak_up") && c.experience.Total() == 385 && game::CanChat(c));
+}
+
+MV_TEST("Chat lines are tidied before anyone hears them")
+{
+    MV_CHECK(game::CleanChat("  hello   there  ") == "hello there");
+    MV_CHECK(game::CleanChat("line\nbreak\tand\x01 bell") == "line break and bell");
+    MV_CHECK(game::CleanChat("   ").empty() && game::CleanChat("").empty());
+    MV_CHECK(game::CleanChat("caf\xc3\xa9") == "caf\xc3\xa9"); // UTF-8 kept whole
+    const std::string longLine(500, 'a');
+    MV_CHECK(game::CleanChat(longLine).size() == net::kMaxChatLength);
+    std::string accents;
+    for (int i = 0; i < 300; ++i) accents += "\xc3\xa9";
+    MV_CHECK(game::CleanChat(accents).size() == net::kMaxChatLength * 2); // counted in characters, not bytes
 }
 
 MV_TEST("Gear is equipped from the bag and taken off into it")

@@ -4,6 +4,12 @@
 #include "ui/Theme.h"
 
 #include "miravelle/shared/Log.h"
+
+#include <glad/glad.h>
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include <stb_image_write.h>
+
+#include "miravelle/shared/game/Chat.h"
 #include "miravelle/shared/Version.h"
 
 #include <glm/gtc/constants.hpp>
@@ -14,6 +20,7 @@
 #include <filesystem>
 #include <format>
 #include <string>
+#include <utility>
 
 namespace mv {
 
@@ -111,6 +118,7 @@ void MiravelleClient::OnStart()
     m_worldMap->SetTitle(m_scene->mapTitle);
     m_hudFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontMedium, 14.5f);
     m_dialogue = std::make_unique<DialogueBox>(AssetsDirectory());
+    m_chat = std::make_unique<ChatBox>();
     m_bannerFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontSemiBold, 14.5f);
     m_bannerTitleFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontDisplay, 36.0f);
     m_floaterFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontSemiBold, 26.0f);
@@ -459,7 +467,9 @@ void MiravelleClient::UpdateNpcs(float deltaSeconds)
     // One conversation leading into the next: Kylia giving new orders as soon as you've reported, say.
     if (m_followUpNpc >= 0 && !m_dialogue->IsOpen()) {
         const Npc& n = m_npcs[static_cast<std::size_t>(m_followUpNpc)];
-        if (game::QuestMarkerFor(m_character, n.id) == "!" && glm::distance(n.position, m_player.position) < Npc::kTalkDistance + 1.5f) {
+        // Online, the server's answer takes a moment: until it arrives they'd only repeat themselves.
+        const bool somethingNew = game::DialogueFor(m_character, n.id) != m_followUpRead;
+        if (somethingNew && game::QuestMarkerFor(m_character, n.id) == "!" && glm::distance(n.position, m_player.position) < Npc::kTalkDistance + 1.5f) {
             const int npc = m_followUpNpc;
             m_followUpNpc = -1;
             StartConversation(npc);
@@ -488,6 +498,7 @@ void MiravelleClient::FinishConversation(const Npc& npc)
     // Online the result comes back from the server, so give it a moment before giving up on a follow-up.
     m_followUpNpc = static_cast<int>(&npc - m_npcs.data());
     m_followUpUntil = m_time + 2.0f;
+    m_followUpRead = game::DialogueFor(m_character, npc.id);
     if (PlayingOffline()) {
         game::Events events;
         game::FinishConversation(m_character, npc.id, events);
@@ -946,6 +957,14 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
     if (m_worldMap->IsOpen() && m_worldMap->HandleEvent(event, window.PixelScale())) {
         return;
     }
+    // While typing in the chat box, the keyboard is all its own; Enter (once Speak Up opens chat) starts typing.
+    if (m_chat->IsTyping()) {
+        if (m_chat->HandleEvent(event)) return;
+    } else if (event.type == SDL_EVENT_KEY_DOWN && (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER) && !event.key.repeat &&
+               game::CanChat(m_character) && !m_dialogue->IsOpen() && m_mode == CameraMode::Player) {
+        m_chat->Open();
+        return;
+    }
     // The menu bar in the corner.
     if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT && !m_worldMap->IsOpen() &&
         m_menuBar->Contains(CursorPixels())) {
@@ -1120,6 +1139,32 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
     }
 }
 
+void MiravelleClient::UpdateChat()
+{
+    if (!game::CanChat(m_character)) {
+        if (m_chat->IsTyping()) m_chat->Close();
+        return;
+    }
+    if (!m_chatIntroduced) {
+        m_chatIntroduced = true;
+        m_chat->AddLine("", "Press Enter to chat. Everyone on the island hears what you say.", true, m_time);
+    }
+    std::optional<std::string> sent = m_chat->TakeSent();
+    if (!sent && !m_options.say.empty() && (m_net.Joined() || m_options.offline) && m_time > 3.0f) {
+        sent = std::exchange(m_options.say, {});
+    }
+    if (!sent) return;
+    if (!PlayingOffline()) {
+        m_net.Say(*sent); // the server sends it back to everyone, us included
+        return;
+    }
+    // Offline there's nobody to hear it, but it still counts.
+    const std::string text = game::CleanChat(*sent);
+    if (text.empty()) return;
+    m_chat->AddLine(m_characterName.empty() ? "Traveller" : m_characterName, text, false, m_time);
+    game::CreditChat(m_character);
+}
+
 void MiravelleClient::ReloadContentIfChanged()
 {
     // Edited quest files show up straight away (the words; on a server, progress still comes from it).
@@ -1169,7 +1214,8 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
 
     m_worldMap->Update(deltaSeconds, {m_player.position.x, m_player.position.z});
     UpdateWaypoint();
-    GetWindow().SetTextInput(m_worldMap->WantsTextInput());
+    UpdateChat();
+    GetWindow().SetTextInput(m_worldMap->WantsTextInput() || m_chat->IsTyping());
 
     UpdateFireLights(*m_scene, m_time);
     UpdateTitle(deltaSeconds);
@@ -1179,8 +1225,8 @@ void MiravelleClient::UpdatePlayer(float deltaSeconds)
 {
     const bool* keys = SDL_GetKeyboardState(nullptr);
 
-    // Arrow keys orbit the camera: left/right turn, up/down tilt. (They pan the map while it's open.)
-    if (!m_worldMap->IsOpen()) {
+    // Arrow keys orbit the camera: left/right turn, up/down tilt. (They pan the map while it's open, and move the caret while chatting.)
+    if (!m_worldMap->IsOpen() && !m_chat->IsTyping()) {
         const float kTurnDegreesPerSecond = 110.0f * m_settings.turnSpeed;
         constexpr float kTiltDegreesPerSecond = 70.0f;
         float turn = 0.0f;
@@ -1382,6 +1428,11 @@ void MiravelleClient::OnRender()
         DrawUnitFrames(view.width, view.height);
         DrawExperienceBar(view.width, view.height);
         DrawMessages(view.width, view.height);
+        if (game::CanChat(m_character) && m_hudFont) {
+            m_canvas->Begin(view.width, view.height);
+            m_chat->Draw(*m_canvas, *m_hudFont, view.width, view.height, m_time);
+            m_canvas->End();
+        }
         m_menuBar->Find("quests")->active = m_journal->IsOpen();
         m_menuBar->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_time);
         DrawSidePanels(view.width, view.height);
@@ -1392,6 +1443,23 @@ void MiravelleClient::OnRender()
         RenderDialoguePortrait();
         m_dialogue->Draw(*m_canvas, view.width, view.height, CursorPixels(),
             m_dialogue->IsOpen() && m_talkingTo >= 0 ? m_dialoguePortrait.Texture() : 0u);
+    }
+    // --shot: the finished frame, read straight back, then quit.
+    if (!m_options.shotPath.empty() && m_time >= m_options.shotSeconds) {
+        std::vector<std::uint8_t> pixels(static_cast<std::size_t>(view.width) * static_cast<std::size_t>(view.height) * 4);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        glReadBuffer(GL_BACK);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadPixels(0, 0, view.width, view.height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        stbi_flip_vertically_on_write(1);
+        for (std::size_t i = 3; i < pixels.size(); i += 4) pixels[i] = 255;
+        if (stbi_write_png(m_options.shotPath.c_str(), view.width, view.height, 4, pixels.data(), view.width * 4)) {
+            MV_INFO("Screenshot saved to {}", m_options.shotPath);
+        } else {
+            MV_ERROR("Couldn't save a screenshot to {}", m_options.shotPath);
+        }
+        m_options.shotPath.clear();
+        RequestQuit();
     }
 }
 

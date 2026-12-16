@@ -6,6 +6,7 @@
 #include "npc/Npc.h"
 #include "miravelle/shared/game/Content.h"
 #include "miravelle/shared/game/Game.h"
+#include "ui/ChatBox.h"
 #include "ui/DialogueBox.h"
 #include "ui/MenuBar.h"
 #include "ui/QuestJournal.h"
@@ -80,6 +81,9 @@ struct ClientOptions {
     bool chop = false;
     bool fight = false; // attack the nearest creature
     std::string selectNpc; // select this NPC (by id), as a left click would
+    std::string say;       // say this in chat as soon as we can (once chat is open, and joined if online)
+    std::string shotPath;  // save a screenshot (PNG) here after shotSeconds, then quit
+    float shotSeconds = 0.0f;
     bool gate = false; // walk to the nearest gate and open it
 
     // The world server to join: --server host[:port]. --offline plays without one.
@@ -211,6 +215,9 @@ private:
     std::unique_ptr<WorldMap> m_worldMap;
     std::unique_ptr<Font> m_hudFont; // small text beside the minimap
     std::unique_ptr<DialogueBox> m_dialogue;
+    std::unique_ptr<ChatBox> m_chat;
+    bool m_chatIntroduced = false; // told how to use the chat box this session
+    void UpdateChat();             // sends what was typed, and introduces the chat box once it opens up
 
     std::vector<Npc> m_npcs;
     game::Gates m_gates;                 // their solid shapes, and which are open
@@ -275,6 +282,7 @@ private:
     // Just finished talking to this NPC: if they now have another quest for us, carry straight on.
     int m_followUpNpc = -1;
     float m_followUpUntil = 0.0f;
+    std::vector<std::string> m_followUpRead; // what they'd just said: a follow-up waits until they'd say something new
     std::unique_ptr<game::ContentWatcher> m_contentWatcher;
     float m_lastContentCheck = 0.0f;
     void ReloadContentIfChanged();

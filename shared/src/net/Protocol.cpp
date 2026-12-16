@@ -81,7 +81,7 @@ bool GetEntity(ByteReader& r, EntityState& e)
 
 std::optional<MessageType> PeekType(std::span<const std::uint8_t> data)
 {
-    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::Creatures)) {
+    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::ChatLine)) {
         return std::nullopt;
     }
     return static_cast<MessageType>(data[0]);
@@ -596,6 +596,44 @@ namespace {
 constexpr std::size_t kMaxIdLength = 64;
 constexpr std::size_t kMaxEvents = 255;
 constexpr std::size_t kMaxDevEntries = 64;
+}
+
+// Chat text: up to kMaxChatLength code points, which is at most four bytes each.
+constexpr std::size_t kMaxChatBytes = kMaxChatLength * 4;
+
+std::vector<std::uint8_t> Encode(const ChatSay& m)
+{
+    ByteWriter w = Begin(MessageType::ChatSay);
+    w.PutString(m.text);
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, ChatSay& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::ChatSay, r)) return false;
+    m.text = r.GetString(kMaxChatBytes);
+    return Finish(r);
+}
+
+std::vector<std::uint8_t> Encode(const ChatLine& m)
+{
+    ByteWriter w = Begin(MessageType::ChatLine);
+    w.Put(static_cast<std::uint8_t>(m.channel));
+    w.PutString(m.from);
+    w.PutString(m.text);
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, ChatLine& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::ChatLine, r)) return false;
+    const auto channel = r.Get<std::uint8_t>();
+    m.channel = static_cast<ChatChannel>(channel);
+    m.from = r.GetString(64);
+    m.text = r.GetString(kMaxChatBytes);
+    return Finish(r) && channel <= static_cast<std::uint8_t>(ChatChannel::System);
 }
 
 std::vector<std::uint8_t> Encode(const FinishTalk& m)

@@ -43,6 +43,7 @@ struct ObjectiveDef {
         TurnIn,   // done when the quest is handed in
         HaveItem, // done while carrying `count` of `item`
         Kill,     // done once you've killed a `creature`
+        Chat,     // done once you've said something in the chat box
     };
     Type type = Type::TurnIn;
     std::string text;

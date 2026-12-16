@@ -1,0 +1,222 @@
+#include "ChatBox.h"
+
+#include "Theme.h"
+#include "miravelle/shared/net/Protocol.h"
+
+#include <SDL3/SDL_clipboard.h>
+#include <SDL3/SDL_stdinc.h>
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+namespace mv {
+
+namespace {
+
+constexpr float kWidth = 440.0f;
+constexpr float kPad = 12.0f;
+constexpr int kShownLines = 9;           // wrapped rows shown at once
+constexpr double kFadeAfterSeconds = 25.0; // when not typing, lines fade out after this long
+constexpr double kFadeSeconds = 3.0;
+
+// Breaks text into rows no wider than `width`, at spaces where it can (long words are split anywhere).
+std::vector<std::string> Wrap(const Font& font, const std::string& text, float width, float firstIndent)
+{
+    std::vector<std::string> rows;
+    std::string row;
+    float limit = width - firstIndent;
+    std::size_t i = 0;
+    while (i < text.size()) {
+        std::size_t end = text.find(' ', i);
+        if (end == std::string::npos) end = text.size();
+        const std::string word = text.substr(i, end - i);
+        const std::string tryRow = row.empty() ? word : row + " " + word;
+        if (font.Measure(tryRow) <= limit || row.empty()) {
+            row = tryRow;
+            // A single word too long for a row: cut it, a character at a time.
+            while (font.Measure(row) > limit && row.size() > 1) {
+                std::size_t cut = row.size();
+                do {
+                    --cut;
+                } while (cut > 0 && (static_cast<unsigned char>(row[cut]) & 0xC0) == 0x80);
+                std::size_t keep = cut;
+                while (keep > 1 && font.Measure(row.substr(0, keep)) > limit) {
+                    do {
+                        --keep;
+                    } while (keep > 0 && (static_cast<unsigned char>(row[keep]) & 0xC0) == 0x80);
+                }
+                rows.push_back(row.substr(0, keep));
+                row = row.substr(keep);
+                limit = width;
+            }
+        } else {
+            rows.push_back(row);
+            row = word;
+            limit = width;
+        }
+        i = end + 1;
+    }
+    if (!row.empty() || rows.empty()) rows.push_back(row);
+    return rows;
+}
+
+} // namespace
+
+ChatBox::ChatBox()
+    : m_field(net::kMaxChatLength)
+{
+}
+
+void ChatBox::AddLine(const std::string& from, const std::string& text, bool system, double time)
+{
+    m_lines.push_back({from, text, system, time});
+    while (m_lines.size() > kHistory) m_lines.pop_front();
+}
+
+void ChatBox::Open()
+{
+    m_typing = true;
+    m_field.Clear();
+}
+
+void ChatBox::Close()
+{
+    m_typing = false;
+    m_field.Clear();
+}
+
+bool ChatBox::HandleEvent(const SDL_Event& event)
+{
+    if (!m_typing) return false;
+    switch (event.type) {
+    case SDL_EVENT_TEXT_INPUT:
+        m_field.Insert(event.text.text);
+        return true;
+    case SDL_EVENT_KEY_DOWN: {
+        const SDL_Keycode key = event.key.key;
+        const bool ctrl = (event.key.mod & SDL_KMOD_CTRL) != 0;
+        if (key == SDLK_RETURN || key == SDLK_KP_ENTER) {
+            if (event.key.repeat) return true;
+            if (!m_field.Empty()) m_sent = m_field.Text();
+            Close();
+        } else if (key == SDLK_ESCAPE) {
+            Close();
+        } else if (key == SDLK_BACKSPACE) {
+            ctrl ? m_field.BackspaceWord() : m_field.Backspace();
+        } else if (key == SDLK_DELETE) {
+            m_field.Delete();
+        } else if (key == SDLK_LEFT) {
+            ctrl ? m_field.MoveWordLeft() : m_field.MoveLeft();
+        } else if (key == SDLK_RIGHT) {
+            ctrl ? m_field.MoveWordRight() : m_field.MoveRight();
+        } else if (key == SDLK_HOME) {
+            m_field.MoveHome();
+        } else if (key == SDLK_END) {
+            m_field.MoveEnd();
+        } else if (key == SDLK_V && ctrl) {
+            if (char* text = SDL_GetClipboardText()) {
+                m_field.Insert(text);
+                SDL_free(text);
+            }
+        }
+        return true; // nothing typed into the chat reaches the game
+    }
+    case SDL_EVENT_KEY_UP:
+        return true;
+    default:
+        return false;
+    }
+}
+
+std::optional<std::string> ChatBox::TakeSent()
+{
+    std::optional<std::string> sent = std::move(m_sent);
+    m_sent.reset();
+    return sent;
+}
+
+bool ChatBox::Contains(glm::vec2 pixel) const
+{
+    return m_typing && ui::Inside(pixel, m_min, m_max);
+}
+
+void ChatBox::Draw(Canvas& canvas, const Font& font, int screenWidth, int screenHeight, double time)
+{
+    using namespace ui;
+    (void)screenWidth;
+    if (m_typing) m_openedAt = time;
+    const float rowH = font.LineHeight() + 3.0f;
+    const float inputH = font.LineHeight() + 14.0f;
+    const float left = 20.0f;
+    const float bottom = static_cast<float>(screenHeight) - 54.0f; // above the experience bar
+    const float textW = kWidth - kPad * 2.0f;
+
+    // Lay out the newest rows, newest at the bottom, each fading on its own when nobody is chatting.
+    struct Row {
+        std::string from, text;
+        bool system;
+        float alpha;
+    };
+    std::vector<Row> rows;
+    for (auto it = m_lines.rbegin(); it != m_lines.rend() && static_cast<int>(rows.size()) < kShownLines; ++it) {
+        const double age = time - std::max(it->time, m_openedAt);
+        const float alpha = static_cast<float>(std::clamp(1.0 - (age - kFadeAfterSeconds) / kFadeSeconds, 0.0, 1.0));
+        const std::string prefix = it->from.empty() ? "" : "[" + it->from + "]: ";
+        const float indent = prefix.empty() ? 0.0f : font.Measure(prefix);
+        std::vector<std::string> wrapped = Wrap(font, it->text, textW, indent);
+        for (int k = static_cast<int>(wrapped.size()) - 1; k >= 0 && static_cast<int>(rows.size()) < kShownLines; --k) {
+            rows.push_back({k == 0 ? prefix : "", wrapped[static_cast<std::size_t>(k)], it->system, alpha});
+        }
+    }
+
+    // The panel behind: clear while typing, faint otherwise, gone once everything's faded.
+    float panelAlpha = m_typing ? 1.0f : 0.0f;
+    for (const Row& r : rows) panelAlpha = std::max(panelAlpha, r.alpha * 0.55f);
+    const float listH = static_cast<float>(std::max(3, static_cast<int>(rows.size()))) * rowH + kPad;
+    const float top = bottom - listH - (m_typing ? inputH + 6.0f : 0.0f);
+    m_min = {left, top};
+    m_max = {left + kWidth, bottom};
+    if (panelAlpha > 0.01f) {
+        canvas.Shadow(m_min, m_max, WithAlpha(kShadow, 0.6f * panelAlpha), 12.0f, 14.0f);
+        canvas.Rect(m_min, m_max, WithAlpha(kPanel, 0.75f * panelAlpha), 12.0f, 1.0f, WithAlpha(kBorder, panelAlpha));
+    }
+
+    float y = bottom - (m_typing ? inputH + 6.0f : 0.0f) - kPad * 0.5f - rowH;
+    for (const Row& r : rows) {
+        if (r.alpha <= 0.01f && !m_typing) {
+            y -= rowH;
+            continue;
+        }
+        const float a = m_typing ? 1.0f : r.alpha;
+        float x = left + kPad;
+        if (!r.from.empty()) {
+            x += canvas.TextHalo(font, {x, y}, r.from, WithAlpha(kAccent, a), {0.0f, 0.0f, 0.0f, 0.6f * a}, 1.2f);
+        }
+        canvas.TextHalo(font, {x, y}, r.text, WithAlpha(r.system ? kInfo : kText, a), {0.0f, 0.0f, 0.0f, 0.6f * a}, 1.2f);
+        y -= rowH;
+    }
+
+    if (m_typing) {
+        // The line being typed, with a blinking caret.
+        const glm::vec2 iMin(left + 8.0f, bottom - inputH - 8.0f), iMax(left + kWidth - 8.0f, bottom - 8.0f);
+        canvas.Rect(iMin, iMax, kCard, 8.0f, 1.0f, kAccentSoft);
+        const glm::vec2 at(iMin.x + 10.0f, iMin.y + 7.0f);
+        const std::string label = "Say: ";
+        const float lw = canvas.Text(font, at, label, kTextDim);
+        canvas.PushClip(iMin, iMax);
+        const std::string& text = m_field.Text();
+        // Keep the caret in view: scroll the text left once it's longer than the box.
+        const float room = iMax.x - 10.0f - (at.x + lw);
+        const float caretX = font.Measure(std::string_view(text).substr(0, m_field.Caret()));
+        const float scroll = std::max(0.0f, caretX - room + 4.0f);
+        canvas.Text(font, {at.x + lw - scroll, at.y}, text, kText);
+        if (std::fmod(time, 1.0) < 0.6) {
+            const float cx = at.x + lw + caretX - scroll;
+            canvas.Rect({cx, at.y}, {cx + 1.5f, at.y + font.LineHeight()}, kAccent);
+        }
+        canvas.PopClip();
+    }
+}
+
+} // namespace mv

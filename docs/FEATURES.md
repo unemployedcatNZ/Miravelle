@@ -166,7 +166,7 @@ Dying sends you back to the start with full health; health comes back slowly out
 | Quest markers over NPCs and on the minimap | ✅ Done | — | `!` to pick up, `?` to hand in. |
 | Multi-step objectives | ✅ Done | — | |
 | Quests defined as data | ✅ Done | — | One JSON file per quest (steps, dialogue, requirements, actions and rewards) plus NPC everyday lines, checked strictly on load and reloaded on save during development. See [QUESTS.md](QUESTS.md). |
-| Tutorial questline on Velthymyr | 🟡 Partial | P0 | Six quests so far (Report for Duty, A Strong Back, Logs for Carla, Helping Chum, Supper for the Garrison, Meeting Father Joshua), with placeholder dialogue. Needs the full tutorial and the one-way exit to the mainland. |
+| Tutorial questline on Velthymyr | 🟡 Partial | P0 | Seven quests so far (Report for Duty, A Strong Back, Logs for Carla, Helping Chum, Supper for the Garrison, Meeting Father Joshua, Speak Up), with placeholder dialogue. Needs the full tutorial and the one-way exit to the mainland. |
 | Mainland quests | ⬜ Not started | P0 | Enough content for players to level through. |
 | Item rewards from quests | ✅ Done | — | Quest files can give items on accepting (`onAccept`) and on completion (`rewards.items`). |
 | Final dialogue and lore | ⬜ Not started | P1 | All current lines are placeholders. |
@@ -217,7 +217,7 @@ Miravelle's central idea is that **your decisions change how people react to you
 | Feature | Status | Priority |
 |---|---|---|
 | Seeing other players | ✅ Done | — |
-| Chat (nearby, private and channels) | ⬜ Not started | P0 |
+| Chat (nearby, private and channels) | 🟡 Partial | P0 |
 | Friends list | ⬜ Not started | P1 |
 | Groups or parties | ⬜ Not started | P1 |
 | Guilds | ⬜ Not started | P2 |
@@ -242,7 +242,7 @@ Miravelle's central idea is that **your decisions change how people react to you
 | Health and status display | ⬜ Not started | P0 | |
 | Target frame (what you've selected) | ⬜ Not started | P1 | |
 | Action bar for abilities | ⬜ Not started | P1 | |
-| Chat window | ⬜ Not started | P0 | |
+| Chat window | 🟡 Partial | P0 | Opens with the quest Speak Up. Enter to type, Enter to send, Esc to cancel. Everyone in the world hears each line; lines are cleaned, flood-limited and logged in the database (`chat_messages`). Nearby, private and channel chat to come. |
 | Interface scaling for different screen sizes | 🟡 Partial | P1 | Some windows scale; the HUD uses fixed sizes. |
 | Rebindable keys | ⬜ Not started | P1 | |
 | Accessibility (colourblind-friendly markers, text size, subtitles) | ⬜ Not started | P1 | |

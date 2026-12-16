@@ -19,7 +19,7 @@
 
 namespace mv::net {
 
-inline constexpr std::uint32_t kProtocolVersion = 7;
+inline constexpr std::uint32_t kProtocolVersion = 8;
 inline constexpr std::uint16_t kDefaultPort = 27500;      // world server
 inline constexpr std::uint16_t kDefaultLoginPort = 27400; // login server
 inline constexpr int kTickRate = 20; // server simulation and update rate (per second)
@@ -65,6 +65,8 @@ enum class MessageType : std::uint8_t {
     Attack,      // client -> server, start attacking this creature
     StopAttack,  // client -> server, stop attacking
     Creatures,   // server -> client, the creatures near you, and your own health and target
+    ChatSay,     // client -> server, something typed into the chat box
+    ChatLine,    // server -> client, a line for the chat box (someone speaking, or the server telling you something)
 };
 
 enum class RejectReason : std::uint8_t { VersionMismatch = 1, ServerFull, BadRequest, LoginRequired };
@@ -260,6 +262,22 @@ bool Decode(std::span<const std::uint8_t> data, StopAttack& m);
 bool Decode(std::span<const std::uint8_t> data, Creatures& m);
 // What a fighter sees of a creature world (the server sends this; offline, the client uses it directly).
 Creatures CreaturesFor(const game::CreatureWorld& world, const game::Fighter& fighter);
+
+// Chat. Lines are at most this many characters (UTF-8 code points); the server checks, trims and logs them.
+inline constexpr std::size_t kMaxChatLength = 200;
+enum class ChatChannel : std::uint8_t { Say = 0, System = 1 };
+struct ChatSay {
+    std::string text;
+};
+struct ChatLine {
+    ChatChannel channel = ChatChannel::Say;
+    std::string from; // who said it (empty for System)
+    std::string text;
+};
+std::vector<std::uint8_t> Encode(const ChatSay& m);
+std::vector<std::uint8_t> Encode(const ChatLine& m);
+bool Decode(std::span<const std::uint8_t> data, ChatSay& m);
+bool Decode(std::span<const std::uint8_t> data, ChatLine& m);
 
 struct FinishTalk {
     std::string npc;

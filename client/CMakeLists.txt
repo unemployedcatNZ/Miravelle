@@ -7,6 +7,7 @@ add_executable(miravelle_client
     src/player/ClickMarker.cpp
     src/player/WaypointMarker.cpp
     src/ui/DialogueBox.cpp
+    src/ui/ChatBox.cpp
     src/ui/QuestJournal.cpp
     src/ui/MenuBar.cpp
     src/ui/SidePanel.cpp
@@ -32,6 +33,8 @@ add_executable(miravelle_client
 )
 
 target_include_directories(miravelle_client PRIVATE src)
+find_package(Stb REQUIRED)
+target_include_directories(miravelle_client SYSTEM PRIVATE ${Stb_INCLUDE_DIR})
 target_link_libraries(miravelle_client PRIVATE
     Miravelle::Engine
     SDL3::SDL3

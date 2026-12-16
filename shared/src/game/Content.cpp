@@ -392,8 +392,11 @@ bool ParseQuest(const std::string& text, const std::string& file, QuestDef& q, s
                 r.Object(j, p, {"type", "text", "creature"});
                 obj.type = ObjectiveDef::Type::Kill;
                 obj.creature = r.String(j, p, "creature", true);
+            } else if (type == "chat") {
+                r.Object(j, p, {"type", "text"});
+                obj.type = ObjectiveDef::Type::Chat;
             } else if (!type.empty()) {
-                r.Error(p + ".type", "\"" + type + "\" isn't an objective type (use turn_in, have_item or kill)");
+                r.Error(p + ".type", "\"" + type + "\" isn't an objective type (use turn_in, have_item, kill or chat)");
             }
             q.objectives.push_back(std::move(obj));
         }
