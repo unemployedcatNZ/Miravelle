@@ -52,6 +52,8 @@ mv::ClientOptions ParseOptions(int argc, char* argv[])
             options.chop = true;
         } else if (arg == "--bag") {
             options.openBag = true;
+        } else if (arg == "--character") {
+            options.openCharacter = true;
         } else if (arg == "--skills") {
             options.openSkills = true;
         } else if (arg == "--settings") {

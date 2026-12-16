@@ -11,6 +11,7 @@
 #include "ui/SettingsWindow.h"
 #include "ui/BagWindow.h"
 #include "ui/SkillsWindow.h"
+#include "ui/CharacterWindow.h"
 #include "world/ChoppableTree.h"
 #include "settings/GameSettings.h"
 #include "miravelle/shared/progression/Experience.h"
@@ -25,6 +26,7 @@
 #include "miravelle/engine/FlyCamera.h"
 #include "miravelle/engine/OrbitCamera.h"
 #include "miravelle/engine/render/Renderer.h"
+#include "miravelle/engine/render/RenderTarget.h"
 #include "miravelle/engine/ui/Canvas.h"
 #include "miravelle/engine/ui/Minimap.h"
 #include "miravelle/engine/ui/WorldMap.h"
@@ -67,6 +69,7 @@ struct ClientOptions {
     std::vector<std::pair<std::string, int>> items;
     bool openBag = false;
     bool openSkills = false;
+    bool openCharacter = false; // --character
     // Developer option: --chop (walks to the nearest tree in the grove and starts chopping)
     bool chop = false;
 
@@ -154,8 +157,14 @@ private:
     bool PlayingOffline() const { return !m_net.Joined(); }
     void ToggleBag();
     void ToggleSkills();
+    void ToggleCharacter();
+    // Equipping: run here offline, asked of the server online.
+    void EquipFromBag(int bagSlot);
+    void UnequipSlot(EquipSlot slot);
     bool HandleSidePanelEvent(const SDL_Event& event); // true if the Bag or Skills used it
     void DrawSidePanels(int screenWidth, int screenHeight);
+    // Draws the character, turned as the player wants, into m_portrait for the Character window.
+    void RenderPortrait();
     // A line of text in the message feed above the XP bar ("You get some logs.").
     void ShowMessage(std::string text, glm::vec4 color = {0.95f, 0.92f, 0.82f, 1.0f});
     void DrawMessages(int screenWidth, int screenHeight);
@@ -210,6 +219,12 @@ private:
 
     std::unique_ptr<BagWindow> m_bagWindow;
     std::unique_ptr<SkillsWindow> m_skillsWindow;
+    std::unique_ptr<CharacterWindow> m_characterWindow;
+    RenderTarget m_portrait;                     // the character, as shown in the Character window
+    std::optional<CharacterModel> m_portraitModel;
+    std::uint8_t m_portraitLook = 0xFF;
+    std::string m_characterName; // as the server has it (or --name offline)
+    game::Role m_characterRole = game::Role::Player;
     std::vector<ChoppableTree> m_trees;
     int m_chopTarget = -1;   // walking over to chop this tree
     int m_choppingTree = -1; // chopping this tree now
@@ -258,6 +273,7 @@ private:
     glm::vec3 m_drawOffset{0.0f}; // eases away the difference when the server corrects our position
     struct RemoteCharacter {
         std::string name;
+        game::Role role = game::Role::Player;
         std::optional<CharacterModel> model;
         net::EntityState shown;
     };

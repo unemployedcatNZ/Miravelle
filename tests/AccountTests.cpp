@@ -32,7 +32,7 @@ std::optional<std::string> TestDatabase()
 bool ResetDatabase(Database& db)
 {
     return db.EnsureConnected() && store::Migrate(db) &&
-           db.Exec("TRUNCATE login_tickets, character_quests, character_skills, character_items, characters, accounts RESTART IDENTITY CASCADE").Ok();
+           db.Exec("TRUNCATE login_tickets, character_equipment, character_quests, character_skills, character_items, characters, accounts RESTART IDENTITY CASCADE").Ok();
 }
 
 std::unique_ptr<CollisionWorld> Flat()
@@ -104,6 +104,11 @@ MV_TEST("Login messages survive the trip")
     net::AccountRequest request{net::kProtocolVersion, true, "a@b.co", "secret password"};
     net::AccountRequest r2;
     MV_CHECK(net::Decode(net::Encode(request), r2) && r2.createAccount && r2.password == "secret password");
+    net::EntityEnter enter;
+    enter.name = "Charlie";
+    enter.role = game::Role::Admin;
+    net::EntityEnter e2;
+    MV_CHECK(net::Decode(net::Encode(enter), e2) && e2.role == game::Role::Admin && e2.name == "Charlie");
     net::PlayTicket ticket{"abc", "127.0.0.1", 27500};
     net::PlayTicket t2;
     MV_CHECK(net::Decode(net::Encode(ticket), t2) && t2.ticket == "abc" && t2.port == 27500);
@@ -183,10 +188,20 @@ MV_TEST("Accounts and characters are kept in the database")
     game::Events events;
     game::GainExperience(saved->character, 5000, "test", events);
     game::GiveItem(saved->character, "logs", 3, "", events);
+    game::GiveItem(saved->character, "stone_axe", 1, "", events);
+    for (int i = 0; i < Inventory::kSlots; ++i) {
+        if (saved->character.bag.Slots()[static_cast<std::size_t>(i)].item == "stone_axe") game::Equip(saved->character, i, events);
+    }
     saved->position = glm::vec3(1.0f, 2.0f, 3.0f);
     saved->yaw = 1.5f;
     MV_CHECK(store::SaveCharacter(db, *saved));
     MV_CHECK(store::SaveCharacter(db, *saved)); // and again (replacing, not adding)
+
+    // Staff positions: kept with the character, and not undone by saving.
+    MV_CHECK(store::SetRole(db, "aldric", game::Role::Admin) && !store::SetRole(db, "nobody", game::Role::Mod));
+    MV_CHECK(store::SaveCharacter(db, *saved));
+    MV_CHECK(store::LoadCharacter(db, made.characterId)->role == game::Role::Admin);
+    MV_CHECK(game::ParseRole("MOD") == game::Role::Mod && !game::ParseRole("king"));
 
     // A ticket works once.
     const std::string ticket = store::IssueTicket(db, account.accountId, made.characterId);
@@ -195,6 +210,7 @@ MV_TEST("Accounts and characters are kept in the database")
     MV_CHECK(loaded && loaded->name == "Aldric" && loaded->position && loaded->position->z == 3.0f && loaded->yaw == 1.5f);
     MV_CHECK(loaded && loaded->character.experience.Total() == saved->character.experience.Total());
     MV_CHECK(loaded && loaded->character.bag.Count("logs") == 3);
+    MV_CHECK(loaded && game::HoldingAxe(loaded->character) && !loaded->character.bag.Has("stone_axe"));
     MV_CHECK(!store::RedeemTicket(db, ticket));
     MV_CHECK(!store::RedeemTicket(db, std::string(64, '0')));
 }

@@ -81,7 +81,7 @@ bool GetEntity(ByteReader& r, EntityState& e)
 
 std::optional<MessageType> PeekType(std::span<const std::uint8_t> data)
 {
-    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::PlayTicket)) {
+    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::UnequipItem)) {
         return std::nullopt;
     }
     return static_cast<MessageType>(data[0]);
@@ -131,6 +131,7 @@ std::vector<std::uint8_t> Encode(const Welcome& m)
     w.PutString(m.name);
     PutCharacter(w, m.state);
     w.Put(m.yaw);
+    w.Put(static_cast<std::uint8_t>(m.role));
     return w.Take();
 }
 
@@ -147,7 +148,9 @@ bool Decode(std::span<const std::uint8_t> data, Welcome& m)
     m.name = r.GetString(kMaxNameLength * 4);
     const bool finite = GetCharacter(r, m.state);
     m.yaw = r.Get<float>();
-    return finite && Finish(r);
+    const auto role = r.Get<std::uint8_t>();
+    m.role = static_cast<game::Role>(role);
+    return finite && role <= game::kHighestRole && Finish(r);
 }
 
 std::vector<std::uint8_t> Encode(const Reject& m)
@@ -256,6 +259,7 @@ std::vector<std::uint8_t> Encode(const EntityEnter& m)
     ByteWriter w = Begin(MessageType::EntityEnter);
     w.PutString(m.name);
     w.Put(m.appearance);
+    w.Put(static_cast<std::uint8_t>(m.role));
     PutEntity(w, m.state);
     return w.Take();
 }
@@ -266,7 +270,9 @@ bool Decode(std::span<const std::uint8_t> data, EntityEnter& m)
     if (!Open(data, MessageType::EntityEnter, r)) return false;
     m.name = r.GetString(kMaxNameLength * 4);
     m.appearance = r.Get<std::uint8_t>();
-    return GetEntity(r, m.state) && Finish(r);
+    const auto role = r.Get<std::uint8_t>();
+    m.role = static_cast<game::Role>(role);
+    return role <= game::kHighestRole && GetEntity(r, m.state) && Finish(r);
 }
 
 std::vector<std::uint8_t> Encode(const EntityLeave& m)
@@ -423,6 +429,39 @@ bool Decode(std::span<const std::uint8_t> data, PlayTicket& m)
     return Finish(r);
 }
 
+// ---- Equipment ----
+
+std::vector<std::uint8_t> Encode(const EquipItem& m)
+{
+    ByteWriter w = Begin(MessageType::EquipItem);
+    w.Put(m.bagSlot);
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, EquipItem& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::EquipItem, r)) return false;
+    m.bagSlot = r.Get<std::uint8_t>();
+    return Finish(r) && m.bagSlot < Inventory::kSlots;
+}
+
+std::vector<std::uint8_t> Encode(const UnequipItem& m)
+{
+    ByteWriter w = Begin(MessageType::UnequipItem);
+    w.Put(static_cast<std::uint8_t>(m.slot));
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, UnequipItem& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::UnequipItem, r)) return false;
+    const auto slot = r.Get<std::uint8_t>();
+    m.slot = static_cast<EquipSlot>(slot);
+    return Finish(r) && slot < kEquipSlots;
+}
+
 // ---- Gameplay messages ----
 
 namespace {
@@ -528,6 +567,16 @@ std::vector<std::uint8_t> Encode(const Progress& m)
         w.Put(static_cast<std::int32_t>(slot.count));
     }
 
+    std::uint8_t worn = 0;
+    for (const std::string& item : c.gear.All()) worn += item.empty() ? 0 : 1;
+    w.Put(worn);
+    for (int i = 0; i < kEquipSlots; ++i) {
+        const std::string& item = c.gear.All()[static_cast<std::size_t>(i)];
+        if (item.empty()) continue;
+        w.Put(static_cast<std::uint8_t>(i));
+        w.PutString(item);
+    }
+
     w.Put(static_cast<std::uint8_t>(c.skills.All().size()));
     for (const Skill& skill : c.skills.All()) {
         w.PutString(skill.id);
@@ -561,6 +610,15 @@ bool Decode(std::span<const std::uint8_t> data, Progress& m)
         const auto count = r.Get<std::int32_t>();
         if (index >= Inventory::kSlots || count <= 0 || !FindItem(item)) return false;
         c.bag.SetSlot(index, {std::move(item), count});
+    }
+
+    const auto worn = r.Get<std::uint8_t>();
+    for (int i = 0; i < worn && r.Ok(); ++i) {
+        const auto slot = r.Get<std::uint8_t>();
+        std::string item = r.GetString(kMaxIdLength);
+        const ItemDef* def = FindItem(item);
+        if (slot >= kEquipSlots || !def || static_cast<int>(def->slot) != slot) return false;
+        c.gear.Set(static_cast<EquipSlot>(slot), std::move(item));
     }
 
     const auto skills = r.Get<std::uint8_t>();
@@ -623,7 +681,7 @@ bool Decode(std::span<const std::uint8_t> data, GameEvents& m)
         e.tree = r.Get<std::uint32_t>();
         e.position = r.GetVec2();
         e.warning = r.GetBool();
-        if (e.type < game::EventType::Message || e.type > game::EventType::TreeRegrown) return false;
+        if (e.type < game::EventType::Message || e.type > game::EventType::Unequipped) return false;
     }
     return Finish(r);
 }

@@ -98,12 +98,15 @@ void MiravelleClient::OnStart()
     m_hintTitleFont = Font::Load(AssetsDirectory() + "fonts/Cinzel.ttf", 28.0f);
     m_hintFont = Font::Load(AssetsDirectory() + "fonts/EBGaramond.ttf", 23.0f);
     m_menuBar = std::make_unique<MenuBar>(AssetsDirectory());
+    m_menuBar->Add({"character", "Character", "C", MenuBar::Icon::Character});
     m_menuBar->Add({"skills", "Skills", "K", MenuBar::Icon::Skills});
     m_menuBar->Add({"quests", "Quest Log", "Q", MenuBar::Icon::QuestLog});
     m_menuBar->Add({"bag", "Bag", "B", MenuBar::Icon::Bag});
     m_menuBar->Add({"settings", "Settings", "Esc", MenuBar::Icon::Settings});
     m_bagWindow = std::make_unique<BagWindow>(AssetsDirectory());
     m_skillsWindow = std::make_unique<SkillsWindow>(AssetsDirectory());
+    m_characterWindow = std::make_unique<CharacterWindow>(AssetsDirectory());
+    m_characterName = m_options.name;
     m_settingsWindow = std::make_unique<SettingsWindow>(AssetsDirectory());
     m_accountScreen = std::make_unique<AccountScreen>(AssetsDirectory());
     m_settingsPath = GameSettings::DefaultPath();
@@ -153,6 +156,9 @@ void MiravelleClient::OnStart()
     }
     if (m_options.openSkills) {
         ToggleSkills();
+    }
+    if (m_options.openCharacter) {
+        ToggleCharacter();
     }
     m_xpBarShown = static_cast<float>(m_character.experience.Level()) + m_character.experience.Progress();
     if (m_options.questHint) {
@@ -840,6 +846,8 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             ToggleBag();
         } else if (button == "skills") {
             ToggleSkills();
+        } else if (button == "character") {
+            ToggleCharacter();
         } else if (button == "settings") {
             ToggleSettings();
         }
@@ -941,9 +949,10 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             // Esc closes whatever is open (handled above); with nothing open, it opens Settings.
             if (m_journal->IsOpen()) {
                 m_journal->Close();
-            } else if (m_bagWindow->IsOpen() || m_skillsWindow->IsOpen()) {
+            } else if (m_bagWindow->IsOpen() || m_skillsWindow->IsOpen() || m_characterWindow->IsOpen()) {
                 m_bagWindow->Close();
                 m_skillsWindow->Close();
+                m_characterWindow->Close();
             } else if (m_mode == CameraMode::Player) {
                 ToggleSettings();
             }
@@ -960,6 +969,8 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             ToggleBag();
         } else if (event.key.key == SDLK_K && !event.key.repeat && m_mode == CameraMode::Player) {
             ToggleSkills();
+        } else if (event.key.key == SDLK_C && !event.key.repeat && m_mode == CameraMode::Player) {
+            ToggleCharacter();
         } else if (event.key.key == SDLK_F1 && !event.key.repeat) {
             if (m_mode == CameraMode::Player) {
                 m_mode = CameraMode::Fly;
@@ -1116,6 +1127,7 @@ void MiravelleClient::UpdatePlayer(float deltaSeconds)
         const float target = std::atan2(direction.x, direction.y);
         m_playerYaw += AngleDelta(m_playerYaw, target) * std::min(1.0f, deltaSeconds * 12.0f);
     }
+    m_playerModel.SetHoldingAxe(game::HoldingAxe(m_character));
     m_playerModel.Animate(speed, m_player.grounded, deltaSeconds);
 
     m_orbitCamera.Update(PlayerDrawPosition() + glm::vec3(0.0f, 1.62f, 0.0f), deltaSeconds, &tutorial::TerrainHeight);

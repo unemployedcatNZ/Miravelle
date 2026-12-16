@@ -32,6 +32,17 @@ void BagWindow::Flash(const std::string& item, float time)
     m_flashTime = time;
 }
 
+std::optional<int> BagWindow::SlotAt(glm::vec2 mouse, const Inventory& bag) const
+{
+    if (!m_open) return std::nullopt;
+    for (int i = 0; i < Inventory::kSlots; ++i) {
+        const int col = i % kColumns, row = i / kColumns;
+        const glm::vec2 min = m_pageMin + glm::vec2(kPad) + glm::vec2(static_cast<float>(col), static_cast<float>(row)) * (kSlot + kGap);
+        if (Inside(mouse, min, min + kSlot) && !bag.Slots()[static_cast<std::size_t>(i)].item.empty()) return i;
+    }
+    return std::nullopt;
+}
+
 void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 anchor, glm::vec2 mouse, const Inventory& bag, float time)
 {
     if (!m_open || !m_bodyFont || !m_smallFont) {
@@ -40,6 +51,7 @@ void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec
     canvas.Begin(screenWidth, screenHeight);
     glm::vec2 pageMin, pageMax;
     DrawFrame(canvas, anchor, mouse, pageMin, pageMax);
+    m_pageMin = pageMin;
 
     const ItemDef* hovered = nullptr;
     int hoveredCount = 0;
@@ -103,8 +115,10 @@ void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec
         if (!line.empty()) {
             lines.push_back(line);
         }
+        const bool equippable = hovered->Equippable();
         const std::string title = hovered->stackable && hoveredCount > 1 ? hovered->name + " (" + std::to_string(hoveredCount) + ")" : hovered->name;
-        const float h = m_headingFont->LineHeight() + 6.0f + static_cast<float>(lines.size()) * m_smallFont->LineHeight();
+        const float h = m_headingFont->LineHeight() + 6.0f + static_cast<float>(lines.size() + (equippable ? 1 : 0)) * m_smallFont->LineHeight() +
+                        (equippable ? 6.0f : 0.0f);
         const glm::vec2 tmax(m_min.x - 10.0f, std::min(hoveredAt.y + h + 20.0f, static_cast<float>(screenHeight) - 10.0f));
         const glm::vec2 tmin = tmax - glm::vec2(width + 24.0f, h + 20.0f);
         canvas.Rect(tmin, tmax, {0.06f, 0.05f, 0.04f, 0.94f}, 8.0f, 1.0f, kGilt);
@@ -114,6 +128,10 @@ void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec
         for (const std::string& l : lines) {
             canvas.Text(*m_smallFont, {tmin.x + 12.0f, y}, l, {0.9f, 0.86f, 0.76f, 1.0f});
             y += m_smallFont->LineHeight();
+        }
+        if (equippable) {
+            canvas.Text(*m_smallFont, {tmin.x + 12.0f, y + 6.0f}, std::string("Click to equip (") + EquipSlotName(hovered->slot) + ")",
+                {1.0f, 0.86f, 0.5f, 1.0f});
         }
     }
     canvas.End();

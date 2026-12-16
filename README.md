@@ -77,6 +77,7 @@ Every connection is encrypted. The first time the client talks to a server it re
 | Client | `--offline` | Play without any server |
 | Login server | `--port <port>` | Listen on another UDP port (default 27400) |
 | Login server | `--world-host <host>`, `--world-port <port>` | Where to send players (default `127.0.0.1:27500`) |
+| Login server | `--set-role <character> <player\|mod\|admin>` | Make a character a Mod or Admin (or a player again), then stop. Takes effect the next time they enter the world |
 | Server | `--port <port>` | Listen on another UDP port (default 27500) |
 | Server | `--max-players <n>` | Cap the number of characters in the world |
 | Server | `--dev` | Developer server: lets guests in, and accepts the client's developer options (`--spawn`, `--quest`, `--item`, `--xp`) |

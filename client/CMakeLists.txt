@@ -12,6 +12,7 @@ add_executable(miravelle_client
     src/ui/SidePanel.cpp
     src/ui/BagWindow.cpp
     src/ui/SkillsWindow.cpp
+    src/ui/CharacterWindow.cpp
     src/ui/Icons.cpp
     src/world/ChoppableTree.cpp
     src/MiravelleClientGathering.cpp

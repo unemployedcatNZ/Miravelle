@@ -23,6 +23,7 @@ public:
     bool IsOpen() const { return m_open; }
     bool Contains(glm::vec2 p) const;
     bool CloseButtonContains(glm::vec2 p) const;
+    glm::vec2 Size() const { return m_size; }
 
 protected:
     // Draws the frame with its bottom-right corner at `anchor` and returns the parchment area.

@@ -66,6 +66,19 @@ const char* const kMigrations[] = {
         expires_at   TIMESTAMPTZ NOT NULL
     );
     )sql",
+    // 2: what characters wear and hold.
+    R"sql(
+    CREATE TABLE character_equipment (
+        character_id BIGINT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+        slot         SMALLINT NOT NULL,
+        item         TEXT NOT NULL,
+        PRIMARY KEY (character_id, slot)
+    );
+    )sql",
+    // 3: staff positions (0 player, 1 mod, 2 admin).
+    R"sql(
+    ALTER TABLE characters ADD COLUMN role SMALLINT NOT NULL DEFAULT 0;
+    )sql",
 };
 
 std::string Lower(const std::string& s)
@@ -224,7 +237,7 @@ std::optional<SavedCharacter> RedeemTicket(Database& db, const std::string& tick
 std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t characterId)
 {
     const std::string id = Str(characterId);
-    const Database::Result r = db.Exec("SELECT account_id, name, appearance, xp, pos_x, pos_y, pos_z, yaw FROM characters WHERE id = $1", {id});
+    const Database::Result r = db.Exec("SELECT account_id, name, appearance, xp, pos_x, pos_y, pos_z, yaw, role FROM characters WHERE id = $1", {id});
     if (r.Rows() != 1) return std::nullopt;
     SavedCharacter s;
     s.id = characterId;
@@ -236,12 +249,21 @@ std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t character
         s.position = glm::vec3(static_cast<float>(r.Real(0, 4)), static_cast<float>(r.Real(0, 5)), static_cast<float>(r.Real(0, 6)));
     }
     s.yaw = static_cast<float>(r.Real(0, 7));
+    s.role = static_cast<game::Role>(std::clamp<std::int64_t>(r.Int(0, 8), 0, game::kHighestRole));
 
     const Database::Result items = db.Exec("SELECT slot, item, count FROM character_items WHERE character_id = $1", {id});
     for (int i = 0; i < items.Rows(); ++i) {
         const auto slot = static_cast<int>(items.Int(i, 0));
         if (slot >= 0 && slot < Inventory::kSlots && FindItem(items.Text(i, 1))) {
             s.character.bag.SetSlot(slot, {items.Text(i, 1), static_cast<int>(items.Int(i, 2))});
+        }
+    }
+    const Database::Result gear = db.Exec("SELECT slot, item FROM character_equipment WHERE character_id = $1", {id});
+    for (int i = 0; i < gear.Rows(); ++i) {
+        const auto slot = static_cast<int>(gear.Int(i, 0));
+        const ItemDef* def = FindItem(gear.Text(i, 1));
+        if (def && static_cast<int>(def->slot) == slot) {
+            s.character.gear.Set(def->slot, def->id);
         }
     }
     const Database::Result skills = db.Exec("SELECT skill, unlocked, xp FROM character_skills WHERE character_id = $1", {id});
@@ -260,6 +282,13 @@ std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t character
     }
     game::UpdateObjectives(s.character);
     return s;
+}
+
+bool SetRole(Database& db, const std::string& characterName, game::Role role)
+{
+    const Database::Result r = db.Exec("UPDATE characters SET role = $2 WHERE name_key = lower($1) RETURNING id",
+        {game::TidyName(characterName), Str(std::int64_t{static_cast<int>(role)})});
+    return r.Ok() && r.Rows() == 1;
 }
 
 bool SaveCharacter(Database& db, const SavedCharacter& s)
@@ -283,6 +312,12 @@ bool SaveCharacter(Database& db, const SavedCharacter& s)
             if (!d.Exec("INSERT INTO character_items VALUES ($1, $2, $3, $4)", {id, Str(std::int64_t{slot}), item.item, Str(std::int64_t{item.count})}).Ok()) {
                 return false;
             }
+        }
+        if (!d.Exec("DELETE FROM character_equipment WHERE character_id = $1", {id}).Ok()) return false;
+        for (int slot = 0; slot < kEquipSlots; ++slot) {
+            const std::string& item = s.character.gear.All()[static_cast<std::size_t>(slot)];
+            if (item.empty()) continue;
+            if (!d.Exec("INSERT INTO character_equipment VALUES ($1, $2, $3)", {id, Str(std::int64_t{slot}), item}).Ok()) return false;
         }
         for (const Skill& skill : s.character.skills.All()) {
             if (!d.Exec("INSERT INTO character_skills VALUES ($1, $2, $3, $4) ON CONFLICT (character_id, skill) DO UPDATE SET unlocked = $3, xp = $4",

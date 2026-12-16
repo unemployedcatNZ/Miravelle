@@ -18,7 +18,7 @@
 
 namespace mv::net {
 
-inline constexpr std::uint32_t kProtocolVersion = 3;
+inline constexpr std::uint32_t kProtocolVersion = 5;
 inline constexpr std::uint16_t kDefaultPort = 27500;      // world server
 inline constexpr std::uint16_t kDefaultLoginPort = 27400; // login server
 inline constexpr int kTickRate = 20; // server simulation and update rate (per second)
@@ -56,6 +56,9 @@ enum class MessageType : std::uint8_t {
     DeleteCharacter,  // client -> login
     PlayRequest,      // client -> login, enter the world as this character
     PlayTicket,       // login -> client, a one-time ticket and where the world server is
+
+    EquipItem,   // client -> server, put on the item in this bag slot
+    UnequipItem, // client -> server, take off what's in this equipment slot
 };
 
 enum class RejectReason : std::uint8_t { VersionMismatch = 1, ServerFull, BadRequest, LoginRequired };
@@ -86,6 +89,7 @@ struct Welcome {
     std::string name;
     CharacterState state;
     float yaw = 0.0f;
+    game::Role role = game::Role::Player;
 };
 
 struct Reject {
@@ -133,6 +137,7 @@ struct Snapshot {
 struct EntityEnter {
     std::string name;
     std::uint8_t appearance = 0;
+    game::Role role = game::Role::Player;
     EntityState state;
 };
 
@@ -197,6 +202,17 @@ bool Decode(std::span<const std::uint8_t> data, CreateCharacterRequest& m);
 bool Decode(std::span<const std::uint8_t> data, DeleteCharacterRequest& m);
 bool Decode(std::span<const std::uint8_t> data, PlayRequest& m);
 bool Decode(std::span<const std::uint8_t> data, PlayTicket& m);
+
+struct EquipItem {
+    std::uint8_t bagSlot = 0;
+};
+struct UnequipItem {
+    EquipSlot slot = EquipSlot::MainHand;
+};
+std::vector<std::uint8_t> Encode(const EquipItem& m);
+std::vector<std::uint8_t> Encode(const UnequipItem& m);
+bool Decode(std::span<const std::uint8_t> data, EquipItem& m);
+bool Decode(std::span<const std::uint8_t> data, UnequipItem& m);
 
 struct FinishTalk {
     std::string npc;

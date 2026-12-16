@@ -2,9 +2,12 @@
 
 #include "MiravelleClient.h"
 
+#include "player/Looks.h"
+
 #include "miravelle/shared/Log.h"
 
 #include <SDL3/SDL.h>
+#include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -213,6 +216,12 @@ void MiravelleClient::ApplyGameEvents(const game::Events& events)
                 m_trees[e.tree].Fell(e.position);
             }
             break;
+        case game::EventType::Equipped:
+            if (const ItemDef* def = FindItem(e.id)) ShowMessage("You equip the " + def->name + ".");
+            break;
+        case game::EventType::Unequipped:
+            if (const ItemDef* def = FindItem(e.id)) ShowMessage("You put the " + def->name + " in your bag.");
+            break;
         case game::EventType::TreeRegrown:
             if (e.tree < m_trees.size()) {
                 m_treeField.SetStanding(e.tree);
@@ -243,16 +252,59 @@ void MiravelleClient::ToggleSkills()
     }
 }
 
+void MiravelleClient::ToggleCharacter()
+{
+    m_characterWindow->Toggle();
+    if (m_characterWindow->IsOpen()) {
+        m_menuBar->Find("character")->highlighted = false;
+    }
+}
+
+void MiravelleClient::EquipFromBag(int bagSlot)
+{
+    if (PlayingOffline()) {
+        game::Events events;
+        game::Equip(m_character, bagSlot, events);
+        ApplyGameEvents(events);
+    } else {
+        m_net.Equip(bagSlot);
+    }
+}
+
+void MiravelleClient::UnequipSlot(EquipSlot slot)
+{
+    if (PlayingOffline()) {
+        game::Events events;
+        game::Unequip(m_character, slot, events);
+        ApplyGameEvents(events);
+    } else {
+        m_net.Unequip(slot);
+    }
+}
+
 bool MiravelleClient::HandleSidePanelEvent(const SDL_Event& event)
 {
     const glm::vec2 mouse = CursorPixels();
-    for (SidePanel* panel : {static_cast<SidePanel*>(m_bagWindow.get()), static_cast<SidePanel*>(m_skillsWindow.get())}) {
+    if (m_characterWindow->HandleDrag(event, mouse)) {
+        return true; // turning the character in the Character window
+    }
+    const bool leftClick = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT;
+    for (SidePanel* panel : {static_cast<SidePanel*>(m_bagWindow.get()), static_cast<SidePanel*>(m_skillsWindow.get()),
+             static_cast<SidePanel*>(m_characterWindow.get())}) {
         if (!panel->IsOpen()) {
             continue;
         }
-        if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT && panel->Contains(mouse)) {
+        if (leftClick && panel->Contains(mouse)) {
             if (panel->CloseButtonContains(mouse)) {
                 panel->Close();
+            } else if (panel == m_bagWindow.get()) {
+                // Clicking gear in the bag puts it on.
+                if (const auto slot = m_bagWindow->SlotAt(mouse, m_character.bag)) {
+                    const ItemDef* def = FindItem(m_character.bag.Slots()[static_cast<std::size_t>(*slot)].item);
+                    if (def && def->Equippable()) EquipFromBag(*slot);
+                }
+            } else if (panel == m_characterWindow.get()) {
+                if (const auto slot = m_characterWindow->GearAt(mouse)) UnequipSlot(*slot);
             }
             return true;
         }
@@ -265,12 +317,57 @@ bool MiravelleClient::HandleSidePanelEvent(const SDL_Event& event)
 
 void MiravelleClient::DrawSidePanels(int screenWidth, int screenHeight)
 {
-    // Just above the menu bar, right-aligned with it.
+    // Just above the menu bar, right-aligned with it. The Character window sits to the left of the Bag or Skills.
     const glm::vec2 anchor(m_menuBar->BarMax().x, m_menuBar->BarMin().y - 10.0f);
     m_menuBar->Find("bag")->active = m_bagWindow->IsOpen();
     m_menuBar->Find("skills")->active = m_skillsWindow->IsOpen();
+    m_menuBar->Find("character")->active = m_characterWindow->IsOpen();
+    glm::vec2 characterAnchor = anchor;
+    if (m_bagWindow->IsOpen()) characterAnchor.x -= m_bagWindow->Size().x + 12.0f;
+    else if (m_skillsWindow->IsOpen()) characterAnchor.x -= m_skillsWindow->Size().x + 12.0f;
+    // Drawn first, so the Bag's and Skills' tooltips (which open to their left) go over it.
+    RenderPortrait();
+    m_characterWindow->Draw(*m_canvas, screenWidth, screenHeight, characterAnchor, CursorPixels(),
+        m_characterName.empty() ? "Traveller" : m_characterName, m_character, m_portrait.Texture(), m_characterRole);
     m_bagWindow->Draw(*m_canvas, screenWidth, screenHeight, anchor, CursorPixels(), m_character.bag, m_time);
     m_skillsWindow->Draw(*m_canvas, screenWidth, screenHeight, anchor, CursorPixels(), m_character.skills);
+}
+
+void MiravelleClient::RenderPortrait()
+{
+    const glm::ivec2 size = m_characterWindow->PortraitSize();
+    if (!m_characterWindow->IsOpen() || size.x <= 0 || size.y <= 0) {
+        return;
+    }
+    m_portrait.Resize(size.x, size.y);
+
+    // The same look as the character in the world.
+    const std::uint8_t look = m_shownLook == 0xFF ? game::Appearance{}.Pack() : m_shownLook;
+    if (!m_portraitModel || look != m_portraitLook) {
+        m_portraitModel.emplace(LookFor(game::Appearance::Unpack(look)));
+        m_portraitLook = look;
+    }
+    m_portraitModel->SetHoldingAxe(game::HoldingAxe(m_character));
+    m_portraitModel->Animate(0.0f, true, 1.0f / 60.0f);
+
+    // Standing alone at the origin, facing the camera (yaw 0 faces +Z), lit like the island but without its fog.
+    std::vector<DrawItem> items;
+    m_portraitModel->AppendDrawItems(glm::vec3(0.0f), m_characterWindow->PortraitYaw(), items);
+    RenderView view;
+    view.width = size.x;
+    view.height = size.y;
+    view.framebuffer = m_portrait.Framebuffer();
+    view.cameraPosition = glm::vec3(0.0f, 1.05f, 4.6f);
+    view.view = glm::lookAt(view.cameraPosition, glm::vec3(0.0f, 0.92f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+    view.projection = glm::perspective(glm::radians(27.0f), static_cast<float>(size.x) / static_cast<float>(size.y), 0.1f, 50.0f);
+    SceneLighting lighting = m_scene->lighting;
+    lighting.fogDensity = 0.0f;
+    lighting.pointLights.clear();
+    lighting.skyZenith = {0.55f, 0.42f, 0.28f};
+    lighting.skyHorizon = {0.78f, 0.66f, 0.48f};
+    lighting.shadowCenter = glm::vec3(0.0f);
+    lighting.shadowExtent = 4.0f;
+    m_renderer->Render(view, lighting, items);
 }
 
 // --- Messages -----------------------------------------------------------------------------------

@@ -41,6 +41,10 @@ uniform sampler2D uAtlas;
 out vec4 oColor;
 void main()
 {
+    if (vShape.x < -1.5) { // image
+        oColor = texture(uAtlas, vUV) * vColor;
+        return;
+    }
     if (vShape.x < 0.0) { // text
         oColor = vec4(vColor.rgb, vColor.a * texture(uAtlas, vUV).r);
         return;
@@ -181,6 +185,15 @@ void Canvas::Rect(glm::vec2 min, glm::vec2 max, const glm::vec4& color, float ra
     // Shapes ignore the bound texture, so they can join any batch.
     const glm::vec2 half = (max - min) * 0.5f;
     Quad(min, max, -half, half, color, borderColor, glm::vec4(half, radius, borderWidth));
+}
+
+void Canvas::Image(glm::vec2 min, glm::vec2 max, unsigned texture, glm::vec2 uvMin, glm::vec2 uvMax, const glm::vec4& tint)
+{
+    if (max.x <= min.x || max.y <= min.y) {
+        return;
+    }
+    UseTexture(texture);
+    Quad(min, max, uvMin, uvMax, tint, glm::vec4(0.0f), glm::vec4(-2.0f, 0.0f, 0.0f, 0.0f));
 }
 
 float Canvas::Text(const Font& font, glm::vec2 topLeft, std::string_view utf8, const glm::vec4& color)

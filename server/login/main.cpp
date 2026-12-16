@@ -59,9 +59,13 @@ int main(int argc, char* argv[])
     int exitCode = 0;
     try {
         mv::LoginConfig config;
+        std::string roleName, roleCharacter;
         for (int i = 1; i < argc; ++i) {
             const std::string_view arg = argv[i];
-            if (arg == "--port" && i + 1 < argc) config.port = static_cast<std::uint16_t>(std::atoi(argv[++i]));
+            if (arg == "--set-role" && i + 2 < argc) {
+                roleCharacter = argv[++i];
+                roleName = argv[++i];
+            } else if (arg == "--port" && i + 1 < argc) config.port = static_cast<std::uint16_t>(std::atoi(argv[++i]));
             else if (arg == "--world-host" && i + 1 < argc) config.worldHost = argv[++i];
             else if (arg == "--world-port" && i + 1 < argc) config.worldPort = static_cast<std::uint16_t>(std::atoi(argv[++i]));
             else MV_WARN("Unknown argument '{}'", arg);
@@ -76,6 +80,15 @@ int main(int argc, char* argv[])
             mv::Database db(*connection);
             if (!db.EnsureConnected() || !mv::store::Migrate(db)) {
                 throw std::runtime_error("Couldn't reach or set up the database");
+            }
+            // --set-role <character> <player|mod|admin>: changes it and stops (no need to start the server).
+            if (!roleCharacter.empty()) {
+                const auto role = mv::game::ParseRole(roleName);
+                if (!role) throw std::runtime_error("Unknown position '" + roleName + "' (use player, mod or admin)");
+                if (!mv::store::SetRole(db, roleCharacter, *role)) throw std::runtime_error("There's no character called " + roleCharacter);
+                MV_INFO("{} is now {}", mv::game::TidyName(roleCharacter), *role == mv::game::Role::Player ? "a player" : mv::game::RoleName(*role));
+                mv::log::Shutdown();
+                return 0;
             }
         }
         mv::LoginServer server(config, *connection, LoadIdentity(settings, "login_key"));

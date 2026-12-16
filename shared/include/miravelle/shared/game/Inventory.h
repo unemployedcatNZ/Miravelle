@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <string>
 
 namespace mv {
@@ -8,12 +9,19 @@ namespace mv {
 // How an item's picture is drawn in the bag (see ui/Icons).
 enum class ItemIcon { StoneAxe, Logs };
 
+// Where on the body a piece of gear goes. Count means "not something you wear or hold".
+enum class EquipSlot : std::uint8_t { Head, Chest, Hands, Legs, Feet, MainHand, OffHand, Count };
+inline constexpr int kEquipSlots = static_cast<int>(EquipSlot::Count);
+const char* EquipSlotName(EquipSlot slot); // "Main hand"
+
 struct ItemDef {
     std::string id;
     std::string name;
     std::string description;
     ItemIcon icon;
     bool stackable = false; // many fit in one slot
+    EquipSlot slot = EquipSlot::Count;
+    bool Equippable() const { return slot != EquipSlot::Count; }
 };
 
 // Every item in the game, by id. Returns nullptr for an unknown id.
@@ -43,6 +51,18 @@ public:
 
 private:
     std::array<Slot, kSlots> m_slots{};
+};
+
+// What the character is wearing and holding: one item (or nothing) per slot.
+class Equipment {
+public:
+    const std::string& In(EquipSlot slot) const { return m_items[static_cast<std::size_t>(slot)]; }
+    void Set(EquipSlot slot, std::string item) { m_items[static_cast<std::size_t>(slot)] = std::move(item); }
+    bool Wearing(const std::string& item) const;
+    const std::array<std::string, kEquipSlots>& All() const { return m_items; }
+
+private:
+    std::array<std::string, kEquipSlots> m_items{};
 };
 
 } // namespace mv

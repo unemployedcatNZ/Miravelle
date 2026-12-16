@@ -85,6 +85,7 @@ private:
         game::Character character = game::NewCharacter();
         game::Chopping chop;
         std::int64_t characterId = 0; // 0: a guest, never saved
+        game::Role role = game::Role::Player;
         double lastSaved = 0.0;
     };
 

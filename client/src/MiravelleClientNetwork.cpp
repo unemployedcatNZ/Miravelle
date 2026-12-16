@@ -71,9 +71,11 @@ void MiravelleClient::ShowAccountScreens(std::string message, bool problem)
     m_journal->Close();
     m_bagWindow->Close();
     m_skillsWindow->Close();
+    m_characterWindow->Close();
     m_settingsWindow->Close();
     if (m_worldMap->IsOpen()) ToggleWorldMap();
     m_character = game::NewCharacter();
+    m_characterRole = game::Role::Player;
     Respawn();
     m_accountScreen->ShowLogin(std::move(message), problem);
 }
@@ -223,6 +225,8 @@ void MiravelleClient::UpdateNetwork(float deltaSeconds)
             m_route.clear();
         }
         m_player = welcome.state;
+        m_characterName = welcome.name;
+        m_characterRole = welcome.role;
         if (welcome.resumed) {
             m_playerYaw = welcome.yaw;
         }
@@ -331,6 +335,7 @@ void MiravelleClient::UpdateRemoteCharacters(float deltaSeconds)
             look.tunic = {0.20f, 0.16f, 0.10f, 1.0f}; // other travellers wear brown, so they stand apart from you
             character.model.emplace(look);
             character.name = remote.name;
+            character.role = remote.role;
         }
         remote.snapshots.Sample(renderTime, character.shown);
         character.model->SetChopping(character.shown.action == net::Action::Chopping);
@@ -362,10 +367,16 @@ void MiravelleClient::DrawRemoteLabels(int screenWidth, int screenHeight)
         }
         const glm::vec2 ndc = glm::vec2(clip) / clip.w;
         const glm::vec2 p((ndc.x * 0.5f + 0.5f) * static_cast<float>(screenWidth), (0.5f - ndc.y * 0.5f) * static_cast<float>(screenHeight));
-        const float w = m_hudFont->Measure(character.name);
-        // Players' names are pale blue; NPCs' are yellow.
-        m_canvas->TextHalo(*m_hudFont, {p.x - w * 0.5f, p.y - m_hudFont->LineHeight()}, character.name, {0.72f, 0.86f, 1.0f, 1.0f},
-            {0.0f, 0.0f, 0.0f, 1.0f}, 1.4f);
+        // Players' names are pale blue; NPCs' are yellow. Staff carry their position in front: [Admin] in red, [Mod] in green.
+        const std::string tag = character.role == game::Role::Player ? "" : std::string("[") + game::RoleName(character.role) + "] ";
+        const float tw = m_hudFont->Measure(tag);
+        const float w = tw + m_hudFont->Measure(character.name);
+        const glm::vec2 at(p.x - w * 0.5f, p.y - m_hudFont->LineHeight());
+        if (!tag.empty()) {
+            const glm::vec4 tagColor = character.role == game::Role::Admin ? glm::vec4(1.0f, 0.45f, 0.35f, 1.0f) : glm::vec4(0.5f, 0.95f, 0.55f, 1.0f);
+            m_canvas->TextHalo(*m_hudFont, at, tag, tagColor, {0.0f, 0.0f, 0.0f, 1.0f}, 1.4f);
+        }
+        m_canvas->TextHalo(*m_hudFont, at + glm::vec2(tw, 0.0f), character.name, {0.72f, 0.86f, 1.0f, 1.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, 1.4f);
     }
     m_canvas->End();
 }

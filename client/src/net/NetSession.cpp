@@ -171,6 +171,7 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
         Remote& remote = m_remotes[enter.state.id];
         remote.name = enter.name;
         remote.appearance = enter.appearance;
+        remote.role = enter.role;
         remote.snapshots = {};
         // Place them now; snapshots take over from here.
         remote.snapshots.Push(m_clock.Synced() ? m_clock.Now(localTime) - net::kInterpolationDelay - m_tickSeconds : 0.0, enter.state);
@@ -255,6 +256,22 @@ void NetSession::SendMovement(double localTime, const std::deque<net::MoveComman
     input.commands.assign(pending.begin() + static_cast<std::ptrdiff_t>(first), pending.end());
     m_client.Send(net::Channel::Unreliable, net::Encode(input));
     m_client.Flush();
+}
+
+} // namespace mv
+
+namespace mv {
+
+void NetSession::Equip(int bagSlot)
+{
+    if (Joined() && bagSlot >= 0 && bagSlot < Inventory::kSlots) {
+        m_client.Send(net::Channel::Reliable, net::Encode(net::EquipItem{static_cast<std::uint8_t>(bagSlot)}));
+    }
+}
+
+void NetSession::Unequip(EquipSlot slot)
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::UnequipItem{slot}));
 }
 
 } // namespace mv

@@ -96,6 +96,26 @@ std::string CheckPassword(const std::string& password)
     return {};
 }
 
+const char* RoleName(Role role)
+{
+    switch (role) {
+    case Role::Mod: return "Mod";
+    case Role::Admin: return "Admin";
+    case Role::Player: break;
+    }
+    return "";
+}
+
+std::optional<Role> ParseRole(const std::string& text)
+{
+    std::string t;
+    for (const char c : text) t += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (t == "player" || t == "none") return Role::Player;
+    if (t == "mod" || t == "moderator") return Role::Mod;
+    if (t == "admin" || t == "administrator") return Role::Admin;
+    return std::nullopt;
+}
+
 std::uint8_t Appearance::Pack() const
 {
     return static_cast<std::uint8_t>((female ? 1 : 0) | (std::clamp(skin, 0, kSkinTones - 1) << 1) | (std::clamp(hair, 0, kHairColours - 1) << 4));

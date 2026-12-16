@@ -3,6 +3,7 @@
 // Rules for accounts and characters, shared so the client can explain a problem before the server refuses it.
 
 #include <cstdint>
+#include <optional>
 #include <string>
 
 namespace mv::game {
@@ -25,6 +26,12 @@ std::string TidyName(const std::string& name);
 // Why an email address or password isn't acceptable, or empty if it is.
 std::string CheckEmail(const std::string& email);
 std::string CheckPassword(const std::string& password);
+
+// A character's position in the game's staff. Shown beside their name; what each may do comes later.
+enum class Role : std::uint8_t { Player = 0, Mod = 1, Admin = 2 };
+inline constexpr std::uint8_t kHighestRole = 2;
+const char* RoleName(Role role); // "Admin"; empty for a player
+std::optional<Role> ParseRole(const std::string& text); // "admin", "mod" or "player"
 
 // What a player can choose for their character's look, packed into one byte for the network:
 // bit 0 female, bits 1-3 skin tone (0-4), bits 4-6 hair colour (0-5).

@@ -111,7 +111,7 @@ The rules live in shared code (`shared/game/Game.h`). The server runs them for e
 | What levels give you | ⬜ Not started | P0 | Health, damage or other stats per level. Levels currently change nothing. |
 | Health and death | ⬜ Not started | P0 | Health, dying, respawning and any penalty for death. |
 | Character stats | ⬜ Not started | P0 | The stats that combat and gear use. |
-| Character sheet (equipment and stats window) | ⬜ Not started | P1 | |
+| Character sheet (equipment and stats window) | 🟡 Partial | P1 | The Character window (C) shows your name, level, experience, skills and gear. Stats will join it when they exist. |
 
 ### 4.2 Combat
 
@@ -145,7 +145,7 @@ There is no combat yet. It is the largest gameplay system still to design.
 |---|---|---|---|
 | Bag (B), 28 slots with stacking | ✅ Done | — | |
 | Item definitions | 🟡 Partial | P0 | Two items, defined in code. Needs a data format so designers can add items. |
-| Equipping items (weapons, armour, tools) | ⬜ Not started | P0 | |
+| Equipping items (weapons, armour, tools) | 🟡 Partial | P0 | Seven slots (head, chest, hands, legs, feet, main hand, off hand); click gear in the Bag to equip it, or in the Character window to take it off. Decided and saved by the server. Only the Stone Axe can be equipped so far, and chopping needs it in hand. |
 | Using, dropping and destroying items | ⬜ Not started | P1 | |
 | Item tooltips with stats | 🟡 Partial | P1 | Name and description only. |
 | Currency | ⬜ Not started | P1 | |
@@ -290,7 +290,7 @@ The release build preset already exists. The pipeline still needs automated buil
 | Scheduled maintenance and graceful shutdown | ⬜ Not started | P0 |
 | Load testing (how many players a world holds) | ⬜ Not started | P0 |
 | Several worlds or a queue when full | ⬜ Not started | P1 |
-| Admin and game-master tools (teleport, give items, ban, inspect) | ⬜ Not started | P0 |
+| Admin and game-master tools (teleport, give items, ban, inspect) | 🟡 Partial (Mod and Admin positions, shown beside names; set with `MiravelleLogin --set-role`. No powers yet) | P0 |
 
 The developer command-line options such as `--quest` and `--item` are a start, but they're client-side and not for live use.
 

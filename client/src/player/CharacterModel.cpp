@@ -2,6 +2,7 @@
 
 #include "miravelle/engine/render/MeshBuilder.h"
 
+#include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
@@ -201,6 +202,10 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
         out.push_back({&*m_arm, arm});
         if (side < 0 && m_chopBlend > 0.5f) {
             out.push_back({&*m_axe, arm});
+        } else if (side < 0 && m_holdingAxe) {
+            // Turned about the hand so the head hangs down beside the leg.
+            const glm::vec3 hand(0.0f, -0.62f, 0.0f);
+            out.push_back({&*m_axe, glm::translate(glm::rotate(glm::translate(arm, hand), glm::half_pi<float>(), glm::vec3(1, 0, 0)), -hand)});
         }
 
         // Legs; in the air one tucks up.

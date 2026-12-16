@@ -40,6 +40,8 @@ public:
     // Swinging an axe two-handed (shown in their hands) instead of the usual stance.
     void SetChopping(bool chopping);
     bool IsChopping() const { return m_chopping; }
+    // An axe carried in the right hand (equipped), hanging at the side when not in use.
+    void SetHoldingAxe(bool holding) { m_holdingAxe = holding; }
     // Counts axe blows that have landed, for the game to react to each one.
     int ChopsLanded() const { return m_chopsLanded; }
     static constexpr float kChopSeconds = 1.2f; // one swing
@@ -54,6 +56,7 @@ private:
     std::optional<Mesh> m_leg;
     std::optional<Mesh> m_axe;
     bool m_chopping = false;
+    bool m_holdingAxe = false;
     float m_chopBlend = 0.0f; // 0 = normal pose, 1 = chopping
     float m_chopCycle = 0.0f; // 0..1 through a swing
     int m_chopsLanded = 0;

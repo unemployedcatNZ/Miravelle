@@ -100,6 +100,16 @@ void MenuBar::DrawIcon(Canvas& canvas, Icon icon, glm::vec2 c, float size, bool 
         canvas.Rect(c + glm::vec2(0.07f, -0.22f) * size, c + glm::vec2(0.15f, 0.1f) * size, bar, size * 0.015f, 1.0f, edge);
         break;
     }
+    case Icon::Character: {
+        // A head and shoulders in a gilt frame: you.
+        const glm::vec4 face = lit ? glm::vec4(0.46f, 0.12f, 0.08f, 1.0f) : glm::vec4(0.38f, 0.1f, 0.07f, 1.0f);
+        const glm::vec4 figure = lit ? kGold : kGilt;
+        canvas.Rect(c - size * 0.3f, c + size * 0.3f, face, size * 0.08f, 1.5f, figure);
+        canvas.Rect(c + glm::vec2(-0.09f, -0.21f) * size, c + glm::vec2(0.09f, -0.03f) * size, figure, size * 0.09f); // head
+        canvas.Rect(c + glm::vec2(-0.2f, 0.0f) * size, c + glm::vec2(0.2f, 0.26f) * size, figure, size * 0.1f);       // shoulders
+        canvas.Rect(c + glm::vec2(-0.26f, 0.2f) * size, c + glm::vec2(0.26f, 0.29f) * size, face);                     // cut off at the frame
+        break;
+    }
     case Icon::Bag: {
         // A leather pouch, drawn tight at the neck with a cord.
         const glm::vec4 hide = lit ? glm::vec4(0.55f, 0.34f, 0.16f, 1.0f) : glm::vec4(0.46f, 0.28f, 0.13f, 1.0f);

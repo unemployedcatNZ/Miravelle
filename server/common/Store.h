@@ -53,10 +53,13 @@ struct SavedCharacter {
     game::Character character = game::NewCharacter();
     std::optional<glm::vec3> position; // none: never been in the world
     float yaw = 0.0f;
+    game::Role role = game::Role::Player;
 };
 // Uses up a ticket and loads its character. Nothing if the ticket is unknown, used or expired.
 std::optional<SavedCharacter> RedeemTicket(Database& db, const std::string& ticket);
 std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t characterId);
 bool SaveCharacter(Database& db, const SavedCharacter& saved);
+// Makes a character a Mod, an Admin, or a player again. False if there's no character by that name.
+bool SetRole(Database& db, const std::string& characterName, game::Role role);
 
 } // namespace mv::store

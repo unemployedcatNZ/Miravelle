@@ -172,7 +172,7 @@ std::vector<std::string> DialogueFor(const Character& c, const std::string& npc)
                 "The lieutenant sent you? Bless her. I'm Carla. I kept house for the families here, before the siege came and they all fled.",
                 "Somebody has to keep the fires going for the soldiers, and every woodpile in the village is burned or buried.",
                 "Here, take this. It's only a stone axe, but it'll bite. There are good trees just past the houses, on the castle side of the village.",
-                "Cut one down and bring me the logs. And mind your fingers, dear.",
+                "Take it in hand first (open your Bag and click it), then cut one down and bring me the logs. And mind your fingers, dear.",
             };
         case QuestStage::Active:
             if (c.bag.Has("logs")) {
@@ -229,6 +229,43 @@ void CompleteQuest(Character& c, const std::string& id, Events& events)
 }
 
 } // namespace
+
+bool Equip(Character& c, int bagSlot, Events& events)
+{
+    if (bagSlot < 0 || bagSlot >= Inventory::kSlots) return false;
+    const Inventory::Slot from = c.bag.Slots()[static_cast<std::size_t>(bagSlot)];
+    const ItemDef* def = from.item.empty() ? nullptr : FindItem(from.item);
+    if (!def || !def->Equippable()) {
+        if (def) events.push_back({.type = EventType::Message, .text = "You can't equip " + def->name + ".", .warning = true});
+        return false;
+    }
+    // A swap: what was in the slot takes the item's place in the bag.
+    const std::string previous = c.gear.In(def->slot);
+    c.bag.SetSlot(bagSlot, previous.empty() ? Inventory::Slot{} : Inventory::Slot{previous, 1});
+    c.gear.Set(def->slot, def->id);
+    if (!previous.empty()) {
+        events.push_back({.type = EventType::Unequipped, .id = previous, .count = static_cast<std::int32_t>(def->slot)});
+    }
+    events.push_back({.type = EventType::Equipped, .id = def->id, .count = static_cast<std::int32_t>(def->slot)});
+    return true;
+}
+
+bool Unequip(Character& c, EquipSlot slot, Events& events)
+{
+    if (slot >= EquipSlot::Count) return false;
+    const std::string item = c.gear.In(slot);
+    if (item.empty()) return false;
+    if (c.bag.FreeSlots() == 0) {
+        events.push_back({.type = EventType::Message, .text = "Your bag is full.", .warning = true});
+        return false;
+    }
+    c.bag.Add(item, 1);
+    c.gear.Set(slot, {});
+    events.push_back({.type = EventType::Unequipped, .id = item, .count = static_cast<std::int32_t>(slot)});
+    return true;
+}
+
+bool HoldingAxe(const Character& c) { return c.gear.In(EquipSlot::MainHand) == "stone_axe"; }
 
 void FinishConversation(Character& c, const std::string& npc, Events& events)
 {
@@ -350,8 +387,9 @@ bool StartChopping(const Character& c, Chopping& chop, const TreeField& trees, s
     if (tree >= trees.Count()) {
         return refuse(nullptr);
     }
-    if (!c.bag.Has("stone_axe")) {
-        return refuse("You need an axe to chop down this tree.");
+    if (!HoldingAxe(c)) {
+        return refuse(c.bag.Has("stone_axe") ? "Equip your Stone Axe first: open your Bag (B) and click it."
+                                             : "You need an axe to chop down this tree.");
     }
     if (!trees.Standing(tree)) {
         return refuse("That tree has already been cut down.");
@@ -371,7 +409,7 @@ void UpdateChopping(Character& c, Chopping& chop, TreeField& trees, glm::vec2 po
     }
     const auto tree = static_cast<std::uint32_t>(chop.tree);
     // Walking off, losing the axe, or someone else felling it stops the work.
-    if (!trees.Standing(tree) || DistanceToTree(trees, tree, position) > kChopLeaveReach + 0.5f || !c.bag.Has("stone_axe")) {
+    if (!trees.Standing(tree) || DistanceToTree(trees, tree, position) > kChopLeaveReach + 0.5f || !HoldingAxe(c)) {
         own.push_back({.type = EventType::ChopStopped, .tree = tree});
         chop = {};
         return;
@@ -408,7 +446,7 @@ void ApplyDevSetup(Character& c, const DevSetup& setup)
         if (id == "logs_for_carla") { // as if Carla had given us the axe
             c.quests.SetStage("report_for_duty", QuestStage::Complete);
             if (Skill* s = c.skills.Find("lumbering")) s->unlocked = true;
-            if (!c.bag.Has("stone_axe")) c.bag.Add("stone_axe");
+            if (!c.bag.Has("stone_axe") && !c.gear.Wearing("stone_axe")) c.bag.Add("stone_axe");
         }
     }
     for (const auto& [item, count] : setup.items) {
@@ -419,6 +457,16 @@ void ApplyDevSetup(Character& c, const DevSetup& setup)
     }
     if (setup.xp > 0) {
         c.experience = Experience(setup.xp);
+    }
+    // Shortcuts are for testing what comes next, so an axe handed over this way goes straight into your hand.
+    if (c.gear.In(EquipSlot::MainHand).empty()) {
+        for (int i = 0; i < Inventory::kSlots; ++i) {
+            if (c.bag.Slots()[static_cast<std::size_t>(i)].item == "stone_axe") {
+                Events ignored;
+                Equip(c, i, ignored);
+                break;
+            }
+        }
     }
     UpdateObjectives(c);
 }

@@ -198,7 +198,8 @@ void WorldServer::HandleEvent(const net::NetEvent& event)
                 HandleInput(*player, input);
             }
         } else if (player && (*type == net::MessageType::FinishTalk || *type == net::MessageType::StartChop ||
-                                 *type == net::MessageType::StopChop || *type == net::MessageType::DevSetup)) {
+                                 *type == net::MessageType::StopChop || *type == net::MessageType::DevSetup ||
+                                 *type == net::MessageType::EquipItem || *type == net::MessageType::UnequipItem)) {
             HandleGameplay(*player, *type, event.data);
         } else if (*type == net::MessageType::Goodbye && player) {
             const std::uint32_t id = player->id;
@@ -307,6 +308,7 @@ void WorldServer::ArriveWithTicket(std::uint32_t peer, const std::optional<store
     player.characterId = saved->id;
     player.name = saved->name;
     player.appearance = saved->appearance.Pack();
+    player.role = saved->role;
     player.character = saved->character;
     player.resumeToken = m_random() | 1;
     player.state.position = saved->position.value_or(m_rules.spawn); // new characters start at the beginning
@@ -338,6 +340,7 @@ void WorldServer::Admit(std::uint32_t peer, Player& player, bool resumed)
     welcome.name = player.name;
     welcome.state = player.state;
     welcome.yaw = player.yaw;
+    welcome.role = player.role;
     m_net.Send(peer, net::Channel::Reliable, net::Encode(welcome));
     // Then everything about their character, and which trees are down.
     m_net.Send(peer, net::Channel::Reliable, net::Encode(net::Progress{player.character}));
@@ -355,6 +358,7 @@ void WorldServer::Save(const Player& player)
     saved.character = player.character;
     saved.position = player.state.position;
     saved.yaw = player.yaw;
+    saved.role = player.role;
     const std::string name = player.name;
     m_db->Post([saved, name](Database& db) -> DatabaseWorker::Reply {
         if (!store::SaveCharacter(db, saved)) {
@@ -391,6 +395,18 @@ void WorldServer::HandleGameplay(Player& player, net::MessageType type, const st
     case net::MessageType::StopChop:
         player.chop = {};
         return;
+    case net::MessageType::EquipItem: {
+        net::EquipItem m;
+        if (!net::Decode(data, m)) return;
+        game::Equip(player.character, m.bagSlot, events);
+        break;
+    }
+    case net::MessageType::UnequipItem: {
+        net::UnequipItem m;
+        if (!net::Decode(data, m)) return;
+        game::Unequip(player.character, m.slot, events);
+        break;
+    }
     case net::MessageType::DevSetup: {
         net::DevSetupMessage dev;
         if (!net::Decode(data, dev)) return;
@@ -515,6 +531,7 @@ void WorldServer::SendUpdates()
             net::EntityEnter enter;
             enter.name = o.name;
             enter.appearance = o.appearance;
+            enter.role = o.role;
             enter.state = EntityOf(o);
             m_net.Send(player.peer, net::Channel::Reliable, net::Encode(enter));
         }

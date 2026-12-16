@@ -39,6 +39,7 @@ public:
     struct Remote {
         std::string name;
         std::uint8_t appearance = 0;
+        game::Role role = game::Role::Player;
         net::SnapshotBuffer snapshots;
     };
 
@@ -70,6 +71,8 @@ public:
     void FinishTalk(const std::string& npc);
     void StartChop(std::uint32_t tree);
     void StopChop();
+    void Equip(int bagSlot);
+    void Unequip(EquipSlot slot);
     void SendDevSetup(const game::DevSetup& setup);
 
     Status GetStatus() const { return m_status; }

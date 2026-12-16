@@ -12,6 +12,7 @@ add_library(miravelle_engine STATIC
     src/render/Mesh.cpp
     src/render/MeshBuilder.cpp
     src/render/Renderer.cpp
+    src/render/RenderTarget.cpp
     src/ui/Canvas.cpp
     src/ui/Font.cpp
     src/ui/Minimap.cpp

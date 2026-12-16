@@ -65,6 +65,9 @@ MV_TEST("The tutorial quests play through from Kyron to Carla")
 
     game::TreeField trees = OneTree();
     game::Chopping chop;
+    // The axe has to be in hand, not just in the bag.
+    MV_CHECK(!game::StartChopping(c, chop, trees, 0, {4.2f, 0.0f}, events));
+    MV_CHECK(game::Equip(c, 0, events) && game::HoldingAxe(c) && !c.bag.Has("stone_axe"));
     MV_CHECK(game::StartChopping(c, chop, trees, 0, {4.2f, 0.0f}, events));
     game::Events world;
     const game::Events own = ChopAway(c, chop, trees, {4.2f, 0.0f}, world);
@@ -76,7 +79,35 @@ MV_TEST("The tutorial quests play through from Kyron to Carla")
     events.clear();
     game::FinishConversation(c, "carla", events);
     MV_CHECK(Has(events, game::EventType::QuestCompleted, "logs_for_carla"));
-    MV_CHECK(c.experience.Total() == 250 && !c.bag.Has("logs") && c.bag.Has("stone_axe"));
+    MV_CHECK(c.experience.Total() == 250 && !c.bag.Has("logs") && game::HoldingAxe(c));
+}
+
+MV_TEST("Gear is equipped from the bag and taken off into it")
+{
+    game::Character c = game::NewCharacter();
+    game::Events events;
+    c.bag.Add("logs", 2);
+    c.bag.Add("stone_axe");
+    MV_CHECK(!game::Equip(c, 0, events) && c.bag.Count("logs") == 2); // logs aren't worn
+    MV_CHECK(!game::Equip(c, 5, events) && !game::Equip(c, -1, events) && !game::Equip(c, 99, events));
+    events.clear();
+    MV_CHECK(game::Equip(c, 1, events) && Has(events, game::EventType::Equipped, "stone_axe"));
+    MV_CHECK(c.gear.In(EquipSlot::MainHand) == "stone_axe" && c.bag.Slots()[1].item.empty());
+
+    // Equipping another for the same hand swaps them.
+    c.bag.Add("stone_axe");
+    events.clear();
+    MV_CHECK(game::Equip(c, 1, events) && Has(events, game::EventType::Unequipped, "stone_axe") && c.bag.Slots()[1].item == "stone_axe");
+
+    MV_CHECK(game::Unequip(c, EquipSlot::MainHand, events) && !game::HoldingAxe(c) && c.bag.Count("stone_axe") == 2);
+    MV_CHECK(!game::Unequip(c, EquipSlot::MainHand, events)); // nothing there
+    MV_CHECK(!game::Unequip(c, EquipSlot::Count, events));
+
+    // Taking something off needs room in the bag.
+    MV_CHECK(game::Equip(c, 1, events));
+    for (int i = 0; i < Inventory::kSlots; ++i) c.bag.SetSlot(i, {"stone_axe", 1});
+    events.clear();
+    MV_CHECK(!game::Unequip(c, EquipSlot::MainHand, events) && game::HoldingAxe(c) && Has(events, game::EventType::Message));
 }
 
 MV_TEST("Chopping needs an axe, a standing tree and being close; trees grow back")
@@ -87,6 +118,7 @@ MV_TEST("Chopping needs an axe, a standing tree and being close; trees grow back
     game::Events events;
     MV_CHECK(!game::StartChopping(c, chop, trees, 0, {4.0f, 0.0f}, events) && Has(events, game::EventType::ChopStopped));
     c.bag.Add("stone_axe");
+    MV_CHECK(game::Equip(c, 0, events));
     events.clear();
     MV_CHECK(!game::StartChopping(c, chop, trees, 0, {9.0f, 0.0f}, events)); // too far
     MV_CHECK(!game::StartChopping(c, chop, trees, 5, {4.0f, 0.0f}, events)); // no such tree
@@ -127,11 +159,12 @@ MV_TEST("Characters, events and trees survive the network")
     game::FinishConversation(c, "carla", events);
     c.bag.Add("logs", 3);
     game::UpdateObjectives(c);
+    game::Equip(c, 0, events);
 
     net::Progress decoded;
     MV_CHECK(net::Decode(net::Encode(net::Progress{c}), decoded));
     const game::Character& d = decoded.character;
-    MV_CHECK(d.experience.Total() == 100 && d.bag.Count("logs") == 3 && d.bag.Has("stone_axe"));
+    MV_CHECK(d.experience.Total() == 100 && d.bag.Count("logs") == 3 && game::HoldingAxe(d) && !d.bag.Has("stone_axe"));
     MV_CHECK(d.skills.Find("lumbering")->unlocked && d.quests.Stage("logs_for_carla") == QuestStage::Active);
     MV_CHECK(d.quests.Find("logs_for_carla")->objectives[0].done && !d.quests.Find("logs_for_carla")->title.empty());
 
@@ -236,7 +269,18 @@ MV_TEST("The server decides: chopping a shared tree, and refusing cheats")
     game::DevSetup dev;
     dev.items = {{"stone_axe", 1}};
     woodcutter.net.Send(net::Channel::Reliable, net::Encode(net::DevSetupMessage{dev}));
-    MV_CHECK(Pump(server, {&woodcutter, &watcher}, [&] { const auto c = woodcutter.Character(); return c && c->bag.Has("stone_axe"); }));
+    MV_CHECK(Pump(server, {&woodcutter, &watcher}, [&] { const auto c = woodcutter.Character(); return c && game::HoldingAxe(*c); }));
+
+    // Putting it away and taking it out again goes through the server.
+    woodcutter.net.Send(net::Channel::Reliable, net::Encode(net::UnequipItem{EquipSlot::MainHand}));
+    MV_CHECK(Pump(server, {&woodcutter, &watcher}, [&] { const auto c = woodcutter.Character(); return c && c->bag.Has("stone_axe") && !game::HoldingAxe(*c); }));
+    int axeSlot = -1;
+    for (int i = 0; i < Inventory::kSlots; ++i) {
+        if (woodcutter.Character()->bag.Slots()[static_cast<std::size_t>(i)].item == "stone_axe") axeSlot = i;
+    }
+    MV_CHECK(axeSlot >= 0);
+    woodcutter.net.Send(net::Channel::Reliable, net::Encode(net::EquipItem{static_cast<std::uint8_t>(axeSlot)}));
+    MV_CHECK(Pump(server, {&woodcutter, &watcher}, [&] { const auto c = woodcutter.Character(); return c && game::HoldingAxe(*c); }));
     woodcutter.received.clear();
     woodcutter.net.Send(net::Channel::Reliable, net::Encode(net::StartChop{0}));
     MV_CHECK(Pump(server, {&woodcutter, &watcher}, [&] { return Has(watcher.Events(), game::EventType::TreeFelled); }, 600));

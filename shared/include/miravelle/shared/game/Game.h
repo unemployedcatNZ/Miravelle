@@ -26,6 +26,7 @@ namespace mv::game {
 struct Character {
     Experience experience;
     Inventory bag;
+    Equipment gear; // worn and held, not in the bag
     SkillBook skills;
     QuestLog quests;
 };
@@ -46,6 +47,8 @@ enum class EventType : std::uint8_t {
     ChopStopped,     // tree: you're no longer chopping it
     TreeFelled,      // tree, position = where the woodcutter stood (it falls away from them)
     TreeRegrown,     // tree
+    Equipped,        // id, count = the EquipSlot it went into
+    Unequipped,      // id, count = the EquipSlot it came out of
 };
 
 struct Event {
@@ -67,6 +70,13 @@ int GiveItem(Character& c, const std::string& item, int count, const std::string
 void GainExperience(Character& c, std::int64_t amount, const std::string& reason, Events& events);
 void UnlockSkill(Character& c, const std::string& skill, Events& events);
 void GainSkillXp(Character& c, const std::string& skill, std::int64_t amount, Events& events);
+// Puts on (or takes in hand) the item in this bag slot. Whatever was in its place goes back into the bag.
+bool Equip(Character& c, int bagSlot, Events& events);
+// Takes off this slot's item and puts it in the bag (if there's room).
+bool Unequip(Character& c, EquipSlot slot, Events& events);
+// Something to chop trees with, in hand.
+bool HoldingAxe(const Character& c);
+
 // Ticks quest objectives that depend on what you carry. Called after every change.
 void UpdateObjectives(Character& c);
 

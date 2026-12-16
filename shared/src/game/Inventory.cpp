@@ -8,7 +8,7 @@ namespace mv {
 const ItemDef* FindItem(const std::string& id)
 {
     static const std::vector<ItemDef> items = {
-        {"stone_axe", "Stone Axe", "A sharpened stone lashed to a wooden haft. Good enough for felling trees.", ItemIcon::StoneAxe, false},
+        {"stone_axe", "Stone Axe", "A sharpened stone lashed to a wooden haft. Good enough for felling trees.", ItemIcon::StoneAxe, false, EquipSlot::MainHand},
         {"logs", "Logs", "Freshly cut logs. Someone will be glad of these.", ItemIcon::Logs, true},
     };
     for (const ItemDef& item : items) {
@@ -17,6 +17,26 @@ const ItemDef* FindItem(const std::string& id)
         }
     }
     return nullptr;
+}
+
+const char* EquipSlotName(EquipSlot slot)
+{
+    switch (slot) {
+    case EquipSlot::Head: return "Head";
+    case EquipSlot::Chest: return "Chest";
+    case EquipSlot::Hands: return "Hands";
+    case EquipSlot::Legs: return "Legs";
+    case EquipSlot::Feet: return "Feet";
+    case EquipSlot::MainHand: return "Main hand";
+    case EquipSlot::OffHand: return "Off hand";
+    case EquipSlot::Count: break;
+    }
+    return "";
+}
+
+bool Equipment::Wearing(const std::string& item) const
+{
+    return !item.empty() && std::find(m_items.begin(), m_items.end(), item) != m_items.end();
 }
 
 int Inventory::Add(const std::string& item, int count)
