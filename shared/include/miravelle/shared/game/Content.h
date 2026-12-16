@@ -44,6 +44,7 @@ struct ObjectiveDef {
         HaveItem, // done while carrying `count` of `item`
         Kill,     // done once you've killed a `creature`
         Chat,     // done once you've said something in the chat box
+        OpenReports, // done once you've opened the report window (the red ! menu button)
     };
     Type type = Type::TurnIn;
     std::string text;
@@ -55,6 +56,12 @@ struct ObjectiveDef {
 struct ItemReward {
     std::string item;
     int count = 1;
+};
+
+// Something you can ask the giver about before taking their quest: a button on the last page of the offer.
+struct QuestQuestion {
+    std::string ask; // the button, e.g. "Ask about Chalzron"
+    std::vector<std::string> pages; // their answer
 };
 
 struct QuestDef {
@@ -74,6 +81,7 @@ struct QuestDef {
     std::vector<ItemReward> itemRewards;
     // Dialogue pages. Each is a plain line today; choices will come with Decisions.
     std::vector<std::string> offer;    // the giver, while it's on offer; hearing it out accepts the quest
+    std::vector<QuestQuestion> questions; // asked on the offer's last page, before accepting
     std::vector<std::string> active;   // the giver, while it's under way
     std::vector<std::string> turnInPages; // the turn-in NPC, once every other objective is done; hearing it out completes it
     std::vector<std::string> complete; // the giver, afterwards (unless one of their everyday lines applies)

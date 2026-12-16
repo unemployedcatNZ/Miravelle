@@ -211,6 +211,12 @@ std::vector<std::string> DialogueFor(const Character& c, const std::string& npc)
     return talk.pages ? *talk.pages : std::vector<std::string>{"..."};
 }
 
+std::vector<QuestQuestion> QuestionsFor(const Character& c, const std::string& npc)
+{
+    const Talk talk = TalkWith(c, npc);
+    return talk.then == Talk::Then::Accept && talk.quest ? talk.quest->questions : std::vector<QuestQuestion>{};
+}
+
 std::string QuestMarkerFor(const Character& c, const std::string& npc)
 {
     const Content& content = GetContent();

@@ -34,6 +34,18 @@ MenuBar::Button* MenuBar::Find(const std::string& id)
     return nullptr;
 }
 
+void MenuBar::Insert(Button button, const std::string& beforeId)
+{
+    if (Find(button.id)) return;
+    const auto at = std::find_if(m_buttons.begin(), m_buttons.end(), [&](const Button& b) { return b.id == beforeId; });
+    m_buttons.insert(at, std::move(button));
+}
+
+void MenuBar::Remove(const std::string& id)
+{
+    std::erase_if(m_buttons, [&](const Button& b) { return b.id == id; });
+}
+
 std::string MenuBar::ButtonAt(glm::vec2 p) const
 {
     for (std::size_t i = 0; i < m_rects.size() && i < m_buttons.size(); ++i) {
@@ -105,6 +117,32 @@ void MenuBar::DrawIcon(Canvas& canvas, Icon icon, glm::vec2 c, float size, bool 
         canvas.Rect(c + glm::vec2(-0.21f, -0.06f) * size, c + glm::vec2(0.21f, 0.25f) * size, none, size * 0.12f, t, ink);
         canvas.Rect(c + glm::vec2(-0.09f, -0.22f) * size, c + glm::vec2(0.09f, -0.07f) * size, none, size * 0.04f, t, ink);
         canvas.Rect(c + glm::vec2(-0.14f, -0.08f) * size, c + glm::vec2(0.14f, -0.08f) * size + glm::vec2(0.0f, t), ink, t * 0.5f);
+        break;
+    }
+    case Icon::Report: {
+        // A red "!" in a ring: telling the staff about trouble. Always red, brighter when lit.
+        const glm::vec4 red = lit ? glm::vec4(1.0f, 0.45f, 0.4f, 1.0f) : kDanger;
+        const float ring = size * 0.24f;
+        canvas.Rect(c - ring, c + ring, lit ? WithAlpha(kDanger, 0.18f) : none, ring, t * 1.2f, red);
+        const float bw = size * 0.045f;
+        canvas.Rect({c.x - bw, c.y - size * 0.13f}, {c.x + bw, c.y + size * 0.04f}, red, bw);
+        canvas.Rect({c.x - bw, c.y + size * 0.085f}, {c.x + bw, c.y + size * 0.085f + bw * 2.0f}, red, bw);
+        break;
+    }
+    case Icon::Staff: {
+        // A shield: a rounded top and sides closing to a point (built from narrowing bars), and a stripe down it.
+        const float top = c.y - size * 0.24f, mid = c.y + size * 0.04f, bottom = c.y + size * 0.26f;
+        const float half = size * 0.2f;
+        canvas.Rect({c.x - half, top}, {c.x + half, mid}, none, size * 0.05f, t, ink);
+        const int steps = 10;
+        for (int i = 0; i <= steps; ++i) {
+            const float f = static_cast<float>(i) / static_cast<float>(steps);
+            const float y = mid + (bottom - mid) * f;
+            const float x = half * (1.0f - f);
+            canvas.Rect({c.x - x - t * 0.5f, y - t * 0.5f}, {c.x - x + t * 0.5f, y + t * 0.5f}, ink);
+            canvas.Rect({c.x + x - t * 0.5f, y - t * 0.5f}, {c.x + x + t * 0.5f, y + t * 0.5f}, ink);
+        }
+        canvas.Rect({c.x - t * 0.5f, top + size * 0.07f}, {c.x + t * 0.5f, bottom - size * 0.08f}, ink);
         break;
     }
     case Icon::Settings: {

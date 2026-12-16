@@ -1,4 +1,5 @@
 #include "miravelle/shared/game/Chat.h"
+#include "miravelle/shared/game/Reports.h"
 #include "TestFramework.h"
 
 #include "miravelle/shared/game/Combat.h"
@@ -145,6 +146,29 @@ MV_TEST("The tutorial quests play through from Kyron to Carla")
     events.clear();
     game::FinishConversation(c, "father_abraham", events);
     MV_CHECK(Has(events, game::EventType::QuestCompleted, "meet_father_abraham") && c.experience.Total() == 435);
+
+    // Abraham can be asked about Chalzron before he gives Keeping the Peace, which opens up reporting players.
+    MV_CHECK(game::QuestMarkerFor(c, "father_abraham") == "!" && !game::CanReport(c));
+    const std::vector<game::QuestQuestion> questions = game::QuestionsFor(c, "father_abraham");
+    MV_CHECK(questions.size() == 1 && questions[0].ask == "Ask about Chalzron" && !questions[0].pages.empty());
+    events.clear();
+    game::FinishConversation(c, "father_abraham", events);
+    MV_CHECK(Has(events, game::EventType::QuestStarted, "keeping_the_peace") && game::CanReport(c));
+    MV_CHECK(game::QuestionsFor(c, "father_abraham").empty()); // only while it's on offer
+    MV_CHECK(game::QuestMarkerFor(c, "father_abraham").empty());
+    MV_CHECK(game::CreditOpenReports(c) && !game::CreditOpenReports(c));
+    MV_CHECK(game::QuestMarkerFor(c, "father_abraham") == "?");
+    events.clear();
+    game::FinishConversation(c, "father_abraham", events);
+    MV_CHECK(Has(events, game::EventType::QuestCompleted, "keeping_the_peace") && c.experience.Total() == 495 && game::CanReport(c));
+}
+
+MV_TEST("Report descriptions are tidied and kept short")
+{
+    MV_CHECK(game::CleanReportText("  they   kept\nshouting  ") == "they kept shouting");
+    MV_CHECK(game::CleanReportText(std::string(900, 'a')).size() == game::kMaxReportLength);
+    MV_CHECK(std::string(game::ReportCategoryName(game::ReportCategory::Other)) == "Other");
+    MV_CHECK(std::string(game::ReportStatusName(game::ReportStatus::InReview)) == "In review");
 }
 
 MV_TEST("Abandoning a quest resets it and hands back what it gave")

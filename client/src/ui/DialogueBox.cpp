@@ -51,10 +51,14 @@ void DialogueBox::LoadFonts(float scale)
     m_fontScale = scale;
 }
 
-void DialogueBox::Open(std::string speaker, std::vector<std::string> pages)
+void DialogueBox::Open(std::string speaker, std::vector<std::string> pages, std::vector<game::QuestQuestion> questions)
 {
     m_speaker = std::move(speaker);
     m_pages = std::move(pages);
+    m_questions = std::move(questions);
+    m_asked.assign(m_questions.size(), false);
+    m_questionRects.assign(m_questions.size(), glm::vec4(0.0f));
+    m_returnPages.clear();
     m_page = 0;
     m_time = 0.0f;
     m_revealed = false;
@@ -81,12 +85,63 @@ void DialogueBox::Advance()
     }
     MV_DEBUG("Dialogue with {}: page {} of {} done", m_speaker, m_page + 1, m_pages.size());
     if (++m_page >= m_pages.size()) {
+        if (!m_returnPages.empty()) {
+            // Answered: back to where they were, the last page shown whole.
+            m_pages = std::move(m_returnPages);
+            m_returnPages.clear();
+            m_page = m_pages.size() - 1;
+            m_time = 0.0f;
+            m_revealed = true;
+            return;
+        }
         m_open = false;
         m_finished = true;
         return;
     }
     m_time = 0.0f;
     m_revealed = false;
+}
+
+bool DialogueBox::QuestionsShowing() const
+{
+    return m_open && m_returnPages.empty() && m_page + 1 >= m_pages.size() && !m_questions.empty();
+}
+
+void DialogueBox::AskIndex(std::size_t i)
+{
+    MV_DEBUG("Asked {}: {}", m_speaker, m_questions[i].ask);
+    m_asked[i] = true;
+    m_returnPages = std::move(m_pages);
+    m_pages = m_questions[i].pages;
+    m_page = 0;
+    m_time = 0.0f;
+    m_revealed = false;
+}
+
+bool DialogueBox::AskAt(glm::vec2 p)
+{
+    if (!QuestionsShowing()) return false;
+    for (std::size_t i = 0; i < m_questions.size(); ++i) {
+        const glm::vec4& r = m_questionRects[i];
+        if (!m_asked[i] && r.z > r.x && Inside(p, {r.x, r.y}, {r.z, r.w})) {
+            AskIndex(i);
+            return true;
+        }
+    }
+    return false;
+}
+
+bool DialogueBox::Ask(const std::string& ask)
+{
+    if (!m_open || !m_returnPages.empty()) return false;
+    for (std::size_t i = 0; i < m_questions.size(); ++i) {
+        if (m_questions[i].ask == ask && !m_asked[i]) {
+            m_page = m_pages.empty() ? 0 : m_pages.size() - 1; // jump to the last page, where it's asked
+            AskIndex(i);
+            return true;
+        }
+    }
+    return false;
 }
 
 std::vector<std::string> DialogueBox::Wrap(const std::string& text, float width) const
@@ -188,6 +243,27 @@ void DialogueBox::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::v
     m_buttonMax = pageMax - glm::vec2(18.0f * s, 12.0f * s);
     m_buttonMin = m_buttonMax - glm::vec2(bw, 36.0f * s);
     Button(canvas, *m_buttonFont, m_buttonMin, m_buttonMax, label, mouse, ButtonStyle::Primary, s);
+
+    // Questions to ask first, to the left of it (each once).
+    std::fill(m_questionRects.begin(), m_questionRects.end(), glm::vec4(0.0f));
+    bool asking = false;
+    if (QuestionsShowing() && !Speaking()) {
+        float right = m_buttonMin.x - 10.0f * s;
+        for (std::size_t i = m_questions.size(); i-- > 0;) {
+            if (m_asked[i]) continue;
+            const float qw = m_buttonFont->Measure(m_questions[i].ask) + 36.0f * s;
+            const glm::vec2 qMin(right - qw, m_buttonMin.y), qMax(right, m_buttonMax.y);
+            if (qMin.x < textLeft) break;
+            Button(canvas, *m_buttonFont, qMin, qMax, m_questions[i].ask, mouse, ButtonStyle::Secondary, s);
+            m_questionRects[i] = {qMin.x, qMin.y, qMax.x, qMax.y};
+            right = qMin.x - 8.0f * s;
+            asking = true;
+        }
+    }
+    if (asking) {
+        canvas.End();
+        return;
+    }
     const std::string hint = m_pages.size() > 1 ? std::to_string(m_page + 1) + " / " + std::to_string(m_pages.size()) + "  \xC2\xB7  Space to continue"
                                                 : "Space to continue";
     TextMid(canvas, *m_buttonFont, textLeft, (m_buttonMin.y + m_buttonMax.y) * 0.5f, hint, kTextFaint);

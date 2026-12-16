@@ -105,6 +105,32 @@ MV_TEST("Messages survive encoding and decoding")
     MV_CHECK(!s2.entities[0].grounded && std::abs(s2.entities[0].speed - 4.0f) < 0.06f);
 }
 
+MV_TEST("Report messages survive encoding and decoding")
+{
+    net::SubmitReport report{"Grimsby", game::ReportCategory::Spam, "Selling gold in chat."};
+    net::SubmitReport r2;
+    MV_CHECK(net::Decode(net::Encode(report), r2));
+    MV_CHECK(r2.reported == "Grimsby" && r2.category == game::ReportCategory::Spam && r2.description == report.description);
+
+    net::ReportList list;
+    list.reports.push_back({7, "Bram", "Grimsby", game::ReportCategory::Cheating, game::ReportStatus::Resolved, "Fast.", "Dealt with.", "Charlie",
+        "2026-12-17 14:05", "2026-12-17 15:00"});
+    net::ReportList l2;
+    MV_CHECK(net::Decode(net::Encode(list), l2));
+    MV_CHECK(l2.reports.size() == 1 && l2.reports[0].id == 7 && l2.reports[0].status == game::ReportStatus::Resolved &&
+             l2.reports[0].note == "Dealt with." && l2.reports[0].handledBy == "Charlie" && l2.reports[0].updated == "2026-12-17 15:00");
+
+    net::UpdateReport update{7, game::ReportStatus::Dismissed, "Not against the rules."};
+    net::UpdateReport u2;
+    MV_CHECK(net::Decode(net::Encode(update), u2));
+    MV_CHECK(u2.id == 7 && u2.status == game::ReportStatus::Dismissed && u2.note == update.note);
+
+    // An unknown category or status is refused rather than misread.
+    std::vector<std::uint8_t> bad = net::Encode(report);
+    bad[1 + 2 + report.reported.size()] = 99; // the category byte, after the type and the length-prefixed name
+    MV_CHECK(!net::Decode(bad, r2));
+}
+
 MV_TEST("Damaged messages are rejected, not misread")
 {
     std::vector<std::uint8_t> bytes = net::Encode(net::Welcome{});

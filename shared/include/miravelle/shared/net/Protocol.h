@@ -8,6 +8,7 @@
 #include "miravelle/shared/game/Accounts.h"
 #include "miravelle/shared/game/Combat.h"
 #include "miravelle/shared/game/Game.h"
+#include "miravelle/shared/game/Reports.h"
 #include "miravelle/shared/net/ByteStream.h"
 #include "miravelle/shared/world/CharacterMotor.h"
 
@@ -19,7 +20,7 @@
 
 namespace mv::net {
 
-inline constexpr std::uint32_t kProtocolVersion = 9;
+inline constexpr std::uint32_t kProtocolVersion = 10;
 inline constexpr std::uint16_t kDefaultPort = 27500;      // world server
 inline constexpr std::uint16_t kDefaultLoginPort = 27400; // login server
 inline constexpr int kTickRate = 20; // server simulation and update rate (per second)
@@ -68,6 +69,11 @@ enum class MessageType : std::uint8_t {
     ChatSay,     // client -> server, something typed into the chat box
     ChatLine,    // server -> client, a line for the chat box (someone speaking, or the server telling you something)
     AbandonQuest, // client -> server, give up a quest under way (from the Quest Log)
+    OpenedReports, // client -> server, the report window was opened (for the quest that introduces it)
+    SubmitReport,  // client -> server, a report about another player
+    RequestReports, // client -> server, staff only: send me the reports
+    ReportList,    // server -> client, staff only: the newest reports
+    UpdateReport,  // client -> server, staff only: change a report's status and note
 };
 
 enum class RejectReason : std::uint8_t { VersionMismatch = 1, ServerFull, BadRequest, LoginRequired };
@@ -285,6 +291,45 @@ struct AbandonQuest {
 };
 std::vector<std::uint8_t> Encode(const AbandonQuest& m);
 bool Decode(std::span<const std::uint8_t> data, AbandonQuest& m);
+
+// Reporting players. Descriptions and notes are at most game::kMaxReportLength characters.
+struct OpenedReports {};
+struct SubmitReport {
+    std::string reported; // the character's name
+    game::ReportCategory category = game::ReportCategory::Other;
+    std::string description;
+};
+struct RequestReports {};
+struct ReportEntry {
+    std::int64_t id = 0;
+    std::string reporter, reported;
+    game::ReportCategory category = game::ReportCategory::Other;
+    game::ReportStatus status = game::ReportStatus::Open;
+    std::string description;
+    std::string note;      // the staff's
+    std::string handledBy; // who last changed it (empty: nobody yet)
+    std::string created;   // "2026-12-17 14:05" (server time)
+    std::string updated;   // the same, or empty
+};
+inline constexpr std::size_t kMaxReportsListed = 100;
+struct ReportList {
+    std::vector<ReportEntry> reports; // newest first
+};
+struct UpdateReport {
+    std::int64_t id = 0;
+    game::ReportStatus status = game::ReportStatus::Open;
+    std::string note;
+};
+std::vector<std::uint8_t> Encode(const OpenedReports& m);
+std::vector<std::uint8_t> Encode(const SubmitReport& m);
+std::vector<std::uint8_t> Encode(const RequestReports& m);
+std::vector<std::uint8_t> Encode(const ReportList& m);
+std::vector<std::uint8_t> Encode(const UpdateReport& m);
+bool Decode(std::span<const std::uint8_t> data, OpenedReports& m);
+bool Decode(std::span<const std::uint8_t> data, SubmitReport& m);
+bool Decode(std::span<const std::uint8_t> data, RequestReports& m);
+bool Decode(std::span<const std::uint8_t> data, ReportList& m);
+bool Decode(std::span<const std::uint8_t> data, UpdateReport& m);
 
 struct FinishTalk {
     std::string npc;

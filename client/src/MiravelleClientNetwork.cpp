@@ -73,6 +73,8 @@ void MiravelleClient::ShowAccountScreens(std::string message, bool problem)
     m_attackTarget = m_attacking = m_selected = 0;
     m_gatesSynced = false;
     m_journal->Close();
+    m_reportWindow->Close();
+    m_staffWindow->Close();
     m_bagWindow->Close();
     m_skillsWindow->Close();
     m_characterWindow->Close();
@@ -271,6 +273,7 @@ void MiravelleClient::UpdateNetwork(float deltaSeconds)
         m_gatesSynced = true;
     }
     ApplyGameEvents(events.gameEvents);
+    if (events.reports) m_staffWindow->SetReports(std::move(events.reports->reports));
     for (const net::ChatLine& line : events.chat) {
         if (line.channel == net::ChatChannel::Say) {
             Hear(line.from, line.text);

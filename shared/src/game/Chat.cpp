@@ -12,6 +12,11 @@ bool CanChat(const Character& c)
 
 std::string CleanChat(std::string_view typed)
 {
+    return CleanText(typed, net::kMaxChatLength);
+}
+
+std::string CleanText(std::string_view typed, std::size_t maxCodepoints)
+{
     std::string out;
     std::size_t codepoints = 0;
     bool space = false;
@@ -23,7 +28,7 @@ std::string CleanChat(std::string_view typed)
         }
         const bool starts = (c & 0xC0) != 0x80; // not a UTF-8 continuation byte
         if (starts) {
-            if (codepoints + (space ? 1 : 0) >= net::kMaxChatLength) break;
+            if (codepoints + (space ? 1 : 0) >= maxCodepoints) break;
             if (space) {
                 out += ' ';
                 ++codepoints;

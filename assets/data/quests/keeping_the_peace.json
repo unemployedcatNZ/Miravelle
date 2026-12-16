@@ -1,0 +1,47 @@
+{
+    "id": "keeping_the_peace",
+    "title": "Keeping the Peace",
+    "location": "Abandoned Village",
+    "giver": "father_abraham",
+
+    "requires": { "quests": ["meet_father_abraham"] },
+
+    "description": "Father Abraham says Velthymyr has troubles enough with Chalzron without its people turning on each other. If anyone gives me grief, I'm to tell the staff using the red ! in my menu.",
+    "completedText": "Father Abraham showed me how to report a player who's causing trouble. The red ! in my menu sends word to the staff.",
+
+    "objectives": [
+        { "type": "open_reports", "text": "Open the report window (the red ! in your menu)." },
+        { "type": "turn_in", "text": "Speak to Father Abraham again." }
+    ],
+
+    "rewards": { "xp": 60 },
+
+    "dialogue": {
+        "offer": [
+            "These are hard times on Velthymyr, child. Folk are frightened, and frightened folk can be cruel to one another.",
+            "If anyone troubles you, threatens you, cheats or worse, you needn't put up with it. Tell the staff, and they'll see to it.",
+            "Look to your menu. The red mark there lets you send word of anyone causing trouble. Open it, so you know where it is."
+        ],
+        "questions": [
+            {
+                "ask": "Ask about Chalzron",
+                "pages": [
+                    "Chalzron. You'll have heard the name whispered already, I expect. He's a dragon, the oldest thing on this island, and the cruellest.",
+                    "He nests at the far end of Velthymyr, past where any sensible person walks. For years he slept. Then one spring he woke, hungry.",
+                    "He burned the farms first, then the boats, so no one could leave. That's why the village stands empty. Those who could run, ran.",
+                    "I stayed. Someone has to keep the chapel. But don't go looking for him, child. Not yet. Not until you're far stronger than you are."
+                ]
+            }
+        ],
+        "active": [
+            "The red mark in your menu, child. Open it, and you'll know where to go if anyone gives you trouble."
+        ],
+        "turnIn": [
+            "Good. Now you know. Most folk are decent, but it's best to know where to turn when they aren't.",
+            "Go carefully, and remember: the only real enemy on this island lives at its end, and he has wings."
+        ],
+        "complete": [
+            "Keep your head down and your heart open, child. And keep well away from the far end of the island."
+        ]
+    }
+}

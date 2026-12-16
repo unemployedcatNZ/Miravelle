@@ -6,6 +6,7 @@
 // runs the very same code only when it's playing offline. Either way, each change is reported as a list of
 // events ("you received logs", "quest complete") that the client turns into messages and banners.
 
+#include "miravelle/shared/game/Content.h"
 #include "miravelle/shared/game/Inventory.h"
 #include "miravelle/shared/game/Quest.h"
 #include "miravelle/shared/game/Skills.h"
@@ -105,6 +106,8 @@ inline constexpr float kTalkLeaveDistance = 5.0f; // walking further than this e
 
 // What an NPC says to this character now.
 std::vector<std::string> DialogueFor(const Character& c, const std::string& npc);
+// What you can ask them before taking the quest they're offering (empty unless they're offering one).
+std::vector<QuestQuestion> QuestionsFor(const Character& c, const std::string& npc);
 // "!" (has a quest for you), "?" (waiting on you) or empty.
 std::string QuestMarkerFor(const Character& c, const std::string& npc);
 // The character has heard an NPC out: starts or finishes quests, hands over items.

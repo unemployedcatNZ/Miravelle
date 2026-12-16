@@ -3,6 +3,8 @@
 #include "miravelle/engine/ui/Canvas.h"
 #include "miravelle/engine/ui/Font.h"
 
+#include "miravelle/shared/game/Content.h"
+
 #include <glm/glm.hpp>
 
 #include <memory>
@@ -17,7 +19,9 @@ class DialogueBox {
 public:
     explicit DialogueBox(const std::string& assetsDirectory);
 
-    void Open(std::string speaker, std::vector<std::string> pages);
+    // `questions`: things to ask about, as buttons on the last page. Each answer is heard out, then it's back to the
+    // last page (where the rest can still be asked).
+    void Open(std::string speaker, std::vector<std::string> pages, std::vector<game::QuestQuestion> questions = {});
     void Close() { m_open = false; }
     bool IsOpen() const { return m_open; }
     // True once the last page has been read (not if the conversation was cut short).
@@ -40,6 +44,10 @@ public:
     bool Contains(glm::vec2 pixel) const;
     // True if the pixel is over the Continue button.
     bool ButtonContains(glm::vec2 pixel) const;
+    // Asks the question whose button is under the pixel. True if there was one.
+    bool AskAt(glm::vec2 pixel);
+    // Asks a question by its button text (developer shortcuts). True if it could be asked now.
+    bool Ask(const std::string& ask);
 
 private:
     void LoadFonts(float scale);
@@ -57,6 +65,13 @@ private:
     std::size_t m_page = 0;
     float m_time = 0.0f; // since the page started
     bool m_revealed = false;
+
+    std::vector<game::QuestQuestion> m_questions;
+    std::vector<bool> m_asked;
+    std::vector<glm::vec4> m_questionRects; // min.xy, max.xy of each question's button (zero while hidden)
+    std::vector<std::string> m_returnPages;  // while answering: the conversation to go back to (its last page)
+    bool QuestionsShowing() const;
+    void AskIndex(std::size_t i);
 
     glm::ivec2 m_portraitSize{0};
     glm::vec2 m_panelMin{0.0f}, m_panelMax{0.0f}, m_buttonMin{0.0f}, m_buttonMax{0.0f};

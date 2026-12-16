@@ -395,8 +395,11 @@ bool ParseQuest(const std::string& text, const std::string& file, QuestDef& q, s
             } else if (type == "chat") {
                 r.Object(j, p, {"type", "text"});
                 obj.type = ObjectiveDef::Type::Chat;
+            } else if (type == "open_reports") {
+                r.Object(j, p, {"type", "text"});
+                obj.type = ObjectiveDef::Type::OpenReports;
             } else if (!type.empty()) {
-                r.Error(p + ".type", "\"" + type + "\" isn't an objective type (use turn_in, have_item, kill or chat)");
+                r.Error(p + ".type", "\"" + type + "\" isn't an objective type (use turn_in, have_item, kill, chat or open_reports)");
             }
             q.objectives.push_back(std::move(obj));
         }
@@ -425,12 +428,27 @@ bool ParseQuest(const std::string& text, const std::string& file, QuestDef& q, s
 
     if (!o.contains("dialogue")) {
         r.Error("dialogue", "is missing");
-    } else if (r.Object(o["dialogue"], "dialogue", {"offer", "active", "turnIn", "complete"})) {
+    } else if (r.Object(o["dialogue"], "dialogue", {"offer", "questions", "active", "turnIn", "complete"})) {
         const json& d = o["dialogue"];
         q.offer = r.Strings(d, "dialogue", "offer", true);
         q.active = r.Strings(d, "dialogue", "active", false);
         q.turnInPages = r.Strings(d, "dialogue", "turnIn", true);
         q.complete = r.Strings(d, "dialogue", "complete", false);
+        if (d.contains("questions")) {
+            if (!d["questions"].is_array()) {
+                r.Error("dialogue.questions", "should be a list [ ... ]");
+            } else {
+                for (std::size_t i = 0; i < d["questions"].size(); ++i) {
+                    const std::string p = "dialogue.questions[" + std::to_string(i) + "]";
+                    const json& j = d["questions"][i];
+                    if (!r.Object(j, p, {"ask", "pages"})) continue;
+                    QuestQuestion question{r.String(j, p, "ask", true), r.Strings(j, p, "pages", true)};
+                    if (question.ask.size() > 40) r.Error(p + ".ask", "is too long for a button (40 letters at most)");
+                    q.questions.push_back(std::move(question));
+                }
+                if (q.questions.size() > 3) r.Error("dialogue.questions", "has more than 3 questions (they're buttons)");
+            }
+        }
     }
     return r.Ok();
 }

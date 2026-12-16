@@ -232,6 +232,9 @@ void WorldServer::HandleEvent(const net::NetEvent& event)
                                  *type == net::MessageType::StopAttack || *type == net::MessageType::ChatSay ||
                                  *type == net::MessageType::AbandonQuest)) {
             HandleGameplay(*player, *type, event.data);
+        } else if (player && (*type == net::MessageType::OpenedReports || *type == net::MessageType::SubmitReport ||
+                                 *type == net::MessageType::RequestReports || *type == net::MessageType::UpdateReport)) {
+            HandleReports(*player, *type, event.data);
         } else if (*type == net::MessageType::Goodbye && player) {
             const std::uint32_t id = player->id;
             m_peerToPlayer.erase(event.peer);
@@ -529,6 +532,121 @@ void WorldServer::HandleChat(Player& player, const net::ChatSay& say)
     if (game::CreditChat(player.character)) {
         m_net.Send(player.peer, net::Channel::Reliable, net::Encode(net::Progress{player.character}));
     }
+}
+
+void WorldServer::Tell(const Player& player, const std::string& text)
+{
+    m_net.Send(player.peer, net::Channel::Reliable, net::Encode(net::ChatLine{net::ChatChannel::System, "", text}));
+}
+
+void WorldServer::HandleReports(Player& player, net::MessageType type, const std::vector<std::uint8_t>& data)
+{
+    constexpr double kReportGapSeconds = 30.0;
+    const bool staff = player.role != game::Role::Player;
+    switch (type) {
+    case net::MessageType::OpenedReports: {
+        net::OpenedReports m;
+        if (net::Decode(data, m) && game::CanReport(player.character) && game::CreditOpenReports(player.character)) {
+            m_net.Send(player.peer, net::Channel::Reliable, net::Encode(net::Progress{player.character}));
+        }
+        return;
+    }
+    case net::MessageType::SubmitReport: {
+        net::SubmitReport m;
+        if (!net::Decode(data, m)) return;
+        if (!game::CanReport(player.character)) {
+            MV_WARN("{} tried to report someone before Keeping the Peace", player.name);
+            return;
+        }
+        const std::string description = game::CleanReportText(m.description);
+        const std::string reported = game::TidyName(m.reported);
+        if (description.empty() || reported.empty()) {
+            Tell(player, "A report needs the player's name and what happened.");
+            return;
+        }
+        if (!m_db) {
+            Tell(player, "Reports can't be sent on this server (it has no database).");
+            return;
+        }
+        if (m_time - player.lastReportAt < kReportGapSeconds) {
+            Tell(player, "You've just sent a report. Wait a little before sending another.");
+            return;
+        }
+        player.lastReportAt = m_time;
+        MV_INFO("[report] {} reported {} ({})", player.name, reported, game::ReportCategoryName(m.category));
+        auto alive = m_alive;
+        m_db->Post([this, alive, id = player.id, characterId = player.characterId, name = player.name, reported, category = m.category,
+                       description](Database& db) -> DatabaseWorker::Reply {
+            const store::ReportResult result = store::FileReport(db, characterId, name, reported, category, description);
+            return [this, alive, id, reported, result] {
+                if (!*alive) return;
+                const auto it = m_players.find(id);
+                if (it == m_players.end() || it->second.peer == 0) return;
+                switch (result) {
+                case store::ReportResult::Filed: Tell(it->second, "Thank you. Your report about " + reported + " has been sent to the staff."); break;
+                case store::ReportResult::NoSuchCharacter: Tell(it->second, "There's no one called " + reported + "."); it->second.lastReportAt = -1000.0; break;
+                case store::ReportResult::Yourself: Tell(it->second, "You can't report yourself."); it->second.lastReportAt = -1000.0; break;
+                case store::ReportResult::Failed: Tell(it->second, "Your report couldn't be sent. Please try again later."); it->second.lastReportAt = -1000.0; break;
+                }
+            };
+        });
+        return;
+    }
+    case net::MessageType::RequestReports: {
+        net::RequestReports m;
+        if (!net::Decode(data, m)) return;
+        if (!staff) {
+            MV_WARN("{} asked for the reports without being staff", player.name);
+            return;
+        }
+        SendReports(player.id);
+        return;
+    }
+    case net::MessageType::UpdateReport: {
+        net::UpdateReport m;
+        if (!net::Decode(data, m)) return;
+        if (!staff) {
+            MV_WARN("{} tried to change a report without being staff", player.name);
+            return;
+        }
+        if (!m_db) return;
+        const std::string note = game::CleanReportText(m.note);
+        MV_INFO("[report] {} set report {} to {}", player.name, m.id, game::ReportStatusName(m.status));
+        auto alive = m_alive;
+        m_db->Post([this, alive, id = player.id, staffName = player.name, m, note](Database& db) -> DatabaseWorker::Reply {
+            const bool ok = store::UpdateReport(db, m.id, m.status, note, staffName);
+            return [this, alive, id, ok, report = m.id] {
+                if (!*alive) return;
+                const auto it = m_players.find(id);
+                if (it == m_players.end() || it->second.peer == 0) return;
+                Tell(it->second, ok ? "Report #" + std::to_string(report) + " saved." : "Report #" + std::to_string(report) + " couldn't be saved.");
+                SendReports(id);
+            };
+        });
+        return;
+    }
+    default:
+        return;
+    }
+}
+
+void WorldServer::SendReports(std::uint32_t playerId)
+{
+    if (!m_db) {
+        const auto it = m_players.find(playerId);
+        if (it != m_players.end()) m_net.Send(it->second.peer, net::Channel::Reliable, net::Encode(net::ReportList{}));
+        return;
+    }
+    auto alive = m_alive;
+    m_db->Post([this, alive, playerId](Database& db) -> DatabaseWorker::Reply {
+        net::ReportList list{store::ListReports(db, net::kMaxReportsListed)};
+        return [this, alive, playerId, list = std::move(list)] {
+            if (!*alive) return;
+            const auto it = m_players.find(playerId);
+            if (it == m_players.end() || it->second.peer == 0 || it->second.role == game::Role::Player) return;
+            m_net.Send(it->second.peer, net::Channel::Reliable, net::Encode(list));
+        };
+    });
 }
 
 void WorldServer::UpdateGameplay(double tickSeconds)

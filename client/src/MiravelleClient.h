@@ -10,6 +10,8 @@
 #include "ui/DialogueBox.h"
 #include "ui/MenuBar.h"
 #include "ui/QuestJournal.h"
+#include "ui/ReportWindow.h"
+#include "ui/StaffReportsWindow.h"
 #include "ui/SettingsWindow.h"
 #include "ui/BagWindow.h"
 #include "ui/SkillsWindow.h"
@@ -81,6 +83,10 @@ struct ClientOptions {
     bool chop = false;
     bool fight = false; // attack the nearest creature
     std::string selectNpc; // select this NPC (by id), as a left click would
+    std::string talkTo;    // --talk-to <npc id>: walk up to them and talk on start
+    std::string ask;       // --ask "<question>": then ask them this (a question button's text)
+    bool openReport = false; // --report: open the report window on start
+    bool openStaff = false;  // --staff: open the staff Reports window on start (offline: as an Admin, with made-up reports)
     std::string say;       // say this in chat as soon as we can (once chat is open, and joined if online)
     std::string shotPath;  // save a screenshot (PNG) here after shotSeconds, then quit
     float shotSeconds = 0.0f;
@@ -154,6 +160,8 @@ private:
     void DrawExperienceBar(int screenWidth, int screenHeight);
     void DrawQuestLogHint(int screenWidth, int screenHeight);
     void ToggleQuestJournal();
+    void ToggleReportWindow();
+    void ToggleStaffReports();
     void ToggleSettings();
     void ApplySettings();
 
@@ -225,6 +233,7 @@ private:
     std::unique_ptr<DialogueBox> m_dialogue;
     std::unique_ptr<ChatBox> m_chat;
     bool m_chatIntroduced = false; // told how to use the chat box this session
+    void UpdateReports();          // the report buttons appearing, and reports going to and from the server
     void UpdateChat();             // sends what was typed, and introduces the chat box once it opens up
 
     std::vector<Npc> m_npcs;
@@ -305,6 +314,9 @@ private:
     float m_bannerTime = 0.0f;    // seconds the first has been showing
     float m_xpBarShown = 0.0f;    // the bar's fill, easing toward the real value
     std::unique_ptr<QuestJournal> m_journal;
+    std::unique_ptr<ReportWindow> m_reportWindow;
+    std::unique_ptr<StaffReportsWindow> m_staffWindow;
+    std::vector<net::ReportEntry> m_offlineReports; // --staff offline: made-up reports to look at
     std::unique_ptr<Font> m_keyFont, m_hintTitleFont, m_hintFont;
     std::unique_ptr<MenuBar> m_menuBar;
     std::unique_ptr<SettingsWindow> m_settingsWindow;

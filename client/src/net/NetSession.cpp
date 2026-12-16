@@ -234,6 +234,15 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
         }
         break;
     }
+    case net::MessageType::ReportList: {
+        net::ReportList m;
+        if (net::Decode(data, m)) events.reports = std::move(m);
+        break;
+    }
+    case net::MessageType::OpenedReports:
+    case net::MessageType::SubmitReport:
+    case net::MessageType::RequestReports:
+    case net::MessageType::UpdateReport:
     case net::MessageType::Attack:
     case net::MessageType::StopAttack:
     case net::MessageType::ChatSay:
@@ -247,6 +256,26 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
     case net::MessageType::DevSetup:
         break; // only servers receive these
     }
+}
+
+void NetSession::OpenedReports()
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::OpenedReports{}));
+}
+
+void NetSession::SubmitReport(const net::SubmitReport& report)
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(report));
+}
+
+void NetSession::RequestReports()
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::RequestReports{}));
+}
+
+void NetSession::UpdateReport(const net::UpdateReport& update)
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(update));
 }
 
 void NetSession::AbandonQuest(const std::string& quest)

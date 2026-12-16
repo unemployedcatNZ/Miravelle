@@ -56,6 +56,7 @@ public:
         std::optional<net::Creatures> creatures;              // the newest report on the creatures and our health
         std::optional<std::vector<std::uint32_t>> openGates;   // which gates are open (on joining, and when one moves)
         std::vector<net::ChatLine> chat;                       // lines for the chat box, oldest first
+        std::optional<net::ReportList> reports;                // staff: the newest reports
     };
 
     ~NetSession();
@@ -79,6 +80,10 @@ public:
     void StopAttack();
     void Say(const std::string& text);
     void AbandonQuest(const std::string& quest);
+    void OpenedReports();
+    void SubmitReport(const net::SubmitReport& report);
+    void RequestReports();
+    void UpdateReport(const net::UpdateReport& update);
     void Equip(int bagSlot);
     void Unequip(EquipSlot slot);
     void SendDevSetup(const game::DevSetup& setup);

@@ -98,6 +98,7 @@ private:
         // Chat flood control: a few lines at once, then one every kChatRefillSeconds.
         double chatTokens = 4.0;
         double chatRefilledAt = 0.0;
+        double lastReportAt = -1000.0; // a report every kReportGapSeconds at most
     };
 
     void HandleEvent(const net::NetEvent& event);
@@ -114,6 +115,12 @@ private:
     void HandleGameplay(Player& player, net::MessageType type, const std::vector<std::uint8_t>& data);
     void UpdateGameplay(double tickSeconds);
     void HandleChat(Player& player, const net::ChatSay& say);
+    // Opening the report window, sending a report, and (Mods and Admins) going through them.
+    void HandleReports(Player& player, net::MessageType type, const std::vector<std::uint8_t>& data);
+    // Tells one player something in their chat box, as the game.
+    void Tell(const Player& player, const std::string& text);
+    // Sends a Mod or Admin the newest reports.
+    void SendReports(std::uint32_t playerId);
     // Sends the player what happened and, if anything did, their character as it is now.
     void SendEvents(Player& player, const game::Events& events);
     void SendUpdates();

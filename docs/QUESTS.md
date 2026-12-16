@@ -78,6 +78,7 @@ automated tests also load every file.
 | `onAccept`, `onComplete` | no | Actions that happen when the quest is accepted or handed in. |
 | `rewards` | no | `xp`, and `items` given on completion. |
 | `dialogue` | yes | Each line in a list is one page of the dialogue box. `offer` and `turnIn` are needed; `active` and `complete` are optional. |
+| `dialogue.questions` | no | Up to 3 things the player can ask before accepting, shown as buttons on the offer's last page: `{ "ask": "Ask about Chalzron", "pages": ["..."] }`. The answer plays, then it's back to the last page of the offer. `ask` is at most 40 letters. |
 
 ### Objectives
 
@@ -87,6 +88,7 @@ automated tests also load every file.
 | `have_item` | you're carrying enough of the item (it un-ticks if you drop them) | `item`, `count` (default 1) |
 | `kill` | you've killed one of that creature while the quest is under way | `creature` |
 | `chat` | you've said something in the chat box while the quest is under way | |
+| `open_reports` | you've opened the report window (the red ! menu button) while the quest is under way | |
 
 A quest can be handed in once every objective except `turn_in` is done. More types (going somewhere, killing several,
 talking to someone on the way) will be added as the game needs them.

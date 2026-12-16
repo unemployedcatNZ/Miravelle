@@ -14,6 +14,8 @@ bool CanChat(const Character& c);
 // Tidies a line someone typed: control characters dropped, runs of spaces squeezed to one, the ends trimmed,
 // and cut to net::kMaxChatLength characters. Empty if nothing is left to say.
 std::string CleanChat(std::string_view typed);
+// The same, with any length limit.
+std::string CleanText(std::string_view typed, std::size_t maxCodepoints);
 
 // Ticks off "chat" objectives (say something in the chat box). True if any changed.
 bool CreditChat(Character& c);

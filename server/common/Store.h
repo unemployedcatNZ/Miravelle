@@ -6,6 +6,7 @@
 
 #include "miravelle/shared/game/Accounts.h"
 #include "miravelle/shared/game/Game.h"
+#include "miravelle/shared/net/Protocol.h"
 
 #include <glm/glm.hpp>
 
@@ -59,10 +60,19 @@ struct SavedCharacter {
 std::optional<SavedCharacter> RedeemTicket(Database& db, const std::string& ticket);
 std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t characterId);
 bool SaveCharacter(Database& db, const SavedCharacter& saved);
-// Makes a character a Mod, an Admin, or a player again. False if there's no character by that name.
 // Keeps a line of chat in the database (characterId 0 for a guest).
 bool LogChat(Database& db, std::int64_t characterId, const std::string& name, int channel, const std::string& message);
 
+// Stores a report about another character (reporterId 0 for a guest).
+enum class ReportResult { Filed, NoSuchCharacter, Yourself, Failed };
+ReportResult FileReport(Database& db, std::int64_t reporterId, const std::string& reporterName, const std::string& reportedName,
+    game::ReportCategory category, const std::string& description);
+// The newest reports, open ones first.
+std::vector<net::ReportEntry> ListReports(Database& db, std::size_t limit);
+// A Mod or Admin changing a report. False if there's no such report.
+bool UpdateReport(Database& db, std::int64_t id, game::ReportStatus status, const std::string& note, const std::string& staffName);
+
+// Makes a character a Mod, an Admin, or a player again. False if there's no character by that name.
 bool SetRole(Database& db, const std::string& characterName, game::Role role);
 
 } // namespace mv::store

@@ -54,6 +54,14 @@ mv::ClientOptions ParseOptions(int argc, char* argv[])
             i += 2;
         } else if (arg == "--say" && i + 1 < argc) {
             options.say = argv[++i];
+        } else if (arg == "--talk-to" && i + 1 < argc) {
+            options.talkTo = argv[++i];
+        } else if (arg == "--ask" && i + 1 < argc) {
+            options.ask = argv[++i];
+        } else if (arg == "--report") {
+            options.openReport = true;
+        } else if (arg == "--staff") {
+            options.openStaff = true;
         } else if (arg == "--select" && i + 1 < argc) {
             options.selectNpc = argv[++i];
         } else if (arg == "--fight") {

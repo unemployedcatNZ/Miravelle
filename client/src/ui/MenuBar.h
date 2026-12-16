@@ -15,7 +15,7 @@ namespace mv {
 // (the Quest Log for now). A button can be highlighted to draw a new player's eye to it.
 class MenuBar {
 public:
-    enum class Icon { QuestLog, Settings, Skills, Bag, Character };
+    enum class Icon { QuestLog, Settings, Skills, Bag, Character, Report, Staff };
 
     struct Button {
         std::string id;
@@ -29,6 +29,9 @@ public:
     explicit MenuBar(const std::string& assetsDirectory);
 
     void Add(Button button) { m_buttons.push_back(std::move(button)); }
+    // Puts a button just before another (at the end if there's no such button). Nothing if it's already there.
+    void Insert(Button button, const std::string& beforeId);
+    void Remove(const std::string& id);
     Button* Find(const std::string& id);
 
     // The id of the button under the pixel, or empty.

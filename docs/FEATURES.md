@@ -166,7 +166,7 @@ Dying sends you back to the start with full health; health comes back slowly out
 | Quest markers over NPCs and on the minimap | ✅ Done | — | `!` to pick up, `?` to hand in. |
 | Multi-step objectives | ✅ Done | — | |
 | Quests defined as data | ✅ Done | — | One JSON file per quest (steps, dialogue, requirements, actions and rewards) plus NPC everyday lines, checked strictly on load and reloaded on save during development. See [QUESTS.md](QUESTS.md). |
-| Tutorial questline on Velthymyr | 🟡 Partial | P0 | Eight quests so far (Report for Duty, A Strong Back, Logs for Carla, Helping Chum, Supper for the Garrison, Meeting Father Joshua, Speak Up, The Village Chapel), with placeholder dialogue. Needs the full tutorial and the one-way exit to the mainland. |
+| Tutorial questline on Velthymyr | 🟡 Partial | P0 | Nine quests so far (Report for Duty, A Strong Back, Logs for Carla, Helping Chum, Supper for the Garrison, Meeting Father Joshua, Speak Up, The Village Chapel, Keeping the Peace), with placeholder dialogue. Needs the full tutorial and the one-way exit to the mainland. |
 | Mainland quests | ⬜ Not started | P0 | Enough content for players to level through. |
 | Item rewards from quests | ✅ Done | — | Quest files can give items on accepting (`onAccept`) and on completion (`rewards.items`). |
 | Final dialogue and lore | ⬜ Not started | P1 | All current lines are placeholders. |
@@ -295,7 +295,7 @@ The release build preset already exists. The pipeline still needs automated buil
 | Scheduled maintenance and graceful shutdown | ⬜ Not started | P0 |
 | Load testing (how many players a world holds) | ⬜ Not started | P0 |
 | Several worlds or a queue when full | ⬜ Not started | P1 |
-| Admin and game-master tools (teleport, give items, ban, inspect) | 🟡 Partial (Mod and Admin positions, shown beside names; set with `MiravelleLogin --set-role`. No powers yet) | P0 |
+| Admin and game-master tools (teleport, give items, ban, inspect) | 🟡 Partial (Mod and Admin positions, shown beside names; set with `MiravelleLogin --set-role`. They get a Reports window to set each report's status (Open, In review, Resolved, Dismissed) and keep a note. No other powers yet) | P0 |
 
 The developer command-line options such as `--quest` and `--item` are a start, but they're client-side and not for live use.
 
@@ -307,7 +307,7 @@ The developer command-line options such as `--quest` and `--item` are a start, b
 | Encrypted connections | ✅ Done (every connection; clients remember each server's key) | — |
 | Rate limiting and protection against floods | ⬜ Not started | P0 |
 | Speed, teleport and bot detection | ⬜ Not started | P1 |
-| Reporting players | ⬜ Not started | P1 |
+| Reporting players | 🟡 Partial (opens with the quest Keeping the Peace: the red ! menu button sends a report with the player's name, a category and what happened, stored in `reports` with its time and status. Mods and Admins see and handle them in the staff Reports window. Reporting someone straight from their name or a chat line to come) | P1 |
 | Bans and account suspensions | ⬜ Not started | P0 |
 
 ### 9.4 Legal and business

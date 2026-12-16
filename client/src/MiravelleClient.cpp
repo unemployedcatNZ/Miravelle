@@ -123,6 +123,8 @@ void MiravelleClient::OnStart()
     m_bannerTitleFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontDisplay, 36.0f);
     m_floaterFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontSemiBold, 26.0f);
     m_journal = std::make_unique<QuestJournal>(AssetsDirectory());
+    m_reportWindow = std::make_unique<ReportWindow>(AssetsDirectory());
+    m_staffWindow = std::make_unique<StaffReportsWindow>(AssetsDirectory());
     m_keyFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontSemiBold, 15.0f);
     m_hintTitleFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontDisplay, 26.0f);
     m_hintFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontRegular, 18.0f);
@@ -213,6 +215,24 @@ void MiravelleClient::OnStart()
     if (m_options.talk && !m_npcs.empty()) {
         TalkTo(0);
     }
+    for (int i = 0; i < static_cast<int>(m_npcs.size()); ++i) {
+        if (m_npcs[static_cast<std::size_t>(i)].id == m_options.talkTo) TalkTo(i);
+    }
+    if (!m_options.ask.empty() && m_dialogue->Ask(m_options.ask)) m_dialogue->Advance(); // shown whole
+    if (m_options.openStaff && m_options.offline) {
+        m_characterRole = game::Role::Admin; // to look at the window; the server never takes the client's word for it
+        m_offlineReports = {
+            {3, "Bram", "Grimsby", game::ReportCategory::Spam, game::ReportStatus::Open,
+                "Kept shouting about a website selling gold in chat by the pig pen, over and over for about ten minutes.", "", "", "2026-12-17 14:05", ""},
+            {2, "Alice", "Toadface", game::ReportCategory::OffensiveName, game::ReportStatus::InReview,
+                "Their name is meant to insult another player.", "Asked them to choose a new name.", "Charlie", "2026-12-16 19:40", "2026-12-16 20:02"},
+            {1, "Tester", "Speedy", game::ReportCategory::Cheating, game::ReportStatus::Resolved,
+                "Running much faster than anyone else, straight through the fence on the hill path.", "Speed hack confirmed in the server log.", "Charlie",
+                "2026-12-15 09:12", "2026-12-15 10:30"},
+        };
+    }
+    if (m_options.openReport) ToggleReportWindow();
+    if (m_options.openStaff) ToggleStaffReports();
     if (m_options.cameraPosition) {
         m_mode = CameraMode::Fly;
         m_flyCamera = FlyCamera(*m_options.cameraPosition, 90.0f, 0.0f);
@@ -433,7 +453,7 @@ void MiravelleClient::StartConversation(int npc)
     if (glm::length(toNpc) > 0.01f) {
         m_playerYaw = std::atan2(toNpc.x, toNpc.y);
     }
-    m_dialogue->Open(n.name, game::DialogueFor(m_character, n.id));
+    m_dialogue->Open(n.name, game::DialogueFor(m_character, n.id), game::QuestionsFor(m_character, n.id));
     MV_INFO("Talking to {}", n.name);
 }
 
@@ -763,11 +783,12 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
     if (!m_hudFont) {
         return;
     }
-    const int hovered = (GetWindow().IsMouseCaptured() || m_dialogue->Contains(CursorPixels()) || m_menuBar->Contains(CursorPixels()) || m_journal->Contains(CursorPixels()) || m_settingsWindow->Contains(CursorPixels()) ||
+    const bool modal = m_reportWindow->IsOpen() || m_staffWindow->IsOpen();
+    const int hovered = (modal || GetWindow().IsMouseCaptured() || m_dialogue->Contains(CursorPixels()) || m_menuBar->Contains(CursorPixels()) || m_journal->Contains(CursorPixels()) || m_settingsWindow->Contains(CursorPixels()) ||
                           m_bagWindow->Contains(CursorPixels()) || m_skillsWindow->Contains(CursorPixels()))
         ? -1
         : PickNpc(CursorPixels());
-    const bool overUi = GetWindow().IsMouseCaptured() || m_dialogue->Contains(CursorPixels()) || m_menuBar->Contains(CursorPixels()) ||
+    const bool overUi = modal || GetWindow().IsMouseCaptured() || m_dialogue->Contains(CursorPixels()) || m_menuBar->Contains(CursorPixels()) ||
                         m_journal->Contains(CursorPixels()) || m_settingsWindow->Contains(CursorPixels()) || m_bagWindow->Contains(CursorPixels()) ||
                         m_skillsWindow->Contains(CursorPixels());
     const int hoveredTree = hovered < 0 && !overUi ? PickTree(CursorPixels()) : -1;
@@ -970,6 +991,24 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
     if (m_worldMap->IsOpen() && m_worldMap->HandleEvent(event, window.PixelScale())) {
         return;
     }
+    // The report windows sit over everything: they take the keyboard and mouse (the menu bar still works).
+    if (m_reportWindow->IsOpen() || m_staffWindow->IsOpen()) {
+        const bool onMenu = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && m_menuBar->Contains(CursorPixels());
+        if (!onMenu) {
+            if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT) {
+                m_reportWindow->HandleClick(CursorPixels());
+                m_staffWindow->HandleClick(CursorPixels());
+            } else if (event.type == SDL_EVENT_MOUSE_WHEEL) {
+                m_staffWindow->HandleWheel(CursorPixels(), event.wheel.y);
+            } else if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP || event.type == SDL_EVENT_TEXT_INPUT) {
+                m_reportWindow->HandleEvent(event);
+                m_staffWindow->HandleEvent(event);
+            } else if (event.type != SDL_EVENT_MOUSE_BUTTON_UP && event.type != SDL_EVENT_WINDOW_FOCUS_LOST) {
+                return;
+            }
+            if (event.type != SDL_EVENT_MOUSE_BUTTON_UP && event.type != SDL_EVENT_WINDOW_FOCUS_LOST) return;
+        }
+    }
     // While typing in the chat box, the keyboard is all its own; Enter (once Speak Up opens chat) starts typing.
     if (m_chat->IsTyping()) {
         if (m_chat->HandleEvent(event)) return;
@@ -984,7 +1023,13 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
     if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT && !m_worldMap->IsOpen() &&
         m_menuBar->Contains(CursorPixels())) {
         const std::string button = m_menuBar->ButtonAt(CursorPixels());
-        if (button == "quests") {
+        if (button != "report") m_reportWindow->Close();
+        if (button != "staff") m_staffWindow->Close();
+        if (button == "report") {
+            ToggleReportWindow();
+        } else if (button == "staff") {
+            ToggleStaffReports();
+        } else if (button == "quests") {
             ToggleQuestJournal();
         } else if (button == "bag") {
             ToggleBag();
@@ -1040,7 +1085,7 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             const glm::vec2 pixel = CursorPixels();
             // Clicks on the dialogue box move the conversation on.
             if (m_dialogue->Contains(pixel)) {
-                m_dialogue->Advance();
+                if (!m_dialogue->AskAt(pixel)) m_dialogue->Advance();
                 break;
             }
             if (m_minimap->HitsNorthMarker(pixel, window.PixelWidth(), window.PixelHeight())) {
@@ -1180,6 +1225,99 @@ void MiravelleClient::UpdateChat()
     game::CreditChat(m_character);
 }
 
+void MiravelleClient::ToggleReportWindow()
+{
+    if (MenuBar::Button* b = m_menuBar->Find("report")) b->highlighted = false;
+    if (m_reportWindow->IsOpen()) {
+        m_reportWindow->Close();
+        return;
+    }
+    if (!game::CanReport(m_character)) return;
+    m_staffWindow->Close();
+    m_journal->Close();
+    m_settingsWindow->Close();
+    if (m_worldMap->IsOpen()) m_worldMap->Close();
+    if (m_chat->IsTyping()) m_chat->Close();
+    GetWindow().SetMouseCaptured(false);
+    m_holdingMove = false;
+    m_reportWindow->Open();
+    // Opening it is what Keeping the Peace asks for.
+    if (PlayingOffline()) {
+        game::CreditOpenReports(m_character);
+    } else {
+        m_net.OpenedReports();
+    }
+    MV_DEBUG("Report window opened");
+}
+
+void MiravelleClient::ToggleStaffReports()
+{
+    if (m_staffWindow->IsOpen()) {
+        m_staffWindow->Close();
+        return;
+    }
+    if (m_characterRole == game::Role::Player) return;
+    m_reportWindow->Close();
+    m_journal->Close();
+    m_settingsWindow->Close();
+    if (m_worldMap->IsOpen()) m_worldMap->Close();
+    if (m_chat->IsTyping()) m_chat->Close();
+    GetWindow().SetMouseCaptured(false);
+    m_holdingMove = false;
+    m_staffWindow->Open();
+    MV_DEBUG("Staff reports opened");
+}
+
+void MiravelleClient::UpdateReports()
+{
+    // The red ! appears with Keeping the Peace (glowing while the quest wants it opened); the staff button for Mods and Admins.
+    if (game::CanReport(m_character) && !m_menuBar->Find("report")) {
+        MenuBar::Button report{"report", "Report a Player", "", MenuBar::Icon::Report};
+        report.highlighted = m_character.quests.Stage(game::kReportQuest) == QuestStage::Active;
+        m_menuBar->Insert(report, "settings");
+    } else if (!game::CanReport(m_character) && m_menuBar->Find("report")) {
+        m_menuBar->Remove("report"); // the quest was abandoned
+        m_reportWindow->Close();
+    }
+    const bool staff = m_characterRole != game::Role::Player;
+    if (staff && !m_menuBar->Find("staff")) {
+        m_menuBar->Insert({"staff", "Reports (staff)", "", MenuBar::Icon::Staff}, "settings");
+    } else if (!staff && m_menuBar->Find("staff")) {
+        m_menuBar->Remove("staff");
+        m_staffWindow->Close();
+    }
+
+    if (std::optional<net::SubmitReport> report = m_reportWindow->TakeSubmitted()) {
+        if (PlayingOffline()) {
+            m_chat->AddLine("", "Reports go to the staff through the server, and you're playing offline.", ChatBox::Kind::Error, m_time);
+        } else {
+            m_net.SubmitReport(*report); // the server says how it went in the chat box
+        }
+    }
+    if (m_staffWindow->TakeRefresh()) {
+        if (PlayingOffline()) {
+            m_staffWindow->SetReports(m_offlineReports);
+        } else {
+            m_net.RequestReports();
+        }
+    }
+    if (std::optional<net::UpdateReport> update = m_staffWindow->TakeUpdate()) {
+        if (PlayingOffline()) {
+            for (net::ReportEntry& e : m_offlineReports) {
+                if (e.id != update->id) continue;
+                e.status = update->status;
+                e.note = update->note;
+                e.handledBy = m_characterName.empty() ? "Traveller" : m_characterName;
+                e.updated = "just now";
+            }
+            m_staffWindow->SetReports(m_offlineReports);
+            m_chat->AddLine("", "Report #" + std::to_string(update->id) + " saved.", ChatBox::Kind::System, m_time);
+        } else {
+            m_net.UpdateReport(*update); // the server saves it and sends the list again
+        }
+    }
+}
+
 void MiravelleClient::ReloadContentIfChanged()
 {
     // Edited quest files show up straight away (the words; on a server, progress still comes from it).
@@ -1230,6 +1368,7 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
     m_worldMap->Update(deltaSeconds, {m_player.position.x, m_player.position.z});
     UpdateWaypoint();
     UpdateChat();
+    UpdateReports();
     if (const std::optional<std::string> quest = m_journal->TakeAbandoned()) {
         if (PlayingOffline()) {
             game::Events events;
@@ -1239,7 +1378,7 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
             m_net.AbandonQuest(*quest); // the server answers with what happened
         }
     }
-    GetWindow().SetTextInput(m_worldMap->WantsTextInput() || m_chat->IsTyping());
+    GetWindow().SetTextInput(m_worldMap->WantsTextInput() || m_chat->IsTyping() || m_reportWindow->IsOpen() || m_staffWindow->IsOpen());
 
     UpdateFireLights(*m_scene, m_time);
     UpdateTitle(deltaSeconds);
@@ -1468,6 +1607,8 @@ void MiravelleClient::OnRender()
         RenderDialoguePortrait();
         m_dialogue->Draw(*m_canvas, view.width, view.height, CursorPixels(),
             m_dialogue->IsOpen() && m_talkingTo >= 0 ? m_dialoguePortrait.Texture() : 0u);
+        m_reportWindow->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_time);
+        m_staffWindow->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_time);
     }
     // --shot: the finished frame, read straight back, then quit.
     if (!m_options.shotPath.empty() && m_time >= m_options.shotSeconds) {

@@ -148,6 +148,36 @@ MV_TEST("A server for real players turns guests away")
     MV_CHECK(Last<net::Reject>(received, net::MessageType::Reject)->reason == net::RejectReason::LoginRequired);
 }
 
+MV_TEST("Reports are kept in the database, and staff can change them")
+{
+    const auto connection = TestDatabase();
+    if (!connection) return;
+    Database db(*connection);
+    MV_CHECK(ResetDatabase(db));
+    const auto account = store::CreateAccount(db, "reporter@example.com", "a good password");
+    const auto bram = store::CreateCharacter(db, account.accountId, "Bram", {});
+    const auto other = store::CreateAccount(db, "reported@example.com", "a good password");
+    MV_CHECK(store::CreateCharacter(db, other.accountId, "Grimsby", {}).characterId != 0);
+
+    using R = store::ReportResult;
+    MV_CHECK(store::FileReport(db, bram.characterId, "Bram", "grimsby", game::ReportCategory::Spam, "Selling gold.") == R::Filed);
+    MV_CHECK(store::FileReport(db, bram.characterId, "Bram", "Nobody", game::ReportCategory::Other, "Who?") == R::NoSuchCharacter);
+    MV_CHECK(store::FileReport(db, bram.characterId, "Bram", "bram", game::ReportCategory::Other, "Me.") == R::Yourself);
+    MV_CHECK(store::FileReport(db, 0, "Guest", "Grimsby", game::ReportCategory::Harassment, "Rude.") == R::Filed); // a guest
+
+    auto reports = store::ListReports(db, 10);
+    MV_CHECK(reports.size() == 2 && reports[0].reported == "Grimsby" && reports[0].status == game::ReportStatus::Open);
+    MV_CHECK(!reports[0].created.empty() && reports[0].updated.empty() && reports[0].handledBy.empty());
+    const std::int64_t id = reports[1].id;
+
+    MV_CHECK(store::UpdateReport(db, id, game::ReportStatus::Resolved, "Warned them.", "Charlie"));
+    MV_CHECK(!store::UpdateReport(db, 999, game::ReportStatus::Resolved, "", "Charlie"));
+    reports = store::ListReports(db, 10);
+    // Open ones come first, so the resolved one is now last.
+    MV_CHECK(reports.size() == 2 && reports[1].id == id && reports[1].status == game::ReportStatus::Resolved);
+    MV_CHECK(reports[1].note == "Warned them." && reports[1].handledBy == "Charlie" && !reports[1].updated.empty());
+}
+
 MV_TEST("Accounts and characters are kept in the database")
 {
     const auto connection = TestDatabase();
