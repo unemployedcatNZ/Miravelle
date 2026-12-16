@@ -24,6 +24,7 @@ public:
         Icon icon;
         bool highlighted = false; // glows and shows a "!" until it's next used
         bool active = false;      // its window is open
+        int count = 0;            // a red number on the corner (e.g. open reports); 0 shows none
     };
 
     explicit MenuBar(const std::string& assetsDirectory);

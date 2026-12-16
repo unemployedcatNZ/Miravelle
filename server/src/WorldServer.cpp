@@ -583,7 +583,13 @@ void WorldServer::HandleReports(Player& player, net::MessageType type, const std
                 const auto it = m_players.find(id);
                 if (it == m_players.end() || it->second.peer == 0) return;
                 switch (result) {
-                case store::ReportResult::Filed: Tell(it->second, "Thank you. Your report about " + reported + " has been sent to the staff."); break;
+                case store::ReportResult::Filed:
+                    Tell(it->second, "Thank you. Your report about " + reported + " has been sent to the staff.");
+                    // Staff in the world see it straight away.
+                    for (const auto& [staffId, staff] : m_players) {
+                        if (staff.peer != 0 && staff.role != game::Role::Player) SendReports(staffId);
+                    }
+                    break;
                 case store::ReportResult::NoSuchCharacter: Tell(it->second, "There's no one called " + reported + "."); it->second.lastReportAt = -1000.0; break;
                 case store::ReportResult::Yourself: Tell(it->second, "You can't report yourself."); it->second.lastReportAt = -1000.0; break;
                 case store::ReportResult::Failed: Tell(it->second, "Your report couldn't be sent. Please try again later."); it->second.lastReportAt = -1000.0; break;

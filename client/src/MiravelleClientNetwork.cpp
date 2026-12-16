@@ -75,6 +75,7 @@ void MiravelleClient::ShowAccountScreens(std::string message, bool problem)
     m_journal->Close();
     m_reportWindow->Close();
     m_staffWindow->Close();
+    m_reportsFetched = false;
     m_bagWindow->Close();
     m_skillsWindow->Close();
     m_characterWindow->Close();

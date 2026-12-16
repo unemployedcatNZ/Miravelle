@@ -317,6 +317,7 @@ private:
     std::unique_ptr<ReportWindow> m_reportWindow;
     std::unique_ptr<StaffReportsWindow> m_staffWindow;
     std::vector<net::ReportEntry> m_offlineReports; // --staff offline: made-up reports to look at
+    bool m_reportsFetched = false; // staff: asked the server for the reports since joining (for the badge)
     std::unique_ptr<Font> m_keyFont, m_hintTitleFont, m_hintFont;
     std::unique_ptr<MenuBar> m_menuBar;
     std::unique_ptr<SettingsWindow> m_settingsWindow;

@@ -1287,6 +1287,21 @@ void MiravelleClient::UpdateReports()
         m_staffWindow->Close();
     }
 
+    // Staff see how many reports are open on the button, so fetch them once in the world (the server sends
+    // the list again whenever a new report comes in).
+    if (staff && !m_reportsFetched && (PlayingOffline() || m_net.Joined())) {
+        m_reportsFetched = true;
+        if (PlayingOffline()) {
+            m_staffWindow->SetReports(m_offlineReports);
+        } else {
+            m_net.RequestReports();
+        }
+    }
+    if (MenuBar::Button* b = m_menuBar->Find("staff")) {
+        b->count = m_staffWindow->OpenCount();
+        b->active = m_staffWindow->IsOpen();
+    }
+
     if (std::optional<net::SubmitReport> report = m_reportWindow->TakeSubmitted()) {
         if (PlayingOffline()) {
             m_chat->AddLine("", "Reports go to the staff through the server, and you're playing offline.", ChatBox::Kind::Error, m_time);

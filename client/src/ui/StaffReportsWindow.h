@@ -24,6 +24,8 @@ public:
     void Open();
     void Close() { m_open = false; }
     bool IsOpen() const { return m_open; }
+    // How many reports are still open, in the newest list (for the menu button's badge).
+    int OpenCount() const;
 
     // The newest list from the server. Keeps the chosen report chosen (and an unsaved note as it is).
     void SetReports(std::vector<net::ReportEntry> reports);

@@ -58,6 +58,11 @@ void StaffReportsWindow::Open()
     m_scroll = 0.0f;
 }
 
+int StaffReportsWindow::OpenCount() const
+{
+    return static_cast<int>(std::count_if(m_reports.begin(), m_reports.end(), [](const net::ReportEntry& e) { return e.status == game::ReportStatus::Open; }));
+}
+
 bool StaffReportsWindow::TakeRefresh()
 {
     const bool r = m_refresh;
@@ -226,18 +231,32 @@ void StaffReportsWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight,
     m_refreshButton = {{m_close.min.x - 10.0f * s - rw, titleMid - 16.0f * s}, {m_close.min.x - 10.0f * s, titleMid + 16.0f * s}};
     Button(canvas, *m_buttonFont, m_refreshButton.min, m_refreshButton.max, "Refresh", mouse, ButtonStyle::Secondary, s);
 
-    // Left: filter tabs over the list.
+    // Left: filter tabs over the list, each with how many it holds.
+    int counts[4] = {0, 0, 0, static_cast<int>(m_reports.size())};
+    for (const net::ReportEntry& r : m_reports) {
+        if (r.status == game::ReportStatus::Open) ++counts[0];
+        else if (r.status == game::ReportStatus::InReview) ++counts[1];
+        else ++counts[2];
+    }
     const float top = m_min.y + pad + m_titleFont->LineHeight() + 24.0f * s;
     const float listW = std::min(400.0f * s, width * 0.42f);
     const float listLeft = m_min.x + pad, listRight = listLeft + listW;
     m_filterTabs.clear();
     float x = listLeft;
     for (int i = 0; i < 4; ++i) {
-        const float tw = m_buttonFont->Measure(FilterName(i)) + 24.0f * s;
+        const std::string number = std::to_string(counts[i]);
+        const float nw = std::max(20.0f * s, m_labelFont->Measure(number) + 12.0f * s);
+        const float tw = m_buttonFont->Measure(FilterName(i)) + nw + 30.0f * s;
         const Hit tab{{x, top}, {x + tw, top + 30.0f * s}};
         const bool on = static_cast<int>(m_filter) == i, hover = Inside(mouse, tab.min, tab.max);
         canvas.Rect(tab.min, tab.max, on ? kAccentSoft : (hover ? kCardHover : glm::vec4(0.0f)), 15.0f * s);
-        TextCentred(canvas, *m_buttonFont, (tab.min + tab.max) * 0.5f, FilterName(i), on ? kAccent : kTextDim);
+        const float mid = (tab.min.y + tab.max.y) * 0.5f;
+        const float lw = TextMid(canvas, *m_buttonFont, tab.min.x + 12.0f * s, mid, FilterName(i), on ? kAccent : kTextDim);
+        // The count in a small pill: red for open ones waiting, otherwise quiet.
+        const glm::vec2 pMin(tab.min.x + 12.0f * s + lw + 6.0f * s, mid - 9.0f * s), pMax(pMin.x + nw, mid + 9.0f * s);
+        const bool urgent = i == 0 && counts[0] > 0;
+        canvas.Rect(pMin, pMax, urgent ? kDanger : (on ? WithAlpha(kAccent, 0.25f) : kTrack), 9.0f * s);
+        TextCentred(canvas, *m_labelFont, (pMin + pMax) * 0.5f, number, urgent ? glm::vec4(1.0f) : (on ? kAccent : kTextDim));
         m_filterTabs.push_back(tab);
         x += tw + 4.0f * s;
     }

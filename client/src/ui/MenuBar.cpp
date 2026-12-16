@@ -205,6 +205,15 @@ void MenuBar::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 
         }
         DrawIcon(canvas, b.icon, (min + max) * 0.5f, kButtonSize, lit);
 
+        // A red count on the corner (open reports and the like).
+        if (b.count > 0 && !b.highlighted) {
+            const std::string text = b.count > 99 ? "99+" : std::to_string(b.count);
+            const float r = 9.0f;
+            const float half = std::max(r, m_badgeFont->Measure(text) * 0.5f + 5.0f);
+            const glm::vec2 bc(max.x - 5.0f, min.y + 5.0f);
+            canvas.Rect(bc - glm::vec2(half, r), bc + glm::vec2(half, r), kDanger, r, 2.0f, kPanelSolid);
+            TextCentred(canvas, *m_badgeFont, bc + glm::vec2(0.0f, 0.5f), text, glm::vec4(1.0f));
+        }
         // A small bobbing "!" dot on the corner of a highlighted button.
         if (b.highlighted) {
             const float bob = std::sin(time * 4.0f) * 2.0f;
