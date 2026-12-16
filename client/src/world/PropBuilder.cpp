@@ -663,7 +663,7 @@ void PropBuilder::PigPen(glm::vec2 c, glm::vec2 half)
     }
 }
 
-void PropBuilder::Fence(const glm::vec3& a, const glm::vec3& b, float broken)
+void PropBuilder::Fence(const glm::vec3& a, const glm::vec3& b, float broken, float height)
 {
     const glm::vec3 d = b - a;
     const float len = glm::length(glm::vec2(d.x, d.z));
@@ -682,14 +682,15 @@ void PropBuilder::Fence(const glm::vec3& a, const glm::vec3& b, float broken)
         const glm::vec3 p = ground(static_cast<float>(i) / static_cast<float>(n));
         const bool post = !Chance(broken * 0.5f);
         if (post) {
-            Beam(p - glm::vec3(0, 0.3f, 0), p + glm::vec3(R(-0.08f, 0.08f), 1.15f, R(-0.08f, 0.08f)), 0.13f, WoodColor(R(0.0f, 0.4f)));
+            Beam(p - glm::vec3(0, 0.3f, 0), p + glm::vec3(R(-0.08f, 0.08f), 1.15f * height, R(-0.08f, 0.08f)), 0.13f, WoodColor(R(0.0f, 0.4f)));
         }
         if (i > 0 && post && prevPost && !Chance(broken)) {
-            for (float h : {0.5f, 0.95f}) {
+            const bool tall = height > 1.2f;
+            for (float h : tall ? std::initializer_list<float>{0.35f * height, 0.72f * height, 1.08f * height} : std::initializer_list<float>{0.5f, 0.95f}) {
                 Beam(prev + glm::vec3(0, h, 0), p + glm::vec3(0, h + R(-0.05f, 0.05f), 0), 0.07f, WoodColor(R(0.0f, 0.3f)));
             }
             const glm::vec3 mid = (prev + p) * 0.5f;
-            m_collision.AddBox(mid + glm::vec3(0, 0.55f, 0), glm::vec3(glm::length(glm::vec2(p.x - prev.x, p.z - prev.z)), 1.2f, 0.2f), yaw);
+            m_collision.AddBox(mid + glm::vec3(0, 0.6f * height, 0), glm::vec3(glm::length(glm::vec2(p.x - prev.x, p.z - prev.z)), 1.2f * height + 0.2f, 0.2f), yaw);
         } else if (i > 0 && Chance(0.5f)) {
             // A fallen rail lying in the grass.
             Beam(prev + glm::vec3(0, 0.05f, 0), p + glm::vec3(R(-0.5f, 0.5f), 0.05f, R(-0.5f, 0.5f)), 0.07f, WoodColor(0.2f));

@@ -592,7 +592,7 @@ void BuildHill(PropBuilder& b)
         const glm::vec2 p = pathPoint(t, dir);
         const glm::vec2 side(-dir.y, dir.x);
         const float s = t < 0.5f ? 1.0f : -1.0f;
-        const glm::vec2 q = p + side * s * 2.9f;
+        const glm::vec2 q = p + side * s * 2.75f;
         b.Lantern({q.x, Ground(q.x, q.y), q.y}, 2.3f, true);
     }
     {
@@ -610,7 +610,7 @@ void BuildHill(PropBuilder& b)
         // A bench at the first bend, facing back down over the village.
         glm::vec2 dir;
         const glm::vec2 p = pathPoint(0.22f, dir);
-        const glm::vec2 q = p + glm::vec2(-dir.y, dir.x) * 3.0f;
+        const glm::vec2 q = p + glm::vec2(-dir.y, dir.x) * 2.65f;
         const float y = Ground(q.x, q.y);
         const float yaw = std::atan2(-dir.y, dir.x);
         b.Mesh().AddBox({q.x, y + 0.45f, q.y}, {1.8f, 0.1f, 0.5f}, b.WoodColor(), yaw);
@@ -622,7 +622,7 @@ void BuildHill(PropBuilder& b)
         // A wayside shrine at the turn: a little roofed niche with a statue, candles and offered flowers.
         glm::vec2 dir;
         const glm::vec2 p = pathPoint(0.47f, dir);
-        const glm::vec2 q = p + glm::vec2(-dir.y, dir.x) * -3.4f;
+        const glm::vec2 q = p + glm::vec2(-dir.y, dir.x) * -4.6f;
         const float y = Ground(q.x, q.y);
         const float yaw = std::atan2(-dir.y, dir.x);
         const glm::vec4 stone = b.PaleStone();
@@ -640,9 +640,10 @@ void BuildHill(PropBuilder& b)
     }
 
     // Fences either side of the path, from just above the pen to the monastery's gate, so the way up stays the way up.
-    // They stand outside the lanterns, the bench and the shrine, which all keep to the path's side of them.
+    // The lanterns and the bench stand inside them; the shrine looks in over the fence from just outside.
     {
-        constexpr float kFenceOffset = 4.6f;
+        constexpr float kFenceOffset = 3.3f; // close by the path's edge, where the ground is still level with it
+        constexpr float kFenceHeight = 1.45f;
         for (float s : {-1.0f, 1.0f}) {
             glm::vec3 prev{};
             bool have = false;
@@ -653,7 +654,7 @@ void BuildHill(PropBuilder& b)
                 if (glm::length(q - kHillCenter) < 22.0f) break; // close to the top: the last length is joined to the wall below
                 const glm::vec3 here(q.x, Ground(q.x, q.y), q.y);
                 if (have && glm::distance(glm::vec2(prev.x, prev.z), q) > 1.6f) {
-                    b.Fence(prev, here, 0.0f);
+                    b.Fence(prev, here, 0.0f, kFenceHeight);
                     prev = here;
                 } else if (!have) {
                     prev = here;
@@ -668,7 +669,7 @@ void BuildHill(PropBuilder& b)
                 // In a few lengths, so each follows the ground.
                 const glm::vec2 m = glm::mix(here, w, static_cast<float>(k) / 3.0f);
                 const glm::vec3 next(m.x, Ground(m.x, m.y), m.y);
-                b.Fence(prev, next, 0.0f);
+                b.Fence(prev, next, 0.0f, kFenceHeight);
                 prev = next;
             }
         }

@@ -89,7 +89,7 @@ public:
     void House(const glm::vec3& groundCenter, float yaw, float width, float depth, HouseState state);
     void Chapel(const glm::vec3& groundCenter, float yaw);
     // A fence from a to b. `broken` is the chance each section is missing.
-    void Fence(const glm::vec3& a, const glm::vec3& b, float broken);
+    void Fence(const glm::vec3& a, const glm::vec3& b, float broken, float height = 1.0f); // height scales posts and rails; tall fences get a third rail
     void Haystack(const glm::vec3& base);
     void Woodpile(const glm::vec3& base, float yaw);
     void MarketStall(const glm::vec3& base, float yaw, bool collapsed);
