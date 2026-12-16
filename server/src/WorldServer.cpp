@@ -229,7 +229,8 @@ void WorldServer::HandleEvent(const net::NetEvent& event)
                                  *type == net::MessageType::StopChop || *type == net::MessageType::DevSetup ||
                                  *type == net::MessageType::EquipItem || *type == net::MessageType::UnequipItem ||
                                  *type == net::MessageType::UseGate || *type == net::MessageType::Attack ||
-                                 *type == net::MessageType::StopAttack || *type == net::MessageType::ChatSay)) {
+                                 *type == net::MessageType::StopAttack || *type == net::MessageType::ChatSay ||
+                                 *type == net::MessageType::AbandonQuest)) {
             HandleGameplay(*player, *type, event.data);
         } else if (*type == net::MessageType::Goodbye && player) {
             const std::uint32_t id = player->id;
@@ -452,6 +453,13 @@ void WorldServer::HandleGameplay(Player& player, net::MessageType type, const st
     case net::MessageType::StopAttack:
         game::CreatureWorld::StopAttack(player.fighter);
         return;
+    case net::MessageType::AbandonQuest: {
+        net::AbandonQuest m;
+        if (!net::Decode(data, m)) return;
+        if (!game::AbandonQuest(player.character, m.quest, events)) return;
+        MV_INFO("{} abandoned the quest '{}'", player.name, m.quest);
+        break;
+    }
     case net::MessageType::ChatSay: {
         net::ChatSay say;
         if (net::Decode(data, say)) HandleChat(player, say);

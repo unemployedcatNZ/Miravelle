@@ -81,7 +81,7 @@ bool GetEntity(ByteReader& r, EntityState& e)
 
 std::optional<MessageType> PeekType(std::span<const std::uint8_t> data)
 {
-    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::ChatLine)) {
+    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::AbandonQuest)) {
         return std::nullopt;
     }
     return static_cast<MessageType>(data[0]);
@@ -636,6 +636,21 @@ bool Decode(std::span<const std::uint8_t> data, ChatLine& m)
     return Finish(r) && channel <= static_cast<std::uint8_t>(ChatChannel::System);
 }
 
+std::vector<std::uint8_t> Encode(const AbandonQuest& m)
+{
+    ByteWriter w = Begin(MessageType::AbandonQuest);
+    w.PutString(m.quest);
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, AbandonQuest& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::AbandonQuest, r)) return false;
+    m.quest = r.GetString(64);
+    return Finish(r);
+}
+
 std::vector<std::uint8_t> Encode(const FinishTalk& m)
 {
     ByteWriter w = Begin(MessageType::FinishTalk);
@@ -849,7 +864,7 @@ bool Decode(std::span<const std::uint8_t> data, GameEvents& m)
         e.position = r.GetVec2();
         e.warning = r.GetBool();
         e.entity = r.Get<std::uint32_t>();
-        if (e.type < game::EventType::Message || e.type > game::EventType::AttackStopped) return false;
+        if (e.type < game::EventType::Message || e.type > game::EventType::QuestAbandoned) return false;
     }
     return Finish(r);
 }

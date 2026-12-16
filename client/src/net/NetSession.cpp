@@ -237,6 +237,7 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
     case net::MessageType::Attack:
     case net::MessageType::StopAttack:
     case net::MessageType::ChatSay:
+    case net::MessageType::AbandonQuest:
     case net::MessageType::UseGate:
     case net::MessageType::Hello:
     case net::MessageType::Input:
@@ -246,6 +247,11 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
     case net::MessageType::DevSetup:
         break; // only servers receive these
     }
+}
+
+void NetSession::AbandonQuest(const std::string& quest)
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::AbandonQuest{quest}));
 }
 
 void NetSession::Say(const std::string& text)

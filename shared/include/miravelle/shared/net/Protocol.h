@@ -19,7 +19,7 @@
 
 namespace mv::net {
 
-inline constexpr std::uint32_t kProtocolVersion = 8;
+inline constexpr std::uint32_t kProtocolVersion = 9;
 inline constexpr std::uint16_t kDefaultPort = 27500;      // world server
 inline constexpr std::uint16_t kDefaultLoginPort = 27400; // login server
 inline constexpr int kTickRate = 20; // server simulation and update rate (per second)
@@ -67,6 +67,7 @@ enum class MessageType : std::uint8_t {
     Creatures,   // server -> client, the creatures near you, and your own health and target
     ChatSay,     // client -> server, something typed into the chat box
     ChatLine,    // server -> client, a line for the chat box (someone speaking, or the server telling you something)
+    AbandonQuest, // client -> server, give up a quest under way (from the Quest Log)
 };
 
 enum class RejectReason : std::uint8_t { VersionMismatch = 1, ServerFull, BadRequest, LoginRequired };
@@ -278,6 +279,12 @@ std::vector<std::uint8_t> Encode(const ChatSay& m);
 std::vector<std::uint8_t> Encode(const ChatLine& m);
 bool Decode(std::span<const std::uint8_t> data, ChatSay& m);
 bool Decode(std::span<const std::uint8_t> data, ChatLine& m);
+
+struct AbandonQuest {
+    std::string quest;
+};
+std::vector<std::uint8_t> Encode(const AbandonQuest& m);
+bool Decode(std::span<const std::uint8_t> data, AbandonQuest& m);
 
 struct FinishTalk {
     std::string npc;

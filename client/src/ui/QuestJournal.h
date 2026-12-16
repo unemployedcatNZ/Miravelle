@@ -8,6 +8,7 @@
 #include <glm/glm.hpp>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -20,7 +21,15 @@ public:
     explicit QuestJournal(const std::string& assetsDirectory);
 
     void Open(const QuestLog& quests);
-    void Close() { m_open = false; }
+    void Close()
+    {
+        m_open = false;
+        m_confirming.clear();
+    }
+    // A quest the player has just chosen to abandon (and confirmed), once.
+    std::optional<std::string> TakeAbandoned();
+    // Esc while the "are you sure?" card is up dismisses just the card. True if it did.
+    bool CancelConfirm();
     bool IsOpen() const { return m_open; }
 
     // Mouse input. Returns true if the journal used it (the click was on the journal).
@@ -53,6 +62,10 @@ private:
     glm::vec2 m_panelMin{0.0f}, m_panelMax{0.0f}, m_closeMin{0.0f}, m_closeMax{0.0f};
     glm::vec2 m_tabMin[2]{}, m_tabMax[2]{};
     std::vector<Row> m_rows;
+    glm::vec2 m_abandonMin{0.0f}, m_abandonMax{0.0f}; // the Abandon Quest button (zero size when there isn't one)
+    std::string m_confirming;                         // the quest being asked about, or empty
+    glm::vec2 m_yesMin{0.0f}, m_yesMax{0.0f}, m_noMin{0.0f}, m_noMax{0.0f};
+    std::optional<std::string> m_abandoned;
 };
 
 } // namespace mv

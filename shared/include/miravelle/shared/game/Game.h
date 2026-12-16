@@ -54,6 +54,7 @@ enum class EventType : std::uint8_t {
     PlayerHurt,      // amount = damage, text = what did it, entity = the creature
     PlayerDied,      // text = what did it, entity = the creature
     AttackStopped,   // entity: you're no longer attacking it (you walked away)
+    QuestAbandoned,  // id
 };
 
 struct Event {
@@ -108,6 +109,10 @@ std::vector<std::string> DialogueFor(const Character& c, const std::string& npc)
 std::string QuestMarkerFor(const Character& c, const std::string& npc);
 // The character has heard an NPC out: starts or finishes quests, hands over items.
 void FinishConversation(Character& c, const std::string& npc, Events& events);
+// Gives up a quest under way: it goes back to not started (to be taken up again from whoever gave it),
+// and whatever it handed over on accepting is taken back, so taking it again doesn't hand out a second.
+// False if the quest isn't under way.
+bool AbandonQuest(Character& c, const std::string& quest, Events& events);
 
 // ---- Trees ----
 

@@ -254,6 +254,8 @@ void MiravelleClient::ApplyGameEvents(const game::Events& events)
                 m_menuBar->Find("quests")->highlighted = true; // glows until the Quest Log is opened
             }
             break;
+        case game::EventType::QuestAbandoned:
+            break; // the message says so; the journal and markers follow the quest log
         case game::EventType::QuestCompleted:
             if (const Quest* quest = m_character.quests.Find(e.id)) {
                 MV_INFO("Quest '{}' complete", quest->title);

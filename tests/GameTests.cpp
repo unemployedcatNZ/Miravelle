@@ -138,6 +138,31 @@ MV_TEST("The tutorial quests play through from Kyron to Carla")
     MV_CHECK(Has(events, game::EventType::QuestCompleted, "speak_up") && c.experience.Total() == 385 && game::CanChat(c));
 }
 
+MV_TEST("Abandoning a quest resets it and hands back what it gave")
+{
+    game::Character c = game::NewCharacter();
+    game::Events events;
+    MV_CHECK(!game::AbandonQuest(c, "logs_for_carla", events)); // not taken yet
+    c.quests.SetStage("help_carla", QuestStage::Complete);
+    game::FinishConversation(c, "carla", events);
+    MV_CHECK(c.quests.Stage("logs_for_carla") == QuestStage::Active && game::HasAxe(c));
+    // Even with the axe in hand, it goes back.
+    for (int slot = 0; slot < Inventory::kSlots; ++slot) {
+        if (c.bag.Slots()[static_cast<std::size_t>(slot)].item == "stone_axe") game::Equip(c, slot, events);
+    }
+    MV_CHECK(game::HoldingAxe(c));
+    events.clear();
+    MV_CHECK(game::AbandonQuest(c, "logs_for_carla", events));
+    MV_CHECK(Has(events, game::EventType::QuestAbandoned, "logs_for_carla"));
+    MV_CHECK(c.quests.Stage("logs_for_carla") == QuestStage::NotStarted && !game::HasAxe(c));
+    MV_CHECK(game::QuestMarkerFor(c, "carla") == "!");
+    // Taking it up again gives one axe, not two.
+    game::FinishConversation(c, "carla", events);
+    MV_CHECK(c.quests.Stage("logs_for_carla") == QuestStage::Active && c.bag.Count("stone_axe") == 1);
+    // Finished quests can't be abandoned.
+    MV_CHECK(!game::AbandonQuest(c, "help_carla", events));
+}
+
 MV_TEST("Chat lines are tidied before anyone hears them")
 {
     MV_CHECK(game::CleanChat("  hello   there  ") == "hello there");

@@ -1010,7 +1010,7 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             return;
         }
         if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE) {
-            m_journal->Close();
+            if (!m_journal->CancelConfirm()) m_journal->Close(); // Esc first puts away "are you sure?"
             return;
         }
     }
@@ -1215,6 +1215,15 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
     m_worldMap->Update(deltaSeconds, {m_player.position.x, m_player.position.z});
     UpdateWaypoint();
     UpdateChat();
+    if (const std::optional<std::string> quest = m_journal->TakeAbandoned()) {
+        if (PlayingOffline()) {
+            game::Events events;
+            game::AbandonQuest(m_character, *quest, events);
+            ApplyGameEvents(events);
+        } else {
+            m_net.AbandonQuest(*quest); // the server answers with what happened
+        }
+    }
     GetWindow().SetTextInput(m_worldMap->WantsTextInput() || m_chat->IsTyping());
 
     UpdateFireLights(*m_scene, m_time);

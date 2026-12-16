@@ -78,6 +78,7 @@ public:
     void Attack(std::uint32_t creature);
     void StopAttack();
     void Say(const std::string& text);
+    void AbandonQuest(const std::string& quest);
     void Equip(int bagSlot);
     void Unequip(EquipSlot slot);
     void SendDevSetup(const game::DevSetup& setup);

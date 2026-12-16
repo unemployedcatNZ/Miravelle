@@ -260,6 +260,33 @@ bool HoldingAxe(const Character& c) { return c.gear.In(EquipSlot::MainHand) == "
 
 bool HasAxe(const Character& c) { return HoldingAxe(c) || c.bag.Has("stone_axe"); }
 
+bool AbandonQuest(Character& c, const std::string& quest, Events& events)
+{
+    const QuestDef* def = GetContent().FindQuest(quest);
+    if (!def || c.quests.Stage(quest) != QuestStage::Active) return false;
+    for (const Action& a : def->onAccept) {
+        if (a.what != Action::Do::GiveItem) continue;
+        int left = a.count - c.bag.Remove(a.item, a.count);
+        // What's still owed may be in hand or worn.
+        for (int s = 0; s < kEquipSlots && left > 0; ++s) {
+            const auto slot = static_cast<EquipSlot>(s);
+            if (c.gear.In(slot) == a.item) {
+                c.gear.Set(slot, {});
+                --left;
+            }
+        }
+        if (left < a.count) {
+            const ItemDef* item = FindItem(a.item);
+            events.push_back({.type = EventType::Message, .text = "You hand back the " + (item ? item->name : a.item) + "."});
+        }
+    }
+    c.quests.SetStage(quest, QuestStage::NotStarted);
+    events.push_back({.type = EventType::QuestAbandoned, .id = quest});
+    events.push_back({.type = EventType::Message, .text = "Quest abandoned: " + def->title});
+    UpdateObjectives(c);
+    return true;
+}
+
 void FinishConversation(Character& c, const std::string& npc, Events& events)
 {
     const Talk talk = TalkWith(c, npc);

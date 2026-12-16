@@ -58,10 +58,39 @@ bool QuestJournal::Contains(glm::vec2 p) const
     return m_open && Inside(p, m_panelMin, m_panelMax);
 }
 
+std::optional<std::string> QuestJournal::TakeAbandoned()
+{
+    std::optional<std::string> id = std::move(m_abandoned);
+    m_abandoned.reset();
+    return id;
+}
+
+bool QuestJournal::CancelConfirm()
+{
+    if (m_confirming.empty()) return false;
+    m_confirming.clear();
+    return true;
+}
+
 bool QuestJournal::HandleClick(glm::vec2 p, const QuestLog& quests)
 {
+    if (!m_open) {
+        return false;
+    }
+    // While asking "are you sure?", only the two answers do anything (a click anywhere else keeps the quest).
+    if (!m_confirming.empty()) {
+        if (Inside(p, m_yesMin, m_yesMax)) {
+            m_abandoned = m_confirming;
+        }
+        m_confirming.clear();
+        return true;
+    }
     if (!Contains(p)) {
         return false;
+    }
+    if (Inside(p, m_abandonMin, m_abandonMax) && !m_selected.empty()) {
+        m_confirming = m_selected;
+        return true;
     }
     if (Inside(p, m_closeMin, m_closeMax)) {
         Close();
@@ -207,6 +236,11 @@ void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
 
     // --- Right: the chosen quest ---------------------------------------------------------------
     const Quest* q = m_selected.empty() ? nullptr : quests.Find(m_selected);
+    if (q && q->stage == QuestStage::NotStarted) { // just abandoned: show another
+        SelectFirst(quests);
+        q = m_selected.empty() ? nullptr : quests.Find(m_selected);
+    }
+    m_abandonMin = m_abandonMax = glm::vec2(0.0f);
     const float rx = rightMin.x + 36.0f * s;
     const float rw = rightMax.x - rx - 36.0f * s;
     if (!q) {
@@ -287,6 +321,50 @@ void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
         TextMid(canvas, *m_bodyFont, cMin.x + 44.0f * s, c.y, reward, done ? kTextFaint : kText);
     }
     canvas.PopClip();
+
+    // Giving up a quest under way: a quiet button in the corner of the page, red only when you reach for it.
+    if (!done) {
+        const std::string label = "Abandon Quest";
+        const glm::vec2 bSize(m_smallFont->Measure(label) + 32.0f * s, 34.0f * s);
+        m_abandonMax = glm::vec2(rightMax.x - 28.0f * s, rightMax.y - 20.0f * s);
+        m_abandonMin = m_abandonMax - bSize;
+        const bool hover = m_confirming.empty() && Inside(mouse, m_abandonMin, m_abandonMax);
+        canvas.Rect(m_abandonMin, m_abandonMax, hover ? WithAlpha(kDanger, 0.16f) : kCard, 8.0f * s, 1.0f * s,
+            hover ? WithAlpha(kDanger, 0.6f) : kBorder);
+        TextCentred(canvas, *m_smallFont, (m_abandonMin + m_abandonMax) * 0.5f, label, hover ? kDanger : kTextDim);
+    }
+
+    // "Are you sure?" over the whole journal.
+    if (const Quest* asked = m_confirming.empty() ? nullptr : quests.Find(m_confirming)) {
+        canvas.Rect(m_panelMin, m_panelMax, WithAlpha(kBackdrop, 1.4f), 16.0f * s);
+        const glm::vec2 cSize(440.0f * s, 0.0f);
+        const float cw = cSize.x - 56.0f * s;
+        const std::vector<std::string> lines =
+            Wrap(*m_bodyFont, "Your progress on it will be lost, and anything you were given for it handed back. You can take it up again later.", cw);
+        const float ch = 30.0f * s + m_headingFont->LineHeight() + 16.0f * s + static_cast<float>(lines.size()) * m_bodyFont->LineHeight() * 1.3f +
+                         24.0f * s + 40.0f * s + 28.0f * s;
+        const glm::vec2 centre = (m_panelMin + m_panelMax) * 0.5f;
+        const glm::vec2 cMin = centre - glm::vec2(cSize.x, ch) * 0.5f, cMax = centre + glm::vec2(cSize.x, ch) * 0.5f;
+        Panel(canvas, cMin, cMax, s, 14.0f);
+        float cy = cMin.y + 30.0f * s;
+        const float cx = cMin.x + 28.0f * s;
+        canvas.TextFit(*m_headingFont, {cx, cy}, "Abandon \"" + asked->title + "\"?", kText, cw);
+        cy += m_headingFont->LineHeight() + 16.0f * s;
+        for (const std::string& line : lines) {
+            canvas.Text(*m_bodyFont, {cx, cy}, line, kTextDim);
+            cy += m_bodyFont->LineHeight() * 1.3f;
+        }
+        cy += 24.0f * s;
+        const float bw = (cw - 12.0f * s) * 0.5f;
+        m_noMin = {cx, cy};
+        m_noMax = m_noMin + glm::vec2(bw, 40.0f * s);
+        m_yesMin = {cx + bw + 12.0f * s, cy};
+        m_yesMax = m_yesMin + glm::vec2(bw, 40.0f * s);
+        Button(canvas, *m_bodyFont, m_noMin, m_noMax, "Keep Quest", mouse, ButtonStyle::Secondary, s);
+        const bool yesHover = Inside(mouse, m_yesMin, m_yesMax);
+        canvas.Rect(m_yesMin, m_yesMax, yesHover ? WithAlpha(kDanger, 0.95f) : WithAlpha(kDanger, 0.75f), 8.0f * s);
+        TextCentred(canvas, *m_bodyFont, (m_yesMin + m_yesMax) * 0.5f, "Abandon", kOnAccent);
+    }
     canvas.End();
 }
 

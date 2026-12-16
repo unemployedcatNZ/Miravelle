@@ -162,7 +162,7 @@ Dying sends you back to the start with full health; health comes back slowly out
 
 | Feature | Status | Priority | Notes |
 |---|---|---|---|
-| Quest log (Q), tracker, banners and rewards | ✅ Done | — | |
+| Quest log (Q), tracker, banners and rewards | ✅ Done | — | Quests under way can be abandoned from the Quest Log, after a confirmation; whatever they handed over is taken back. |
 | Quest markers over NPCs and on the minimap | ✅ Done | — | `!` to pick up, `?` to hand in. |
 | Multi-step objectives | ✅ Done | — | |
 | Quests defined as data | ✅ Done | — | One JSON file per quest (steps, dialogue, requirements, actions and rewards) plus NPC everyday lines, checked strictly on load and reloaded on save during development. See [QUESTS.md](QUESTS.md). |
