@@ -553,7 +553,8 @@ void PropBuilder::Monastery(glm::vec2 centerXZ, float groundY)
             const glm::vec2 m = (p0 + p1) * 0.5f;
             if (glm::distance(m, glm::vec2(std::cos(gateAngle), std::sin(gateAngle)) * wallR) < 2.6f) continue; // the gateway
             const float h = 1.7f + R(-0.1f, 0.1f);
-            solid({m.x, h * 0.5f, m.y}, {glm::length(p1 - p0) + 0.15f, h, 0.6f}, StoneColor(0.05f), YawAlong(p1 - p0));
+            // Footings run well down into the ground, so the wall never stands clear of it where the hilltop starts to fall away.
+            solid({m.x, (h - 3.0f) * 0.5f, m.y}, {glm::length(p1 - p0) + 0.15f, h + 3.0f, 0.6f}, StoneColor(0.05f), YawAlong(p1 - p0));
             deco({m.x, h + 0.08f, m.y}, {glm::length(p1 - p0) + 0.2f, 0.16f, 0.75f}, PaleStone(), YawAlong(p1 - p0));
             if (Chance(0.3f)) m_mb.AddSphere(Transform(at(m.x * 1.03f, h * 0.6f, m.y * 1.03f), glm::vec3(R(0.5f, 0.9f))), 2, 5, Lit(kLeaf * 0.9f)); // ivy
         }
@@ -561,7 +562,7 @@ void PropBuilder::Monastery(glm::vec2 centerXZ, float groundY)
         const glm::vec2 gc = glm::vec2(std::cos(gateAngle), std::sin(gateAngle)) * wallR;
         for (float s : {-1.0f, 1.0f}) {
             const glm::vec2 p = gc + glm::vec2(0.0f, s * 2.0f);
-            solid({p.x, 1.6f, p.y}, {1.0f, 3.2f, 1.0f}, wallStone);
+            solid({p.x, 0.1f, p.y}, {1.0f, 6.2f, 1.0f}, wallStone); // down into the ground too
             m_mb.AddCone(Transform(at(p.x, 3.6f, p.y), {1.1f, 0.8f, 1.1f}, kPi * 0.25f), 4, PaleStone());
             Lantern(at(p.x - 1.0f, 0.0f, p.y + s * 0.3f), 2.4f, s > 0.0f);
         }

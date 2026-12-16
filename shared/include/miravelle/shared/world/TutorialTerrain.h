@@ -25,7 +25,7 @@ const glm::vec2 kPigPenHalfSize{6.0f, 4.5f};
 // Behind the pen a path climbs a steep hill to the monastery on its flat top.
 const glm::vec2 kHillCenter{-100.0f, 50.0f};
 constexpr float kHillTop = 14.0f;          // height of the flat top
-constexpr float kHillPlateauRadius = 19.0f; // flat out to here
+constexpr float kHillPlateauRadius = 22.5f; // flat out to here
 constexpr float kHillRadius = 40.0f;        // the slopes reach out to here
 // The path's bends, from just behind the pen to the monastery gate.
 inline constexpr glm::vec2 kHillPath[] = {{-121.0f, 14.5f}, {-125.0f, 24.0f}, {-127.5f, 35.0f}, {-124.0f, 45.0f}, {-118.5f, 50.5f}};
