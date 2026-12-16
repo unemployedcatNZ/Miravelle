@@ -1,3 +1,5 @@
+#include "ServerSettings.h"
+#include "Store.h"
 #include "WorldServer.h"
 
 #include "miravelle/shared/Log.h"
@@ -67,7 +69,23 @@ void InstallStopHandlers()
 struct Options {
     mv::ServerConfig config;
     std::string worldFile = "assets/world/velthymyr.collision";
+    bool useDatabase = true;
 };
+
+// The server's identity key lives in server.ini; made the first time so it stays the same from run to run.
+mv::net::ServerIdentity LoadIdentity(mv::ServerSettings& settings, const std::string& name)
+{
+    if (auto hex = settings.Get(name)) {
+        if (auto identity = mv::net::ServerIdentity::FromSecretHex(*hex)) return *identity;
+        throw std::runtime_error(name + " in " + settings.Path().string() + " isn't a valid key");
+    }
+    const auto identity = mv::net::ServerIdentity::Generate();
+    if (!settings.Set(name, identity.SecretHex())) {
+        throw std::runtime_error("Couldn't save a new " + name + " to " + settings.Path().string());
+    }
+    MV_INFO("Made a new identity key ({} in {})", name, settings.Path().string());
+    return identity;
+}
 
 Options ParseOptions(int argc, char* argv[])
 {
@@ -82,6 +100,9 @@ Options ParseOptions(int argc, char* argv[])
             options.worldFile = argv[++i];
         } else if (arg == "--dev") {
             options.config.allowSpawnRequests = true;
+            options.config.allowGuests = true;
+        } else if (arg == "--no-database") {
+            options.useDatabase = false;
         } else {
             MV_WARN("Unknown argument '{}'", arg);
         }
@@ -139,7 +160,25 @@ int main(int argc, char* argv[])
 
     int exitCode = 0;
     try {
-        const Options options = ParseOptions(argc, argv);
+        Options options = ParseOptions(argc, argv);
+        mv::ServerSettings settings;
+        options.config.identity = LoadIdentity(settings, "world_key");
+        if (options.useDatabase) {
+            const auto connection = settings.Get("database");
+            if (!connection) {
+                throw std::runtime_error("No 'database' setting in " + settings.Path().string() + " (or run with --no-database)");
+            }
+            mv::Database db(*connection);
+            if (!db.EnsureConnected() || !mv::store::Migrate(db)) {
+                throw std::runtime_error("Couldn't reach or set up the database");
+            }
+            options.config.databaseConnection = *connection;
+        } else if (!options.config.allowGuests) {
+            throw std::runtime_error("Without a database nobody could log in; use --dev for guests");
+        }
+        if (options.config.allowGuests) {
+            MV_INFO("Guests may join without logging in (they aren't saved)");
+        }
         mv::net::WorldRules rules;
         rules.spawn = mv::tutorial::SpawnPoint();
         rules.killHeight = mv::tutorial::kSeaLevel + 1.0f;

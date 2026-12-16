@@ -3,7 +3,9 @@
 #include "miravelle/shared/Log.h"
 
 #include <enet/enet.h>
+#include <sodium.h>
 
+#include <cstring>
 #include <mutex>
 #include <unordered_map>
 
@@ -11,24 +13,97 @@ namespace mv::net {
 
 namespace {
 
-// ENet needs starting once per process.
-void EnsureEnet()
+// ENet and libsodium need starting once per process.
+void EnsureStarted()
 {
     static std::once_flag once;
     std::call_once(once, [] {
         if (enet_initialize() != 0) {
             MV_ERROR("Couldn't start networking (ENet)");
-            return;
+        } else {
+            std::atexit(enet_deinitialize);
         }
-        std::atexit(enet_deinitialize);
+        if (sodium_init() < 0) {
+            MV_ERROR("Couldn't start encryption (libsodium)");
+        }
     });
 }
 
-ENetPacket* MakePacket(Channel channel, std::span<const std::uint8_t> data)
+// Packet layouts.
+//   Handshake (unencrypted, reliable): kHandshake, kind, 32-byte public key.
+//   Data: channel, 8-byte counter, then the sealed message (16-byte tag + message).
+// The counter and channel make each packet's nonce; a counter that doesn't go up is a replay and is dropped.
+constexpr std::uint8_t kHandshake = 0xA5;
+constexpr std::uint8_t kClientHello = 1;
+constexpr std::uint8_t kServerHello = 2;
+constexpr std::size_t kHandshakeSize = 2 + 32;
+constexpr std::size_t kHeaderSize = 1 + 8;
+
+struct Secure {
+    bool ready = false;
+    std::uint8_t rx[crypto_kx_SESSIONKEYBYTES] = {};
+    std::uint8_t tx[crypto_kx_SESSIONKEYBYTES] = {};
+    std::uint64_t sent[kChannelCount] = {};
+    std::uint64_t received[kChannelCount] = {}; // highest counter seen so far, per channel
+
+    ~Secure()
+    {
+        sodium_memzero(rx, sizeof(rx));
+        sodium_memzero(tx, sizeof(tx));
+    }
+};
+
+void MakeNonce(std::uint8_t channel, std::uint64_t counter, std::uint8_t (&nonce)[crypto_secretbox_NONCEBYTES])
 {
+    std::memset(nonce, 0, sizeof(nonce));
+    std::memcpy(nonce, &counter, 8);
+    nonce[8] = channel;
+}
+
+ENetPacket* Seal(Secure& s, Channel channel, std::span<const std::uint8_t> data)
+{
+    const auto c = static_cast<std::uint8_t>(channel);
+    const std::uint64_t counter = ++s.sent[c];
+    std::vector<std::uint8_t> packet(kHeaderSize + crypto_secretbox_MACBYTES + data.size());
+    packet[0] = c;
+    std::memcpy(packet.data() + 1, &counter, 8);
+    std::uint8_t nonce[crypto_secretbox_NONCEBYTES];
+    MakeNonce(c, counter, nonce);
+    crypto_secretbox_easy(packet.data() + kHeaderSize, data.data(), data.size(), nonce, s.tx);
     // Unreliable packets are still sequenced: a late one is dropped rather than delivered out of order.
     const enet_uint32 flags = channel == Channel::Reliable ? ENET_PACKET_FLAG_RELIABLE : 0;
-    return enet_packet_create(data.data(), data.size(), flags);
+    return enet_packet_create(packet.data(), packet.size(), flags);
+}
+
+// Opens a sealed packet. Returns false for anything forged, damaged or replayed.
+bool Open(Secure& s, const ENetPacket* packet, std::vector<std::uint8_t>& out)
+{
+    if (!s.ready || packet->dataLength < kHeaderSize + crypto_secretbox_MACBYTES) return false;
+    const std::uint8_t c = packet->data[0];
+    if (c >= kChannelCount) return false;
+    std::uint64_t counter = 0;
+    std::memcpy(&counter, packet->data + 1, 8);
+    if (counter <= s.received[c]) return false;
+    std::uint8_t nonce[crypto_secretbox_NONCEBYTES];
+    MakeNonce(c, counter, nonce);
+    out.resize(packet->dataLength - kHeaderSize - crypto_secretbox_MACBYTES);
+    if (crypto_secretbox_open_easy(out.data(), packet->data + kHeaderSize, packet->dataLength - kHeaderSize, nonce, s.rx) != 0) return false;
+    s.received[c] = counter;
+    return true;
+}
+
+ENetPacket* HandshakePacket(std::uint8_t kind, const PublicKey& key)
+{
+    std::uint8_t data[kHandshakeSize] = {kHandshake, kind};
+    std::memcpy(data + 2, key.data(), 32);
+    return enet_packet_create(data, sizeof(data), ENET_PACKET_FLAG_RELIABLE);
+}
+
+bool ReadHandshake(const ENetPacket* packet, std::uint8_t kind, PublicKey& key)
+{
+    if (packet->dataLength != kHandshakeSize || packet->data[0] != kHandshake || packet->data[1] != kind) return false;
+    std::memcpy(key.data(), packet->data + 2, 32);
+    return true;
 }
 
 void ConfigurePeer(ENetPeer* peer) { enet_peer_timeout(peer, 0, kTimeoutMs / 2, kTimeoutMs); }
@@ -42,35 +117,94 @@ std::string PeerAddress(const ENetPeer* peer)
 
 } // namespace
 
+// ---- Keys ----
+
+ServerIdentity ServerIdentity::Generate()
+{
+    EnsureStarted();
+    ServerIdentity id;
+    crypto_kx_keypair(id.publicKey.data(), id.secretKey.data());
+    return id;
+}
+
+std::string ToHex(std::span<const std::uint8_t> bytes)
+{
+    std::string hex(bytes.size() * 2 + 1, '\0');
+    sodium_bin2hex(hex.data(), hex.size(), bytes.data(), bytes.size());
+    hex.pop_back();
+    return hex;
+}
+
+std::string ServerIdentity::SecretHex() const { return ToHex(secretKey); }
+
+namespace {
+template <std::size_t N>
+bool FromHex(const std::string& hex, std::array<std::uint8_t, N>& out)
+{
+    std::size_t length = 0;
+    return hex.size() == N * 2 && sodium_hex2bin(out.data(), N, hex.c_str(), hex.size(), nullptr, &length, nullptr) == 0 && length == N;
+}
+} // namespace
+
+std::optional<ServerIdentity> ServerIdentity::FromSecretHex(const std::string& hex)
+{
+    EnsureStarted();
+    ServerIdentity id;
+    if (!FromHex(hex, id.secretKey)) return std::nullopt;
+    crypto_scalarmult_base(id.publicKey.data(), id.secretKey.data());
+    return id;
+}
+
+std::optional<PublicKey> PublicKeyFromHex(const std::string& hex)
+{
+    PublicKey key;
+    if (!FromHex(hex, key)) return std::nullopt;
+    return key;
+}
+
 // ---- Server ----
 
 struct NetServer::Impl {
     ENetHost* host = nullptr;
+    ServerIdentity identity;
     std::uint32_t nextId = 1;
-    std::unordered_map<std::uint32_t, ENetPeer*> peers;
+    struct Peer {
+        ENetPeer* peer;
+        Secure secure;
+    };
+    std::unordered_map<std::uint32_t, std::unique_ptr<Peer>> peers;
 
     static std::uint32_t IdOf(const ENetPeer* peer) { return static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(peer->data)); }
-    ENetPeer* Find(std::uint32_t id) const
+    Peer* Find(std::uint32_t id) const
     {
         const auto it = peers.find(id);
-        return it == peers.end() ? nullptr : it->second;
+        return it == peers.end() ? nullptr : it->second.get();
+    }
+    void Drop(std::uint32_t id)
+    {
+        if (Peer* p = Find(id)) {
+            enet_peer_disconnect_now(p->peer, 0);
+            p->peer->data = nullptr;
+            peers.erase(id);
+        }
     }
 };
 
-NetServer::NetServer() : m_impl(std::make_unique<Impl>()) { EnsureEnet(); }
+NetServer::NetServer() : m_impl(std::make_unique<Impl>()) { EnsureStarted(); }
 
 NetServer::~NetServer()
 {
     if (m_impl->host) {
         for (const auto& [id, peer] : m_impl->peers) {
-            enet_peer_disconnect_now(peer, 0);
+            enet_peer_disconnect_now(peer->peer, 0);
         }
         enet_host_destroy(m_impl->host);
     }
 }
 
-bool NetServer::Listen(std::uint16_t port, std::size_t maxClients)
+bool NetServer::Listen(std::uint16_t port, std::size_t maxClients, std::optional<ServerIdentity> identity)
 {
+    m_impl->identity = identity ? *identity : ServerIdentity::Generate();
     ENetAddress address{};
     address.host = ENET_HOST_ANY;
     address.port = port;
@@ -78,32 +212,51 @@ bool NetServer::Listen(std::uint16_t port, std::size_t maxClients)
     return m_impl->host != nullptr;
 }
 
+const PublicKey& NetServer::Key() const { return m_impl->identity.publicKey; }
+
 void NetServer::Poll(std::vector<NetEvent>& out)
 {
     if (!m_impl->host) return;
     ENetEvent event;
+    std::vector<std::uint8_t> plain;
     while (enet_host_service(m_impl->host, &event, 0) > 0) {
         switch (event.type) {
         case ENET_EVENT_TYPE_CONNECT: {
             const std::uint32_t id = m_impl->nextId++;
             event.peer->data = reinterpret_cast<void*>(static_cast<std::uintptr_t>(id));
             ConfigurePeer(event.peer);
-            m_impl->peers[id] = event.peer;
-            out.push_back({NetEvent::Type::Connected, id, {}});
-            break;
+            m_impl->peers[id] = std::make_unique<Impl::Peer>(Impl::Peer{event.peer, {}});
+            break; // "Connected" once the keys are swapped
         }
         case ENET_EVENT_TYPE_RECEIVE: {
             const std::uint32_t id = Impl::IdOf(event.peer);
-            if (id != 0) {
-                out.push_back({NetEvent::Type::Received, id, {event.packet->data, event.packet->data + event.packet->dataLength}});
+            Impl::Peer* p = m_impl->Find(id);
+            if (p && !p->secure.ready) {
+                PublicKey clientKey;
+                const PublicKey& pk = m_impl->identity.publicKey;
+                if (ReadHandshake(event.packet, kClientHello, clientKey) &&
+                    crypto_kx_server_session_keys(p->secure.rx, p->secure.tx, pk.data(), m_impl->identity.secretKey.data(), clientKey.data()) == 0) {
+                    p->secure.ready = true;
+                    enet_peer_send(event.peer, static_cast<enet_uint8>(Channel::Reliable), HandshakePacket(kServerHello, pk));
+                    out.push_back({NetEvent::Type::Connected, id, {}});
+                } else {
+                    m_impl->Drop(id); // not one of ours
+                }
+            } else if (p) {
+                if (Open(p->secure, event.packet, plain)) {
+                    out.push_back({NetEvent::Type::Received, id, plain});
+                }
+                // Anything that doesn't open is forged, damaged or replayed: ignore it.
             }
             enet_packet_destroy(event.packet);
             break;
         }
         case ENET_EVENT_TYPE_DISCONNECT: {
             const std::uint32_t id = Impl::IdOf(event.peer);
-            if (id != 0 && m_impl->peers.erase(id) > 0) {
-                out.push_back({NetEvent::Type::Disconnected, id, {}});
+            if (Impl::Peer* p = m_impl->Find(id)) {
+                const bool wasReady = p->secure.ready;
+                m_impl->peers.erase(id);
+                if (wasReady) out.push_back({NetEvent::Type::Disconnected, id, {}});
             }
             event.peer->data = nullptr;
             break;
@@ -116,16 +269,16 @@ void NetServer::Poll(std::vector<NetEvent>& out)
 
 void NetServer::Send(std::uint32_t peer, Channel channel, std::span<const std::uint8_t> data)
 {
-    if (ENetPeer* p = m_impl->Find(peer)) {
-        enet_peer_send(p, static_cast<enet_uint8>(channel), MakePacket(channel, data));
+    if (Impl::Peer* p = m_impl->Find(peer); p && p->secure.ready) {
+        enet_peer_send(p->peer, static_cast<enet_uint8>(channel), Seal(p->secure, channel, data));
     }
 }
 
 void NetServer::Disconnect(std::uint32_t peer)
 {
-    if (ENetPeer* p = m_impl->Find(peer)) {
-        enet_peer_disconnect_later(p, 0);
-        p->data = nullptr; // we've forgotten them; don't report the disconnect
+    if (Impl::Peer* p = m_impl->Find(peer)) {
+        enet_peer_disconnect_later(p->peer, 0);
+        p->peer->data = nullptr; // we've forgotten them; don't report the disconnect
         m_impl->peers.erase(peer);
     }
 }
@@ -137,14 +290,14 @@ void NetServer::Flush()
 
 std::uint32_t NetServer::RoundTripMs(std::uint32_t peer) const
 {
-    const ENetPeer* p = m_impl->Find(peer);
-    return p ? p->roundTripTime : 0;
+    const Impl::Peer* p = m_impl->Find(peer);
+    return p ? p->peer->roundTripTime : 0;
 }
 
 std::string NetServer::Address(std::uint32_t peer) const
 {
-    const ENetPeer* p = m_impl->Find(peer);
-    return p ? PeerAddress(p) : std::string("?");
+    const Impl::Peer* p = m_impl->Find(peer);
+    return p ? PeerAddress(p->peer) : std::string("?");
 }
 
 // ---- Client ----
@@ -152,7 +305,13 @@ std::string NetServer::Address(std::uint32_t peer) const
 struct NetClient::Impl {
     ENetHost* host = nullptr;
     ENetPeer* peer = nullptr;
-    bool connected = false;
+    bool connected = false; // ENet connection up
+    std::unique_ptr<Secure> secure;
+    PublicKey ourPublic{};
+    std::array<std::uint8_t, 32> ourSecret{};
+    std::optional<PublicKey> expected;
+    std::optional<PublicKey> serverKey;
+    bool mismatch = false;
 
     void Destroy()
     {
@@ -160,19 +319,24 @@ struct NetClient::Impl {
         host = nullptr;
         peer = nullptr;
         connected = false;
+        secure.reset();
+        sodium_memzero(ourSecret.data(), ourSecret.size());
     }
 };
 
-NetClient::NetClient() : m_impl(std::make_unique<Impl>()) { EnsureEnet(); }
+NetClient::NetClient() : m_impl(std::make_unique<Impl>()) { EnsureStarted(); }
 
 NetClient::~NetClient()
 {
     Disconnect();
 }
 
-bool NetClient::Connect(const std::string& host, std::uint16_t port)
+bool NetClient::Connect(const std::string& host, std::uint16_t port, std::optional<PublicKey> expectedKey)
 {
     m_impl->Destroy();
+    m_impl->expected = expectedKey;
+    m_impl->serverKey.reset();
+    m_impl->mismatch = false;
     m_impl->host = enet_host_create(nullptr, 1, kChannelCount, 0, 0);
     if (!m_impl->host) return false;
     ENetAddress address{};
@@ -193,18 +357,47 @@ bool NetClient::Connect(const std::string& host, std::uint16_t port)
 
 void NetClient::Poll(std::vector<NetEvent>& out)
 {
-    if (!m_impl->host) return;
     ENetEvent event;
+    std::vector<std::uint8_t> plain;
     while (m_impl->host && enet_host_service(m_impl->host, &event, 0) > 0) {
         switch (event.type) {
         case ENET_EVENT_TYPE_CONNECT:
+            // A fresh key pair for every connection; then wait for the server's.
             m_impl->connected = true;
-            out.push_back({NetEvent::Type::Connected, 0, {}});
+            m_impl->secure = std::make_unique<Secure>();
+            crypto_kx_keypair(m_impl->ourPublic.data(), m_impl->ourSecret.data());
+            enet_peer_send(m_impl->peer, static_cast<enet_uint8>(Channel::Reliable), HandshakePacket(kClientHello, m_impl->ourPublic));
             break;
-        case ENET_EVENT_TYPE_RECEIVE:
-            out.push_back({NetEvent::Type::Received, 0, {event.packet->data, event.packet->data + event.packet->dataLength}});
+        case ENET_EVENT_TYPE_RECEIVE: {
+            Secure* s = m_impl->secure.get();
+            if (s && !s->ready) {
+                PublicKey serverKey;
+                bool ok = ReadHandshake(event.packet, kServerHello, serverKey);
+                if (ok && m_impl->expected && *m_impl->expected != serverKey) {
+                    MV_ERROR("The server's identity key has changed: refusing to connect (someone may be pretending to be it)");
+                    m_impl->mismatch = true;
+                    ok = false;
+                }
+                ok = ok && crypto_kx_client_session_keys(s->rx, s->tx, m_impl->ourPublic.data(), m_impl->ourSecret.data(), serverKey.data()) == 0;
+                enet_packet_destroy(event.packet);
+                if (!ok) {
+                    enet_peer_disconnect_now(m_impl->peer, 0);
+                    m_impl->Destroy();
+                    out.push_back({NetEvent::Type::Disconnected, 0, {}});
+                    break;
+                }
+                s->ready = true;
+                m_impl->serverKey = serverKey;
+                sodium_memzero(m_impl->ourSecret.data(), m_impl->ourSecret.size());
+                out.push_back({NetEvent::Type::Connected, 0, {}});
+                break;
+            }
+            if (s && Open(*s, event.packet, plain)) {
+                out.push_back({NetEvent::Type::Received, 0, plain});
+            }
             enet_packet_destroy(event.packet);
             break;
+        }
         case ENET_EVENT_TYPE_DISCONNECT:
             out.push_back({NetEvent::Type::Disconnected, 0, {}});
             m_impl->Destroy();
@@ -217,8 +410,8 @@ void NetClient::Poll(std::vector<NetEvent>& out)
 
 void NetClient::Send(Channel channel, std::span<const std::uint8_t> data)
 {
-    if (m_impl->peer && m_impl->connected) {
-        enet_peer_send(m_impl->peer, static_cast<enet_uint8>(channel), MakePacket(channel, data));
+    if (m_impl->peer && IsConnected()) {
+        enet_peer_send(m_impl->peer, static_cast<enet_uint8>(channel), Seal(*m_impl->secure, channel, data));
     }
 }
 
@@ -245,8 +438,12 @@ void NetClient::Flush()
     if (m_impl->host) enet_host_flush(m_impl->host);
 }
 
-bool NetClient::IsConnected() const { return m_impl->connected; }
+bool NetClient::IsConnected() const { return m_impl->connected && m_impl->secure && m_impl->secure->ready; }
 
 std::uint32_t NetClient::RoundTripMs() const { return m_impl->peer ? m_impl->peer->roundTripTime : 0; }
+
+std::optional<PublicKey> NetClient::ServerKey() const { return m_impl->serverKey; }
+
+bool NetClient::KeyMismatch() const { return m_impl->mismatch; }
 
 } // namespace mv::net

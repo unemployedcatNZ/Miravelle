@@ -1,0 +1,307 @@
+#include "Store.h"
+
+#include "miravelle/shared/Log.h"
+#include "miravelle/shared/net/Transport.h"
+
+#include <sodium.h>
+
+#include <algorithm>
+#include <cctype>
+#include <format>
+
+namespace mv::store {
+
+namespace {
+
+// Each step brings the tables from one version to the next. Never change a step once it has shipped: add another.
+const char* const kMigrations[] = {
+    // 1: accounts, characters and what they carry, and login tickets.
+    R"sql(
+    CREATE TABLE accounts (
+        id            BIGSERIAL PRIMARY KEY,
+        email         TEXT NOT NULL,
+        email_key     TEXT NOT NULL UNIQUE,        -- lower case, for matching
+        password_hash TEXT NOT NULL,               -- Argon2id, from libsodium
+        created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+        last_login    TIMESTAMPTZ
+    );
+    CREATE TABLE characters (
+        id          BIGSERIAL PRIMARY KEY,
+        account_id  BIGINT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        name        TEXT NOT NULL,
+        name_key    TEXT NOT NULL UNIQUE,          -- lower case: names are unique however they're written
+        appearance  SMALLINT NOT NULL DEFAULT 0,   -- game::Appearance::Pack()
+        xp          BIGINT NOT NULL DEFAULT 0,
+        pos_x REAL, pos_y REAL, pos_z REAL,        -- NULL until they first enter the world
+        yaw         REAL NOT NULL DEFAULT 0,
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+        last_played TIMESTAMPTZ
+    );
+    CREATE INDEX characters_by_account ON characters(account_id);
+    CREATE TABLE character_items (
+        character_id BIGINT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+        slot         SMALLINT NOT NULL,
+        item         TEXT NOT NULL,
+        count        INTEGER NOT NULL CHECK (count > 0),
+        PRIMARY KEY (character_id, slot)
+    );
+    CREATE TABLE character_skills (
+        character_id BIGINT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+        skill        TEXT NOT NULL,
+        unlocked     BOOLEAN NOT NULL,
+        xp           BIGINT NOT NULL,
+        PRIMARY KEY (character_id, skill)
+    );
+    CREATE TABLE character_quests (
+        character_id BIGINT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+        quest        TEXT NOT NULL,
+        stage        SMALLINT NOT NULL,
+        objectives   TEXT NOT NULL,                -- "1" or "0" per objective, in order
+        PRIMARY KEY (character_id, quest)
+    );
+    CREATE TABLE login_tickets (
+        ticket_hash  TEXT PRIMARY KEY,             -- SHA-256 of the ticket, hex
+        account_id   BIGINT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        character_id BIGINT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+        expires_at   TIMESTAMPTZ NOT NULL
+    );
+    )sql",
+};
+
+std::string Lower(const std::string& s)
+{
+    std::string out = s;
+    std::transform(out.begin(), out.end(), out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return out;
+}
+
+std::string HashTicket(const std::string& ticket)
+{
+    std::uint8_t hash[crypto_hash_sha256_BYTES];
+    crypto_hash_sha256(hash, reinterpret_cast<const std::uint8_t*>(ticket.data()), ticket.size());
+    return net::ToHex(hash);
+}
+
+std::string Str(std::int64_t v) { return std::to_string(v); }
+std::string Str(double v) { return std::format("{:.9g}", v); }
+
+} // namespace
+
+namespace {
+bool MigrateLocked(Database& db)
+{
+    if (!db.Exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)").Ok()) return false;
+    Database::Result r = db.Exec("SELECT version FROM schema_version");
+    if (!r.Ok()) return false;
+    if (r.Rows() == 0) db.Exec("INSERT INTO schema_version VALUES (0)");
+    int version = r.Rows() ? static_cast<int>(r.Int(0, 0)) : 0;
+    constexpr int kNewest = static_cast<int>(std::size(kMigrations));
+    while (version < kNewest) {
+        const char* step = kMigrations[version];
+        const int next = version + 1;
+        const bool ok = db.Transaction([&](Database& d) {
+            const Database::Result result = d.Exec(step);
+            if (!result.Ok()) MV_ERROR("Database upgrade to version {} failed: {}", next, result.Error());
+            return result.Ok() && d.Exec("UPDATE schema_version SET version = $1", {Str(std::int64_t{next})}).Ok();
+        });
+        if (!ok) return false;
+        MV_INFO("Database upgraded to version {}", next);
+        version = next;
+    }
+    return true;
+}
+} // namespace
+
+bool Migrate(Database& db)
+{
+    // The login and world servers may start together: one upgrades the tables while the other waits.
+    constexpr const char* kLock = "7340001";
+    if (!db.Exec("SELECT pg_advisory_lock($1::bigint)", {std::string(kLock)}).Ok()) return false;
+    const bool ok = MigrateLocked(db);
+    db.Exec("SELECT pg_advisory_unlock($1::bigint)", {std::string(kLock)});
+    return ok;
+}
+
+AccountResult CreateAccount(Database& db, const std::string& email, const std::string& password)
+{
+    if (std::string why = game::CheckEmail(email); !why.empty()) return {0, why};
+    if (std::string why = game::CheckPassword(password); !why.empty()) return {0, why};
+    char hash[crypto_pwhash_STRBYTES];
+    if (crypto_pwhash_str(hash, password.c_str(), password.size(), crypto_pwhash_OPSLIMIT_INTERACTIVE, crypto_pwhash_MEMLIMIT_INTERACTIVE) != 0) {
+        return {0, "The server is too busy to make an account right now. Please try again."};
+    }
+    const Database::Result r =
+        db.Exec("INSERT INTO accounts (email, email_key, password_hash, last_login) VALUES ($1, $2, $3, now()) RETURNING id", {email, Lower(email), std::string(hash)});
+    if (!r.Ok()) {
+        if (r.Code() == "23505") return {0, "There's already an account with that email address."};
+        MV_ERROR("Couldn't create an account: {}", r.Error());
+        return {0, "Something went wrong making your account. Please try again."};
+    }
+    return {r.Int(0, 0), {}};
+}
+
+AccountResult Login(Database& db, const std::string& email, const std::string& password)
+{
+    const Database::Result r = db.Exec("SELECT id, password_hash FROM accounts WHERE email_key = $1", {Lower(email)});
+    if (!r.Ok()) return {0, "The server can't check your login right now. Please try again."};
+    // The same answer whether the account exists or not, so nobody can find out which emails have accounts.
+    const char* kWrong = "That email and password don't match an account.";
+    if (r.Rows() == 0) {
+        // Spend about as long as a real check, so the time taken doesn't give it away either.
+        char dummy[crypto_pwhash_STRBYTES];
+        crypto_pwhash_str(dummy, password.c_str(), password.size(), crypto_pwhash_OPSLIMIT_INTERACTIVE, crypto_pwhash_MEMLIMIT_INTERACTIVE);
+        return {0, kWrong};
+    }
+    const std::string hash = r.Text(0, 1);
+    if (crypto_pwhash_str_verify(hash.c_str(), password.c_str(), password.size()) != 0) return {0, kWrong};
+    const std::int64_t id = r.Int(0, 0);
+    db.Exec("UPDATE accounts SET last_login = now() WHERE id = $1", {Str(id)});
+    return {id, {}};
+}
+
+std::vector<CharacterSummary> ListCharacters(Database& db, std::int64_t accountId)
+{
+    std::vector<CharacterSummary> list;
+    const Database::Result r = db.Exec("SELECT id, name, appearance, xp FROM characters WHERE account_id = $1 ORDER BY created_at, id", {Str(accountId)});
+    for (int i = 0; i < r.Rows(); ++i) {
+        CharacterSummary s;
+        s.id = r.Int(i, 0);
+        s.name = r.Text(i, 1);
+        s.appearance = game::Appearance::Unpack(static_cast<std::uint8_t>(r.Int(i, 2)));
+        s.level = Experience(r.Int(i, 3)).Level();
+        list.push_back(std::move(s));
+    }
+    return list;
+}
+
+CreateResult CreateCharacter(Database& db, std::int64_t accountId, const std::string& requestedName, game::Appearance appearance)
+{
+    const std::string name = game::TidyName(requestedName);
+    if (std::string why = game::CheckCharacterName(name); !why.empty()) return {0, why};
+    const Database::Result count = db.Exec("SELECT count(*) FROM characters WHERE account_id = $1", {Str(accountId)});
+    if (!count.Ok()) return {0, "Something went wrong. Please try again."};
+    if (count.Int(0, 0) >= game::kMaxCharactersPerAccount) {
+        return {0, std::format("You can have up to {} characters. Delete one to make room.", game::kMaxCharactersPerAccount)};
+    }
+    const Database::Result r = db.Exec("INSERT INTO characters (account_id, name, name_key, appearance) VALUES ($1, $2, $3, $4) RETURNING id",
+        {Str(accountId), name, Lower(name), Str(std::int64_t{appearance.Pack()})});
+    if (!r.Ok()) {
+        if (r.Code() == "23505") return {0, "Someone already has that name."};
+        MV_ERROR("Couldn't create a character: {}", r.Error());
+        return {0, "Something went wrong. Please try again."};
+    }
+    return {r.Int(0, 0), {}};
+}
+
+bool DeleteCharacter(Database& db, std::int64_t accountId, std::int64_t characterId)
+{
+    const Database::Result r = db.Exec("DELETE FROM characters WHERE id = $1 AND account_id = $2 RETURNING id", {Str(characterId), Str(accountId)});
+    return r.Rows() == 1;
+}
+
+std::string IssueTicket(Database& db, std::int64_t accountId, std::int64_t characterId)
+{
+    std::uint8_t bytes[32];
+    randombytes_buf(bytes, sizeof(bytes));
+    const std::string ticket = net::ToHex(bytes);
+    db.Exec("DELETE FROM login_tickets WHERE expires_at < now()");
+    const Database::Result r =
+        db.Exec("INSERT INTO login_tickets (ticket_hash, account_id, character_id, expires_at) "
+                "SELECT $1, $2, id, now() + interval '2 minutes' FROM characters WHERE id = $3 AND account_id = $2 RETURNING character_id",
+            {HashTicket(ticket), Str(accountId), Str(characterId)});
+    return r.Ok() && r.Rows() == 1 ? ticket : std::string();
+}
+
+std::optional<SavedCharacter> RedeemTicket(Database& db, const std::string& ticket)
+{
+    if (ticket.size() != 64) return std::nullopt;
+    const Database::Result r =
+        db.Exec("DELETE FROM login_tickets WHERE ticket_hash = $1 AND expires_at > now() RETURNING character_id", {HashTicket(ticket)});
+    if (r.Rows() != 1) return std::nullopt;
+    return LoadCharacter(db, r.Int(0, 0));
+}
+
+std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t characterId)
+{
+    const std::string id = Str(characterId);
+    const Database::Result r = db.Exec("SELECT account_id, name, appearance, xp, pos_x, pos_y, pos_z, yaw FROM characters WHERE id = $1", {id});
+    if (r.Rows() != 1) return std::nullopt;
+    SavedCharacter s;
+    s.id = characterId;
+    s.accountId = r.Int(0, 0);
+    s.name = r.Text(0, 1);
+    s.appearance = game::Appearance::Unpack(static_cast<std::uint8_t>(r.Int(0, 2)));
+    s.character.experience = Experience(r.Int(0, 3));
+    if (!r.IsNull(0, 4)) {
+        s.position = glm::vec3(static_cast<float>(r.Real(0, 4)), static_cast<float>(r.Real(0, 5)), static_cast<float>(r.Real(0, 6)));
+    }
+    s.yaw = static_cast<float>(r.Real(0, 7));
+
+    const Database::Result items = db.Exec("SELECT slot, item, count FROM character_items WHERE character_id = $1", {id});
+    for (int i = 0; i < items.Rows(); ++i) {
+        const auto slot = static_cast<int>(items.Int(i, 0));
+        if (slot >= 0 && slot < Inventory::kSlots && FindItem(items.Text(i, 1))) {
+            s.character.bag.SetSlot(slot, {items.Text(i, 1), static_cast<int>(items.Int(i, 2))});
+        }
+    }
+    const Database::Result skills = db.Exec("SELECT skill, unlocked, xp FROM character_skills WHERE character_id = $1", {id});
+    for (int i = 0; i < skills.Rows(); ++i) {
+        if (Skill* skill = s.character.skills.Find(skills.Text(i, 0))) {
+            skill->unlocked = skills.Bool(i, 1);
+            skill->xp = Experience(skills.Int(i, 2));
+        }
+    }
+    const Database::Result quests = db.Exec("SELECT quest, stage, objectives FROM character_quests WHERE character_id = $1", {id});
+    for (int i = 0; i < quests.Rows(); ++i) {
+        std::vector<bool> done;
+        for (const char c : quests.Text(i, 2)) done.push_back(c == '1');
+        const auto stage = static_cast<QuestStage>(std::clamp<std::int64_t>(quests.Int(i, 1), 0, 2));
+        s.character.quests.Restore(quests.Text(i, 0), stage, done);
+    }
+    game::UpdateObjectives(s.character);
+    return s;
+}
+
+bool SaveCharacter(Database& db, const SavedCharacter& s)
+{
+    const std::string id = Str(s.id);
+    return db.Transaction([&](Database& d) {
+        std::vector<std::optional<std::string>> params{id, Str(s.character.experience.Total()), std::nullopt, std::nullopt, std::nullopt, Str(double{s.yaw})};
+        if (s.position) {
+            params[2] = Str(double{s.position->x});
+            params[3] = Str(double{s.position->y});
+            params[4] = Str(double{s.position->z});
+        }
+        if (!d.Exec("UPDATE characters SET xp = $2, pos_x = $3, pos_y = $4, pos_z = $5, yaw = $6, last_played = now() WHERE id = $1", params).Ok()) {
+            return false;
+        }
+        // What they carry is small: replace it all.
+        if (!d.Exec("DELETE FROM character_items WHERE character_id = $1", {id}).Ok()) return false;
+        for (int slot = 0; slot < Inventory::kSlots; ++slot) {
+            const Inventory::Slot& item = s.character.bag.Slots()[static_cast<std::size_t>(slot)];
+            if (item.item.empty()) continue;
+            if (!d.Exec("INSERT INTO character_items VALUES ($1, $2, $3, $4)", {id, Str(std::int64_t{slot}), item.item, Str(std::int64_t{item.count})}).Ok()) {
+                return false;
+            }
+        }
+        for (const Skill& skill : s.character.skills.All()) {
+            if (!d.Exec("INSERT INTO character_skills VALUES ($1, $2, $3, $4) ON CONFLICT (character_id, skill) DO UPDATE SET unlocked = $3, xp = $4",
+                     {id, skill.id, skill.unlocked ? "true" : "false", Str(skill.xp.Total())})
+                     .Ok()) {
+                return false;
+            }
+        }
+        for (const Quest& quest : s.character.quests.All()) {
+            std::string objectives;
+            for (const QuestObjective& o : quest.objectives) objectives += o.done ? '1' : '0';
+            if (!d.Exec("INSERT INTO character_quests VALUES ($1, $2, $3, $4) ON CONFLICT (character_id, quest) DO UPDATE SET stage = $3, objectives = $4",
+                     {id, quest.id, Str(std::int64_t{static_cast<int>(quest.stage)}), objectives})
+                     .Ok()) {
+                return false;
+            }
+        }
+        return true;
+    });
+}
+
+} // namespace mv::store

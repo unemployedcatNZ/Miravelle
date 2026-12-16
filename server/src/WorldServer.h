@@ -1,5 +1,8 @@
 #pragma once
 
+#include "Database.h"
+#include "Store.h"
+
 #include "miravelle/shared/game/Game.h"
 #include "miravelle/shared/net/Movement.h"
 #include "miravelle/shared/net/Protocol.h"
@@ -28,6 +31,13 @@ struct ServerConfig {
     double resumeGraceSeconds = 60.0;
     // A connection that doesn't say Hello in this time is closed.
     double helloTimeoutSeconds = 5.0;
+    // Let players in without a login ticket, as unsaved guests (developer servers and tests).
+    bool allowGuests = false;
+    // The database, for login tickets and saving characters. Empty: no database, so guests only.
+    std::string databaseConnection;
+    // The server's identity key; without one a new key is made each run.
+    std::optional<net::ServerIdentity> identity;
+    double autosaveSeconds = 60.0;
 };
 
 // The authoritative world server. It owns the true state of the world;
@@ -74,10 +84,17 @@ private:
         std::unordered_set<std::uint32_t> known; // characters this player has been told about
         game::Character character = game::NewCharacter();
         game::Chopping chop;
+        std::int64_t characterId = 0; // 0: a guest, never saved
+        double lastSaved = 0.0;
     };
 
     void HandleEvent(const net::NetEvent& event);
     void HandleHello(std::uint32_t peer, const net::Hello& hello);
+    // A login ticket came back from the database.
+    void ArriveWithTicket(std::uint32_t peer, const std::optional<store::SavedCharacter>& saved);
+    // Gives this connection the character and tells the client everything about it.
+    void Admit(std::uint32_t peer, Player& player, bool resumed);
+    void Save(const Player& player);
     void HandleInput(Player& player, const net::Input& input);
     void Reject(std::uint32_t peer, net::RejectReason reason, const std::string& message);
     void RemovePlayer(std::uint32_t id, const char* why);
@@ -107,6 +124,10 @@ private:
     std::unordered_map<std::uint32_t, double> m_awaitingHello;     // connection -> when it connected
     std::uint32_t m_nextPlayerId = 1;
     std::vector<net::NetEvent> m_events;
+    std::unordered_set<std::uint32_t> m_awaitingTicket; // connections whose ticket the database is checking
+    std::unique_ptr<DatabaseWorker> m_db;
+    std::shared_ptr<bool> m_alive = std::make_shared<bool>(true); // database replies check this first
+    double m_lastAutosave = 0.0;
 };
 
 } // namespace mv

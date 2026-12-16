@@ -9,7 +9,7 @@ A 3D fantasy MMORPG on a custom C++ engine. In Miravelle, your decisions change 
 | `engine/` | Our custom engine: window, rendering, input |
 | `shared/` | Code used by both client and server: network messages, movement rules, collision, logging |
 | `client/` | The game players download (`Miravelle.exe`) |
-| `server/` | The authoritative world server (`MiravelleServer.exe`) |
+| `server/` | The login server (`MiravelleLogin.exe`) and the authoritative world server (`MiravelleServer.exe`) |
 | `assets/` | Fonts and world data, copied next to the programs on every build |
 | `cmake/`  | Shared build settings |
 | `scripts/`| Build helpers |
@@ -20,29 +20,67 @@ A 3D fantasy MMORPG on a custom C++ engine. In Miravelle, your decisions change 
 - Visual Studio 2022 or newer (or the Build Tools) with the **Desktop development with C++** workload. Only its compiler is used; development happens in VS Code.
 - VS Code with the **C/C++** extension (`ms-vscode.cpptools`)
 
-Libraries (SDL3, glad, glm, spdlog, stb, ENet) are installed automatically by vcpkg on the first build.
+- PostgreSQL 15 or newer, for accounts and characters (see [The database](#the-database))
+
+Libraries (SDL3, glad, glm, spdlog, stb, ENet, libpq, libsodium) are installed automatically by vcpkg on the first build.
 
 ## Build and run in VS Code
 
 - **Build:** `Ctrl+Shift+B` (Debug build)
 - **Run or debug:** open the Run and Debug panel (`Ctrl+Shift+D`) and pick:
   - **Client**: opens the game window
-  - **Server**: starts the world server
-  - **Server + Client**: both at once
+  - **Login server**: starts the login server
+  - **Server**: starts the world server (as a developer server)
+  - **Servers + Client**: all three at once
+
+## The database
+
+Accounts and characters live in PostgreSQL. The servers find it, and keep their identity keys, in a settings file
+outside the repository: `%APPDATA%\Miravelle\server.ini`. Never commit it.
+
+```ini
+# The database the servers use
+database = host=localhost port=5432 dbname=miravelle user=miravelle password=...
+# A separate, throwaway database for the tests (they empty it); leave it out to skip those tests
+test_database = host=localhost port=5432 dbname=miravelle_test user=miravelle password=...
+```
+
+To set one up, as the `postgres` superuser:
+
+```sql
+CREATE ROLE miravelle LOGIN PASSWORD '...';
+CREATE DATABASE miravelle OWNER miravelle;
+CREATE DATABASE miravelle_test OWNER miravelle;
+```
+
+The servers create and update their tables themselves when they start. They also add `login_key` and `world_key`
+to `server.ini` the first time; those keys prove to players that the servers are genuine, so keep them secret and keep
+them the same.
 
 ## Playing online
 
-The client joins the world server at `127.0.0.1:27500` by default. Start the server first (or use **Server + Client**);
-if the client can't reach it, it plays offline and keeps trying in the background.
+Start the login server and the world server, then the client (or use **Servers + Client**). The client opens on the
+login screen: make an account, make a character, and enter the world. Your character is saved when you leave, every
+minute while you play, and when the server shuts down.
+
+Every connection is encrypted. The first time the client talks to a server it remembers that server's key (in
+`known_servers.ini`, beside the client's settings) and from then on refuses a server whose key has changed.
 
 | Program | Option | What it does |
 |---------|--------|--------------|
-| Client | `--server host[:port]` | Join a different server |
-| Client | `--offline` | Play without a server |
-| Client | `--name <name>` | Your character's name (until there are accounts) |
+| Client | `--login-server host[:port]` | Use a different login server (default `127.0.0.1:27400`) |
+| Client | `--login <email> <password>` | Developer option: log in on start |
+| Client | `--play <name>` | Developer option: with `--login`, go straight into the world as that character |
+| Client | `--guest` | Skip logging in and join the world server as an unsaved guest (only `--dev` servers allow it) |
+| Client | `--server host[:port]` | With `--guest`, which world server to join |
+| Client | `--name <name>` | With `--guest`, your name |
+| Client | `--offline` | Play without any server |
+| Login server | `--port <port>` | Listen on another UDP port (default 27400) |
+| Login server | `--world-host <host>`, `--world-port <port>` | Where to send players (default `127.0.0.1:27500`) |
 | Server | `--port <port>` | Listen on another UDP port (default 27500) |
 | Server | `--max-players <n>` | Cap the number of characters in the world |
-| Server | `--dev` | Developer server: accepts the client's developer options (`--spawn`, `--quest`, `--item`, `--xp`) |
+| Server | `--dev` | Developer server: lets guests in, and accepts the client's developer options (`--spawn`, `--quest`, `--item`, `--xp`) |
+| Server | `--no-database` | With `--dev`, run without a database (guests only) |
 
 The server runs the game itself, using the island's solid shapes and trees from `assets/world/velthymyr.collision` and
 `velthymyr.trees`. Those files are made by the client. **After changing anything solid in the world, export it again:**
@@ -56,7 +94,8 @@ If the client and server worlds differ, the client says so when it joins and wri
 ## Tests
 
 `build/debug/bin/miravelle_tests.exe` runs the automated tests: movement, collision, pathfinding, experience, network
-messages, prediction, interest management, quests, chopping, and real servers and clients talking over the network.
+messages, prediction, interest management, quests, chopping, accounts, and real servers and clients talking over the
+network. The database tests use `test_database` from `server.ini` and are skipped without it.
 
 ## Build from a terminal
 

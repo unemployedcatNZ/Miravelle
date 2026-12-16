@@ -1,10 +1,12 @@
+add_subdirectory(common)
+
 # The world server's logic, as a library so the tests can run a real server too.
 add_library(miravelle_server_core STATIC
     src/WorldServer.cpp
 )
 add_library(Miravelle::ServerCore ALIAS miravelle_server_core)
 target_include_directories(miravelle_server_core PUBLIC src)
-target_link_libraries(miravelle_server_core PUBLIC Miravelle::Shared)
+target_link_libraries(miravelle_server_core PUBLIC Miravelle::Shared Miravelle::ServerCommon)
 miravelle_configure_target(miravelle_server_core)
 
 add_executable(miravelle_server
@@ -25,3 +27,17 @@ add_custom_target(miravelle_world_data ALL
     COMMENT "Copying world data"
 )
 add_dependencies(miravelle_server miravelle_world_data)
+
+# The login server: accounts, characters and tickets into the world.
+add_library(miravelle_login_core STATIC
+    login/LoginServer.cpp
+)
+add_library(Miravelle::LoginCore ALIAS miravelle_login_core)
+target_include_directories(miravelle_login_core PUBLIC login)
+target_link_libraries(miravelle_login_core PUBLIC Miravelle::ServerCommon)
+miravelle_configure_target(miravelle_login_core)
+
+add_executable(miravelle_login login/main.cpp)
+target_link_libraries(miravelle_login PRIVATE Miravelle::LoginCore)
+set_target_properties(miravelle_login PROPERTIES OUTPUT_NAME "MiravelleLogin")
+miravelle_configure_target(miravelle_login)

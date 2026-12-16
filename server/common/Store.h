@@ -1,0 +1,62 @@
+#pragma once
+
+// Accounts and characters in the database. Each function runs on the database thread (see DatabaseWorker).
+
+#include "Database.h"
+
+#include "miravelle/shared/game/Accounts.h"
+#include "miravelle/shared/game/Game.h"
+
+#include <glm/glm.hpp>
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace mv::store {
+
+// Creates or updates the tables to the newest layout. Safe to run every time a server starts.
+bool Migrate(Database& db);
+
+struct AccountResult {
+    std::int64_t accountId = 0; // 0: failed
+    std::string error;          // why, for the player
+};
+AccountResult CreateAccount(Database& db, const std::string& email, const std::string& password);
+AccountResult Login(Database& db, const std::string& email, const std::string& password);
+
+struct CharacterSummary {
+    std::int64_t id = 0;
+    std::string name;
+    game::Appearance appearance;
+    int level = 1;
+};
+std::vector<CharacterSummary> ListCharacters(Database& db, std::int64_t accountId);
+
+struct CreateResult {
+    std::int64_t characterId = 0; // 0: failed
+    std::string error;
+};
+CreateResult CreateCharacter(Database& db, std::int64_t accountId, const std::string& name, game::Appearance appearance);
+bool DeleteCharacter(Database& db, std::int64_t accountId, std::int64_t characterId);
+
+// A one-time ticket that lets this account into the world as this character, for the next couple of minutes.
+// Only a hash of it is stored, so the database alone is no use to anyone wanting to log in.
+std::string IssueTicket(Database& db, std::int64_t accountId, std::int64_t characterId);
+
+struct SavedCharacter {
+    std::int64_t id = 0;
+    std::int64_t accountId = 0;
+    std::string name;
+    game::Appearance appearance;
+    game::Character character = game::NewCharacter();
+    std::optional<glm::vec3> position; // none: never been in the world
+    float yaw = 0.0f;
+};
+// Uses up a ticket and loads its character. Nothing if the ticket is unknown, used or expired.
+std::optional<SavedCharacter> RedeemTicket(Database& db, const std::string& ticket);
+std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t characterId);
+bool SaveCharacter(Database& db, const SavedCharacter& saved);
+
+} // namespace mv::store

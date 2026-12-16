@@ -9,6 +9,8 @@
     "glm",
     "spdlog",
     "stb",
-    "enet"
+    "enet",
+    "libpq",
+    "libsodium"
   ]
 }

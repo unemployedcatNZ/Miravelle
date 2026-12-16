@@ -68,6 +68,20 @@ mv::ClientOptions ParseOptions(int argc, char* argv[])
             } else {
                 options.serverHost = std::string(value);
             }
+        } else if (arg == "--login-server" && i + 1 < argc) {
+            const std::string_view value = argv[++i];
+            const std::size_t colon = value.rfind(':');
+            options.loginHost = std::string(value.substr(0, colon));
+            if (colon != std::string_view::npos) {
+                options.loginPort = static_cast<std::uint16_t>(std::atoi(std::string(value.substr(colon + 1)).c_str()));
+            }
+        } else if (arg == "--login" && i + 2 < argc) {
+            options.loginEmail = argv[++i];
+            options.loginPassword = argv[++i];
+        } else if (arg == "--play" && i + 1 < argc) {
+            options.playName = argv[++i];
+        } else if (arg == "--guest") {
+            options.guest = true;
         } else if (arg == "--offline") {
             options.offline = true;
         } else if (arg == "--name" && i + 1 < argc) {

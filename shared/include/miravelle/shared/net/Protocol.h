@@ -5,6 +5,7 @@
 // Raise kProtocolVersion whenever a message changes shape: a client and server with different
 // versions refuse to talk (the client is told to update) instead of misreading each other.
 
+#include "miravelle/shared/game/Accounts.h"
 #include "miravelle/shared/game/Game.h"
 #include "miravelle/shared/net/ByteStream.h"
 #include "miravelle/shared/world/CharacterMotor.h"
@@ -17,8 +18,9 @@
 
 namespace mv::net {
 
-inline constexpr std::uint32_t kProtocolVersion = 2;
-inline constexpr std::uint16_t kDefaultPort = 27500;
+inline constexpr std::uint32_t kProtocolVersion = 3;
+inline constexpr std::uint16_t kDefaultPort = 27500;      // world server
+inline constexpr std::uint16_t kDefaultLoginPort = 27400; // login server
 inline constexpr int kTickRate = 20; // server simulation and update rate (per second)
 
 inline constexpr std::size_t kMaxNameLength = 20;
@@ -46,9 +48,17 @@ enum class MessageType : std::uint8_t {
     Progress,    // server -> client, everything about your character (bag, skills, quests, XP)
     GameEvents,  // server -> client, what just happened (messages, rewards, trees falling)
     TreeStates,  // server -> client, which trees are down (on joining)
+
+    // With the login server.
+    AccountRequest,   // client -> login, log in or make an account
+    CharacterList,    // login -> client, your characters (or why not)
+    CreateCharacter,  // client -> login
+    DeleteCharacter,  // client -> login
+    PlayRequest,      // client -> login, enter the world as this character
+    PlayTicket,       // login -> client, a one-time ticket and where the world server is
 };
 
-enum class RejectReason : std::uint8_t { VersionMismatch = 1, ServerFull, BadRequest };
+enum class RejectReason : std::uint8_t { VersionMismatch = 1, ServerFull, BadRequest, LoginRequired };
 
 // What a character is doing, for others to see.
 enum class Action : std::uint8_t { None = 0, Chopping = 1 };
@@ -63,6 +73,7 @@ struct Hello {
     std::uint64_t resumeToken = 0; // from an earlier Welcome, to pick up the same character after a dropped connection
     std::optional<glm::vec2> spawn; // developer servers only: where to start
     std::uint8_t appearance = 0;
+    std::string ticket; // from the login server; empty for a guest (developer servers only)
 };
 
 struct Welcome {
@@ -140,6 +151,52 @@ std::vector<std::uint8_t> Encode(const Input& m);
 std::vector<std::uint8_t> Encode(const PlayerState& m);
 std::vector<std::uint8_t> Encode(const Snapshot& m);
 std::vector<std::uint8_t> Encode(const EntityEnter& m);
+
+struct AccountRequest {
+    std::uint32_t protocolVersion = kProtocolVersion;
+    bool createAccount = false; // false: log in
+    std::string email;
+    std::string password;
+};
+struct CharacterInfo {
+    std::int64_t id = 0;
+    std::string name;
+    std::uint8_t appearance = 0;
+    std::uint16_t level = 1;
+};
+struct CharacterList {
+    bool ok = false;
+    std::string message; // why not, or news ("Character deleted.")
+    std::vector<CharacterInfo> characters;
+};
+struct CreateCharacterRequest {
+    std::string name;
+    std::uint8_t appearance = 0;
+};
+struct DeleteCharacterRequest {
+    std::int64_t id = 0;
+};
+struct PlayRequest {
+    std::int64_t id = 0;
+};
+struct PlayTicket {
+    std::string ticket;
+    std::string host;
+    std::uint16_t port = kDefaultPort;
+};
+
+std::vector<std::uint8_t> Encode(const AccountRequest& m);
+std::vector<std::uint8_t> Encode(const CharacterList& m);
+std::vector<std::uint8_t> Encode(const CreateCharacterRequest& m);
+std::vector<std::uint8_t> Encode(const DeleteCharacterRequest& m);
+std::vector<std::uint8_t> Encode(const PlayRequest& m);
+std::vector<std::uint8_t> Encode(const PlayTicket& m);
+bool Decode(std::span<const std::uint8_t> data, AccountRequest& m);
+bool Decode(std::span<const std::uint8_t> data, CharacterList& m);
+bool Decode(std::span<const std::uint8_t> data, CreateCharacterRequest& m);
+bool Decode(std::span<const std::uint8_t> data, DeleteCharacterRequest& m);
+bool Decode(std::span<const std::uint8_t> data, PlayRequest& m);
+bool Decode(std::span<const std::uint8_t> data, PlayTicket& m);
 
 struct FinishTalk {
     std::string npc;

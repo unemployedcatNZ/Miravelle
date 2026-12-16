@@ -88,15 +88,15 @@ The rules live in shared code (`shared/game/Game.h`). The server runs them for e
 
 | Feature | Status | Priority | Notes |
 |---|---|---|---|
-| Account creation and login | ⬜ Not started | P0 | Email and password at minimum; passwords hashed with a modern algorithm. |
-| Login server separate from world servers | ⬜ Not started | P0 | Hands players to the right world. |
-| Database for characters | ⬜ Not started | P0 | Characters, levels, skills, bags, quest progress, position and reputation. |
-| Autosave and save on logout | ⬜ Not started | P0 | Nothing is lost if the server or client crashes. |
-| Character creation | ⬜ Not started | P0 | Name, appearance (the model already supports options such as hair, skin and female or male builds). |
-| Character selection and deletion | ⬜ Not started | P1 | Several characters per account. |
-| Name rules and filtering | ⬜ Not started | P1 | Unique names; offensive names blocked. |
-| Two-factor authentication | ⬜ Not started | P1 | |
-| Password reset and email verification | ⬜ Not started | P1 | |
+| Account creation and login | ✅ Done | — | Email and password; passwords hashed with Argon2id. Five wrong passwords lock that email out for 30 seconds. |
+| Login server separate from world servers | ✅ Done | — | `MiravelleLogin.exe` checks who you are and hands you a one-time ticket (valid two minutes) for the world server. |
+| Database for characters | ✅ Done | — | PostgreSQL: experience, skills, bag, quest progress and position. Reputation will join it when it exists. The servers update the tables themselves. |
+| Autosave and save on logout | ✅ Done | — | On leaving, every minute, and on shutdown. A server crash loses at most a minute. |
+| Character creation | ✅ Done | — | Name, build, skin tone and hair colour, with a preview. |
+| Character selection and deletion | ✅ Done | — | Up to four characters per account. |
+| Name rules and filtering | ✅ Done | — | Unique names of 3–16 letters; story characters' names and a starter list of offensive words are refused. The word list will need growing. |
+| Two-factor authentication | ⬜ Not started | P1 | Needs an email service (or an authenticator app) to be chosen first. |
+| Password reset and email verification | ⬜ Not started | P1 | Needs an email service to be chosen first. |
 | Settings saved per account | 🟡 Partial | P2 | Settings are saved on the player's computer today. |
 
 ---
@@ -299,7 +299,7 @@ The developer command-line options such as `--quest` and `--item` are a start, b
 | Feature | Status | Priority |
 |---|---|---|
 | Server validates every action (no trusting the client) | ✅ Done for everything in the game so far | P0 |
-| Encrypted connections | ⬜ Not started | P0 |
+| Encrypted connections | ✅ Done (every connection; clients remember each server's key) | — |
 | Rate limiting and protection against floods | ⬜ Not started | P0 |
 | Speed, teleport and bot detection | ⬜ Not started | P1 |
 | Reporting players | ⬜ Not started | P1 |

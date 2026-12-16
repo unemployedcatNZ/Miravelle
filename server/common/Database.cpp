@@ -1,0 +1,178 @@
+#include "Database.h"
+
+#include "miravelle/shared/Log.h"
+
+#include <libpq-fe.h>
+
+#include <chrono>
+#include <cstdlib>
+
+namespace mv {
+
+// ---- Database ----
+
+Database::Database(std::string connection) : m_connection(std::move(connection)) {}
+
+Database::~Database()
+{
+    if (m_conn) PQfinish(m_conn);
+}
+
+bool Database::EnsureConnected()
+{
+    if (m_conn && PQstatus(m_conn) == CONNECTION_OK) return true;
+    if (m_conn) {
+        PQreset(m_conn);
+        if (PQstatus(m_conn) == CONNECTION_OK) {
+            MV_INFO("Reconnected to the database");
+            return true;
+        }
+        PQfinish(m_conn);
+        m_conn = nullptr;
+    }
+    m_conn = PQconnectdb(m_connection.c_str());
+    if (PQstatus(m_conn) != CONNECTION_OK) {
+        MV_ERROR("Couldn't connect to the database: {}", PQerrorMessage(m_conn));
+        PQfinish(m_conn);
+        m_conn = nullptr;
+        return false;
+    }
+    PQsetNoticeProcessor(m_conn, [](void*, const char*) {}, nullptr); // quiet "already exists, skipping" notices
+    return true;
+}
+
+Database::Result Database::Exec(const std::string& sql, const std::vector<std::optional<std::string>>& params)
+{
+    if (!EnsureConnected()) return Result(nullptr, "no database connection");
+    std::vector<const char*> values;
+    for (const auto& p : params) values.push_back(p ? p->c_str() : nullptr);
+    // Without parameters, several statements may be run at once (as table upgrades do).
+    PGresult* r = values.empty() ? PQexec(m_conn, sql.c_str())
+                                 : PQexecParams(m_conn, sql.c_str(), static_cast<int>(values.size()), nullptr, values.data(), nullptr, nullptr, 0);
+    const ExecStatusType status = PQresultStatus(r);
+    if (status != PGRES_COMMAND_OK && status != PGRES_TUPLES_OK) {
+        std::string error = PQresultErrorMessage(r);
+        if (error.empty()) error = PQerrorMessage(m_conn);
+        return Result(r, error);
+    }
+    return Result(r, {});
+}
+
+bool Database::Transaction(const std::function<bool(Database&)>& work)
+{
+    if (!Exec("BEGIN").Ok()) return false;
+    if (work(*this) && Exec("COMMIT").Ok()) return true;
+    Exec("ROLLBACK");
+    return false;
+}
+
+Database::Result::Result(PGresult* result, std::string error) : m_result(result), m_ok(error.empty() && result), m_error(std::move(error)) {}
+
+Database::Result::Result(Result&& other) noexcept : m_result(other.m_result), m_ok(other.m_ok), m_error(std::move(other.m_error))
+{
+    other.m_result = nullptr;
+}
+
+Database::Result& Database::Result::operator=(Result&& other) noexcept
+{
+    if (this != &other) {
+        if (m_result) PQclear(m_result);
+        m_result = other.m_result;
+        m_ok = other.m_ok;
+        m_error = std::move(other.m_error);
+        other.m_result = nullptr;
+    }
+    return *this;
+}
+
+Database::Result::~Result()
+{
+    if (m_result) PQclear(m_result);
+}
+
+std::string Database::Result::Code() const
+{
+    const char* code = m_result ? PQresultErrorField(m_result, PG_DIAG_SQLSTATE) : nullptr;
+    return code ? code : "";
+}
+
+int Database::Result::Rows() const { return m_ok ? PQntuples(m_result) : 0; }
+bool Database::Result::IsNull(int row, int column) const { return !m_ok || PQgetisnull(m_result, row, column) != 0; }
+std::string Database::Result::Text(int row, int column) const { return IsNull(row, column) ? std::string() : PQgetvalue(m_result, row, column); }
+std::int64_t Database::Result::Int(int row, int column) const { return IsNull(row, column) ? 0 : std::strtoll(PQgetvalue(m_result, row, column), nullptr, 10); }
+double Database::Result::Real(int row, int column) const { return IsNull(row, column) ? 0.0 : std::strtod(PQgetvalue(m_result, row, column), nullptr); }
+bool Database::Result::Bool(int row, int column) const { return !IsNull(row, column) && PQgetvalue(m_result, row, column)[0] == 't'; }
+
+// ---- Worker ----
+
+DatabaseWorker::DatabaseWorker(std::string connection) : m_db(std::move(connection)), m_thread([this] { Run(); }) {}
+
+DatabaseWorker::~DatabaseWorker()
+{
+    {
+        std::lock_guard lock(m_mutex);
+        m_stop = true;
+    }
+    m_wake.notify_all();
+    m_thread.join();
+}
+
+void DatabaseWorker::Post(Job job)
+{
+    {
+        std::lock_guard lock(m_mutex);
+        m_jobs.push_back(std::move(job));
+    }
+    m_wake.notify_one();
+}
+
+void DatabaseWorker::Poll()
+{
+    std::vector<Reply> replies;
+    {
+        std::lock_guard lock(m_mutex);
+        replies.swap(m_replies);
+    }
+    for (Reply& reply : replies) {
+        if (reply) reply();
+    }
+}
+
+void DatabaseWorker::Drain(double seconds)
+{
+    {
+        std::unique_lock lock(m_mutex);
+        m_idle.wait_for(lock, std::chrono::duration<double>(seconds), [this] { return m_jobs.empty() && !m_busy; });
+    }
+    Poll();
+}
+
+std::size_t DatabaseWorker::Pending() const
+{
+    std::lock_guard lock(m_mutex);
+    return m_jobs.size() + (m_busy ? 1 : 0);
+}
+
+void DatabaseWorker::Run()
+{
+    for (;;) {
+        Job job;
+        {
+            std::unique_lock lock(m_mutex);
+            m_wake.wait(lock, [this] { return m_stop || !m_jobs.empty(); });
+            if (m_jobs.empty()) return; // stopping, and nothing left to do
+            job = std::move(m_jobs.front());
+            m_jobs.pop_front();
+            m_busy = true;
+        }
+        Reply reply = job(m_db);
+        {
+            std::lock_guard lock(m_mutex);
+            m_replies.push_back(std::move(reply));
+            m_busy = false;
+        }
+        m_idle.notify_all();
+    }
+}
+
+} // namespace mv

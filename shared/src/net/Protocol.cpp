@@ -1,5 +1,6 @@
 #include "miravelle/shared/net/Protocol.h"
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 
@@ -80,7 +81,7 @@ bool GetEntity(ByteReader& r, EntityState& e)
 
 std::optional<MessageType> PeekType(std::span<const std::uint8_t> data)
 {
-    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::TreeStates)) {
+    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::PlayTicket)) {
         return std::nullopt;
     }
     return static_cast<MessageType>(data[0]);
@@ -96,6 +97,7 @@ std::vector<std::uint8_t> Encode(const Hello& m)
     w.PutBool(m.spawn.has_value());
     w.PutVec2(m.spawn.value_or(glm::vec2(0.0f)));
     w.Put(m.appearance);
+    w.PutString(m.ticket);
     return w.Take();
 }
 
@@ -113,6 +115,7 @@ bool Decode(std::span<const std::uint8_t> data, Hello& m)
     const glm::vec2 spawn = r.GetVec2();
     m.spawn = hasSpawn && std::isfinite(spawn.x) && std::isfinite(spawn.y) ? std::optional(spawn) : std::nullopt;
     m.appearance = r.Get<std::uint8_t>();
+    m.ticket = r.GetString(128);
     return Finish(r);
 }
 
@@ -293,6 +296,130 @@ bool Decode(std::span<const std::uint8_t> data, Goodbye& m)
     ByteReader r(data);
     if (!Open(data, MessageType::Goodbye, r)) return false;
     m.reason = r.GetString(kMaxReasonLength);
+    return Finish(r);
+}
+
+// ---- Login messages ----
+
+std::vector<std::uint8_t> Encode(const AccountRequest& m)
+{
+    ByteWriter w = Begin(MessageType::AccountRequest);
+    w.Put(m.protocolVersion);
+    w.PutBool(m.createAccount);
+    w.PutString(m.email);
+    w.PutString(m.password);
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, AccountRequest& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::AccountRequest, r)) return false;
+    m.protocolVersion = r.Get<std::uint32_t>();
+    if (m.protocolVersion != kProtocolVersion) return r.Ok(); // the rest may be laid out differently
+    m.createAccount = r.GetBool();
+    m.email = r.GetString(game::kMaxEmailLength);
+    m.password = r.GetString(game::kMaxPasswordLength);
+    return Finish(r);
+}
+
+std::vector<std::uint8_t> Encode(const CharacterList& m)
+{
+    ByteWriter w = Begin(MessageType::CharacterList);
+    w.PutBool(m.ok);
+    w.PutString(m.message);
+    w.Put(static_cast<std::uint8_t>(std::min<std::size_t>(m.characters.size(), 32)));
+    for (std::size_t i = 0; i < std::min<std::size_t>(m.characters.size(), 32); ++i) {
+        const CharacterInfo& c = m.characters[i];
+        w.Put(c.id);
+        w.PutString(c.name);
+        w.Put(c.appearance);
+        w.Put(c.level);
+    }
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, CharacterList& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::CharacterList, r)) return false;
+    m.ok = r.GetBool();
+    m.message = r.GetString(kMaxReasonLength);
+    const auto count = r.Get<std::uint8_t>();
+    if (count > 32) return false;
+    m.characters.resize(count);
+    for (CharacterInfo& c : m.characters) {
+        c.id = r.Get<std::int64_t>();
+        c.name = r.GetString(kMaxNameLength * 4);
+        c.appearance = r.Get<std::uint8_t>();
+        c.level = r.Get<std::uint16_t>();
+    }
+    return Finish(r);
+}
+
+std::vector<std::uint8_t> Encode(const CreateCharacterRequest& m)
+{
+    ByteWriter w = Begin(MessageType::CreateCharacter);
+    w.PutString(m.name);
+    w.Put(m.appearance);
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, CreateCharacterRequest& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::CreateCharacter, r)) return false;
+    m.name = r.GetString(kMaxNameLength * 4);
+    m.appearance = r.Get<std::uint8_t>();
+    return Finish(r);
+}
+
+std::vector<std::uint8_t> Encode(const DeleteCharacterRequest& m)
+{
+    ByteWriter w = Begin(MessageType::DeleteCharacter);
+    w.Put(m.id);
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, DeleteCharacterRequest& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::DeleteCharacter, r)) return false;
+    m.id = r.Get<std::int64_t>();
+    return Finish(r);
+}
+
+std::vector<std::uint8_t> Encode(const PlayRequest& m)
+{
+    ByteWriter w = Begin(MessageType::PlayRequest);
+    w.Put(m.id);
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, PlayRequest& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::PlayRequest, r)) return false;
+    m.id = r.Get<std::int64_t>();
+    return Finish(r);
+}
+
+std::vector<std::uint8_t> Encode(const PlayTicket& m)
+{
+    ByteWriter w = Begin(MessageType::PlayTicket);
+    w.PutString(m.ticket);
+    w.PutString(m.host);
+    w.Put(m.port);
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, PlayTicket& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::PlayTicket, r)) return false;
+    m.ticket = r.GetString(128);
+    m.host = r.GetString(255);
+    m.port = r.Get<std::uint16_t>();
     return Finish(r);
 }
 

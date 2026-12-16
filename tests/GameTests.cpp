@@ -211,6 +211,7 @@ std::unique_ptr<CollisionWorld> Flat()
 MV_TEST("The server decides: chopping a shared tree, and refusing cheats")
 {
     ServerConfig config;
+    config.allowGuests = true;
     config.port = 27593;
     config.allowSpawnRequests = true;
     WorldServer server(config, Flat(), net::WorldRules{}, {{{3.0f, 0.0f, 0.0f}, 0.3f}});
@@ -254,6 +255,7 @@ MV_TEST("The server decides: chopping a shared tree, and refusing cheats")
 MV_TEST("A live server ignores developer shortcuts")
 {
     ServerConfig config;
+    config.allowGuests = true;
     config.port = 27594;
     WorldServer server(config, Flat(), net::WorldRules{});
     MV_CHECK(server.Start());

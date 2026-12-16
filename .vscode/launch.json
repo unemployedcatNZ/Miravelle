@@ -21,6 +21,24 @@
       "preLaunchTask": "Build (Debug)"
     },
     {
+      "name": "Login server",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/debug/bin/MiravelleLogin.exe",
+      "cwd": "${workspaceFolder}/build/debug/bin",
+      "console": "integratedTerminal",
+      "preLaunchTask": "Build (Debug)"
+    },
+    {
+      "name": "Login server (no build)",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/debug/bin/MiravelleLogin.exe",
+      "cwd": "${workspaceFolder}/build/debug/bin",
+      "console": "integratedTerminal",
+      "presentation": { "hidden": true }
+    },
+    {
       "name": "Client (no build)",
       "type": "cppvsdbg",
       "request": "launch",
@@ -42,8 +60,8 @@
   ],
   "compounds": [
     {
-      "name": "Server + Client",
-      "configurations": ["Server (no build)", "Client (no build)"],
+      "name": "Servers + Client",
+      "configurations": ["Login server (no build)", "Server (no build)", "Client (no build)"],
       "preLaunchTask": "Build (Debug)",
       "stopAll": true
     }

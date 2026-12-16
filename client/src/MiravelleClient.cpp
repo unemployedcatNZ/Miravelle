@@ -105,6 +105,7 @@ void MiravelleClient::OnStart()
     m_bagWindow = std::make_unique<BagWindow>(AssetsDirectory());
     m_skillsWindow = std::make_unique<SkillsWindow>(AssetsDirectory());
     m_settingsWindow = std::make_unique<SettingsWindow>(AssetsDirectory());
+    m_accountScreen = std::make_unique<AccountScreen>(AssetsDirectory());
     m_settingsPath = GameSettings::DefaultPath();
     m_settings.Load(m_settingsPath);
     ApplySettings();
@@ -820,6 +821,11 @@ void MiravelleClient::ToggleWorldMap()
 void MiravelleClient::OnEvent(const SDL_Event& event)
 {
     Window& window = GetWindow();
+    // Before the world, the account screens take everything.
+    if (m_inAccountScreens) {
+        m_accountScreen->HandleEvent(event, CursorPixels());
+        return;
+    }
     // While the map is open it gets first say over input.
     if (m_worldMap->IsOpen() && m_worldMap->HandleEvent(event, window.PixelScale())) {
         return;
@@ -978,6 +984,14 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
 {
     m_time += deltaSeconds;
 
+    if (m_inAccountScreens) {
+        UpdateAccountScreens(deltaSeconds);
+        UpdateNpcs(deltaSeconds);
+        GetWindow().SetTextInput(m_accountScreen->WantsTextInput());
+        UpdateFireLights(*m_scene, m_time);
+        UpdateTitle(deltaSeconds);
+        return;
+    }
     UpdateNetwork(deltaSeconds);
     if (m_mode == CameraMode::Player) {
         UpdatePlayer(deltaSeconds);
@@ -1144,7 +1158,9 @@ void MiravelleClient::OnRender()
     // In first person, hide the body so it doesn't block the view (it still casts a shadow).
     const bool firstPerson = m_mode == CameraMode::Player && m_orbitCamera.IsFirstPerson();
     const std::size_t firstCharacterItem = items.size();
-    m_playerModel.AppendDrawItems(PlayerDrawPosition(), m_playerYaw, items);
+    if (!m_inAccountScreens || m_accountScreen->HasPreview()) {
+        m_playerModel.AppendDrawItems(PlayerDrawPosition(), m_playerYaw, items);
+    }
     for (std::size_t i = firstCharacterItem; i < items.size(); ++i) {
         items[i].visible = !firstPerson;
     }
@@ -1171,7 +1187,9 @@ void MiravelleClient::OnRender()
         // The map turns with the camera, unless the player wants north always up.
         m_minimap->upDirection = m_settings.rotateMinimap ? m_orbitCamera.FlatForward() : glm::vec2(0.0f, 1.0f);
     }
-    if (m_worldMap->IsOpen()) {
+    if (m_inAccountScreens) {
+        m_accountScreen->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_time);
+    } else if (m_worldMap->IsOpen()) {
         m_worldMap->Draw(*m_canvas, view.width, view.height, m_playerYaw, destination, m_time);
     } else {
         m_minimap->Draw(view.width, view.height, {m_player.position.x, m_player.position.z}, m_playerYaw, destination, m_time);
@@ -1197,6 +1215,7 @@ void MiravelleClient::OnShutdown()
 {
     MV_INFO("Client shutting down");
     m_net.Shutdown();
+    m_login.Close();
     m_minimap.reset();
     m_scene.reset();
     m_renderer.reset();

@@ -30,6 +30,9 @@ WorldServer::WorldServer(const ServerConfig& config, std::unique_ptr<CollisionWo
     , m_trees(std::move(trees))
 {
     m_worldHash = m_world->ShapesHash();
+    if (!m_config.databaseConnection.empty()) {
+        m_db = std::make_unique<DatabaseWorker>(m_config.databaseConnection);
+    }
 }
 
 WorldServer::~WorldServer()
@@ -41,11 +44,20 @@ WorldServer::~WorldServer()
         m_net.Disconnect(peer);
     }
     m_net.Flush();
+    // Everyone's progress is kept.
+    for (const auto& [id, player] : m_players) {
+        Save(player);
+    }
+    *m_alive = false;
+    if (m_db) {
+        m_db->Drain(10.0);
+        if (m_db->Pending() > 0) MV_ERROR("Shut down with {} database jobs unfinished", m_db->Pending());
+    }
 }
 
 bool WorldServer::Start()
 {
-    if (!m_net.Listen(m_config.port, m_config.maxPlayers + 16)) {
+    if (!m_net.Listen(m_config.port, m_config.maxPlayers + 16, m_config.identity)) {
         MV_ERROR("Couldn't open port {} (is another server already running?)", m_config.port);
         return false;
     }
@@ -121,6 +133,14 @@ void WorldServer::Tick()
     }
     UpdateGameplay(tickSeconds);
 
+    if (m_db) {
+        m_db->Poll();
+        if (m_time - m_lastAutosave >= m_config.autosaveSeconds) {
+            m_lastAutosave = m_time;
+            for (const auto& [id, player] : m_players) Save(player);
+        }
+    }
+
     SendUpdates();
     m_net.Flush();
 
@@ -141,6 +161,7 @@ void WorldServer::HandleEvent(const net::NetEvent& event)
 
     case net::NetEvent::Type::Disconnected: {
         m_awaitingHello.erase(event.peer);
+        m_awaitingTicket.erase(event.peer);
         const auto it = m_peerToPlayer.find(event.peer);
         if (it == m_peerToPlayer.end()) {
             break;
@@ -164,7 +185,7 @@ void WorldServer::HandleEvent(const net::NetEvent& event)
         if (!type) {
             break;
         }
-        if (*type == net::MessageType::Hello && !player) {
+        if (*type == net::MessageType::Hello && !player && !m_awaitingTicket.contains(event.peer)) {
             net::Hello hello;
             if (net::Decode(event.data, hello)) {
                 HandleHello(event.peer, hello);
@@ -203,65 +224,144 @@ void WorldServer::HandleHello(std::uint32_t peer, const net::Hello& hello)
         return;
     }
 
-    net::Welcome welcome;
-    Player* player = nullptr;
-
     // Coming back after a dropped connection?
     if (hello.resumeToken != 0) {
         for (auto& [id, p] : m_players) {
             if (p.resumeToken == hello.resumeToken) {
-                player = &p;
-                break;
+                if (p.peer != 0) { // the old connection hasn't timed out yet; this one replaces it
+                    m_peerToPlayer.erase(p.peer);
+                    m_net.Disconnect(p.peer);
+                }
+                MV_INFO("{} (player {}) reconnected", p.name, p.id);
+                Admit(peer, p, true);
+                return;
             }
         }
     }
-    if (player) {
-        if (player->peer != 0) { // the old connection hasn't timed out yet; this one replaces it
-            m_peerToPlayer.erase(player->peer);
-            m_net.Disconnect(player->peer);
-        }
-        welcome.resumed = true;
-        MV_INFO("{} (player {}) reconnected", player->name, player->id);
-    } else {
-        if (m_players.size() >= m_config.maxPlayers) {
-            Reject(peer, net::RejectReason::ServerFull, "The world is full. Please try again in a little while.");
-            return;
-        }
-        const std::uint32_t id = m_nextPlayerId++;
-        player = &m_players[id];
-        player->id = id;
-        player->name = CleanName(hello.name, id);
-        player->appearance = hello.appearance;
-        player->resumeToken = m_random() | 1; // never 0, which means "none"
-        player->state.position = m_rules.spawn;
-        if (hello.spawn && m_config.allowSpawnRequests) {
-            const glm::vec2 s = glm::clamp(*hello.spawn, m_world->MinBounds(), m_world->MaxBounds());
-            player->state.position = glm::vec3(s.x, m_world->GroundHeight(s.x, s.y, 1000.0f, 0.0f), s.y);
-        }
-        player->yaw = 0.0f;
-        MV_INFO("{} (player {}) joined from {} (game v{})", player->name, id, m_net.Address(peer), hello.gameVersion);
+
+    if (!hello.ticket.empty() && m_db) {
+        m_awaitingTicket.insert(peer);
+        auto alive = m_alive;
+        m_db->Post([this, alive, peer, ticket = hello.ticket](Database& db) -> DatabaseWorker::Reply {
+            auto saved = store::RedeemTicket(db, ticket);
+            return [this, alive, peer, saved = std::move(saved)] {
+                if (*alive) ArriveWithTicket(peer, saved);
+            };
+        });
+        return;
     }
 
-    player->peer = peer;
-    player->queue.clear();
-    player->lastQueued = player->lastRun;
-    player->timeBudget = kStartingTimeBudget;
-    player->respawned = false;
-    player->known.clear(); // a new connection knows nobody yet
-    m_peerToPlayer[peer] = player->id;
+    if (!m_config.allowGuests) {
+        Reject(peer, net::RejectReason::LoginRequired, "Please log in to play.");
+        return;
+    }
+    if (m_players.size() >= m_config.maxPlayers) {
+        Reject(peer, net::RejectReason::ServerFull, "The world is full. Please try again in a little while.");
+        return;
+    }
+    const std::uint32_t id = m_nextPlayerId++;
+    Player& player = m_players[id];
+    player.id = id;
+    player.name = CleanName(hello.name, id);
+    player.appearance = hello.appearance;
+    player.resumeToken = m_random() | 1; // never 0, which means "none"
+    player.state.position = m_rules.spawn;
+    if (hello.spawn && m_config.allowSpawnRequests) {
+        const glm::vec2 s = glm::clamp(*hello.spawn, m_world->MinBounds(), m_world->MaxBounds());
+        player.state.position = glm::vec3(s.x, m_world->GroundHeight(s.x, s.y, 1000.0f, 0.0f), s.y);
+    }
+    MV_INFO("{} (player {}, guest) joined from {} (game v{})", player.name, id, m_net.Address(peer), hello.gameVersion);
+    Admit(peer, player, false);
+}
 
-    welcome.playerId = player->id;
-    welcome.resumeToken = player->resumeToken;
+void WorldServer::ArriveWithTicket(std::uint32_t peer, const std::optional<store::SavedCharacter>& saved)
+{
+    if (!m_awaitingTicket.erase(peer)) {
+        return; // they left while we checked
+    }
+    if (!saved) {
+        Reject(peer, net::RejectReason::LoginRequired, "Your login has expired. Please log in again.");
+        return;
+    }
+    // Already in the world (another computer, or a connection that hasn't timed out)? This one takes over.
+    for (auto& [id, p] : m_players) {
+        if (p.characterId == saved->id) {
+            if (p.peer != 0) {
+                m_net.Send(p.peer, net::Channel::Reliable, net::Encode(net::Goodbye{"You logged in somewhere else."}));
+                m_peerToPlayer.erase(p.peer);
+                m_net.Disconnect(p.peer);
+            }
+            p.resumeToken = m_random() | 1; // the old connection can't come back
+            MV_INFO("{} (player {}) logged in again from {}", p.name, p.id, m_net.Address(peer));
+            Admit(peer, p, false);
+            return;
+        }
+    }
+    if (m_players.size() >= m_config.maxPlayers) {
+        Reject(peer, net::RejectReason::ServerFull, "The world is full. Please try again in a little while.");
+        return;
+    }
+    const std::uint32_t id = m_nextPlayerId++;
+    Player& player = m_players[id];
+    player.id = id;
+    player.characterId = saved->id;
+    player.name = saved->name;
+    player.appearance = saved->appearance.Pack();
+    player.character = saved->character;
+    player.resumeToken = m_random() | 1;
+    player.state.position = saved->position.value_or(m_rules.spawn); // new characters start at the beginning
+    player.yaw = saved->position ? saved->yaw : 0.0f;
+    player.lastSaved = m_time;
+    MV_INFO("{} (player {}, character {}) joined from {}", player.name, id, player.characterId, m_net.Address(peer));
+    Admit(peer, player, false);
+}
+
+void WorldServer::Admit(std::uint32_t peer, Player& player, bool resumed)
+{
+    player.peer = peer;
+    player.queue.clear();
+    player.lastQueued = player.lastRun;
+    player.timeBudget = kStartingTimeBudget;
+    player.respawned = false;
+    player.action = net::Action::None;
+    player.chop = {};
+    player.known.clear(); // a new connection knows nobody yet
+    m_peerToPlayer[peer] = player.id;
+
+    net::Welcome welcome;
+    welcome.resumed = resumed;
+    welcome.playerId = player.id;
+    welcome.resumeToken = player.resumeToken;
     welcome.tickRate = static_cast<std::uint16_t>(m_config.tickRate);
     welcome.worldHash = m_worldHash;
-    welcome.lastSequence = player->lastRun;
-    welcome.name = player->name;
-    welcome.state = player->state;
-    welcome.yaw = player->yaw;
+    welcome.lastSequence = player.lastRun;
+    welcome.name = player.name;
+    welcome.state = player.state;
+    welcome.yaw = player.yaw;
     m_net.Send(peer, net::Channel::Reliable, net::Encode(welcome));
     // Then everything about their character, and which trees are down.
-    m_net.Send(peer, net::Channel::Reliable, net::Encode(net::Progress{player->character}));
+    m_net.Send(peer, net::Channel::Reliable, net::Encode(net::Progress{player.character}));
     m_net.Send(peer, net::Channel::Reliable, net::Encode(net::TreeStates{m_trees.Felled()}));
+}
+
+void WorldServer::Save(const Player& player)
+{
+    if (!m_db || player.characterId == 0) {
+        return;
+    }
+    store::SavedCharacter saved;
+    saved.id = player.characterId;
+    saved.name = player.name;
+    saved.character = player.character;
+    saved.position = player.state.position;
+    saved.yaw = player.yaw;
+    const std::string name = player.name;
+    m_db->Post([saved, name](Database& db) -> DatabaseWorker::Reply {
+        if (!store::SaveCharacter(db, saved)) {
+            MV_ERROR("Couldn't save {} (character {})", name, saved.id);
+        }
+        return {};
+    });
 }
 
 void WorldServer::HandleGameplay(Player& player, net::MessageType type, const std::vector<std::uint8_t>& data)
@@ -457,6 +557,7 @@ void WorldServer::RemovePlayer(std::uint32_t id, const char* why)
         return;
     }
     MV_INFO("{} (player {}) left the world: {}", it->second.name, id, why);
+    Save(it->second);
     if (it->second.peer != 0) {
         m_peerToPlayer.erase(it->second.peer);
     }

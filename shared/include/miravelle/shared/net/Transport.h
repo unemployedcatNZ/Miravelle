@@ -1,13 +1,21 @@
 #pragma once
 
-// Connections between the game client and the world server, over UDP (using the ENet library).
+// Connections between the game client and the servers, over UDP (using the ENet library).
 // ENet gives us connections, timeouts, and both reliable (arrives once, in order) and unreliable delivery.
-// Nothing outside Transport.cpp sees ENet itself.
+//
+// Every connection is encrypted (using libsodium). On connecting, the client and server swap keys; from then
+// on each packet is sealed so nobody watching can read it (passwords, login tickets) or alter it unnoticed.
+// The server proves who it is with a long-term key; the client remembers that key the first time and refuses
+// a server whose key has changed, which would mean someone is pretending to be it.
+//
+// Nothing outside Transport.cpp sees ENet or libsodium.
 
 #include "miravelle/shared/net/Protocol.h"
 
+#include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -24,6 +32,22 @@ struct NetEvent {
 // How long a silent connection lasts before it counts as dropped.
 inline constexpr std::uint32_t kTimeoutMs = 8000;
 
+using PublicKey = std::array<std::uint8_t, 32>;
+
+// A server's long-term identity. Keep the secret half secret; give clients the public half.
+struct ServerIdentity {
+    PublicKey publicKey{};
+    std::array<std::uint8_t, 32> secretKey{};
+
+    static ServerIdentity Generate();
+    // The secret key as 64 hex digits, for a config file; the public key follows from it.
+    std::string SecretHex() const;
+    static std::optional<ServerIdentity> FromSecretHex(const std::string& hex);
+};
+
+std::string ToHex(std::span<const std::uint8_t> bytes);
+std::optional<PublicKey> PublicKeyFromHex(const std::string& hex);
+
 // The server end: listens for clients.
 class NetServer {
 public:
@@ -33,9 +57,10 @@ public:
     NetServer& operator=(const NetServer&) = delete;
 
     // Listens on all network interfaces. Returns false if the port is taken.
-    bool Listen(std::uint16_t port, std::size_t maxClients);
+    // Without an identity, a new one is made up (fine for tests; clients will see a different key each run).
+    bool Listen(std::uint16_t port, std::size_t maxClients, std::optional<ServerIdentity> identity = std::nullopt);
 
-    // Collects what happened since the last call (connections, messages, drops).
+    // Collects what happened since the last call. A client counts as Connected once the keys are swapped.
     void Poll(std::vector<NetEvent>& out);
     void Send(std::uint32_t peer, Channel channel, std::span<const std::uint8_t> data);
     // Sends anything queued, then ends the connection. No Disconnected event follows for this peer.
@@ -44,6 +69,7 @@ public:
 
     std::uint32_t RoundTripMs(std::uint32_t peer) const;
     std::string Address(std::uint32_t peer) const;
+    const PublicKey& Key() const;
 
 private:
     struct Impl;
@@ -58,8 +84,9 @@ public:
     NetClient(const NetClient&) = delete;
     NetClient& operator=(const NetClient&) = delete;
 
-    // Starts connecting; Poll reports Connected, or Disconnected if the server can't be reached.
-    bool Connect(const std::string& host, std::uint16_t port);
+    // Starts connecting; Poll reports Connected (once the connection is secure), or Disconnected.
+    // `expectedKey`: the server's key from last time, if we've been here before. A different key is refused.
+    bool Connect(const std::string& host, std::uint16_t port, std::optional<PublicKey> expectedKey = std::nullopt);
     void Poll(std::vector<NetEvent>& out);
     void Send(Channel channel, std::span<const std::uint8_t> data);
     // Sends anything queued and closes the connection, waiting briefly for the server to hear it.
@@ -68,6 +95,10 @@ public:
 
     bool IsConnected() const;
     std::uint32_t RoundTripMs() const;
+    // The server's key, once connected (remember it for next time).
+    std::optional<PublicKey> ServerKey() const;
+    // The last attempt was refused because the server's key wasn't the one we expected.
+    bool KeyMismatch() const;
 
 private:
     struct Impl;

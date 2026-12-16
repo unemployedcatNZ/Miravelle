@@ -17,6 +17,9 @@ add_executable(miravelle_client
     src/MiravelleClientGathering.cpp
     src/MiravelleClientNetwork.cpp
     src/net/NetSession.cpp
+    src/net/LoginSession.cpp
+    src/net/KnownServers.cpp
+    src/ui/AccountScreen.cpp
     src/ui/SettingsWindow.cpp
     src/settings/GameSettings.cpp
     src/world/PropBuilder.cpp

@@ -16,6 +16,9 @@
 #include "miravelle/shared/progression/Experience.h"
 #include "world/TutorialCastle.h"
 #include "net/NetSession.h"
+#include "net/LoginSession.h"
+#include "net/KnownServers.h"
+#include "ui/AccountScreen.h"
 #include "miravelle/shared/net/Movement.h"
 
 #include "miravelle/engine/Application.h"
@@ -71,7 +74,14 @@ struct ClientOptions {
     std::string serverHost = "127.0.0.1";
     std::uint16_t serverPort = net::kDefaultPort;
     bool offline = false;
-    // --name <name>: the character's name (until there are accounts and character creation)
+    // The login server: --login-server host[:port].
+    std::string loginHost = "127.0.0.1";
+    std::uint16_t loginPort = net::kDefaultLoginPort;
+    // Developer options: --login <email> <password> (logs in on start), --play <name> (then enters the world as
+    // that character), --guest (skips logging in; only --dev world servers let guests in).
+    std::string loginEmail, loginPassword, playName;
+    bool guest = false;
+    // --name <name>: a guest's name
     std::string name;
     // Developer option: --export-collision <file> (writes the island's solid shapes for the server, then quits)
     std::string exportCollision;
@@ -160,6 +170,10 @@ private:
     void DrawRemoteLabels(int screenWidth, int screenHeight);
     void DrawConnectionStatus(int screenWidth, int screenHeight);
     bool ExportCollision(const std::string& path) const;
+    // The screens before the world: logging in and choosing a character.
+    void ShowAccountScreens(std::string message = {}, bool problem = false);
+    void UpdateAccountScreens(float deltaSeconds);
+    void SetPlayerLook(const game::Appearance& look);
     glm::vec3 PlayerDrawPosition() const { return m_player.position + m_drawOffset; }
     static double LocalClock();
 
@@ -248,6 +262,13 @@ private:
         net::EntityState shown;
     };
     std::map<std::uint32_t, RemoteCharacter> m_remoteCharacters; // other players near us
+
+    bool m_inAccountScreens = false; // logging in or choosing a character, before the world
+    std::unique_ptr<AccountScreen> m_accountScreen;
+    LoginSession m_login;
+    KnownServers m_knownServers;
+    std::uint8_t m_shownLook = 0xFF; // the look m_playerModel was built with
+    bool m_autoPlayed = false;       // --play was acted on
 
     float m_time = 0.0f;
     float m_titleTimer = 0.0f;

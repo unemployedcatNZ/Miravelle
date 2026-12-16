@@ -256,6 +256,7 @@ MV_TEST("Players only hear about characters near them")
 MV_TEST("A client joins a real server, moves, and is confirmed")
 {
     ServerConfig config;
+    config.allowGuests = true;
     config.port = 27591;
     WorldServer server(config, FlatWorld(), Rules());
     MV_CHECK(server.Start());
@@ -342,6 +343,7 @@ MV_TEST("A client joins a real server, moves, and is confirmed")
 MV_TEST("Two players see each other, and an outdated client is turned away")
 {
     ServerConfig config;
+    config.allowGuests = true;
     config.port = 27592;
     config.allowSpawnRequests = true;
     WorldServer server(config, FlatWorld(), Rules());

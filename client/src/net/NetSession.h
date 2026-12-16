@@ -3,6 +3,7 @@
 #include "miravelle/shared/net/Interpolation.h"
 #include "miravelle/shared/net/Protocol.h"
 #include "miravelle/shared/net/Transport.h"
+#include "net/KnownServers.h"
 
 #include <cstdint>
 #include <deque>
@@ -30,6 +31,8 @@ public:
         std::uint16_t port = net::kDefaultPort;
         std::string name;
         std::uint8_t appearance = 0;
+        std::string ticket;            // from the login server; empty to join as a guest (developer servers)
+        KnownServers* known = nullptr; // where server keys are remembered, if anywhere
     };
 
     // A character the server has told us about.
@@ -45,6 +48,7 @@ public:
         std::optional<net::PlayerState> playerState; // the newest word on where the server has us
         std::vector<std::string> notices;            // things to tell the player
         bool lostConnection = false;
+        bool loginRequired = false; // the world wants a (new) login: back to the login screen
         std::optional<game::Character> progress;     // the newest word on our character
         game::Events gameEvents;                     // what happened, oldest first
         std::optional<std::vector<std::uint32_t>> felledTrees; // which trees are down (on joining)

@@ -12,6 +12,11 @@ void NetSession::Start(const Settings& settings)
     m_settings = settings;
     m_status = Status::Connecting;
     m_nextAttempt = 0.0;
+    m_everJoined = false; // a new character: nothing to carry on from
+    m_resumeToken = 0;
+    m_toldUnreachable = false;
+    m_refusedReason.clear();
+    m_remotes.clear();
 }
 
 void NetSession::Shutdown()
@@ -27,7 +32,8 @@ void NetSession::Shutdown()
 
 void NetSession::Connect(double localTime)
 {
-    m_attempting = m_client.Connect(m_settings.host, m_settings.port);
+    const auto expected = m_settings.known ? m_settings.known->Find(m_settings.host, m_settings.port) : std::nullopt;
+    m_attempting = m_client.Connect(m_settings.host, m_settings.port, expected);
     if (!m_attempting) {
         MV_WARN("Couldn't start connecting to {}:{}", m_settings.host, m_settings.port);
         m_nextAttempt = localTime + kRetrySeconds;
@@ -42,6 +48,7 @@ void NetSession::SendHello(std::optional<glm::vec2> spawn)
     hello.resumeToken = m_resumeToken;
     hello.spawn = spawn;
     hello.appearance = m_settings.appearance;
+    hello.ticket = m_settings.ticket;
     m_client.Send(net::Channel::Reliable, net::Encode(hello));
 }
 
@@ -65,12 +72,22 @@ NetSession::Events NetSession::Poll(double localTime, std::optional<glm::vec2> s
         case net::NetEvent::Type::Connected:
             m_attempting = false;
             MV_INFO("Connected to {}:{}; joining", m_settings.host, m_settings.port);
+            if (m_settings.known && m_client.ServerKey()) {
+                m_settings.known->Remember(m_settings.host, m_settings.port, *m_client.ServerKey());
+            }
             SendHello(spawn);
             break;
         case net::NetEvent::Type::Disconnected:
             m_attempting = false;
             m_nextAttempt = localTime + kRetrySeconds;
             if (m_status == Status::Refused) {
+                break;
+            }
+            if (m_client.KeyMismatch()) {
+                MV_ERROR("{}:{} didn't prove it's the server we played on before; not joining", m_settings.host, m_settings.port);
+                m_status = Status::Refused;
+                m_refusedReason = "the server's identity has changed";
+                events.notices.push_back("This server isn't the one you played on before (its key has changed), so the game won't trust it.");
                 break;
             }
             if (m_status == Status::Joined) {
@@ -124,6 +141,7 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
         MV_WARN("The server turned us away: {}", reject.message);
         m_status = Status::Refused;
         m_refusedReason = reject.message;
+        events.loginRequired = reject.reason == net::RejectReason::LoginRequired;
         events.notices.push_back(reject.message);
         m_client.Disconnect();
         break;
