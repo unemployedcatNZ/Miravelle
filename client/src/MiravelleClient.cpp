@@ -1074,7 +1074,8 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
         const glm::vec2 p((ndc.x * 0.5f + 0.5f) * static_cast<float>(screenWidth), (0.5f - ndc.y * 0.5f) * static_cast<float>(screenHeight));
         const float w = m_hudFont->Measure(n.name);
         const glm::vec4 color = i == hovered ? ui::kText : ui::kAccent;
-        if (m_settings.showNames) {
+        // Only for whoever is under the cursor.
+        if (m_settings.showNames && i == hovered) {
             m_canvas->TextHalo(*m_hudFont, {p.x - w * 0.5f, p.y - m_hudFont->LineHeight()}, n.name, color, {0.0f, 0.0f, 0.0f, 0.75f}, 1.6f);
         }
         // Quest marker above the name, bobbing gently.
