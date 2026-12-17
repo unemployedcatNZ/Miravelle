@@ -6,6 +6,7 @@
 #include "WorldServer.h"
 
 #include "miravelle/shared/game/Accounts.h"
+#include "miravelle/shared/game/Combat.h"
 #include "miravelle/shared/net/Protocol.h"
 #include "miravelle/shared/net/Transport.h"
 
@@ -224,6 +225,8 @@ MV_TEST("Accounts and characters are kept in the database")
     }
     saved->position = glm::vec3(1.0f, 2.0f, 3.0f);
     saved->yaw = 1.5f;
+    saved->character.quests.SetStage("holding_the_gate", QuestStage::Active);
+    for (int i = 0; i < 5; ++i) game::CreditKill(saved->character, "goblin");
     MV_CHECK(store::SaveCharacter(db, *saved));
     MV_CHECK(store::SaveCharacter(db, *saved)); // and again (replacing, not adding)
 
@@ -238,6 +241,7 @@ MV_TEST("Accounts and characters are kept in the database")
     MV_CHECK(ticket.size() == 64);
     const auto loaded = store::RedeemTicket(db, ticket);
     MV_CHECK(loaded && loaded->name == "Aldric" && loaded->position && loaded->position->z == 3.0f && loaded->yaw == 1.5f);
+    MV_CHECK(loaded->character.quests.Find("holding_the_gate")->objectives[0].progress == 5);
     MV_CHECK(loaded && loaded->character.experience.Total() == saved->character.experience.Total());
     MV_CHECK(loaded && loaded->character.bag.Count("logs") == 3);
     MV_CHECK(loaded && game::HoldingAxe(loaded->character) && !loaded->character.bag.Has("stone_axe"));

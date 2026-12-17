@@ -116,7 +116,8 @@ private:
     std::uint32_t m_nextId = 1;
 };
 
-// Ticks off "kill" objectives for this kind of creature.
-void CreditKill(Character& c, const std::string& creature);
+// Counts the kill toward "kill" objectives for this kind of creature, ticking them off once there are enough.
+// With `own`, says how many so far ("Killed 3/8 Goblin Raiders").
+void CreditKill(Character& c, const std::string& creature, Events* own = nullptr);
 
 } // namespace mv::game

@@ -90,6 +90,10 @@ std::string TrackedObjective(const Character& c, const std::string& quest)
             const ObjectiveDef& o = def->objectives[i];
             return std::format("{} ({}/{})", q->objectives[i].text, std::min(c.bag.Count(o.item), o.count), o.count);
         }
+        if (def && i < def->objectives.size() && def->objectives[i].type == ObjectiveDef::Type::Kill && def->objectives[i].count > 1) {
+            const ObjectiveDef& o = def->objectives[i];
+            return std::format("{} ({}/{})", q->objectives[i].text, std::min(q->objectives[i].progress, o.count), o.count);
+        }
         return q->objectives[i].text;
     }
     return {};

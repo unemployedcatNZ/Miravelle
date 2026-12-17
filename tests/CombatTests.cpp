@@ -127,13 +127,36 @@ MV_TEST("Goblins outside the castle are only seen, and only fight, once Dressed 
     f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
     MV_CHECK(f.fighter.target == 0);
 
-    // Ready: there they are, and one comes for you as soon as you're close.
+    // Ready: there they are. They leave you alone until you strike, then fight back.
     f.character.quests.SetStage("dressed_for_battle", QuestStage::Complete);
     MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character).creatures.size() == 9);
-    f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
-    MV_CHECK(f.world.Find(id)->state == game::Creature::State::Fight);
+    for (int i = 0; i < 40; ++i) f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
+    MV_CHECK(f.world.Find(id)->state == game::Creature::State::Wander && !Has(f.own, game::EventType::PlayerHurt));
+    MV_CHECK(f.world.StartAttack(f.fighter, id, f.own));
     for (int i = 0; i < 100; ++i) f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
+    MV_CHECK(f.world.Find(id)->state == game::Creature::State::Fight || f.world.Find(id)->state == game::Creature::State::Dead);
     MV_CHECK(Has(f.own, game::EventType::PlayerHurt));
+}
+
+MV_TEST("Kyron's Holding the Gate counts goblin kills up to eight, and the count survives the trip")
+{
+    std::vector<std::string> errors;
+    MV_CHECK(game::LoadContent(MV_DATA_DIR, errors));
+    game::Character c = game::NewCharacter();
+    c.quests.SetStage("holding_the_gate", QuestStage::Active);
+    game::Events own;
+    for (int i = 0; i < 3; ++i) game::CreditKill(c, "goblin", &own);
+    MV_CHECK(!c.quests.Find("holding_the_gate")->objectives[0].done && c.quests.Find("holding_the_gate")->objectives[0].progress == 3);
+    MV_CHECK(!own.empty() && own.back().text == "Killed 3/8 Goblin Raiders");
+    MV_CHECK(game::TrackedObjective(c, "holding_the_gate") == "Kill Goblin Raiders outside the castle. (3/8)");
+
+    net::Progress got;
+    MV_CHECK(net::Decode(net::Encode(net::Progress{c}), got));
+    MV_CHECK(got.character.quests.Find("holding_the_gate")->objectives[0].progress == 3);
+
+    for (int i = 0; i < 6; ++i) game::CreditKill(c, "goblin", &own);
+    MV_CHECK(c.quests.Find("holding_the_gate")->objectives[0].done && c.quests.Find("holding_the_gate")->objectives[0].progress == 8);
+    MV_CHECK(game::QuestMarkerFor(c, "kyron") == "?");
 }
 
 MV_TEST("Creature files: mistakes are reported with the file and field")

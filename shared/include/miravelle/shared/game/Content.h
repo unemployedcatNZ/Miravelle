@@ -42,7 +42,7 @@ struct ObjectiveDef {
     enum class Type : std::uint8_t {
         TurnIn,   // done when the quest is handed in
         HaveItem, // done while carrying `count` of `item`
-        Kill,     // done once you've killed a `creature`
+        Kill,     // done once you've killed `count` of a `creature`
         Chat,     // done once you've said something in the chat box
         OpenReports, // done once you've opened the report window (the red ! menu button)
         WearItem, // done while `item` is equipped (worn or held)

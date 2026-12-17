@@ -7,6 +7,7 @@
 #include <sodium.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <cctype>
 #include <format>
 
@@ -57,7 +58,7 @@ const char* const kMigrations[] = {
         character_id BIGINT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
         quest        TEXT NOT NULL,
         stage        SMALLINT NOT NULL,
-        objectives   TEXT NOT NULL,                -- "1" or "0" per objective, in order
+        objectives   TEXT NOT NULL,                -- "1" or "0" per objective, in order; then "/" and counts, if any
         PRIMARY KEY (character_id, quest)
     );
     CREATE TABLE login_tickets (
@@ -309,9 +310,20 @@ std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t character
     const Database::Result quests = db.Exec("SELECT quest, stage, objectives FROM character_quests WHERE character_id = $1", {id});
     for (int i = 0; i < quests.Rows(); ++i) {
         std::vector<bool> done;
-        for (const char c : quests.Text(i, 2)) done.push_back(c == '1');
+        std::vector<int> progress;
+        const std::string text = quests.Text(i, 2);
+        const std::size_t slash = text.find('/');
+        for (const char c : text.substr(0, slash)) done.push_back(c == '1');
+        if (slash != std::string::npos) {
+            std::size_t at = slash + 1;
+            while (at <= text.size()) {
+                const std::size_t comma = std::min(text.find(',', at), text.size());
+                progress.push_back(std::atoi(text.substr(at, comma - at).c_str()));
+                at = comma + 1;
+            }
+        }
         const auto stage = static_cast<QuestStage>(std::clamp<std::int64_t>(quests.Int(i, 1), 0, 2));
-        s.character.quests.Restore(quests.Text(i, 0), stage, done);
+        s.character.quests.Restore(quests.Text(i, 0), stage, done, progress);
     }
     game::RefreshQuests(s.character.quests); // catches up with quests added since it was saved
     game::UpdateObjectives(s.character);
@@ -431,8 +443,15 @@ bool SaveCharacter(Database& db, const SavedCharacter& s)
             }
         }
         for (const Quest& quest : s.character.quests.All()) {
-            std::string objectives;
-            for (const QuestObjective& o : quest.objectives) objectives += o.done ? '1' : '0';
+            // "1" or "0" per objective; then, if any of them count, "/" and the counts ("001/0,3,0").
+            std::string objectives, counts;
+            bool counting = false;
+            for (const QuestObjective& o : quest.objectives) {
+                objectives += o.done ? '1' : '0';
+                counts += (counts.empty() ? "" : ",") + std::to_string(o.progress);
+                counting = counting || o.progress > 0;
+            }
+            if (counting) objectives += "/" + counts;
             if (!d.Exec("INSERT INTO character_quests VALUES ($1, $2, $3, $4) ON CONFLICT (character_id, quest) DO UPDATE SET stage = $3, objectives = $4",
                      {id, quest.id, Str(std::int64_t{static_cast<int>(quest.stage)}), objectives})
                      .Ok()) {

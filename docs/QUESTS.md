@@ -87,11 +87,11 @@ automated tests also load every file.
 | `turn_in` | the quest is handed in | |
 | `have_item` | you're carrying enough of the item (it un-ticks if you drop them) | `item`, `count` (default 1) |
 | `wear_item` | the item is equipped, worn or held (it un-ticks if you take it off) | `item` (something you can equip) |
-| `kill` | you've killed one of that creature while the quest is under way | `creature` |
+| `kill` | you've killed `count` of that creature (default 1) while the quest is under way; the tracker shows how many | `creature`, `count` |
 | `chat` | you've said something in the chat box while the quest is under way | |
 | `open_reports` | you've opened the report window (the red ! menu button) while the quest is under way | |
 
-A quest can be handed in once every objective except `turn_in` is done. More types (going somewhere, killing several,
+A quest can be handed in once every objective except `turn_in` is done. More types (going somewhere,
 talking to someone on the way) will be added as the game needs them.
 
 ### Actions

@@ -959,7 +959,10 @@ std::vector<std::uint8_t> Encode(const Progress& m)
         w.PutString(quest.id);
         w.Put(quest.stage);
         w.Put(static_cast<std::uint8_t>(quest.objectives.size()));
-        for (const QuestObjective& o : quest.objectives) w.PutBool(o.done);
+        for (const QuestObjective& o : quest.objectives) {
+            w.PutBool(o.done);
+            w.Put(static_cast<std::uint16_t>(std::clamp(o.progress, 0, 65535)));
+        }
     }
     return w.Take();
 }
@@ -1008,9 +1011,13 @@ bool Decode(std::span<const std::uint8_t> data, Progress& m)
         const auto stage = r.Get<QuestStage>();
         const auto objectives = r.Get<std::uint8_t>();
         std::vector<bool> done;
-        for (int o = 0; o < objectives; ++o) done.push_back(r.GetBool());
+        std::vector<int> progress;
+        for (int o = 0; o < objectives; ++o) {
+            done.push_back(r.GetBool());
+            progress.push_back(r.Get<std::uint16_t>());
+        }
         if (stage != QuestStage::NotStarted && stage != QuestStage::Active && stage != QuestStage::Complete) return false;
-        c.quests.Restore(id, stage, done); // a quest this side doesn't have (older content) is left out
+        c.quests.Restore(id, stage, done, progress); // a quest this side doesn't have (older content) is left out
     }
     if (!Finish(r)) return false;
     m.character = std::move(c);

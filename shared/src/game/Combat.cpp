@@ -3,6 +3,7 @@
 #include "miravelle/shared/world/TutorialTerrain.h"
 
 #include <algorithm>
+#include <format>
 #include <cmath>
 
 namespace mv::game {
@@ -66,13 +67,22 @@ glm::ivec2 PlayerDamage(const Character& c)
     return base + glm::ivec2((c.experience.Level() - 1) / 2);
 }
 
-void CreditKill(Character& c, const std::string& creature)
+void CreditKill(Character& c, const std::string& creature, Events* own)
 {
     for (const QuestDef& def : GetContent().quests) {
         if (c.quests.Stage(def.id) != QuestStage::Active) continue;
+        const Quest* quest = c.quests.Find(def.id);
         for (std::size_t i = 0; i < def.objectives.size(); ++i) {
             const ObjectiveDef& o = def.objectives[i];
-            if (o.type == ObjectiveDef::Type::Kill && o.creature == creature) c.quests.SetObjectiveDone(def.id, i, true);
+            if (o.type != ObjectiveDef::Type::Kill || o.creature != creature) continue;
+            if (!quest || i >= quest->objectives.size() || quest->objectives[i].done) continue;
+            const int count = c.quests.CountUp(def.id, i);
+            if (count >= o.count) c.quests.SetObjectiveDone(def.id, i, true);
+            if (own && o.count > 1) {
+                const CreatureDef* kind = GetContent().FindCreature(creature);
+                const std::string name = kind ? kind->name : creature;
+                own->push_back({.type = EventType::Message, .text = std::format("Killed {}/{} {}s", std::min(count, o.count), o.count, name)});
+            }
         }
     }
 }
@@ -217,7 +227,7 @@ void CreatureWorld::Kill(Creature& c, const CreatureDef& def, Combatant& killer,
             GiveItem(ch, drop.item, drop.count, "You get " + (item ? item->name : drop.item) + ".", own);
         }
     }
-    CreditKill(ch, def.id);
+    CreditKill(ch, def.id, &own);
     UpdateObjectives(ch);
     for (Combatant& p : players) {
         if (p.fighter->target == c.id) StopAttack(*p.fighter);

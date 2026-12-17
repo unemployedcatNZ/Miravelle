@@ -1,0 +1,38 @@
+{
+    "id": "holding_the_gate",
+    "title": "Holding the Gate",
+    "location": "Outside the Castle",
+    "giver": "kyron",
+    "turnIn": "kyron",
+
+    "requires": { "quests": ["dressed_for_battle"] },
+
+    "description": "The goblins Lieutenant Kylia warned about have made camp among the old stakes south-west of the castle gate. Kyron wants them gone before they work up the nerve to attack. They won't come at me unless I go at them first.",
+    "completedText": "I killed eight of the goblin raiders camped outside the castle and reported back to Kyron at the gate. My first real fight, and I came through it.",
+
+    "objectives": [
+        { "type": "kill", "creature": "goblin", "count": 8, "text": "Kill Goblin Raiders outside the castle." },
+        { "type": "turn_in", "text": "Report back to Kyron at the gate." }
+    ],
+
+    "rewards": { "xp": 150 },
+
+    "dialogue": {
+        "offer": [
+            "You see them? Out past the stakes, south-west of the gate. Goblins, a whole war band of them.",
+            "They're sizing us up. Skulking about, waiting for one of us to wander off alone. They won't charge the walls, not yet.",
+            "So we don't wait for them. You've got the stone on your back and a sword in your hand. Go out there and thin them out. Eight should send the rest running.",
+            "They'll leave you be until you strike, so pick your fights. One at a time, and come back to the gate if it goes badly."
+        ],
+        "active": [
+            "Still more of them out past the stakes. Eight, I said. Pick them off one at a time."
+        ],
+        "turnIn": [
+            "Eight of them! I watched from the gate. You didn't flinch once.",
+            "That's the first real blood this garrison's drawn in weeks. The rest will think twice now."
+        ],
+        "complete": [
+            "Quiet out there now. Quieter, anyway. Good work, soldier."
+        ]
+    }
+}

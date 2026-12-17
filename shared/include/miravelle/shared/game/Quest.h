@@ -12,6 +12,7 @@ enum class QuestStage { NotStarted, Active, Complete };
 struct QuestObjective {
     std::string text;
     bool done = false;
+    int progress = 0; // how many so far, for objectives that count (kill 8 goblins)
 };
 
 struct Quest {
@@ -88,13 +89,23 @@ public:
     }
 
     // Sets a quest's progress exactly (used when the server tells us where we are). Returns false for an unknown quest.
-    bool Restore(const std::string& id, QuestStage stage, const std::vector<bool>& done)
+    // Adds one to an objective's count; returns the new count (0 if there's no such objective).
+    int CountUp(const std::string& id, std::size_t index)
+    {
+        for (Quest& q : m_quests) {
+            if (q.id == id && index < q.objectives.size()) return ++q.objectives[index].progress;
+        }
+        return 0;
+    }
+
+    bool Restore(const std::string& id, QuestStage stage, const std::vector<bool>& done, const std::vector<int>& progress = {})
     {
         for (Quest& q : m_quests) {
             if (q.id == id) {
                 q.stage = stage;
                 for (std::size_t i = 0; i < q.objectives.size(); ++i) {
                     q.objectives[i].done = i < done.size() && done[i];
+                    q.objectives[i].progress = i < progress.size() ? progress[i] : 0;
                 }
                 return true;
             }

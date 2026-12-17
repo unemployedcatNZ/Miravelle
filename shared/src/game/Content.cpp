@@ -394,9 +394,10 @@ bool ParseQuest(const std::string& text, const std::string& file, QuestDef& q, s
                 obj.type = ObjectiveDef::Type::WearItem;
                 obj.item = r.String(j, p, "item", true);
             } else if (type == "kill") {
-                r.Object(j, p, {"type", "text", "creature"});
+                r.Object(j, p, {"type", "text", "creature", "count"});
                 obj.type = ObjectiveDef::Type::Kill;
                 obj.creature = r.String(j, p, "creature", true);
+                obj.count = static_cast<int>(r.Number(j, p, "count", 1, 1, 1000));
             } else if (type == "chat") {
                 r.Object(j, p, {"type", "text"});
                 obj.type = ObjectiveDef::Type::Chat;
@@ -653,7 +654,10 @@ void RefreshQuests(QuestLog& log)
         for (const ObjectiveDef& o : def.objectives) q.objectives.push_back({o.text});
         if (const Quest* old = log.Find(def.id)) {
             q.stage = old->stage;
-            for (std::size_t i = 0; i < q.objectives.size() && i < old->objectives.size(); ++i) q.objectives[i].done = old->objectives[i].done;
+            for (std::size_t i = 0; i < q.objectives.size() && i < old->objectives.size(); ++i) {
+                q.objectives[i].done = old->objectives[i].done;
+                q.objectives[i].progress = old->objectives[i].progress;
+            }
         }
         fresh.Add(std::move(q));
     }

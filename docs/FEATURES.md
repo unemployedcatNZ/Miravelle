@@ -121,8 +121,8 @@ Auto-attack combat, decided by the server. Hovering over a creature shows a swor
 its frame (portrait, name, level, health) appears beside yours at the top of the screen. Right click attacks: you walk
 into reach and swing every 2.4 s, with damage numbers floating up. Creatures are data files (see docs/QUESTS.md).
 Dying sends you back to the start with full health; health comes back slowly out of combat. Abilities wait for classes.
-Creature spawns can need a finished quest: the goblin war band south-west of the castle (hostile, they come at you
-within 6 m) is only seen and fought by characters who have finished Dressed for Battle.
+Creature spawns can need a finished quest: the goblin war band south-west of the castle (they only fight back once
+attacked) is only seen and fought by characters who have finished Dressed for Battle.
 
 | Feature | Status | Priority |
 |---|---|---|
@@ -171,7 +171,7 @@ within 6 m) is only seen and fought by characters who have finished Dressed for 
 | Quest markers over NPCs and on the minimap | ✅ Done | — | `!` to pick up, `?` to hand in. |
 | Multi-step objectives | ✅ Done | — | |
 | Quests defined as data | ✅ Done | — | One JSON file per quest (steps, dialogue, requirements, actions and rewards) plus NPC everyday lines, checked strictly on load and reloaded on save during development. See [QUESTS.md](QUESTS.md). |
-| Tutorial questline on Velthymyr | 🟡 Partial | P0 | Thirteen quests so far (Report for Duty, A Strong Back, Logs for Carla, Helping Chum, Supper for the Garrison, Meeting Father Joshua, Speak Up, The Village Chapel, Keeping the Peace, Help at the Mines, Rumours of Goblins, Forged in Stone, Dressed for Battle), with placeholder dialogue. Needs the full tutorial and the one-way exit to the mainland. |
+| Tutorial questline on Velthymyr | 🟡 Partial | P0 | Fourteen quests so far (Report for Duty, A Strong Back, Logs for Carla, Helping Chum, Supper for the Garrison, Meeting Father Joshua, Speak Up, The Village Chapel, Keeping the Peace, Help at the Mines, Rumours of Goblins, Forged in Stone, Dressed for Battle, Holding the Gate), with placeholder dialogue. Needs the full tutorial and the one-way exit to the mainland. |
 | Mainland quests | ⬜ Not started | P0 | Enough content for players to level through. |
 | Item rewards from quests | ✅ Done | — | Quest files can give items on accepting (`onAccept`) and on completion (`rewards.items`). |
 | Final dialogue and lore | ⬜ Not started | P1 | All current lines are placeholders. |
