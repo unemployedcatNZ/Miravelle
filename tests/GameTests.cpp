@@ -217,6 +217,12 @@ MV_TEST("The tutorial quests play through from Kyron to Carla")
     }
     MV_CHECK(c.gear.In(EquipSlot::MainHand) == "stone_sword" && game::Armour(c) == 4);
     MV_CHECK(game::PlayerDamage(c).y >= 6);
+    {
+        const game::ShownGear shown = game::UnpackGear(game::PackGear(c));
+        MV_CHECK(shown.helmet && shown.platebody && shown.platelegs && shown.hand == game::GearHand::Sword);
+        net::Snapshot snap{7, {{.id = 3, .gear = game::PackGear(c)}}}, back;
+        MV_CHECK(net::Decode(net::Encode(snap), back) && back.entities.size() == 1 && back.entities[0].gear == game::PackGear(c));
+    }
     // Kylia wants it worn: taking a piece off undoes that objective.
     MV_CHECK(game::QuestMarkerFor(c, "kylia") == "!");
     events.clear();

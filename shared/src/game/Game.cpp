@@ -343,6 +343,20 @@ bool HoldingAxe(const Character& c) { return c.gear.In(EquipSlot::MainHand) == "
 
 bool HasAxe(const Character& c) { return HoldingAxe(c) || c.bag.Has("stone_axe"); }
 
+std::uint8_t PackGear(const Character& c)
+{
+    const std::string& hand = c.gear.In(EquipSlot::MainHand);
+    const GearHand held = hand == "stone_axe" ? GearHand::Axe : hand == "stone_pickaxe" ? GearHand::Pickaxe : hand == "stone_sword" ? GearHand::Sword
+                                                                                                                                       : GearHand::Empty;
+    return static_cast<std::uint8_t>((c.gear.In(EquipSlot::Head).empty() ? 0 : 1) | (c.gear.In(EquipSlot::Chest).empty() ? 0 : 2) |
+                                     (c.gear.In(EquipSlot::Legs).empty() ? 0 : 4) | (static_cast<std::uint8_t>(held) << 3));
+}
+
+ShownGear UnpackGear(std::uint8_t bits)
+{
+    return {(bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0, static_cast<GearHand>((bits >> 3) & 3)};
+}
+
 bool HoldingPickaxe(const Character& c) { return c.gear.In(EquipSlot::MainHand) == "stone_pickaxe"; }
 
 bool HasPickaxe(const Character& c) { return HoldingPickaxe(c) || c.bag.Has("stone_pickaxe"); }

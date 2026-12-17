@@ -20,7 +20,7 @@
 
 namespace mv::net {
 
-inline constexpr std::uint32_t kProtocolVersion = 15;
+inline constexpr std::uint32_t kProtocolVersion = 16;
 inline constexpr std::uint16_t kDefaultPort = 27500;      // world server
 inline constexpr std::uint16_t kDefaultLoginPort = 27400; // login server
 inline constexpr int kTickRate = 20; // server simulation and update rate (per second)
@@ -148,6 +148,7 @@ struct EntityState {
     float speed = 0.0f; // horizontal, m/s, for the walk animation
     bool grounded = true;
     Action action = Action::None;
+    std::uint8_t gear = 0; // what they're wearing and holding, for others to see (game::PackGear)
 };
 
 struct Snapshot {

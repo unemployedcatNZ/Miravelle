@@ -63,6 +63,7 @@ void PutEntity(ByteWriter& w, const EntityState& e)
     w.Put(PackYaw(e.yaw));
     w.Put(static_cast<std::uint8_t>(std::clamp(std::lround(e.speed * 20.0f), 0L, 255L)));
     w.Put(static_cast<std::uint8_t>((e.grounded ? 1 : 0) | (static_cast<std::uint8_t>(e.action) << 1)));
+    w.Put(e.gear);
 }
 
 bool GetEntity(ByteReader& r, EntityState& e)
@@ -74,6 +75,7 @@ bool GetEntity(ByteReader& r, EntityState& e)
     const auto flags = r.Get<std::uint8_t>();
     e.grounded = (flags & 1) != 0;
     e.action = static_cast<Action>(flags >> 1);
+    e.gear = r.Get<std::uint8_t>();
     return Finite(e.position);
 }
 

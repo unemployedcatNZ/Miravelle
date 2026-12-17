@@ -112,6 +112,15 @@ bool PickUp(Character& c, GroundItems& ground, std::uint32_t id, glm::vec2 posit
 bool HoldingAxe(const Character& c);
 // An axe in hand or in the bag: enough to chop trees with.
 bool HasAxe(const Character& c);
+// What others see of a character's gear, in a byte: bit 0 helmet, 1 platebody, 2 platelegs (anything in those slots);
+// bits 3-4 what's in hand (GearHand).
+enum class GearHand : std::uint8_t { Empty = 0, Axe = 1, Pickaxe = 2, Sword = 3 };
+std::uint8_t PackGear(const Character& c);
+struct ShownGear {
+    bool helmet = false, platebody = false, platelegs = false;
+    GearHand hand = GearHand::Empty;
+};
+ShownGear UnpackGear(std::uint8_t bits);
 // The same for a pickaxe, to mine rocks with.
 bool HoldingPickaxe(const Character& c);
 bool HasPickaxe(const Character& c);

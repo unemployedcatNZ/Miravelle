@@ -811,6 +811,7 @@ net::EntityState WorldServer::EntityOf(const Player& player) const
     e.speed = glm::length(glm::vec2(player.state.velocity.x, player.state.velocity.z));
     e.grounded = player.state.grounded;
     e.action = player.action;
+    e.gear = game::PackGear(player.character);
     return e;
 }
 
