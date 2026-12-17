@@ -624,6 +624,7 @@ void MiravelleClient::SpawnNpcs()
         Npc n;
         place(n, def.id.c_str());
         n.model.emplace(v);
+        n.wanders = !is("guard") && !is("chop") && !is("smith") && !is("cook") && !is("bard");
         if (is("guard")) {
             n.model->SetWearing(true, true, true);
             n.model->SetHoldingSword(true);
@@ -641,9 +642,14 @@ void MiravelleClient::SpawnNpcs()
     }
 
     // NPCs are solid: you walk around them, not through them.
-    for (const Npc& npc : m_npcs) {
-        // Someone who only turns up later (the Goblin General) mustn't block the road before then.
-        if (const game::NpcDef* def = game::FindNpc(npc.id); def && !def->appearsWith.empty()) continue;
+    for (Npc& npc : m_npcs) {
+        npc.home = npc.position;
+        npc.lookYaw = npc.restingYaw;
+        npc.seed = static_cast<unsigned>(std::hash<std::string>{}(npc.id)) | 1u;
+        npc.wait = 1.0f + static_cast<float>(npc.seed % 700) / 100.0f; // not all setting off at once
+        // Someone who only turns up later (the Goblin General) mustn't block the road before then,
+        // and someone strolling about can't be a post standing where they started.
+        if (const game::NpcDef* def = game::FindNpc(npc.id); (def && !def->appearsWith.empty()) || npc.wanders) continue;
         m_scene->collision->AddCylinder({npc.position.x, npc.position.z}, Npc::kRadius - 0.05f, npc.position.y, npc.position.y + Npc::kHeight);
     }
 }
@@ -711,14 +717,18 @@ void MiravelleClient::UpdateNpcs(float deltaSeconds)
 
     for (int i = 0; i < static_cast<int>(m_npcs.size()); ++i) {
         Npc& n = m_npcs[static_cast<std::size_t>(i)];
-        // Face whoever they're talking to, otherwise go back to their usual stance.
+        const bool attending = i == m_talkingTo || i == m_talkTarget; // stop for whoever wants a word
         float target = n.restingYaw;
+        float wantSpeed = 0.0f;
+        if (!n.dead) LiveNpc(n, attending, deltaSeconds, target, wantSpeed);
+        // Face whoever they're talking to, otherwise wherever their day takes them.
         if (i == m_talkingTo) {
             const glm::vec2 toPlayer = here - glm::vec2(n.position.x, n.position.z);
             target = std::atan2(toPlayer.x, toPlayer.y);
         }
-        n.yaw += AngleDelta(n.yaw, target) * std::min(1.0f, deltaSeconds * 6.0f);
-        n.model->SetTalking(i == m_talkingTo && m_dialogue->Speaking());
+        n.speed += (wantSpeed - n.speed) * std::min(1.0f, deltaSeconds * 4.0f);
+        n.yaw += AngleDelta(n.yaw, target) * std::min(1.0f, deltaSeconds * (n.speed > 0.2f ? 4.0f : 2.5f));
+        n.model->SetTalking((i == m_talkingTo && m_dialogue->Speaking()) || (!attending && n.gesture > 0.0f));
         // Fallen, or (if the story is undone) back at what they were doing.
         if (const bool dead = game::NpcDead(m_character, n.id); dead != n.dead) {
             n.dead = dead;
@@ -727,7 +737,7 @@ void MiravelleClient::UpdateNpcs(float deltaSeconds)
             n.yaw = n.restingYaw;
             if (dead && m_selectedNpc == i) m_selectedNpc = -1;
         }
-        n.model->Animate(0.0f, true, deltaSeconds);
+        n.model->Animate(n.speed, true, deltaSeconds);
     }
     m_dialogue->Update(deltaSeconds);
     // One conversation leading into the next: Kylia giving new orders as soon as you've reported, say.
@@ -757,6 +767,79 @@ void MiravelleClient::UpdateNpcs(float deltaSeconds)
     }
     if (m_questLogHintTime >= 0.0f) {
         m_questLogHintTime += deltaSeconds;
+    }
+}
+
+void MiravelleClient::LiveNpc(Npc& n, bool attending, float dt, float& yaw, float& speed)
+{
+    auto roll = [&n] { // 0..1, the NPC's own dice
+        n.seed = n.seed * 1664525u + 1013904223u;
+        return static_cast<float>(n.seed >> 8) / 16777216.0f;
+    };
+    n.gesture = std::max(0.0f, n.gesture - dt);
+    yaw = n.lookYaw;
+    if (attending) {
+        n.walking = false;
+        n.wait = std::max(n.wait, 3.0f);
+        return;
+    }
+    const CollisionWorld& world = *m_scene->collision;
+    if (n.walking) {
+        glm::vec2 to(n.heading.x - n.position.x, n.heading.z - n.position.z);
+        const float left = glm::length(to);
+        if (left < 0.15f) {
+            n.walking = false;
+            n.wait = 3.0f + roll() * 7.0f;
+            n.lookYaw = n.yaw;
+        } else {
+            constexpr float kStroll = 1.1f;
+            speed = kStroll * std::min(1.0f, left / 0.6f + 0.3f);
+            to /= left;
+            yaw = std::atan2(to.x, to.y);
+            // Step along their facing (so they turn before walking off), and never through a wall or the player.
+            const glm::vec2 forward(std::sin(n.yaw), std::cos(n.yaw));
+            glm::vec2 next = glm::vec2(n.position.x, n.position.z) + forward * n.speed * dt * std::max(0.0f, glm::dot(forward, to));
+            next = world.ResolveCircle(next, Npc::kRadius, n.position.y, Npc::kHeight, 0.4f);
+            const glm::vec2 player(m_player.position.x, m_player.position.z);
+            if (glm::distance(next, player) < Npc::kRadius * 2.0f) next = glm::vec2(n.position.x, n.position.z);
+            if (glm::distance(next, glm::vec2(n.home.x, n.home.z)) > Npc::kWanderRadius + 0.5f) next = glm::vec2(n.position.x, n.position.z);
+            n.position = glm::vec3(next.x, world.GroundHeight(next.x, next.y, n.position.y + 0.4f, 0.4f), next.y);
+            if ((n.wait -= dt) < -12.0f) n.walking = false; // stuck: give up on it
+        }
+        return;
+    }
+    if ((n.wait -= dt) > 0.0f) return;
+    // Something new to do.
+    const float choice = roll();
+    if (n.wanders && choice < 0.55f) {
+        // Somewhere nearby they can walk to in a straight line.
+        for (int attempt = 0; attempt < 6; ++attempt) {
+            const float a = roll() * glm::two_pi<float>(), r = (0.3f + 0.7f * std::sqrt(roll())) * Npc::kWanderRadius;
+            const glm::vec2 goal = glm::vec2(n.home.x, n.home.z) + glm::vec2(std::sin(a), std::cos(a)) * r;
+            const glm::vec2 from(n.position.x, n.position.z);
+            bool clear = true;
+            for (int s = 1; s <= 6 && clear; ++s) {
+                const glm::vec2 p = glm::mix(from, goal, static_cast<float>(s) / 6.0f);
+                const float ground = world.GroundHeight(p.x, p.y, n.position.y + 0.4f, 0.4f);
+                clear = std::abs(ground - n.home.y) < 0.6f && glm::distance(world.ResolveCircle(p, Npc::kRadius, ground, Npc::kHeight, 0.4f), p) < 0.02f;
+            }
+            if (clear) {
+                n.heading = glm::vec3(goal.x, n.home.y, goal.y);
+                n.walking = true;
+                n.wait = 0.0f;
+                return;
+            }
+        }
+    }
+    if (choice < 0.75f) { // glance about
+        n.lookYaw = n.restingYaw + (roll() - 0.5f) * (n.wanders ? glm::two_pi<float>() : 1.4f);
+        n.wait = 2.0f + roll() * 5.0f;
+    } else if (choice < 0.9f && n.wanders) { // a word with the neighbours
+        n.gesture = 2.0f + roll() * 3.0f;
+        n.wait = n.gesture + 1.0f;
+    } else { // back to how they usually stand
+        n.lookYaw = n.restingYaw;
+        n.wait = 3.0f + roll() * 6.0f;
     }
 }
 

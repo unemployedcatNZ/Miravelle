@@ -162,6 +162,7 @@ private:
     void TalkTo(int npc);
     void StartConversation(int npc);
     void UpdateNpcs(float deltaSeconds);
+    void LiveNpc(Npc& npc, bool attending, float deltaSeconds, float& yaw, float& speed); // their day, when nobody needs them
     void DrawNpcLabels(int screenWidth, int screenHeight);
     // Called once the player has read a conversation to the end: the server (or, offline, the client) decides what follows.
     void FinishConversation(const Npc& npc);

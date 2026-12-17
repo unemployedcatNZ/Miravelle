@@ -23,6 +23,21 @@ struct Npc {
     std::optional<CharacterModel> model;
     bool dead = false; // only their body is left (Velthymyr burned)
 
+    // Going about their day. Villagers with nothing in their hands stroll about near home; everyone else
+    // stays put but glances around now and then. Kept close to home so the server (which knows only
+    // where they live) still lets you talk to them.
+    glm::vec3 home{0.0f};
+    bool wanders = false;
+    float speed = 0.0f;          // how fast they're walking just now
+    glm::vec3 heading{0.0f};     // where they're walking to
+    bool walking = false;
+    float wait = 0.0f;           // seconds before they decide on something else
+    float lookYaw = 0.0f;        // where they're looking while standing about
+    float gesture = 0.0f;        // seconds left of talking to themselves / the neighbours
+    unsigned seed = 1;
+
+    static constexpr float kWanderRadius = 3.0f;
+
     static constexpr float kRadius = 0.45f;
     static constexpr float kHeight = 1.9f;
     static constexpr float kTalkDistance = 2.4f; // close enough to start talking
