@@ -45,6 +45,7 @@ struct ObjectiveDef {
         Kill,     // done once you've killed a `creature`
         Chat,     // done once you've said something in the chat box
         OpenReports, // done once you've opened the report window (the red ! menu button)
+        WearItem, // done while `item` is equipped (worn or held)
     };
     Type type = Type::TurnIn;
     std::string text;

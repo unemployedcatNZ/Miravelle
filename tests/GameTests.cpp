@@ -217,6 +217,18 @@ MV_TEST("The tutorial quests play through from Kyron to Carla")
     }
     MV_CHECK(c.gear.In(EquipSlot::MainHand) == "stone_sword" && game::Armour(c) == 4);
     MV_CHECK(game::PlayerDamage(c).y >= 6);
+    // Kylia wants it worn: taking a piece off undoes that objective.
+    MV_CHECK(game::QuestMarkerFor(c, "kylia") == "!");
+    events.clear();
+    game::FinishConversation(c, "kylia", events);
+    MV_CHECK(Has(events, game::EventType::QuestStarted, "dressed_for_battle") && game::QuestMarkerFor(c, "kylia") == "?");
+    MV_CHECK(game::Unequip(c, EquipSlot::Head, events) && game::QuestMarkerFor(c, "kylia") != "?");
+    for (int slot = 0; slot < Inventory::kSlots; ++slot) {
+        if (c.bag.Slots()[static_cast<std::size_t>(slot)].item == "stone_helmet") game::Equip(c, slot, events);
+    }
+    events.clear();
+    game::FinishConversation(c, "kylia", events);
+    MV_CHECK(Has(events, game::EventType::QuestCompleted, "dressed_for_battle"));
 }
 
 MV_TEST("Dropped items lie on the ground to be picked up again, until they vanish")

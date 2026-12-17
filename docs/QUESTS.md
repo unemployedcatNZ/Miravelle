@@ -86,6 +86,7 @@ automated tests also load every file.
 |---|---|---|
 | `turn_in` | the quest is handed in | |
 | `have_item` | you're carrying enough of the item (it un-ticks if you drop them) | `item`, `count` (default 1) |
+| `wear_item` | the item is equipped, worn or held (it un-ticks if you take it off) | `item` (something you can equip) |
 | `kill` | you've killed one of that creature while the quest is under way | `creature` |
 | `chat` | you've said something in the chat box while the quest is under way | |
 | `open_reports` | you've opened the report window (the red ! menu button) while the quest is under way | |

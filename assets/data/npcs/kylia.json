@@ -2,6 +2,10 @@
     "id": "kylia",
     "lines": [
         {
+            "when": [{ "quest": "dressed_for_battle", "is": "complete" }],
+            "pages": ["Keep that gear on, recruit. The goblins won't knock before they come."]
+        },
+        {
             "when": [{ "quest": "goblin_rumours", "is": "complete" }],
             "pages": ["Goblins. As if this island hadn't troubles enough. Keep that stone safe, recruit."]
         },

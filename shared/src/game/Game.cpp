@@ -68,12 +68,13 @@ void GainSkillXp(Character& c, const std::string& id, std::int64_t amount, Event
 
 void UpdateObjectives(Character& c)
 {
-    // "Have an item" objectives are done while you carry enough of it.
+    // "Have an item" objectives are done while you carry enough of it; "wear an item" ones while it's on.
     for (const QuestDef& def : GetContent().quests) {
         if (c.quests.Stage(def.id) != QuestStage::Active) continue;
         for (std::size_t i = 0; i < def.objectives.size(); ++i) {
             const ObjectiveDef& o = def.objectives[i];
             if (o.type == ObjectiveDef::Type::HaveItem) c.quests.SetObjectiveDone(def.id, i, c.bag.Count(o.item) >= o.count);
+            if (o.type == ObjectiveDef::Type::WearItem) c.quests.SetObjectiveDone(def.id, i, c.gear.Wearing(o.item));
         }
     }
 }
@@ -266,6 +267,7 @@ bool Equip(Character& c, int bagSlot, Events& events)
         events.push_back({.type = EventType::Unequipped, .id = previous, .count = static_cast<std::int32_t>(def->slot)});
     }
     events.push_back({.type = EventType::Equipped, .id = def->id, .count = static_cast<std::int32_t>(def->slot)});
+    UpdateObjectives(c);
     return true;
 }
 
@@ -281,6 +283,7 @@ bool Unequip(Character& c, EquipSlot slot, Events& events)
     c.bag.Add(item, 1);
     c.gear.Set(slot, {});
     events.push_back({.type = EventType::Unequipped, .id = item, .count = static_cast<std::int32_t>(slot)});
+    UpdateObjectives(c);
     return true;
 }
 

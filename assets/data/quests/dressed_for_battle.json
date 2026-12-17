@@ -1,0 +1,39 @@
+{
+    "id": "dressed_for_battle",
+    "title": "Dressed for Battle",
+    "location": "The Castle",
+    "giver": "kylia",
+
+    "requires": { "quests": ["forged_in_stone"] },
+
+    "description": "Lieutenant Kylia saw me carrying Jones's stone gear in my bag and was not impressed. A sword does no good in a sack. I'm to put on the whole set and report back to her.",
+    "completedText": "I put on my stone helmet, platebody, platelegs and sword and reported to Lieutenant Kylia. She says I finally look like I belong on the walls.",
+
+    "objectives": [
+        { "type": "wear_item", "text": "Equip your Stone Helmet.", "item": "stone_helmet" },
+        { "type": "wear_item", "text": "Equip your Stone Platebody.", "item": "stone_platebody" },
+        { "type": "wear_item", "text": "Equip your Stone Platelegs.", "item": "stone_platelegs" },
+        { "type": "wear_item", "text": "Equip your Stone Sword.", "item": "stone_sword" },
+        { "type": "turn_in", "text": "Report to Lieutenant Kylia in your gear." }
+    ],
+
+    "rewards": { "xp": 75 },
+
+    "dialogue": {
+        "offer": [
+            "Jones made you a set of stone, I hear. Then why is it all still in your bag, recruit?",
+            "Armour in a sack stops nothing, and a sword you can't reach is no sword at all.",
+            "Put it on. All of it. Open your Bag with B and click each piece to equip it, then come and stand before me."
+        ],
+        "active": [
+            "Helmet, platebody, platelegs and sword. Open your Bag and click each piece to put it on. I'll wait."
+        ],
+        "turnIn": [
+            "Now that's more like it. You look like a soldier, near enough.",
+            "Keep it on. When the goblins come, they won't wait for you to dress."
+        ],
+        "complete": [
+            "Stand straight, recruit. You're wearing the castle's colours now, in a manner of speaking."
+        ]
+    }
+}

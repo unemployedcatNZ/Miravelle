@@ -4,6 +4,7 @@
 #include "miravelle/shared/game/Inventory.h"
 #include "miravelle/shared/game/Skills.h"
 
+#include <format>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -388,6 +389,10 @@ bool ParseQuest(const std::string& text, const std::string& file, QuestDef& q, s
                 obj.type = ObjectiveDef::Type::HaveItem;
                 obj.item = r.String(j, p, "item", true);
                 obj.count = static_cast<int>(r.Number(j, p, "count", 1, 1, 1000));
+            } else if (type == "wear_item") {
+                r.Object(j, p, {"type", "text", "item"});
+                obj.type = ObjectiveDef::Type::WearItem;
+                obj.item = r.String(j, p, "item", true);
             } else if (type == "kill") {
                 r.Object(j, p, {"type", "text", "creature"});
                 obj.type = ObjectiveDef::Type::Kill;
@@ -399,7 +404,7 @@ bool ParseQuest(const std::string& text, const std::string& file, QuestDef& q, s
                 r.Object(j, p, {"type", "text"});
                 obj.type = ObjectiveDef::Type::OpenReports;
             } else if (!type.empty()) {
-                r.Error(p + ".type", "\"" + type + "\" isn't an objective type (use turn_in, have_item, kill, chat or open_reports)");
+                r.Error(p + ".type", "\"" + type + "\" isn't an objective type (use turn_in, have_item, wear_item, kill, chat or open_reports)");
             }
             q.objectives.push_back(std::move(obj));
         }
@@ -498,6 +503,10 @@ void CheckContent(const Content& content, std::vector<std::string>& errors)
             else if (!content.FindQuest(r)) error("requires.quests", "there's no quest called \"" + r + "\"");
         }
         for (std::size_t i = 0; i < q.objectives.size(); ++i) {
+            if (q.objectives[i].type == ObjectiveDef::Type::WearItem) {
+                const ItemDef* worn = FindItem(q.objectives[i].item);
+                if (!worn || !worn->Equippable()) error(std::format("objectives[{}].item", i), "\"" + q.objectives[i].item + "\" isn't something you can wear or hold");
+            }
             const std::string& creature = q.objectives[i].creature;
             if (!creature.empty() && !content.FindCreature(creature)) {
                 error("objectives[" + std::to_string(i) + "].creature", "there's no creature called \"" + creature + "\"");
