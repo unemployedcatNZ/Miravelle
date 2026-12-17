@@ -59,6 +59,7 @@ enum class EventType : std::uint8_t {
     QuestAbandoned,  // id
     SmeltStopped,    // you're no longer smelting
     QuestProgress,   // text: "Killed 3/8 Goblin Raiders" (shown big on screen as well as in the messages)
+    CreatureSays,    // text: what it says, entity: the creature (its last words, say), over its head and in the messages
 };
 
 struct Event {
@@ -142,6 +143,7 @@ struct NpcDef {
     int level = 1;      // shown in their frame when selected
     float scale = 1.0f; // how big they're drawn (and how far round their body reaches)
     std::string appearsWith; // a quest: they're only there once it's been taken (empty: always there)
+    std::string goneWith;    // a quest: they're gone once it's been taken (the Goblin General, who you then fight)
 };
 const std::vector<NpcDef>& TutorialNpcs();
 const NpcDef* FindNpc(const std::string& id);
@@ -157,9 +159,11 @@ struct PhasedArea {
     float radius;
     std::string quest;
     bool needsComplete; // true: in phase once the quest is complete; false: once it's been taken
+    bool byStage = false; // instead: not taken, under way and done are three different phases
 };
 const std::vector<PhasedArea>& PhasedAreas();
-bool InPhase(const Character& c, const PhasedArea& area);
+// Which phase of this place the character is in.
+int PhaseOf(const Character& c, const PhasedArea& area);
 // Whether these two players, standing where they are, can see each other.
 bool SamePhase(const Character& a, glm::vec2 aPosition, const Character& b, glm::vec2 bPosition);
 inline constexpr float kTalkDistance = 2.4f;  // close enough to start talking

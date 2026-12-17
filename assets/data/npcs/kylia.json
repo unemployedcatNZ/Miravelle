@@ -2,6 +2,10 @@
     "id": "kylia",
     "lines": [
         {
+            "when": [{ "quest": "slay_the_dark_general", "is": "complete" }],
+            "pages": ["Chalzron's servants at our gate. I've doubled the watch on the walls. Stay sharp, recruit."]
+        },
+        {
             "when": [{ "quest": "dressed_for_battle", "is": "complete" }],
             "pages": ["Keep that gear on, recruit. The goblins won't knock before they come."]
         },

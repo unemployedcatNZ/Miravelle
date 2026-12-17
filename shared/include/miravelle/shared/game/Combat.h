@@ -28,6 +28,9 @@ struct CreatureSpawn {
     glm::vec2 halfSize;
     int count = 1;
     std::string requiresQuest; // only seen (and fought) by characters who have finished this quest; empty: everyone
+    // Only seen while this quest is under way and its kill isn't done yet (a one-off foe, like the Goblin General).
+    // Once you've killed it you still see its corpse to loot, but not the next one that comes back for someone else.
+    std::string duringQuest;
 };
 const std::vector<CreatureSpawn>& TutorialSpawns();
 

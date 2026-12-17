@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <cctype>
 #include <format>
+#include <map>
 
 namespace mv::store {
 
@@ -225,6 +226,17 @@ std::vector<CharacterSummary> ListCharacters(Database& db, std::int64_t accountI
         s.appearance = game::Appearance::Unpack(static_cast<std::uint8_t>(r.Int(i, 2)));
         s.level = Experience(r.Int(i, 3)).Level();
         list.push_back(std::move(s));
+    }
+    // What each is wearing, so the character select screen shows them dressed as they were.
+    const Database::Result gear = db.Exec(
+        "SELECT e.character_id, e.item FROM character_equipment e JOIN characters c ON c.id = e.character_id WHERE c.account_id = $1",
+        {Str(accountId)});
+    std::map<std::int64_t, game::Character> worn;
+    for (int i = 0; i < gear.Rows(); ++i) {
+        if (const ItemDef* def = FindItem(gear.Text(i, 1)); def && def->Equippable()) worn[gear.Int(i, 0)].gear.Set(def->slot, def->id);
+    }
+    for (CharacterSummary& s : list) {
+        if (const auto it = worn.find(s.id); it != worn.end()) s.gear = game::PackGear(it->second);
     }
     return list;
 }

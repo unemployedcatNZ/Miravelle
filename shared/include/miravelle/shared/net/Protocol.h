@@ -20,7 +20,7 @@
 
 namespace mv::net {
 
-inline constexpr std::uint32_t kProtocolVersion = 21;
+inline constexpr std::uint32_t kProtocolVersion = 22;
 inline constexpr std::uint16_t kDefaultPort = 27500;      // world server
 inline constexpr std::uint16_t kDefaultLoginPort = 27400; // login server
 inline constexpr int kTickRate = 20; // server simulation and update rate (per second)
@@ -194,6 +194,7 @@ struct CharacterInfo {
     std::string name;
     std::uint8_t appearance = 0;
     std::uint16_t level = 1;
+    std::uint8_t gear = 0; // what they're wearing and holding (game::PackGear)
 };
 struct CharacterList {
     bool ok = false;

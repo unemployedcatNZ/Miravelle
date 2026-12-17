@@ -343,6 +343,7 @@ std::vector<std::uint8_t> Encode(const CharacterList& m)
         w.PutString(c.name);
         w.Put(c.appearance);
         w.Put(c.level);
+        w.Put(c.gear);
     }
     return w.Take();
 }
@@ -361,6 +362,7 @@ bool Decode(std::span<const std::uint8_t> data, CharacterList& m)
         c.name = r.GetString(kMaxNameLength * 4);
         c.appearance = r.Get<std::uint8_t>();
         c.level = r.Get<std::uint16_t>();
+        c.gear = r.Get<std::uint8_t>();
     }
     return Finish(r);
 }
@@ -1143,7 +1145,7 @@ bool Decode(std::span<const std::uint8_t> data, GameEvents& m)
         e.position = r.GetVec2();
         e.warning = r.GetBool();
         e.entity = r.Get<std::uint32_t>();
-        if (e.type < game::EventType::Message || e.type > game::EventType::QuestProgress) return false;
+        if (e.type < game::EventType::Message || e.type > game::EventType::CreatureSays) return false;
     }
     return Finish(r);
 }

@@ -144,10 +144,29 @@ int NpcMaxHealth(int level) { return 20 + 5 * (std::max(1, level) - 1); }
 
 constexpr float kGoblinScale = 0.72f;
 
-// Green-skinned raiders in patched, muddy rags.
-CharacterAppearance GoblinLook(std::uint32_t id)
+// How big a goblin is drawn, against a person: raiders are small; the Goblin General towers over everyone.
+float GoblinScale(const std::string& kind)
+{
+    const game::CreatureDef* def = game::GetContent().FindCreature(kind);
+    return kGoblinScale * (def ? def->scale : 1.0f);
+}
+
+// Green-skinned raiders in patched, muddy rags; the general in blackened plate and the Dragon's red.
+CharacterAppearance GoblinLook(std::uint32_t id, const std::string& kind)
 {
     CharacterAppearance look;
+    if (kind == "goblin_general") {
+        look.travelPack = false;
+        look.armour = true;
+        look.skin = {0.22f, 0.32f, 0.12f, 1.0f};
+        look.hair = {0.04f, 0.03f, 0.03f, 1.0f};
+        look.tunic = {0.08f, 0.07f, 0.07f, 1.0f};
+        look.trousers = {0.07f, 0.06f, 0.05f, 1.0f};
+        look.leather = {0.09f, 0.06f, 0.04f, 1.0f};
+        look.metal = {0.16f, 0.15f, 0.16f, 1.0f};
+        look.tabard = {0.32f, 0.04f, 0.03f, 1.0f};
+        return look;
+    }
     const float t = static_cast<float>((id * 2246822519u) % 1000u) / 1000.0f;
     look.skin = glm::mix(glm::vec4(0.30f, 0.42f, 0.16f, 1.0f), glm::vec4(0.42f, 0.48f, 0.20f, 1.0f), t);
     look.tunic = glm::mix(glm::vec4(0.24f, 0.17f, 0.10f, 1.0f), glm::vec4(0.20f, 0.20f, 0.14f, 1.0f), t);
@@ -178,7 +197,7 @@ glm::vec3 MiravelleClient::CreatureFeet(const CreatureView& v) const
 
 float MiravelleClient::CreatureHeight(const CreatureView& v) const
 {
-    return IsGoblin(v) ? Npc::kHeight * kGoblinScale : PigModel::kHeight;
+    return IsGoblin(v) ? Npc::kHeight * GoblinScale(v.kind) : PigModel::kHeight;
 }
 
 void MiravelleClient::AppendGoblinDrawItems(const CharacterModel& model, const CreatureView& v, glm::vec3 feet, std::vector<DrawItem>& items) const
@@ -189,7 +208,7 @@ void MiravelleClient::AppendGoblinDrawItems(const CharacterModel& model, const C
     const glm::vec3 right(std::cos(v.yaw), 0.0f, -std::sin(v.yaw));
     glm::mat4 place = glm::translate(glm::mat4(1.0f), feet);
     place = glm::rotate(place, -1.5f * v.dead, right);
-    place = glm::scale(place, glm::vec3(kGoblinScale));
+    place = glm::scale(place, glm::vec3(GoblinScale(v.kind)));
     for (std::size_t i = first; i < items.size(); ++i) items[i].transform = place * items[i].transform;
 }
 
@@ -268,11 +287,11 @@ void MiravelleClient::UpdateCreatures(float dt)
         if (IsGoblin(v)) {
             auto& model = m_goblinModels[id];
             if (!model) {
-                model = std::make_unique<CharacterModel>(GoblinLook(id));
+                model = std::make_unique<CharacterModel>(GoblinLook(id, v.kind));
                 model->SetHoldingAxe(true); // a crude hatchet
             }
             model->SetChopping((v.flags & net::kCreatureAttacking) && !(v.flags & net::kCreatureDead));
-            model->Animate((v.flags & net::kCreatureDead) ? 0.0f : speed / kGoblinScale, true, dt);
+            model->Animate((v.flags & net::kCreatureDead) ? 0.0f : speed / GoblinScale(v.kind), true, dt);
         }
     }
     std::erase_if(m_goblinModels, [&](const auto& entry) { return !m_creatureViews.contains(entry.first); });
@@ -393,7 +412,7 @@ std::uint32_t MiravelleClient::PickCreature(glm::vec2 pixel, bool livingOnly) co
         // A sphere around its body.
         const bool goblin = IsGoblin(v);
         const glm::vec3 c = CreatureFeet(v) + glm::vec3(0.0f, (goblin ? 0.5f * CreatureHeight(v) : 0.42f * v.size) * (1.0f - 0.5f * v.dead), 0.0f);
-        const float r = goblin ? 0.55f : game::kCreatureRadius * v.size;
+        const float r = goblin ? 0.55f * GoblinScale(v.kind) / kGoblinScale : game::kCreatureRadius * v.size;
         const glm::vec3 oc = origin - c;
         const float b = glm::dot(oc, direction);
         const float disc = b * b - (glm::dot(oc, oc) - r * r);
@@ -697,8 +716,9 @@ void MiravelleClient::RenderFramePortraits()
         still.dead = 0.0f;
         AppendGoblinDrawItems(*goblin->second, still, glm::vec3(0.0f), items);
         for (DrawItem& item : items) item.visible = true;
-        const float face = CharacterModel::kFaceHeight * kGoblinScale;
-        render(m_targetPortrait, items, {0.12f, face, 0.9f}, {0.0f, face - 0.05f, 0.0f}, 30.0f, {0.0f, face, 0.0f});
+        const float size = GoblinScale(still.kind) / kGoblinScale;
+        const float face = CharacterModel::kFaceHeight * GoblinScale(still.kind);
+        render(m_targetPortrait, items, {0.12f * size, face, 0.9f * size}, {0.0f, face - 0.05f * size, 0.0f}, 30.0f, {0.0f, face, 0.0f});
     } else if (const auto it = selected; it != m_creatureViews.end() && m_pigModel) {
         std::vector<DrawItem> items;
         PigPose pose;

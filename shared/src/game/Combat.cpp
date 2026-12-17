@@ -43,7 +43,14 @@ const std::vector<CreatureSpawn>& TutorialSpawns()
         goblins.halfSize = {7.0f, 5.0f};
         goblins.count = 5;
         goblins.requiresQuest = "dressed_for_battle";
-        return std::vector<CreatureSpawn>{pigs, goblins};
+        // The Goblin General, where he stood on the road: there to fight once Kylia has sent you to kill him.
+        CreatureSpawn general;
+        general.creature = "goblin_general";
+        general.center = FindNpc("goblin_general")->position;
+        general.halfSize = {5.0f, 5.0f};
+        general.count = 1;
+        general.duringQuest = "slay_the_dark_general";
+        return std::vector<CreatureSpawn>{pigs, goblins, general};
     }();
     return spawns;
 }
@@ -179,8 +186,18 @@ const Creature* CreatureWorld::Find(std::uint32_t id) const
 bool CreatureWorld::CanSee(const Character& who, const Creature& c) const
 {
     if (c.spawn >= m_spawns.size()) return true;
-    const std::string& quest = m_spawns[c.spawn].requiresQuest;
-    return quest.empty() || who.quests.Stage(quest) == QuestStage::Complete;
+    const CreatureSpawn& spawn = m_spawns[c.spawn];
+    if (!spawn.requiresQuest.empty() && who.quests.Stage(spawn.requiresQuest) != QuestStage::Complete) return false;
+    if (spawn.duringQuest.empty()) return true;
+    const Quest* quest = who.quests.Find(spawn.duringQuest);
+    const QuestDef* def = GetContent().FindQuest(spawn.duringQuest);
+    if (!quest || !def || quest->stage != QuestStage::Active) return false;
+    // Killed it already: only its corpse is left to see.
+    for (std::size_t i = 0; i < def->objectives.size() && i < quest->objectives.size(); ++i) {
+        const ObjectiveDef& o = def->objectives[i];
+        if (o.type == ObjectiveDef::Type::Kill && o.creature == c.kind && quest->objectives[i].done) return c.state == Creature::State::Dead;
+    }
+    return true;
 }
 
 Creature* CreatureWorld::FindMutable(std::uint32_t id) { return const_cast<Creature*>(Find(id)); }
@@ -278,6 +295,7 @@ void CreatureWorld::Kill(Creature& c, const CreatureDef& def, Combatant& killer,
 
     Character& ch = *killer.character;
     Events& own = *killer.own;
+    if (!def.deathWords.empty()) own.push_back({.type = EventType::CreatureSays, .text = def.deathWords, .position = c.position, .entity = c.id});
     own.push_back({.type = EventType::Message, .text = "You killed the " + def.name + "."});
     GainExperience(ch, def.xp, "Killed a " + def.name, own);
     // What it was carrying stays on the corpse, for the killer to loot (until it comes back).

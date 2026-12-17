@@ -44,6 +44,7 @@ public:
     game::Appearance PreviewLook() const;
     // The characters on the list (to draw their faces for it).
     const std::vector<net::CharacterInfo>& Characters() const { return m_characters; }
+    std::uint8_t PreviewGear() const; // what the character being shown is wearing and holding (game::PackGear)
     // Gives the face to show on the list for each look (Appearance::Pack()); 0 for none yet.
     void SetFaces(std::function<unsigned(std::uint8_t look)> faces) { m_faces = std::move(faces); }
     bool HasPreview() const;

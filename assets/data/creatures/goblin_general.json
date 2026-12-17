@@ -1,0 +1,23 @@
+{
+    "id": "goblin_general",
+    "name": "Goblin General",
+    "model": "goblin",
+    "scale": 2.5,
+    "level": 8,
+    "health": 60,
+    "damage": [4, 6],
+    "attackSeconds": 2.8,
+    "temper": "hostile",
+    "aggroRange": 5,
+    "walkSpeed": 0.6,
+    "runSpeed": 2.6,
+    "xp": 250,
+    "respawnSeconds": 20,
+    "deathWords": "You think this ends with me? Chalzron is coming, human. He will burn you all to ashes.",
+    "loot": [
+        { "item": "coins", "count": 25, "countMax": 40, "chance": 100 },
+        { "item": "bread", "count": 1, "countMax": 2, "chance": 60 },
+        { "item": "copper_ore", "count": 1, "countMax": 3, "chance": 50 },
+        { "item": "tin_ore", "count": 1, "countMax": 2, "chance": 40 }
+    ]
+}

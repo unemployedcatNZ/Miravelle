@@ -1,0 +1,37 @@
+{
+    "id": "slay_the_dark_general",
+    "title": "Slay the Dark General",
+    "location": "Outside the Castle",
+    "giver": "kylia",
+    "turnIn": "kylia",
+
+    "requires": { "quests": ["the_dark_general"] },
+
+    "description": "Lieutenant Kylia won't wait for the Goblin General to bring his war to the gate. She wants him dead on the road where he stands. He's far stronger than the raiders, so I should go in at full health, with food in my bag.",
+    "completedText": "I killed the Goblin General on the road outside the castle. With his last breath he swore that Chalzron is coming, and will burn us all to ashes. I told Kylia every word.",
+
+    "objectives": [
+        { "type": "kill", "creature": "goblin_general", "count": 1, "text": "Kill the Goblin General on the road outside the castle.", "area": { "x": -16, "z": -72, "radius": 8 } },
+        { "type": "turn_in", "text": "Tell Lieutenant Kylia what happened." }
+    ],
+
+    "rewards": { "xp": 250 },
+
+    "dialogue": {
+        "offer": [
+            "Kyron told me what you met on the road. One of the Dragon's generals, standing in plain sight of my walls, promising to burn us out.",
+            "I won't sit behind a gate and wait for him to choose his moment. He dies out there, today, before he can gather what's left of his band.",
+            "Don't mistake him for those raiders, recruit. He's twice their size and hits like a falling tree. Go in rested, keep food in your bag, and eat if it turns against you.",
+            "Bring me his head. Or, failing that, bring me word that he won't be getting up."
+        ],
+        "active": [
+            "He's still out there? Then so should you be. Rest, eat, and finish it."
+        ],
+        "turnIn": [
+            "He's dead? You're certain? Then the war band has lost its head, and that's more than this garrison has managed in a year.",
+            "Chalzron. He said that name? With his last breath?",
+            "Then the dragon isn't just waking. He's sending his servants ahead of him. This was never a goblin raid, recruit. It was a scouting party.",
+            "Rest while you can. I fear you'll be needed again very soon."
+        ]
+    }
+}

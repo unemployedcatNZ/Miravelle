@@ -104,7 +104,7 @@ void LoginServer::SendList(std::uint32_t peer, std::int64_t accountId, bool ok, 
             list.ok = ok;
             list.message = message;
             for (const store::CharacterSummary& c : characters) {
-                list.characters.push_back({c.id, c.name, c.appearance.Pack(), static_cast<std::uint16_t>(c.level)});
+                list.characters.push_back({c.id, c.name, c.appearance.Pack(), static_cast<std::uint16_t>(c.level), c.gear});
             }
             Send(peer, list);
         };

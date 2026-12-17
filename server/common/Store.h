@@ -32,6 +32,7 @@ struct CharacterSummary {
     std::string name;
     game::Appearance appearance;
     int level = 1;
+    std::uint8_t gear = 0; // what they're wearing and holding, as game::PackGear has it (for the character select preview)
 };
 std::vector<CharacterSummary> ListCharacters(Database& db, std::int64_t accountId);
 

@@ -131,6 +131,8 @@ struct CreatureDef {
     std::int64_t xp = 0;        // for killing one
     float respawnSeconds = 30.0f;
     std::vector<LootDrop> loot;
+    float scale = 1.0f;     // how big the client draws it, against the usual size of its model
+    std::string deathWords; // what it says as it dies, heard by whoever killed it (empty: nothing)
 };
 // Models the client knows how to draw.
 bool KnownCreatureModel(const std::string& model);

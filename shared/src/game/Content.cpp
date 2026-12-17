@@ -285,7 +285,7 @@ bool ParseCreature(const std::string& text, const std::string& file, CreatureDef
     json o;
     if (!Parse(text, r, o)) return false;
     if (!r.Object(o, "", {"id", "name", "model", "level", "health", "damage", "attackSeconds", "temper", "aggroRange", "walkSpeed",
-            "runSpeed", "xp", "respawnSeconds", "loot"})) {
+            "runSpeed", "xp", "respawnSeconds", "loot", "scale", "deathWords"})) {
         return false;
     }
     c = {};
@@ -315,6 +315,8 @@ bool ParseCreature(const std::string& text, const std::string& file, CreatureDef
     c.runSpeed = r.Decimal(o, "", "runSpeed", 3.0f, 0.1f, 20.0f);
     c.xp = r.Number(o, "", "xp", 0, 0, 100'000'000);
     c.respawnSeconds = r.Decimal(o, "", "respawnSeconds", 30.0f, 1.0f, 86400.0f);
+    c.scale = r.Decimal(o, "", "scale", 1.0f, 0.2f, 5.0f);
+    if (o.contains("deathWords")) c.deathWords = r.String(o, "", "deathWords", false);
     if (o.contains("loot")) {
         if (!o["loot"].is_array()) {
             r.Error("loot", "should be a list [ ... ]");

@@ -265,6 +265,13 @@ void MiravelleClient::ApplyGameEvents(const game::Events& events)
         case game::EventType::QuestProgress:
             ShowQuestProgress(e.text);
             break;
+        case game::EventType::CreatureSays: {
+            const auto it = m_creatureViews.find(e.entity);
+            const game::CreatureDef* def = it != m_creatureViews.end() ? game::GetContent().FindCreature(it->second.kind) : nullptr;
+            m_chat->AddLine(def ? def->name : "Someone", e.text, ChatBox::Kind::Say, m_time);
+            if (it != m_creatureViews.end()) m_creatureSpeech[e.entity] = {e.text, m_time};
+            break;
+        }
         case game::EventType::QuestStarted:
             if (const Quest* quest = m_character.quests.Find(e.id)) {
                 ShowBanner("Quest started", quest->title, quest->xpReward > 0 ? std::format("Reward: {} XP", quest->xpReward) : std::string());

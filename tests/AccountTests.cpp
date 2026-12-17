@@ -232,6 +232,11 @@ MV_TEST("Accounts and characters are kept in the database")
     const std::uint32_t order = saved->character.quests.Find("report_for_duty")->completedOrder;
     MV_CHECK(store::SaveCharacter(db, *saved));
     MV_CHECK(store::SaveCharacter(db, *saved)); // and again (replacing, not adding)
+    // The character select screen shows them holding the axe.
+    for (const store::CharacterSummary& s : store::ListCharacters(db, account.accountId)) {
+        if (s.id == made.characterId) MV_CHECK(game::UnpackGear(s.gear).hand == game::GearHand::Axe);
+        else MV_CHECK(s.gear == 0);
+    }
 
     // Staff positions: kept with the character, and not undone by saving.
     MV_CHECK(store::SetRole(db, "aldric", game::Role::Admin) && !store::SetRole(db, "nobody", game::Role::Mod));

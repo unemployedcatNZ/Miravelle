@@ -48,7 +48,7 @@ MV_TEST("Killing a pig gives XP, pork and the quest objective; it fights back, t
     MV_CHECK(game::LoadContent(MV_DATA_DIR, errors));
     Fight f;
     f.character.quests.SetStage("kill_pig", QuestStage::Active);
-    MV_CHECK(f.world.All().size() == 9); // 4 pigs, 5 goblins
+    MV_CHECK(f.world.All().size() == 10); // 4 pigs, 5 goblins, the Goblin General
     const std::uint32_t pig = f.world.All()[0].id;
 
     MV_CHECK(f.world.StartAttack(f.fighter, pig, f.own));
@@ -269,4 +269,54 @@ MV_TEST("The Goblin General only turns up once his quest is taken, and players a
     game::Events events;
     game::FinishConversation(after, "goblin_general", events);
     MV_CHECK(after.quests.Stage("the_dark_general") == QuestStage::Complete);
+}
+
+MV_TEST("Kylia's Slay the Dark General: he's only there while the quest is under way, fights hard, and dies with a warning")
+{
+    std::vector<std::string> errors;
+    MV_CHECK(game::LoadContent(MV_DATA_DIR, errors));
+    Fight f;
+    const game::Creature* general = nullptr;
+    for (const game::Creature& c : f.world.All()) {
+        if (c.kind == "goblin_general") general = &c;
+    }
+    MV_CHECK(general != nullptr);
+    const std::uint32_t id = general->id;
+    f.character.quests.SetStage("holding_the_gate", QuestStage::Complete);
+    f.character.quests.SetStage("the_dark_general", QuestStage::Complete);
+    MV_CHECK(game::NpcPresent(f.character, "goblin_general")); // still standing there to talk to
+    MV_CHECK(!f.world.CanSee(f.character, *general));
+    MV_CHECK(game::QuestMarkerFor(f.character, "kylia") == "!");
+
+    // A fresh recruit with bare fists doesn't stand a chance.
+    f.character.quests.SetStage("slay_the_dark_general", QuestStage::Active);
+    MV_CHECK(!game::NpcPresent(f.character, "goblin_general"));
+    MV_CHECK(f.world.CanSee(f.character, *general));
+    game::CreatureWorld::Prepare(f.character, f.fighter);
+    MV_CHECK(f.world.StartAttack(f.fighter, id, f.own));
+    for (int i = 0; i < 2000 && !f.died; ++i) f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
+    MV_CHECK(f.died);
+    MV_CHECK(f.world.Find(id)->state != game::Creature::State::Dead);
+
+    // A seasoned fighter wins, and hears his last words.
+    f.character.experience = Experience(100000);
+    f.fighter = {};
+    game::CreatureWorld::Prepare(f.character, f.fighter);
+    f.own.clear();
+    MV_CHECK(f.world.StartAttack(f.fighter, id, f.own));
+    for (int i = 0; i < 4000 && f.world.Find(id)->state != game::Creature::State::Dead; ++i) f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
+    MV_CHECK(f.world.Find(id)->state == game::Creature::State::Dead);
+    const auto words = std::find_if(f.own.begin(), f.own.end(), [](const game::Event& e) { return e.type == game::EventType::CreatureSays; });
+    MV_CHECK(words != f.own.end() && words->text.find("Chalzron") != std::string::npos);
+    MV_CHECK(f.world.CanSee(f.character, *f.world.Find(id))); // his corpse, to loot
+
+    // Once he's back for someone else, the one who killed him doesn't see him; Kylia waits for the news.
+    for (int i = 0; i < 1000 && f.world.Find(id)->state == game::Creature::State::Dead; ++i) f.Step({0.0f, 0.0f});
+    MV_CHECK(f.world.Find(id)->state != game::Creature::State::Dead);
+    MV_CHECK(!f.world.CanSee(f.character, *f.world.Find(id)));
+    MV_CHECK(game::QuestMarkerFor(f.character, "kylia") == "?");
+    game::Events events;
+    game::FinishConversation(f.character, "kylia", events);
+    MV_CHECK(f.character.quests.Stage("slay_the_dark_general") == QuestStage::Complete);
+    MV_CHECK(!f.world.CanSee(f.character, *f.world.Find(id)));
 }

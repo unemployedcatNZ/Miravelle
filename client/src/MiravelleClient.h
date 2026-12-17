@@ -251,6 +251,7 @@ private:
         float time = 0.0f;
     };
     std::map<std::string, SpeechBubble> m_speech;
+    std::map<std::uint32_t, SpeechBubble> m_creatureSpeech; // a creature's last words, over its corpse. By creature id
     void Hear(const std::string& from, const std::string& text); // a general chat line: into the chat box and over their head
     void DrawSpeechBubbles(int screenWidth, int screenHeight);
     void DrawConnectionStatus(int screenWidth, int screenHeight);
@@ -334,7 +335,7 @@ private:
     void AppendCreatureDrawItems(std::vector<DrawItem>& items) const;
     glm::vec3 CreatureFeet(const CreatureView& v) const;
     // Goblins are small people, drawn with a character model of their own each (so each can walk and swing on its own).
-    static bool IsGoblin(const CreatureView& v) { return v.kind == "goblin"; }
+    static bool IsGoblin(const CreatureView& v) { return v.kind == "goblin" || v.kind == "goblin_general"; }
     float CreatureHeight(const CreatureView& v) const;
     void AppendGoblinDrawItems(const CharacterModel& model, const CreatureView& v, glm::vec3 feet, std::vector<DrawItem>& items) const;
     std::uint32_t PickCreature(glm::vec2 pixel, bool livingOnly) const; // 0: none
