@@ -144,7 +144,7 @@ float IslandCliffDistance(float x, float z)
     return e;
 }
 
-float CliffDistance(float x, float z)
+float EastWoodsCliffDistance(float x, float z)
 {
     const float island = IslandCliffDistance(x, z);
     // The east woods: a second, smaller round of land, blended into the first so they meet in a broad neck.
@@ -153,6 +153,23 @@ float CliffDistance(float x, float z)
     constexpr float k = 30.0f;
     const float blend = std::max(k - std::abs(island - woods), 0.0f) / k;
     return std::max(island, woods) + blend * blend * k * 0.25f;
+}
+
+float CliffDistance(float x, float z)
+{
+    const float before = EastWoodsCliffDistance(x, z);
+    // The guild's headland, joined to the south of the woods by a narrow neck.
+    float head = kGuildLandRadius - glm::length(glm::vec2(x, z) - kGuildLandCenter);
+    head += (Fbm(x * 0.03f + 41.0f, z * 0.03f - 13.0f, 3) - 0.5f) * 10.0f;
+    constexpr float k = 22.0f;
+    const float blend = std::max(k - std::abs(before - head), 0.0f) / k;
+    return std::max(before, head) + blend * blend * k * 0.25f;
+}
+
+float GuildPathDistance(float x, float z)
+{
+    const float wobble = (Fbm(x * 0.05f - 19.0f, z * 0.05f + 4.0f, 2) - 0.5f) * 3.0f;
+    return PolylineDistance(glm::vec2(x, z), kGuildPath) + wobble;
 }
 
 float ForestPathDistance(float x, float z)
@@ -224,6 +241,11 @@ float LandHeight(float x, float z)
             h += 1.2f * (1.0f - Smoothstep(6.0f, 13.0f, d));
         }
     }
+    // The Heroes' Guild stands on a broad terrace, levelled long ago and still flat.
+    {
+        const float d = glm::length(glm::vec2(x, z) - kHeroesGuild);
+        if (d < kGuildGrounds + 16.0f) h = glm::mix(h, GuildLevel(), 1.0f - Smoothstep(kGuildGrounds - 4.0f, kGuildGrounds + 14.0f, d));
+    }
     // The lake: a bowl, shallow at the edges and deepening toward the middle, inside a low bank that keeps the
     // water in, easing back into the woods around it.
     {
@@ -252,6 +274,12 @@ glm::vec2 FishermansFire()
     const glm::vec2 hut = FishermansHut();
     const glm::vec2 toLake = glm::normalize(kLakeCenter - hut);
     return hut + toLake * 4.6f + glm::vec2(toLake.y, -toLake.x) * 1.5f;
+}
+
+float GuildLevel()
+{
+    static const float level = NaturalHeight(kHeroesGuild.x, kHeroesGuild.y) + 0.4f;
+    return level;
 }
 
 float LakeWaterLevel()
@@ -287,7 +315,7 @@ float TerrainHeight(float x, float z)
     }
 
     // Roads are worn slightly into the ground.
-    const float road = std::min(RoadDistance(x, z), ForestPathDistance(x, z));
+    const float road = std::min({RoadDistance(x, z), ForestPathDistance(x, z), GuildPathDistance(x, z)});
     h -= 0.3f * (1.0f - Smoothstep(2.0f, 4.5f, road)) * Smoothstep(36.0f, 42.0f, r);
 
     // Siege craters.
@@ -339,7 +367,7 @@ glm::vec4 TerrainColor(const glm::vec3& p, const glm::vec3& normal)
     const float road = RoadDistance(x, z);
     c = glm::mix(c, glm::mix(dirt * 1.1f, mud, n2 * 0.6f), 1.0f - Smoothstep(2.5f, 4.0f, road));
     // The forest path: narrower, leaf-strewn earth; and soft moss in the tower's clearing.
-    const float forestPath = ForestPathDistance(x, z);
+    const float forestPath = std::min(ForestPathDistance(x, z), GuildPathDistance(x, z));
     c = glm::mix(c, glm::mix(dirt, mud * 1.2f, n2 * 0.7f), (1.0f - Smoothstep(1.6f, 3.0f, forestPath)) * 0.85f);
     const float clearing = glm::length(glm::vec2(x, z) - kWizardTower);
     c = glm::mix(c, glm::mix(lushGrass, glm::vec3(0.05f, 0.09f, 0.06f), n2), (1.0f - Smoothstep(8.0f, kWizardTowerClearing, clearing)) * 0.7f);

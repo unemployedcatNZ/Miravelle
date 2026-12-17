@@ -108,6 +108,10 @@ public:
     void WizardTower(glm::vec2 centerXZ, float groundY, float doorAngle);
     // The lake in the east woods, its jetty and the fisherman's hut (Lake.cpp).
     void Lake();
+    // The abandoned Heroes' Guild on its headland (HeroesGuild.cpp), at tutorial::kHeroesGuild, facing north.
+    void HeroesGuild();
+    // Builds something and throws it away (mesh and trees), using the random numbers just as if it were kept.
+    void Hidden(const std::function<void()>& build);
     void Candle(const glm::vec3& base, float height, float radius);
     void Lantern(const glm::vec3& base, float postHeight, bool light);
     void Statue(const glm::vec3& base, float yaw, float height);

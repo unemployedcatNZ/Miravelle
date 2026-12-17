@@ -33,6 +33,18 @@ float LakeWaterLevel();
 glm::vec2 FishermansHut();
 glm::vec2 FishermansFire();
 
+// South of the tower a long path runs on through the woods, over a narrow neck of land, out onto a headland above
+// the sea, where the Heroes' Guild stands abandoned: its hall faces north, back up the path, across a courtyard.
+const glm::vec2 kGuildLandCenter{-348.0f, -156.0f};
+constexpr float kGuildLandRadius = 44.0f;
+const glm::vec2 kHeroesGuild{-350.0f, -163.0f}; // the middle of the great hall
+constexpr float kGuildGrounds = 30.0f;           // the levelled ground about it, out to here
+inline constexpr glm::vec2 kGuildPath[] = {{-338.0f, -69.0f}, {-331.0f, -83.0f}, {-337.0f, -97.0f}, {-347.0f, -109.0f},
+                                           {-352.0f, -121.0f}, {-350.0f, -133.0f}, {-350.0f, -140.0f}};
+float GuildLevel(); // the height of its levelled ground
+// Distance (m) to the path from the tower to the guild.
+float GuildPathDistance(float x, float z);
+
 // The abandoned village.
 const glm::vec2 kVillageCenter{-118.0f, -42.0f};
 constexpr float kVillageRadius = 48.0f;
@@ -75,6 +87,8 @@ float CliffDistance(float x, float z);
 // The same for the island as it was before the east woods were added: the scenery laid out then is placed by it,
 // so it stays exactly where it was.
 float IslandCliffDistance(float x, float z);
+// The island with the east woods, before the guild's headland was added (for the same reason).
+float EastWoodsCliffDistance(float x, float z);
 // Distance (m) to the path through the east woods (and its branch to the lake).
 float ForestPathDistance(float x, float z);
 

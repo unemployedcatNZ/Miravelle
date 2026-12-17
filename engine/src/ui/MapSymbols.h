@@ -80,6 +80,14 @@ float Symbol(int type, vec2 u, out vec3 color)
         float roof = Triangle(u, vec2(0.1, 0.72), vec2(-0.36, 0.12), vec2(0.36, 0.12));
         return min(shaft, roof);
     }
+    if (type == 13) { // guild: a shield with a sword upright behind it
+        color = vec3(0.95, 0.8, 0.4);
+        float blade = Box(u - vec2(0.0, 0.2), vec2(0.07, 0.5));
+        float guard = Box(u - vec2(0.0, 0.42), vec2(0.3, 0.06));
+        float shield = Box(u - vec2(0.0, -0.02), vec2(0.36, 0.3));
+        shield = min(shield, Triangle(u, vec2(-0.36, -0.3), vec2(0.36, -0.3), vec2(0.0, -0.62)));
+        return min(min(blade, guard), shield);
+    }
     // Interface symbols (world map only).
     if (type == 7) { // search: a magnifying glass
         color = vec3(0.3, 0.2, 0.1);

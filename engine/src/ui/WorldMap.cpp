@@ -466,7 +466,7 @@ WorldMap::Layout WorldMap::ComputeLayout(int screenWidth, int screenHeight) cons
     l.recenter = {{topRight.x - b, l.zoomOut.max.y + gap}, {topRight.x, l.zoomOut.max.y + gap + b}};
 
     const float legendWidth = 190.0f * s;
-    l.legend = {{l.map.min.x + pad.x, l.map.max.y - pad.y - (34.0f + 11.0f * 25.0f + 8.0f) * s}, {l.map.min.x + pad.x + legendWidth, l.map.max.y - pad.y}};
+    l.legend = {{l.map.min.x + pad.x, l.map.max.y - pad.y - (34.0f + 12.0f * 25.0f + 8.0f) * s}, {l.map.min.x + pad.x + legendWidth, l.map.max.y - pad.y}};
     return l;
 }
 
@@ -1223,6 +1223,7 @@ void WorldMap::DrawOverlay(Canvas& canvas, std::vector<Icon>& uiIcons)
             {static_cast<int>(MapIcon::Camp), "Camp"},
             {static_cast<int>(MapIcon::Mine), "Mine"},
             {static_cast<int>(MapIcon::Tower), "Tower"},
+            {static_cast<int>(MapIcon::Guild), "Guild"},
         };
         float y = b.min.y + 34.0f * s;
         for (const Entry& e : kEntries) {
