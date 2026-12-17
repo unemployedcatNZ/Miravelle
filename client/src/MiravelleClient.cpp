@@ -1210,6 +1210,7 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             return;
         }
         if (event.type == SDL_EVENT_MOUSE_WHEEL && m_journal->Contains(CursorPixels())) {
+            m_journal->HandleWheel(CursorPixels(), event.wheel.y);
             return;
         }
         if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE) {

@@ -34,6 +34,8 @@ public:
 
     // Mouse input. Returns true if the journal used it (the click was on the journal).
     bool HandleClick(glm::vec2 pixel, const QuestLog& quests);
+    // The mouse wheel over the quest list scrolls it. Returns true if it did (the wheel was over the journal).
+    bool HandleWheel(glm::vec2 pixel, float steps);
     bool Contains(glm::vec2 pixel) const;
 
     void Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 mouse, const QuestLog& quests);
@@ -62,6 +64,9 @@ private:
     glm::vec2 m_panelMin{0.0f}, m_panelMax{0.0f}, m_closeMin{0.0f}, m_closeMax{0.0f};
     glm::vec2 m_tabMin[2]{}, m_tabMax[2]{};
     std::vector<Row> m_rows;
+    float m_scroll = 0.0f;                             // how far the quest list is scrolled down (pixels)
+    float m_maxScroll = 0.0f;                          // as far as it can go, as last drawn
+    glm::vec2 m_listMin{0.0f}, m_listMax{0.0f};        // the scrolling part of the list
     glm::vec2 m_abandonMin{0.0f}, m_abandonMax{0.0f}; // the Abandon Quest button (zero size when there isn't one)
     std::string m_confirming;                         // the quest being asked about, or empty
     glm::vec2 m_yesMin{0.0f}, m_yesMax{0.0f}, m_noMin{0.0f}, m_noMax{0.0f};

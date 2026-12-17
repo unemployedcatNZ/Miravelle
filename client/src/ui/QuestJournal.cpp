@@ -2,7 +2,11 @@
 
 #include "Theme.h"
 
+#include "miravelle/shared/game/Content.h"
+
 #include <algorithm>
+#include <functional>
+#include <map>
 #include <cmath>
 
 namespace mv {
@@ -32,6 +36,24 @@ std::vector<const Quest*> QuestJournal::Listed(const QuestLog& quests, Tab tab) 
             list.push_back(&q);
         }
     }
+    // Completed: the most recently finished first. Quests finished before the order was kept (0) go after,
+    // latest in the story first: the more quests lead up to one, the later it comes.
+    if (tab == Tab::Completed) {
+        std::map<std::string, int> depths;
+        const std::function<int(const std::string&)> depth = [&](const std::string& id) -> int {
+            if (const auto it = depths.find(id); it != depths.end()) return it->second;
+            depths[id] = 0; // guards against a loop in the data
+            int d = 0;
+            if (const game::QuestDef* def = game::GetContent().FindQuest(id)) {
+                for (const std::string& before : def->requiresQuests) d = std::max(d, depth(before) + 1);
+            }
+            return depths[id] = d;
+        };
+        std::stable_sort(list.begin(), list.end(), [&](const Quest* a, const Quest* b) {
+            if (a->completedOrder != b->completedOrder) return a->completedOrder > b->completedOrder;
+            return depth(a->id) > depth(b->id);
+        });
+    }
     return list;
 }
 
@@ -44,6 +66,7 @@ void QuestJournal::SelectFirst(const QuestLog& quests)
 void QuestJournal::Open(const QuestLog& quests)
 {
     m_open = true;
+    m_scroll = 0.0f;
     // Open on what you're doing now; if nothing is active, show what you've done.
     m_tab = Listed(quests, Tab::Active).empty() && !Listed(quests, Tab::Completed).empty() ? Tab::Completed : Tab::Active;
     const auto list = Listed(quests, m_tab);
@@ -101,18 +124,26 @@ bool QuestJournal::HandleClick(glm::vec2 p, const QuestLog& quests)
             const Tab tab = i == 0 ? Tab::Active : Tab::Completed;
             if (tab != m_tab) {
                 m_tab = tab;
+                m_scroll = 0.0f;
                 SelectFirst(quests);
             }
             return true;
         }
     }
     for (const Row& row : m_rows) {
-        if (Inside(p, row.min, row.max)) {
+        if (Inside(p, row.min, row.max) && Inside(p, m_listMin, m_listMax)) { // not a row scrolled out of sight
             m_selected = row.id;
             return true;
         }
     }
     return true; // somewhere else on the journal: still ours
+}
+
+bool QuestJournal::HandleWheel(glm::vec2 p, float steps)
+{
+    if (!m_open || !m_confirming.empty() || !Contains(p)) return false;
+    if (Inside(p, m_listMin, m_listMax)) m_scroll = std::clamp(m_scroll - steps * 64.0f * std::max(m_fontScale, 0.5f), 0.0f, m_maxScroll);
+    return true;
 }
 
 std::vector<std::string> QuestJournal::Wrap(const Font& font, const std::string& text, float width) const
@@ -206,7 +237,15 @@ void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
         const std::string empty = m_tab == Tab::Active ? "You have no active quests." : "No quests completed yet.";
         TextCentred(canvas, *m_bodyFont, {(leftMin.x + leftMax.x) * 0.5f, y + 30.0f * s}, empty, kTextFaint);
     }
-    canvas.PushClip(leftMin, {leftMax.x, leftMax.y - 44.0f * s});
+    // The list scrolls between the tabs and the hint at the bottom.
+    m_listMin = {leftMin.x, y - 4.0f * s};
+    m_listMax = {leftMax.x, leftMax.y - 44.0f * s};
+    const float listHeight = static_cast<float>(list.size()) * (rowHeight + 4.0f * s);
+    m_maxScroll = std::max(0.0f, listHeight - (m_listMax.y - y));
+    m_scroll = std::clamp(m_scroll, 0.0f, m_maxScroll);
+    const float listTop = y;
+    y -= m_scroll;
+    canvas.PushClip(m_listMin, m_listMax);
     for (const Quest* q : list) {
         Row row{{leftMin.x + pad - 6.0f * s, y}, {leftMax.x - pad + 6.0f * s, y + rowHeight}, q->id};
         const bool selected = q->id == m_selected;
@@ -230,6 +269,17 @@ void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
         y += rowHeight + 4.0f * s;
     }
     canvas.PopClip();
+    // A slim scrollbar when there's more than fits, and soft fades where rows run under the edges.
+    if (m_maxScroll > 0.0f) {
+        const float trackTop = listTop, trackBottom = m_listMax.y - 4.0f * s;
+        const float visible = trackBottom - trackTop;
+        const float thumb = std::max(28.0f * s, visible * visible / listHeight);
+        const float thumbTop = trackTop + (visible - thumb) * (m_scroll / m_maxScroll);
+        const float x = leftMax.x - 7.0f * s;
+        canvas.Rect({x, trackTop}, {x + 3.0f * s, trackBottom}, WithAlpha(kBorder, 0.6f), 1.5f * s);
+        canvas.Rect({x - 0.5f * s, thumbTop}, {x + 3.5f * s, thumbTop + thumb}, Inside(mouse, m_listMin, m_listMax) ? kTextDim : kTextFaint, 2.0f * s);
+        if (m_scroll > 1.0f) canvas.Shadow({leftMin.x + pad, listTop - 10.0f * s}, {leftMax.x - pad, listTop - 6.0f * s}, WithAlpha(kShadow, 0.9f), 2.0f * s, 8.0f * s);
+    }
 
     const std::string hint = "Q or Esc to close";
     TextCentred(canvas, *m_smallFont, {(leftMin.x + leftMax.x) * 0.5f, leftMax.y - 22.0f * s}, hint, kTextFaint);

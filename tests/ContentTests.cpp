@@ -2,6 +2,7 @@
 
 #include "miravelle/shared/game/Content.h"
 #include "miravelle/shared/game/Game.h"
+#include "miravelle/shared/net/Protocol.h"
 
 #include <algorithm>
 
@@ -154,4 +155,22 @@ MV_TEST("Quest objectives can say where they're done, for the maps")
     const game::QuestDef* q = game::GetContent().FindQuest("holding_the_gate");
     MV_CHECK(q && q->objectives[0].areaRadius == 12.0f && q->objectives[0].areaCenter == glm::vec2(-34.0f, -68.0f));
     MV_CHECK(q->objectives[1].areaRadius == 0.0f); // the hand-in: nowhere in particular
+}
+
+MV_TEST("Quests remember the order they were finished in, for the Quest Log")
+{
+    std::vector<std::string> errors;
+    MV_CHECK(game::LoadContent(MV_DATA_DIR, errors));
+    game::Character c = game::NewCharacter();
+    c.quests.SetStage("help_carla", QuestStage::Complete);
+    c.quests.SetStage("report_for_duty", QuestStage::Complete);
+    MV_CHECK(c.quests.Find("help_carla")->completedOrder == 1 && c.quests.Find("report_for_duty")->completedOrder == 2);
+    c.quests.SetStage("kill_pig", QuestStage::Active);
+    MV_CHECK(c.quests.Find("kill_pig")->completedOrder == 0);
+
+    // Kept through the trip to the client and a content reload.
+    net::Progress got;
+    MV_CHECK(net::Decode(net::Encode(net::Progress{c}), got) && got.character.quests.Find("report_for_duty")->completedOrder == 2);
+    game::RefreshQuests(c.quests);
+    MV_CHECK(c.quests.Find("help_carla")->completedOrder == 1);
 }

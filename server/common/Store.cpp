@@ -117,6 +117,10 @@ const char* const kMigrations[] = {
     R"sql(
     ALTER TABLE characters ADD COLUMN coins BIGINT NOT NULL DEFAULT 0;
     )sql",
+    // 7: the order quests were finished in, for the Quest Log (0: finished before this was kept).
+    R"sql(
+    ALTER TABLE character_quests ADD COLUMN completed_order INTEGER NOT NULL DEFAULT 0;
+    )sql",
 };
 
 std::string Lower(const std::string& s)
@@ -312,7 +316,7 @@ std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t character
             skill->xp = Experience(skills.Int(i, 2));
         }
     }
-    const Database::Result quests = db.Exec("SELECT quest, stage, objectives FROM character_quests WHERE character_id = $1", {id});
+    const Database::Result quests = db.Exec("SELECT quest, stage, objectives, completed_order FROM character_quests WHERE character_id = $1", {id});
     for (int i = 0; i < quests.Rows(); ++i) {
         std::vector<bool> done;
         std::vector<int> progress;
@@ -328,7 +332,7 @@ std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t character
             }
         }
         const auto stage = static_cast<QuestStage>(std::clamp<std::int64_t>(quests.Int(i, 1), 0, 2));
-        s.character.quests.Restore(quests.Text(i, 0), stage, done, progress);
+        s.character.quests.Restore(quests.Text(i, 0), stage, done, progress, static_cast<std::uint32_t>(std::max<std::int64_t>(0, quests.Int(i, 3))));
     }
     game::RefreshQuests(s.character.quests); // catches up with quests added since it was saved
     game::UpdateObjectives(s.character);
@@ -458,8 +462,9 @@ bool SaveCharacter(Database& db, const SavedCharacter& s)
                 counting = counting || o.progress > 0;
             }
             if (counting) objectives += "/" + counts;
-            if (!d.Exec("INSERT INTO character_quests VALUES ($1, $2, $3, $4) ON CONFLICT (character_id, quest) DO UPDATE SET stage = $3, objectives = $4",
-                     {id, quest.id, Str(std::int64_t{static_cast<int>(quest.stage)}), objectives})
+            if (!d.Exec("INSERT INTO character_quests (character_id, quest, stage, objectives, completed_order) VALUES ($1, $2, $3, $4, $5) "
+                        "ON CONFLICT (character_id, quest) DO UPDATE SET stage = $3, objectives = $4, completed_order = $5",
+                     {id, quest.id, Str(std::int64_t{static_cast<int>(quest.stage)}), objectives, Str(std::int64_t{quest.completedOrder})})
                      .Ok()) {
                 return false;
             }

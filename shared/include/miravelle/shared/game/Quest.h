@@ -2,6 +2,8 @@
 
 #include "miravelle/shared/Log.h"
 
+#include <algorithm>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -25,6 +27,7 @@ struct Quest {
     std::vector<QuestObjective> objectives;
     long long xpReward = 0; // experience for completing it
     QuestStage stage = QuestStage::NotStarted;
+    std::uint32_t completedOrder = 0; // 1 for the first quest finished, 2 for the next...; 0 if not finished (or finished before this was kept)
 
     // The first objective not yet done (what the tracker shows), or empty when all are done.
     std::string CurrentObjective() const
@@ -66,6 +69,7 @@ public:
         for (Quest& q : m_quests) {
             if (q.id == id && q.stage != stage) {
                 q.stage = stage;
+                q.completedOrder = stage == QuestStage::Complete ? LastCompleted() + 1 : 0;
                 for (QuestObjective& o : q.objectives) {
                     o.done = stage == QuestStage::Complete;
                 }
@@ -98,11 +102,21 @@ public:
         return 0;
     }
 
-    bool Restore(const std::string& id, QuestStage stage, const std::vector<bool>& done, const std::vector<int>& progress = {})
+    // The highest completedOrder so far.
+    std::uint32_t LastCompleted() const
+    {
+        std::uint32_t last = 0;
+        for (const Quest& q : m_quests) last = std::max(last, q.completedOrder);
+        return last;
+    }
+
+    bool Restore(const std::string& id, QuestStage stage, const std::vector<bool>& done, const std::vector<int>& progress = {},
+        std::uint32_t completedOrder = 0)
     {
         for (Quest& q : m_quests) {
             if (q.id == id) {
                 q.stage = stage;
+                q.completedOrder = stage == QuestStage::Complete ? completedOrder : 0;
                 for (std::size_t i = 0; i < q.objectives.size(); ++i) {
                     q.objectives[i].done = i < done.size() && done[i];
                     q.objectives[i].progress = i < progress.size() ? progress[i] : 0;

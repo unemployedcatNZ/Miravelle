@@ -664,6 +664,7 @@ void RefreshQuests(QuestLog& log)
         for (const ObjectiveDef& o : def.objectives) q.objectives.push_back({o.text});
         if (const Quest* old = log.Find(def.id)) {
             q.stage = old->stage;
+            q.completedOrder = old->completedOrder;
             for (std::size_t i = 0; i < q.objectives.size() && i < old->objectives.size(); ++i) {
                 q.objectives[i].done = old->objectives[i].done;
                 q.objectives[i].progress = old->objectives[i].progress;
