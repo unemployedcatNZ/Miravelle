@@ -125,7 +125,7 @@ std::unique_ptr<mv::CollisionWorld> LoadWorld(const std::string& file, const cha
     }
     const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     using namespace mv::tutorial;
-    auto world = std::make_unique<mv::CollisionWorld>(TerrainHeight, glm::vec2(-kWorldHalfSize), glm::vec2(kWorldHalfSize));
+    auto world = std::make_unique<mv::CollisionWorld>(TerrainHeight, kWorldMin, kWorldMax);
     if (!world->LoadShapes(bytes)) {
         throw std::runtime_error("The world file " + path.string() + " is damaged or not a world file");
     }

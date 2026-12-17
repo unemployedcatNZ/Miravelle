@@ -21,6 +21,8 @@ public:
     };
 
     Pathfinder(const CollisionWorld& world, const MotorSettings& motor, float cellSize = 0.5f);
+    // Planning only within part of the world (the land you're on).
+    Pathfinder(const CollisionWorld& world, const MotorSettings& motor, glm::vec2 regionMin, glm::vec2 regionMax, float cellSize = 0.5f);
 
     // Plans a route from `start` (feet position) to `goal`. Returns an empty route when there is
     // nowhere better to go than where you already are.

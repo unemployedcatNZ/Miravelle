@@ -1085,7 +1085,7 @@ TutorialCastleScene BuildTutorialCastle(bool burned)
 {
     SceneLighting lighting = burned ? MakeBurnedLighting() : MakeLighting();
     std::vector<FireLight> fires;
-    auto collision = std::make_unique<CollisionWorld>(TerrainHeight, glm::vec2(-kWorldHalfSize), glm::vec2(kWorldHalfSize));
+    auto collision = std::make_unique<CollisionWorld>(TerrainHeight, kWorldMin, kWorldMax);
     PropBuilder builder(lighting, fires, *collision, 1337u);
     // Every tree is built on its own so it can be cut down.
     std::vector<PropBuilder::TreeSpec> trees;

@@ -15,6 +15,7 @@
 #include <glm/glm.hpp>
 
 #include <cstdint>
+#include <optional>
 #include <random>
 #include <span>
 #include <string>
@@ -160,6 +161,13 @@ bool NpcDead(const Character& c, const std::string& id);
 // everyone you knew on it is dead. Whoever has seen that only sees others who have, anywhere on the island.
 inline constexpr const char* kBurnedQuest = "the_hero_returns";
 bool WorldBurned(const Character& c);
+
+// The King Across the Sea: once Joshua has sent you over, you're on the mainland (Miravelle) for good.
+inline constexpr const char* kMainlandQuest = "the_king_across_the_sea";
+bool OnMainland(const Character& c);
+// If the character is standing in the wrong land (on the island once they belong on the mainland, or the other way
+// round), where to put them instead: the stone circle on the mainland, or the island's spawn (`islandSpawn`).
+std::optional<glm::vec2> WrongLand(const Character& c, glm::vec2 position, glm::vec2 islandSpawn);
 
 // Phasing: places that look different depending on how far along the story you are (the goblin camp is empty until
 // you're ready to fight; the Goblin General is only on the road once Kyron has sent you to him). Everyone shares

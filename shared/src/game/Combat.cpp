@@ -187,7 +187,7 @@ const Creature* CreatureWorld::Find(std::uint32_t id) const
 bool CreatureWorld::CanSee(const Character& who, const Creature& c) const
 {
     // Nothing is left alive on the burned island.
-    if (WorldBurned(who)) return false;
+    if (WorldBurned(who) && !OnMainland(who)) return false;
     if (c.spawn >= m_spawns.size()) return true;
     const CreatureSpawn& spawn = m_spawns[c.spawn];
     if (!spawn.requiresQuest.empty() && who.quests.Stage(spawn.requiresQuest) != QuestStage::Complete) return false;

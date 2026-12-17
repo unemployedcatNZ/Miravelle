@@ -883,6 +883,13 @@ void WorldServer::RunCommands(Player& player)
         player.lastRun = command.sequence;
         player.yaw = command.yaw;
     }
+    // Sent across the sea (or fallen into it on the wrong side): put where they belong.
+    const glm::vec2 here(player.state.position.x, player.state.position.z);
+    if (const std::optional<glm::vec2> to = game::WrongLand(player.character, here, {m_rules.spawn.x, m_rules.spawn.z})) {
+        player.state.position = glm::vec3(to->x, m_world->GroundHeight(to->x, to->y, 1000.0f, 0.0f), to->y);
+        player.state.velocity = glm::vec3(0.0f);
+        player.respawned = true;
+    }
 }
 
 net::EntityState WorldServer::EntityOf(const Player& player) const

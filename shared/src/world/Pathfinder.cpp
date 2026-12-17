@@ -21,12 +21,17 @@ float Octile(glm::ivec2 a, glm::ivec2 b)
 } // namespace
 
 Pathfinder::Pathfinder(const CollisionWorld& world, const MotorSettings& motor, float cellSize)
+    : Pathfinder(world, motor, world.MinBounds(), world.MaxBounds(), cellSize)
+{
+}
+
+Pathfinder::Pathfinder(const CollisionWorld& world, const MotorSettings& motor, glm::vec2 regionMin, glm::vec2 regionMax, float cellSize)
     : m_world(world)
     , m_motor(motor)
     , m_cellSize(cellSize)
-    , m_origin(world.MinBounds())
+    , m_origin(regionMin)
 {
-    const glm::vec2 size = world.MaxBounds() - world.MinBounds();
+    const glm::vec2 size = regionMax - regionMin;
     m_cellsX = std::max(1, static_cast<int>(std::ceil(size.x / cellSize)));
     m_cellsZ = std::max(1, static_cast<int>(std::ceil(size.y / cellSize)));
     const std::size_t count = static_cast<std::size_t>(m_cellsX) * static_cast<std::size_t>(m_cellsZ);

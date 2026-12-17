@@ -1,5 +1,7 @@
 #include "miravelle/shared/world/TutorialTerrain.h"
 
+#include "miravelle/shared/world/MainlandTerrain.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -300,6 +302,7 @@ float MineFloorHeight()
 
 float TerrainHeight(float x, float z)
 {
+    if (mainland::Contains(x, z)) return mainland::Height(x, z);
     const float r = std::max(std::abs(x), std::abs(z));
     float h = LandHeight(x, z);
 
@@ -335,6 +338,7 @@ float TerrainHeight(float x, float z)
 
 glm::vec4 TerrainColor(const glm::vec3& p, const glm::vec3& normal)
 {
+    if (mainland::Contains(p.x, p.z)) return mainland::Color(p, normal);
     const float x = p.x, y = p.y, z = p.z;
     const float slope = 1.0f - normal.y;
 

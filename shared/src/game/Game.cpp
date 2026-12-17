@@ -3,6 +3,7 @@
 #include "miravelle/shared/game/Content.h"
 
 #include "miravelle/shared/Log.h"
+#include "miravelle/shared/world/MainlandTerrain.h"
 #include "miravelle/shared/world/TutorialTerrain.h"
 
 #include <algorithm>
@@ -158,10 +159,15 @@ const std::vector<NpcDef>& TutorialNpcs()
             // between the hall's steps and his own statue, looking out toward the gate.
             {"king_joshua", "King Joshua the Undying", tutorial::kHeroesGuild + glm::vec2(0.0f, 13.0f), 0.0f, 60, 1.0f, "the_undying_king"},
             {"goblin_general", "Goblin General", {tutorial::RoadCenterX(-72.0f) - 9.0f, -72.0f}, 0.0f, 8, 1.8f, "the_dark_general", "slay_the_dark_general"},
+            // King Vedrick, Joshua's brother, on the mainland: before the doors of his keep, looking out over the courtyard to
+            // the gate (Mainland.cpp builds the castle around him).
+            {"king_vedrick", "King Vedrick", mainland::kCastleHill + glm::vec2(0.0f, -6.5f), kPi, 55},
         };
         // When Velthymyr burns, everyone on it but the king dies where they stood.
         for (NpcDef& npc : list) {
-            if (npc.id != "king_joshua" && npc.id != "goblin_general" && npc.id != "father_joshua") npc.diesWith = kBurnedQuest;
+            if (npc.id != "king_joshua" && npc.id != "goblin_general" && npc.id != "father_joshua" && !mainland::Contains(npc.position.x, npc.position.y)) {
+                npc.diesWith = kBurnedQuest;
+            }
         }
         return list;
     }();
@@ -194,6 +200,18 @@ bool NpcDead(const Character& c, const std::string& id)
 
 bool WorldBurned(const Character& c) { return c.quests.Stage(kBurnedQuest) != QuestStage::NotStarted; }
 
+bool OnMainland(const Character& c) { return c.quests.Stage(kMainlandQuest) != QuestStage::NotStarted; }
+
+std::optional<glm::vec2> WrongLand(const Character& c, glm::vec2 position, glm::vec2 islandSpawn)
+{
+    const bool there = mainland::Contains(position.x, position.y);
+    if (OnMainland(c) == there) return std::nullopt;
+    if (!OnMainland(c)) return islandSpawn;
+    // In the stone circle, a little off its middle so several can arrive at once.
+    const float a = std::fmod(std::abs(position.x * 7.3f + position.y * 3.1f), 6.283f);
+    return mainland::kArrival + glm::vec2(std::cos(a), std::sin(a)) * 2.5f;
+}
+
 const std::vector<PhasedArea>& PhasedAreas()
 {
     static const std::vector<PhasedArea> areas = {
@@ -206,7 +224,7 @@ const std::vector<PhasedArea>& PhasedAreas()
         // The guild's courtyard, where King Joshua waits once you've been sent to meet him.
         {FindNpc("king_joshua")->position, 9.0f, "the_undying_king", false},
         // The whole island, once it has burned.
-        {tutorial::kIslandCenter, 2000.0f, kBurnedQuest, false},
+        {tutorial::kIslandCenter, 420.0f, kBurnedQuest, false},
     };
     return areas;
 }
@@ -460,6 +478,10 @@ bool AbandonQuest(Character& c, const std::string& quest, Events& events)
 {
     const QuestDef* def = GetContent().FindQuest(quest);
     if (!def || c.quests.Stage(quest) != QuestStage::Active) return false;
+    if (quest == kMainlandQuest) {
+        events.push_back({.type = EventType::Message, .text = "There's no way back to Velthymyr now.", .warning = true});
+        return false;
+    }
     for (const Action& a : def->onAccept) {
         if (a.what != Action::Do::GiveItem) continue;
         int left = a.count - c.bag.Remove(a.item, a.count);
@@ -866,6 +888,12 @@ const std::vector<Examinable>& Examinables()
             "Lieutenant Kylia lies on her back in the ash of the courtyard, her sword still in her hand. Her armour has run "
             "and blackened from the heat, and the stones around her are scored with great claw marks. She held the gate to the last.",
             "kylia"},
+        // Mage Sebridon, fallen outside his tower door.
+        {"sebridon_body", "Mage Sebridon", FindNpc("sebridon")->position - glm::vec2(std::sin(FindNpc("sebridon")->restingYaw), std::cos(FindNpc("sebridon")->restingYaw)) * 0.8f,
+            1.0f, 0.7f, FindNpc("sebridon")->position + glm::vec2(std::sin(FindNpc("sebridon")->restingYaw), std::cos(FindNpc("sebridon")->restingYaw)) * 1.4f,
+            "Mage Sebridon lies across his own doorstep, his staff broken beneath him and its crystal dark. The tower door is "
+            "scorched black, but it held: whatever killed him never got inside. He was facing the path, waiting for it.",
+            "sebridon"},
     };
     return things;
 }

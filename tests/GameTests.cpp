@@ -7,6 +7,7 @@
 #include "WorldServer.h"
 
 #include "miravelle/shared/game/Game.h"
+#include "miravelle/shared/world/MainlandTerrain.h"
 #include "miravelle/shared/world/TutorialTerrain.h"
 #include "miravelle/shared/net/Protocol.h"
 #include "miravelle/shared/net/Transport.h"
@@ -397,6 +398,24 @@ MV_TEST("Kylia sends you to Tobin, who gives you a rod and has you catch five tr
     MV_CHECK(game::Examine(c, "kylia_body", body->standAt, events) && game::QuestMarkerFor(c, "king_joshua") == "?");
     game::FinishConversation(c, "king_joshua", events);
     MV_CHECK(c.quests.Stage("the_hero_returns") == QuestStage::Complete && game::WorldBurned(c));
+
+    // He sends you to find Sebridon: dead outside his tower. Then across the sea, to his brother.
+    game::FinishConversation(c, "king_joshua", events);
+    MV_CHECK(c.quests.Stage("find_the_mage") == QuestStage::Active);
+    const game::Examinable* mage = game::FindExaminable("sebridon_body");
+    MV_CHECK(mage && game::Examine(c, "sebridon_body", mage->standAt, events));
+    game::FinishConversation(c, "king_joshua", events);
+    MV_CHECK(c.quests.Stage("find_the_mage") == QuestStage::Complete && !game::OnMainland(c));
+    const glm::vec2 guild = game::FindNpc("king_joshua")->position;
+    MV_CHECK(!game::WrongLand(c, guild, {0.0f, -40.0f}));
+    game::FinishConversation(c, "king_joshua", events);
+    MV_CHECK(c.quests.Stage("the_king_across_the_sea") == QuestStage::Active && game::OnMainland(c));
+    const std::optional<glm::vec2> sent = game::WrongLand(c, guild, {0.0f, -40.0f});
+    MV_CHECK(sent && glm::distance(*sent, mainland::kArrival) < 5.0f && !game::WrongLand(c, *sent, {0.0f, -40.0f}));
+    MV_CHECK(!game::AbandonQuest(c, "the_king_across_the_sea", events)); // no way back
+    MV_CHECK(game::NpcPresent(c, "king_vedrick") && game::QuestMarkerFor(c, "king_vedrick") == "?");
+    game::FinishConversation(c, "king_vedrick", events);
+    MV_CHECK(c.quests.Stage("the_king_across_the_sea") == QuestStage::Complete && game::OnMainland(c));
 }
 
 MV_TEST("Chat lines are tidied before anyone hears them")

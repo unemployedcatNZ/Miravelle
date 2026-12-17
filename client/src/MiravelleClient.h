@@ -290,8 +290,14 @@ private:
     std::unique_ptr<TutorialCastleScene> m_burnedScene;
     bool m_showingBurned = false;
     std::optional<Mesh> m_smokePuff;
-    TutorialCastleScene& Shown() { return m_showingBurned ? *m_burnedScene : *m_scene; }
-    const TutorialCastleScene& Shown() const { return m_showingBurned ? *m_burnedScene : *m_scene; }
+    // Miravelle, the mainland: built with the island (its shapes are in the same collision world, m_scene's).
+    std::unique_ptr<TutorialCastleScene> m_mainland;
+    enum class Land { None, Island, Burned, Mainland };
+    Land m_land = Land::None; // what's being shown
+    float m_wakeFade = 0.0f;  // 1 just after being sent across the sea, fading to 0
+    Land WantedLand() const;
+    TutorialCastleScene& Shown() { return m_land == Land::Mainland ? *m_mainland : m_showingBurned ? *m_burnedScene : *m_scene; }
+    const TutorialCastleScene& Shown() const { return m_land == Land::Mainland ? *m_mainland : m_showingBurned ? *m_burnedScene : *m_scene; }
     // Switches to the burned island (or back), as the character's story goes.
     void UpdateBurned();
     void AppendSmokeDrawItems(std::vector<DrawItem>& items) const;

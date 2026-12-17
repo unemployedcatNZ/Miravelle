@@ -11,6 +11,7 @@ add_library(miravelle_shared STATIC
     src/world/CharacterMotor.cpp
     src/world/Pathfinder.cpp
     src/world/TutorialTerrain.cpp
+    src/world/MainlandTerrain.cpp
     src/text/TextField.cpp
     src/text/TextSearch.cpp
     src/progression/Experience.cpp

@@ -1,5 +1,6 @@
 #include "MiravelleClient.h"
 
+#include "miravelle/shared/world/MainlandTerrain.h"
 #include "miravelle/shared/world/TutorialTerrain.h"
 #include "ui/Theme.h"
 
@@ -94,6 +95,7 @@ void MiravelleClient::OnStart()
 
     const Uint64 start = SDL_GetTicks();
     m_scene = std::make_unique<TutorialCastleScene>(BuildTutorialCastle());
+    m_mainland = std::make_unique<TutorialCastleScene>(BuildMainland(*m_scene->collision));
 
     SpawnTrees();
     // The minimap photographs the area once from above, trees and all.
@@ -110,7 +112,7 @@ void MiravelleClient::OnStart()
     m_gates = game::Gates(*m_scene->collision, game::TutorialGates());
     for (const game::GateDef& gate : game::TutorialGates()) m_gateModels.emplace_back(gate);
     SpawnCreatures();
-    m_pathfinder = std::make_unique<Pathfinder>(*m_scene->collision, m_motor);
+    m_pathfinder = std::make_unique<Pathfinder>(*m_scene->collision, m_motor, glm::vec2(-tutorial::kWorldHalfSize), glm::vec2(tutorial::kWorldHalfSize));
     m_minimap->landmarks = m_scene->landmarks;
 
     // The full map (M) reuses the minimap's image of the area.
@@ -538,6 +540,24 @@ void MiravelleClient::SpawnNpcs()
     king.model->SetWearing(false, true, true);
     king.model->SetHoldingSword(true);
     m_npcs.push_back(std::move(king));
+
+    // King Vedrick, Joshua's younger brother: the same grey eyes, a brown beard, no armour but a king's robes, in
+    // the blue of his house with a crimson cape, and the crown.
+    Npc vedrick;
+    place(vedrick, "king_vedrick");
+    CharacterAppearance robes;
+    robes.travelPack = false;
+    robes.beard = true;
+    robes.crown = true;
+    robes.cape = true;
+    robes.skin = monk.skin;
+    robes.hair = {0.22f, 0.14f, 0.08f, 1.0f};
+    robes.tunic = {0.08f, 0.11f, 0.36f, 1.0f};
+    robes.trousers = {0.07f, 0.07f, 0.1f, 1.0f};
+    robes.leather = {0.2f, 0.13f, 0.06f, 1.0f};
+    robes.cloth = {0.42f, 0.05f, 0.05f, 1.0f}; // the cape
+    vedrick.model.emplace(robes);
+    m_npcs.push_back(std::move(vedrick));
 
     // The Goblin General: a huge goblin in blackened plate and a blood-red tabard, one of the Dragon's own.
     Npc general;
@@ -1498,7 +1518,8 @@ void MiravelleClient::UpdateChat()
     }
     if (!m_chatIntroduced) {
         m_chatIntroduced = true;
-        m_chat->AddLine("", "Press Enter to chat. Everyone on the island hears what you say.", ChatBox::Kind::System, m_time);
+        m_chat->AddLine("", game::OnMainland(m_character) ? "Press Enter to chat." : "Press Enter to chat. Everyone on the island hears what you say.",
+            ChatBox::Kind::System, m_time);
     }
     if (!m_options.say.empty() && (m_net.Joined() || m_options.offline) && m_time > 3.0f) {
         m_chat->Submit(std::exchange(m_options.say, {})); // as if typed, commands and all
@@ -1677,6 +1698,7 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
     }
     m_jumpQueued = false;
     m_clickMarker.Update(deltaSeconds);
+    m_wakeFade = std::max(0.0f, m_wakeFade - deltaSeconds / 5.0f);
     m_waypointMarker.Update(deltaSeconds);
     UpdateNpcs(deltaSeconds);
     UpdateRemoteCharacters(deltaSeconds);
@@ -1858,7 +1880,7 @@ void MiravelleClient::OnRender()
     view.outlines = m_settings.outlines;
 
     // The first time this character sees Velthymyr burned, it has to be built: a few seconds behind a loading screen.
-    if (!m_inAccountScreens && game::WorldBurned(m_character) && !m_burnedScene) {
+    if (WantedLand() == Land::Burned && !m_burnedScene) {
         if (++m_burnLoadingFrames > 2) {
             UpdateBurned(); // once the loading screen is up
             m_burnLoadingFrames = 0;
@@ -1868,7 +1890,7 @@ void MiravelleClient::OnRender()
         return;
     }
     UpdateBurned();
-    m_music.SetDark(m_showingBurned);
+    m_music.SetDark(m_land == Land::Burned);
     TutorialCastleScene& scene = Shown();
     std::vector<DrawItem> items;
     items.push_back({&scene.mesh, glm::mat4(1.0f)});
@@ -1916,13 +1938,15 @@ void MiravelleClient::OnRender()
         for (std::size_t i = first; i < items.size(); ++i) items[i].transform = place * items[i].transform;
     }
     AppendCreatureDrawItems(items);
-    for (const GateModel& gate : m_gateModels) gate.AppendDrawItems(items);
     AppendRemoteDrawItems(items);
-    for (const ChoppableTree& tree : m_trees) {
-        tree.AppendDrawItems(items);
-    }
-    for (const MineableRock& rock : m_rocks) {
-        rock.AppendDrawItems(items);
+    if (m_land != Land::Mainland) { // the island's trees, rocks and gates are far out of sight from there
+        for (const GateModel& gate : m_gateModels) gate.AppendDrawItems(items);
+        for (const ChoppableTree& tree : m_trees) {
+            tree.AppendDrawItems(items);
+        }
+        for (const MineableRock& rock : m_rocks) {
+            rock.AppendDrawItems(items);
+        }
     }
     AppendGroundDrawItems(items);
     AppendSmokeDrawItems(items);
@@ -1943,6 +1967,12 @@ void MiravelleClient::OnRender()
     lighting.skyAmbient *= dim;
     lighting.groundAmbient *= dim;
     m_renderer->Render(view, lighting, items);
+    // Waking in Miravelle: out of a white glare.
+    if (m_wakeFade > 0.0f) {
+        m_canvas->Begin(view.width, view.height);
+        m_canvas->Rect({0.0f, 0.0f}, {static_cast<float>(view.width), static_cast<float>(view.height)}, {1.0f, 0.97f, 0.9f, std::pow(m_wakeFade, 0.6f)});
+        m_canvas->End();
+    }
 
     std::optional<glm::vec2> destination;
     if (m_destination) {
@@ -2022,10 +2052,18 @@ void MiravelleClient::SaveShotIfDue(int width, int height)
     }
 }
 
+MiravelleClient::Land MiravelleClient::WantedLand() const
+{
+    if (m_inAccountScreens) return Land::Island;
+    if (game::OnMainland(m_character)) return Land::Mainland;
+    return game::WorldBurned(m_character) ? Land::Burned : Land::Island;
+}
+
 void MiravelleClient::UpdateBurned()
 {
-    const bool burned = !m_inAccountScreens && game::WorldBurned(m_character);
-    if (burned == m_showingBurned) return;
+    const Land land = WantedLand();
+    if (land == m_land) return;
+    const bool burned = land == Land::Burned;
     if (burned && !m_burnedScene) {
         const Uint64 start = SDL_GetTicks();
         m_burnedScene = std::make_unique<TutorialCastleScene>(BuildTutorialCastle(true));
@@ -2037,13 +2075,30 @@ void MiravelleClient::UpdateBurned()
         m_smokePuff.emplace(puff.Build());
         MV_INFO("Velthymyr burned, in {} ms", SDL_GetTicks() - start);
     }
+    // Sent across the sea while playing: wake slowly, in the light.
+    if (land == Land::Mainland && m_land != Land::None) {
+        m_wakeFade = 1.0f;
+        ShowBanner("You wake in", "Miravelle", "The mainland");
+    }
+    m_land = land;
     m_showingBurned = burned;
     for (ChoppableTree& tree : m_trees) tree.ShowBurned(burned);
-    // The map shows it as it is now.
+    // The map shows the land you're on, as it is now; and routes are planned across it.
+    const bool across = land == Land::Mainland;
+    const glm::vec2 mapMin = across ? mainland::kCenter - glm::vec2(mainland::kHalfSize) : glm::vec2(-tutorial::kWorldHalfSize);
+    const glm::vec2 mapMax = across ? mainland::kCenter + glm::vec2(mainland::kHalfSize) : glm::vec2(tutorial::kWorldHalfSize);
     std::vector<DrawItem> mapItems{{&Shown().mesh, glm::mat4(1.0f)}};
-    for (const ChoppableTree& tree : m_trees) tree.AppendDrawItems(mapItems);
-    for (const MineableRock& rock : m_rocks) rock.AppendDrawItems(mapItems);
-    m_minimap->Capture(*m_renderer, Shown().lighting, mapItems, glm::vec2(-tutorial::kWorldHalfSize), glm::vec2(tutorial::kWorldHalfSize));
+    if (!across) {
+        for (const ChoppableTree& tree : m_trees) tree.AppendDrawItems(mapItems);
+        for (const MineableRock& rock : m_rocks) rock.AppendDrawItems(mapItems);
+    }
+    m_minimap->Capture(*m_renderer, Shown().lighting, mapItems, mapMin, mapMax);
+    m_minimap->landmarks = Shown().landmarks;
+    m_worldMap->SetImage(m_minimap->MapTexture(), m_minimap->MapViewProjection(), mapMin, mapMax);
+    m_worldMap->SetLandmarks(Shown().landmarks);
+    m_worldMap->SetTitle(Shown().mapTitle);
+    m_route.clear();
+    m_pathfinder = std::make_unique<Pathfinder>(*m_scene->collision, m_motor, mapMin, mapMax);
 }
 
 void MiravelleClient::DrawBurnLoading(int width, int height)

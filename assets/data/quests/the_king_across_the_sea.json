@@ -1,0 +1,38 @@
+{
+    "id": "the_king_across_the_sea",
+    "title": "The King Across the Sea",
+    "location": "Miravelle",
+    "giver": "king_joshua",
+    "turnIn": "king_vedrick",
+
+    "requires": { "quests": ["find_the_mage"] },
+
+    "description": "With the last of the magic left in him, King Joshua sent me across the sea to Miravelle, the mainland, to find his brother, King Vedrick. I woke in a ring of standing stones in a meadow. Joshua stayed behind on Velthymyr. There's no way back.",
+    "completedText": "I climbed the hill to King Vedrick's castle and told him everything: the Dragon's generals, the burning of Velthymyr, and the brother who sent me to him.",
+
+    "objectives": [
+        { "type": "turn_in", "text": "Follow the path up the hill to the castle, and tell King Vedrick what happened on Velthymyr.", "area": { "x": 1150, "z": 34, "radius": 6 } }
+    ],
+
+    "rewards": { "xp": 600 },
+
+    "dialogue": {
+        "offer": [
+            "All is not lost. Not yet.",
+            "I'm no mage. I never was. But you can't stand beside Sebridon in a war without something of him rubbing off on you, and there's a little of his magic still in me, after all these years. Enough for one more thing.",
+            "Our only chance now lies on the mainland. My brother, Vedrick, is king there. He has an army, and walls, and he will listen to anyone I send him.",
+            "Find him. Tell him what happened here. Tell him Joshua sent you, and that I'm sorry I didn't come myself.",
+            "Close your eyes. This may hurt a little. And whatever you hear behind you, don't look back."
+        ],
+        "active": [
+            "Go to Vedrick."
+        ],
+        "turnIn": [
+            "Joshua sent you? My brother is alive?",
+            "The generals of Chalzron, on Velthymyr. The village, the castle, all of it burned. And he stayed behind.",
+            "He always did. Every time there was a door to stand in front of, Joshua would be standing in it.",
+            "If he spent the last of that old magic to send you to me, then you're worth more to him than his own way out. That's enough for me.",
+            "Welcome to Miravelle, friend. Rest tonight. Tomorrow we start making ready for a dragon."
+        ]
+    }
+}

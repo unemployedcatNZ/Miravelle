@@ -355,6 +355,14 @@ void MiravelleClient::MovePlayer(const MoveInput& input, float deltaSeconds)
             MV_INFO("Fell into the sea; respawning");
             Respawn();
         }
+        // Sent across the sea (the server does the same online).
+        const glm::vec2 here(m_player.position.x, m_player.position.z);
+        if (const std::optional<glm::vec2> to = game::WrongLand(m_character, here, {m_rules.spawn.x, m_rules.spawn.z})) {
+            m_player = CharacterState{};
+            m_player.position = glm::vec3(to->x, m_scene->collision->GroundHeight(to->x, to->y, 1000.0f, 0.0f), to->y);
+            m_drawOffset = glm::vec3(0.0f);
+            FaceSpawn();
+        }
         return;
     }
 

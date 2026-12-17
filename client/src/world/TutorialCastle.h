@@ -56,6 +56,9 @@ struct TutorialCastleScene {
 // burned: Velthymyr after the dragon's servants have been through it (The Hero Returns). The same shapes and trees,
 // in the same order, burnt and thrown down, with fires still going: only the guild's headland is spared.
 TutorialCastleScene BuildTutorialCastle(bool burned = false);
+// Miravelle, the mainland (MainlandTerrain.h): its solid shapes go into `collision`, the island's world, which the
+// scene doesn't own.
+TutorialCastleScene BuildMainland(CollisionWorld& collision);
 
 // Animates fire flicker. Call once per frame.
 void UpdateFireLights(TutorialCastleScene& scene, float timeSeconds);

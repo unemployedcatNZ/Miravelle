@@ -110,6 +110,8 @@ public:
     void Lake();
     // The abandoned Heroes' Guild on its headland (HeroesGuild.cpp), at tutorial::kHeroesGuild, facing north.
     void HeroesGuild();
+    // King Vedrick's castle on the mainland (Mainland.cpp): walls, towers and keep on flat ground at groundY, its gate facing south (-Z).
+    void RoyalCastle(glm::vec2 centerXZ, float groundY);
     // Builds something and throws it away (mesh and trees), using the random numbers just as if it were kept.
     void Hidden(const std::function<void()>& build);
     void Candle(const glm::vec3& base, float height, float radius);
