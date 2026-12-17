@@ -21,6 +21,7 @@ add_executable(miravelle_client
     src/world/ChoppableTree.cpp
     src/world/Pigs.cpp
     src/world/Monastery.cpp
+    src/world/Mine.cpp
     src/MiravelleClientCombat.cpp
     src/world/GateModel.cpp
     src/MiravelleClientGathering.cpp

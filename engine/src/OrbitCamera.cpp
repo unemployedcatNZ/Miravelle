@@ -55,6 +55,13 @@ void OrbitCamera::Update(const glm::vec3& target, float deltaSeconds, float (*gr
     }
 }
 
+void OrbitCamera::PullIn(float distance)
+{
+    if (distance >= m_smoothedDistance) return;
+    m_smoothedDistance = std::max(0.0f, distance);
+    m_position = m_target - Direction() * m_smoothedDistance;
+}
+
 glm::mat4 OrbitCamera::View() const
 {
     // In third person look at the target; in first person look out along the view direction.

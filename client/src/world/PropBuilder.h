@@ -113,6 +113,12 @@ public:
     void WarmLight(const glm::vec3& at, float strength, float radius);
     glm::vec4 PaleStone();
 
+    // --- The old mine (Mine.cpp) -------------------------------------------------------------
+    // The tunnel, chamber and yard, where the terrain has been shaped for them (see tutorial::kMineMouth).
+    void Mine();
+    void MineCart(const glm::vec3& base, float yaw, bool full);
+    void Pickaxe(const glm::vec3& base, float yaw, float lean);
+
     // --- Nature ---------------------------------------------------------------------------
     void DeadTree(const glm::vec3& base);
     void PineTree(const glm::vec3& base, float height);

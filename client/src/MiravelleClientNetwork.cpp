@@ -86,7 +86,7 @@ void MiravelleClient::ShowAccountScreens(std::string message, bool problem, bool
     m_remoteCharacters.clear();
     StopChopping(false);
     m_dialogue->Close();
-    m_talkingTo = m_talkTarget = m_chopTarget = m_gateTarget = -1;
+    m_talkingTo = m_talkTarget = m_chopTarget = m_gateTarget = m_rockTarget = -1;
     m_attackTarget = m_attacking = m_selected = 0;
     m_gatesSynced = false;
     m_journal->Close();

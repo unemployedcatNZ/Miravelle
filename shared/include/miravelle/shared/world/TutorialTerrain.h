@@ -30,6 +30,19 @@ constexpr float kHillRadius = 40.0f;        // the slopes reach out to here
 // The path's bends, from just behind the pen to the monastery gate.
 inline constexpr glm::vec2 kHillPath[] = {{-121.0f, 14.5f}, {-125.0f, 24.0f}, {-127.5f, 35.0f}, {-124.0f, 45.0f}, {-118.5f, 50.5f}};
 
+// The old mine, south of the village: a tunnel cut into the north face of a rocky ridge, running south (-Z) from
+// its mouth into a chamber. Inside, the ground is level at MineFloorHeight().
+const glm::vec2 kMineMouth{-110.0f, -150.0f};
+constexpr float kMineRidgeHeight = 14.0f;    // above the land around it
+constexpr float kMineTunnelHalfWidth = 2.6f; // inside the walls
+constexpr float kMineTunnelLength = 24.0f;   // from the mouth to the chamber
+constexpr float kMineChamberDepth = 31.0f;   // the chamber's centre, this far in from the mouth
+constexpr float kMineChamberRadius = 7.5f;   // inside its walls
+float MineFloorHeight();
+// Into the mine's local frame: x across (east +), y how far in from the mouth (south +).
+inline glm::vec2 MineLocal(float x, float z) { return {x - kMineMouth.x, kMineMouth.y - z}; }
+inline glm::vec2 MineWorld(float across, float in) { return {kMineMouth.x + across, kMineMouth.y - in}; }
+
 struct Crater {
     float x, z, radius;
 };

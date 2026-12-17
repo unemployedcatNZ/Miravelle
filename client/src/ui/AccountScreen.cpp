@@ -281,6 +281,17 @@ void AccountScreen::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm:
     canvas.Rect({66.0f * s, 44.0f * s + m_titleFont->LineHeight() + 6.0f * s}, {106.0f * s, 46.0f * s + m_titleFont->LineHeight() + 6.0f * s},
         kAccent, 1.0f * s);
 
+    // Exit Game, top right, on every page here (it works even while waiting on the server).
+    {
+        const float ew = m_headingFont->Measure("Exit Game") + 44.0f * s;
+        const glm::vec2 eMax(w - 40.0f * s, 44.0f * s + 40.0f * s);
+        // A solid dark backing (with a shadow) so it stands out against the bright sky.
+        const glm::vec2 eMin = eMax - glm::vec2(ew, 40.0f * s);
+        canvas.Shadow(eMin + glm::vec2(0.0f, 4.0f * s), eMax + glm::vec2(0.0f, 4.0f * s), kShadow, 8.0f * s, 12.0f * s);
+        canvas.Rect(eMin, eMax, kPanelSolid, 8.0f * s);
+        DrawButton(canvas, eMax - glm::vec2(ew, 40.0f * s), eMax, "Exit Game", mouse, true, false, [this] { m_action = Action{Action::Type::Quit}; });
+    }
+
     const float panelWidth = 460.0f * s;
     const float panelHeight = m_page == Page::Login ? 340.0f * s : m_page == Page::Characters ? 520.0f * s : 500.0f * s;
     const glm::vec2 panelMin(64.0f * s, std::max(120.0f * s, (h - panelHeight) * 0.5f));

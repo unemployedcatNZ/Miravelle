@@ -1187,6 +1187,7 @@ void WorldMap::DrawOverlay(Canvas& canvas, std::vector<Icon>& uiIcons)
             {static_cast<int>(MapIcon::Chapel), "Chapel"},
             {static_cast<int>(MapIcon::Graveyard), "Graveyard"},
             {static_cast<int>(MapIcon::Camp), "Camp"},
+            {static_cast<int>(MapIcon::Mine), "Mine"},
         };
         float y = b.min.y + 34.0f * s;
         for (const Entry& e : kEntries) {

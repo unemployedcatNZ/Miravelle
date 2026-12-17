@@ -451,6 +451,10 @@ void BuildVillage(PropBuilder& b, std::vector<Clearing>& clearings)
     // Room for Chum's pig pen (built last, so it doesn't change the rest of the scenery), and for Chum.
     clearings.push_back({kPigPenCenter, 9.5f});
     clearings.push_back({kHillCenter, kHillPlateauRadius + 2.0f}); // the monastery
+    // The mine: its yard, and the ridge over the tunnel and chamber.
+    clearings.push_back({MineWorld(0.0f, -6.0f), 17.0f});
+    clearings.push_back({MineWorld(0.0f, 12.0f), 7.0f});
+    clearings.push_back({MineWorld(0.0f, kMineChamberDepth), kMineChamberRadius + 4.0f});
     clearings.push_back({kPigPenCenter + glm::vec2(0.0f, -kPigPenHalfSize.y - 2.0f), 3.0f});
     for (const glm::vec2 h : {glm::vec2(-108.0f, -95.0f), glm::vec2(-104.0f, -93.0f), glm::vec2(-135.0f, -96.0f)}) {
         b.Haystack({h.x, Ground(h.x, h.y), h.y});
@@ -796,12 +800,25 @@ TutorialCastleScene BuildTutorialCastle()
     std::vector<Clearing> clearings;
     BuildVillage(builder, clearings);
     std::vector<glm::vec4> grove = PlanGrove(clearings);
+    // Rocks between the mine's hut and the fields: clickable, for quests to come.
+    const glm::vec2 kRockPatch{-121.0f, -125.0f};
+    clearings.push_back({kRockPatch, 8.0f});
     BuildNature(builder, clearings);
     for (const glm::vec4& t : grove) {
         builder.BroadleafTree(glm::vec3(t), t.w);
     }
     builder.PigPen(kPigPenCenter, kPigPenHalfSize);
     BuildHill(builder);
+    builder.Mine();
+    std::vector<TutorialCastleScene::ClickRock> rocks;
+    for (const glm::vec3 r : {glm::vec3(-4.5f, -3.5f, 1.3f), glm::vec3(-1.0f, -5.0f, 1.0f), glm::vec3(2.5f, -3.0f, 1.4f), glm::vec3(5.0f, 0.5f, 1.1f),
+             glm::vec3(1.0f, 1.0f, 1.6f), glm::vec3(-3.0f, 2.0f, 1.2f), glm::vec3(-6.0f, -0.5f, 0.9f), glm::vec3(3.5f, 4.0f, 1.0f),
+             glm::vec3(-0.5f, 4.5f, 1.2f)}) {
+        const glm::vec2 at = kRockPatch + glm::vec2(r.x, r.y);
+        const glm::vec3 center(at.x, Ground(at.x, at.y) + r.z * 0.35f, at.y);
+        builder.Rock(center, r.z, 0.0f, true);
+        rocks.push_back({center, r.z * 0.75f});
+    }
 
     const std::size_t triangles = builder.Mesh().TriangleCount();
     MV_INFO("Tutorial area built: {} triangles, {} vertices, {} fires, {} collision shapes", triangles, builder.Mesh().VertexCount(), fires.size(),
@@ -816,7 +833,14 @@ TutorialCastleScene BuildTutorialCastle()
     scene.triangleCount = triangles;
     // Inside the church the sky's light fades, leaving the candles.
     scene.indoors.push_back({kHillCenter + glm::vec2(2.25f, 2.0f), {15.5f, 6.6f}});
+    // The mine's tunnel and chamber.
+    {
+        const float tunnelEnd = kMineChamberDepth - kMineChamberRadius;
+        scene.indoors.push_back({MineWorld(0.0f, tunnelEnd * 0.5f), {kMineTunnelHalfWidth + 0.6f, tunnelEnd * 0.5f}, true});
+        scene.indoors.push_back({MineWorld(0.0f, kMineChamberDepth), glm::vec2(kMineChamberRadius + 0.6f), true});
+    }
     scene.trees = std::move(trees);
+    scene.rocks = std::move(rocks);
     MV_INFO("{} trees", scene.trees.size());
 
     // Minimap landmarks. Badges are about 8 m across on the map, so keep them well apart.
@@ -831,6 +855,7 @@ TutorialCastleScene BuildTutorialCastle()
         {kPigPenCenter, MapIcon::Village, "Pig Pen"},
         {kHillCenter, MapIcon::Chapel, "Monastery"},
         {{RoadCenterX(-120.0f), -120.0f}, MapIcon::Camp, "Siege Camp"},
+        {MineWorld(0.0f, -4.0f), MapIcon::Mine, "Old Mine"},
     };
     return scene;
 }

@@ -169,6 +169,56 @@ void MiravelleClient::UpdateGates(float deltaSeconds)
     }
 }
 
+// --- Rocks --------------------------------------------------------------------------------------
+
+namespace {
+constexpr float kRockReach = 1.0f; // from the rock's edge
+}
+
+int MiravelleClient::PickRock(glm::vec2 pixel) const
+{
+    glm::vec3 origin, direction, hit;
+    PixelRay(pixel, origin, direction);
+    if (!m_scene->collision->Raycast(origin, direction, 400.0f, hit)) return -1;
+    for (std::size_t i = 0; i < m_scene->rocks.size(); ++i) {
+        const auto& r = m_scene->rocks[i];
+        if (glm::distance(hit, r.center) < r.radius * 1.4f + 0.3f) return static_cast<int>(i);
+    }
+    return -1;
+}
+
+void MiravelleClient::GoToRock(int rock)
+{
+    const auto& r = m_scene->rocks[static_cast<std::size_t>(rock)];
+    const glm::vec2 here(m_player.position.x, m_player.position.z);
+    const glm::vec2 at(r.center.x, r.center.z);
+    m_rockTarget = rock;
+    if (glm::distance(here, at) <= r.radius + kRockReach) {
+        UpdateRocks();
+        return;
+    }
+    const glm::vec2 dir = glm::length(here - at) > 0.01f ? glm::normalize(here - at) : glm::vec2(0.0f, 1.0f);
+    const glm::vec2 spot = at + dir * (r.radius + 0.7f);
+    SetDestination(glm::vec3(spot.x, m_scene->collision->GroundHeight(spot.x, spot.y, r.center.y + 1.5f, 0.6f), spot.y), false);
+}
+
+void MiravelleClient::UpdateRocks()
+{
+    if (m_rockTarget < 0) return;
+    const auto& r = m_scene->rocks[static_cast<std::size_t>(m_rockTarget)];
+    const glm::vec2 here(m_player.position.x, m_player.position.z);
+    const glm::vec2 toRock = glm::vec2(r.center.x, r.center.z) - here;
+    if (glm::length(toRock) <= r.radius + kRockReach + 0.3f) {
+        m_destination.reset();
+        m_route.clear();
+        m_rockTarget = -1;
+        if (glm::length(toRock) > 0.01f) m_playerYaw = std::atan2(toRock.x, toRock.y);
+        ShowMessage("A heavy grey rock. Someone at the mine might have a use for it.");
+    } else if (!m_destination) {
+        m_rockTarget = -1; // couldn't get there
+    }
+}
+
 void MiravelleClient::StartChopping(int tree)
 {
     const ChoppableTree& t = m_trees[static_cast<std::size_t>(tree)];

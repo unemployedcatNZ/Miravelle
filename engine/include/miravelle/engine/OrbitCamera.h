@@ -18,6 +18,8 @@ public:
     glm::mat4 Projection(float aspect) const;
 
     const glm::vec3& Position() const { return m_position; }
+    // Brings the camera no further than `distance` from what it's looking at, this frame (a ceiling or wall in the way).
+    void PullIn(float distance);
     // Horizontal forward/right directions, for camera-relative movement.
     glm::vec2 FlatForward() const;
     glm::vec2 FlatRight() const;

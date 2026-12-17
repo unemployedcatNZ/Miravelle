@@ -40,8 +40,15 @@ struct TutorialCastleScene {
     // Roofed places (the monastery church): the sky's light fades while you're inside.
     struct Indoors {
         glm::vec2 center, halfSize;
+        bool lowCeiling = false; // the camera stays under the roof (the mine)
     };
     std::vector<Indoors> indoors;
+    // Rocks in the mine yard that the player can click (for quests to come).
+    struct ClickRock {
+        glm::vec3 center;
+        float radius;
+    };
+    std::vector<ClickRock> rocks;
 };
 
 TutorialCastleScene BuildTutorialCastle();

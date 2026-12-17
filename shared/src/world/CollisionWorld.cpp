@@ -194,7 +194,7 @@ float CollisionWorld::GroundHeight(float x, float z, float feetY, float stepHeig
     return ground;
 }
 
-bool CollisionWorld::Raycast(const glm::vec3& origin, const glm::vec3& direction, float maxDistance, glm::vec3& hit) const
+bool CollisionWorld::Raycast(const glm::vec3& origin, const glm::vec3& direction, float maxDistance, glm::vec3& hit, float* distance) const
 {
     const glm::vec3 dir = glm::normalize(direction);
 
@@ -235,6 +235,7 @@ bool CollisionWorld::Raycast(const glm::vec3& origin, const glm::vec3& direction
             solidTop(origin + dir * hi, top);
             hit = origin + dir * hi;
             hit.y = top;
+            if (distance) *distance = hi;
             return true;
         }
         prev = t;

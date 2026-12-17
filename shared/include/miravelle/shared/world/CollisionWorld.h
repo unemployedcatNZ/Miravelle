@@ -40,7 +40,8 @@ public:
 
     // Casts a ray against the terrain and solid shapes. On a hit, `hit` is the surface point
     // (for shapes, their top at that spot) and the function returns true.
-    bool Raycast(const glm::vec3& origin, const glm::vec3& direction, float maxDistance, glm::vec3& hit) const;
+    // `distance`, if given, gets how far along the ray the hit is.
+    bool Raycast(const glm::vec3& origin, const glm::vec3& direction, float maxDistance, glm::vec3& hit, float* distance = nullptr) const;
 
     const glm::vec2& MinBounds() const { return m_min; }
     const glm::vec2& MaxBounds() const { return m_max; }

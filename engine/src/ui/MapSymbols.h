@@ -64,6 +64,16 @@ float Symbol(int type, vec2 u, out vec3 color)
         color = vec3(1.0, 0.85, 0.3);
         return max(length(u) - 0.45, -(abs(length(u) - 0.25) - 0.05));
     }
+    if (type == 11) { // mine: a pickaxe
+        color = vec3(0.8, 0.7, 0.6);
+        vec2 r = vec2(u.x + u.y, u.y - u.x) * 0.7071; // turned 45 degrees
+        float d = Box(r - vec2(0.0, -0.05), vec2(0.09, 0.52)); // the haft
+        vec2 h = r - vec2(0.0, -0.45);
+        float head = abs(length(h) - 0.9) - 0.1;          // the curved head, the top of a ring
+        head = max(head, -(r.y - 0.2));
+        head = max(head, abs(r.x) - 0.55);
+        return min(d, head);
+    }
     // Interface symbols (world map only).
     if (type == 7) { // search: a magnifying glass
         color = vec3(0.3, 0.2, 0.1);

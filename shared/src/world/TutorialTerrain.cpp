@@ -49,6 +49,8 @@ float ValueNoise(float x, float z)
 const glm::vec2 kLaneMain[] = {{-3.0f, -58.0f}, {-55.0f, -50.0f}, {-95.0f, -44.0f}, {-118.0f, -42.0f}, {-155.0f, -33.0f}, {-215.0f, -18.0f}};
 const glm::vec2 kLaneNorth[] = {{-118.0f, -42.0f}, {-121.0f, -18.0f}, {-128.0f, 0.0f}};
 const glm::vec2 kLaneSouth[] = {{-118.0f, -42.0f}, {-113.0f, -66.0f}, {-108.0f, -92.0f}};
+// On from the end of the south lane, past the fields, to the mouth of the mine.
+const glm::vec2 kLaneMine[] = {{-108.0f, -92.0f}, {-109.0f, -116.0f}, {-111.5f, -134.0f}, {-110.0f, -148.0f}};
 
 float SegmentDistance(glm::vec2 p, glm::vec2 a, glm::vec2 b)
 {
@@ -92,7 +94,8 @@ float LaneDistance(float x, float z)
     const glm::vec2 p(x, z);
     // Small wobble so lanes don't look ruler-straight.
     const float wobble = (Fbm(x * 0.05f, z * 0.05f, 2) - 0.5f) * 3.0f;
-    return std::min({PolylineDistance(p, kLaneMain), PolylineDistance(p, kLaneNorth), PolylineDistance(p, kLaneSouth), PolylineDistance(p, kHillPath)}) +
+    return std::min({PolylineDistance(p, kLaneMain), PolylineDistance(p, kLaneNorth), PolylineDistance(p, kLaneSouth), PolylineDistance(p, kHillPath),
+               PolylineDistance(p, kLaneMine)}) +
            wobble;
 }
 
@@ -141,7 +144,27 @@ float CliffDistance(float x, float z)
     return e;
 }
 
-float TerrainHeight(float x, float z)
+namespace {
+
+// How much of the mine's level floor applies at a spot in its local frame (1 inside the tunnel, the chamber and the
+// yard in front of the mouth; 0 away from them).
+float MineFloorMask(glm::vec2 m)
+{
+    const float across = std::abs(m.x);
+    const float tunnel = (1.0f - Smoothstep(kMineTunnelHalfWidth + 0.2f, kMineTunnelHalfWidth + 1.2f, across)) *
+                         Smoothstep(-1.0f, 0.0f, m.y) * (1.0f - Smoothstep(kMineChamberDepth - 2.0f, kMineChamberDepth, m.y));
+    const float chamber = 1.0f - Smoothstep(kMineChamberRadius + 0.2f, kMineChamberRadius + 1.2f, glm::length(m - glm::vec2(0.0f, kMineChamberDepth)));
+    // The yard outside: level near the mouth, fading into the land.
+    const float yard = (1.0f - Smoothstep(8.0f, 16.0f, glm::length(m - glm::vec2(0.0f, -6.0f)))) * (1.0f - Smoothstep(-0.5f, 1.0f, m.y));
+    return std::max({tunnel, chamber, yard});
+}
+
+} // namespace
+
+namespace {
+
+// The lie of the land before anything is cut into it (the mine) or worn into it (roads, craters, the coast).
+float LandHeight(float x, float z)
 {
     const float r = std::max(std::abs(x), std::abs(z));
     float h = (Fbm(x * 0.012f, z * 0.012f, 4) - 0.5f) * 7.0f + (Fbm(x * 0.06f, z * 0.06f, 2) - 0.5f) * 1.2f;
@@ -168,6 +191,32 @@ float TerrainHeight(float x, float z)
         HillPathNearest({x, z}, along, fromPath);
         const float pathHeight = glm::mix(below, kHillTop, along);
         h = glm::mix(h, pathHeight, 1.0f - Smoothstep(2.2f, 5.0f, fromPath));
+    }
+    return h;
+}
+
+} // namespace
+
+float MineFloorHeight()
+{
+    static const float floor = LandHeight(kMineMouth.x, kMineMouth.y - 4.0f);
+    return floor;
+}
+
+float TerrainHeight(float x, float z)
+{
+    const float r = std::max(std::abs(x), std::abs(z));
+    float h = LandHeight(x, z);
+
+    // The mine: a rocky ridge rising steeply behind its mouth, with the tunnel and chamber cut through it at floor level.
+    {
+        const glm::vec2 m = MineLocal(x, z);
+        if (std::abs(m.x) < 40.0f && m.y > -30.0f && m.y < 60.0f) {
+            const float lumps = (Fbm(x * 0.08f + 61.0f, z * 0.08f, 3) - 0.5f) * 5.0f;
+            const float ridge = Smoothstep(-1.0f, 6.0f, m.y) * (1.0f - Smoothstep(36.0f, 48.0f, m.y)) * (1.0f - Smoothstep(16.0f, 30.0f, std::abs(m.x)));
+            h += (kMineRidgeHeight + lumps * Smoothstep(2.0f, 10.0f, m.y)) * ridge;
+            h = glm::mix(h, MineFloorHeight(), MineFloorMask(m));
+        }
     }
 
     // Roads are worn slightly into the ground.

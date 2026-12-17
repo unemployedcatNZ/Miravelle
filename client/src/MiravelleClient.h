@@ -178,6 +178,10 @@ private:
     void UseGate(int gate);
     void SetGates(const std::vector<std::uint32_t>& open, bool snap);
     void UpdateGates(float deltaSeconds);
+    // Rocks in the mine yard: clicking one walks over and looks at it.
+    int PickRock(glm::vec2 pixel) const; // index into m_scene->rocks, or -1
+    void GoToRock(int rock);
+    void UpdateRocks();
     void StartChopping(int tree);
     void StopChopping(bool tellServer = true); // false: the rules already stopped us
     void UpdateGathering(float deltaSeconds);
@@ -246,6 +250,7 @@ private:
     game::Gates m_gates;                 // their solid shapes, and which are open
     std::vector<GateModel> m_gateModels; // how they look
     bool m_gatesSynced = false;          // heard from the server once (later changes swing rather than jump)
+    int m_rockTarget = -1;               // walking over to this rock
     int m_gateTarget = -1;               // walking over to open or close this gate
     // Fighting (MiravelleClientCombat.cpp). Creatures as the server (or, offline, the rules here) report them.
     struct CreatureView {
