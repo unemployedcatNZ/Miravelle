@@ -18,6 +18,7 @@
 #include "ui/SkillsWindow.h"
 #include "ui/CharacterWindow.h"
 #include "world/ChoppableTree.h"
+#include "world/MineableRock.h"
 #include "world/GateModel.h"
 #include "world/Pigs.h"
 #include "miravelle/shared/game/Combat.h"
@@ -170,7 +171,15 @@ private:
 
     // Items, skills and gathering (MiravelleClientGathering.cpp).
     void SpawnTrees();
-    int PickTree(glm::vec2 pixel) const; // index into m_trees, or -1
+    // Trees and then rocks share one numbering (as in game::TreeField): below m_trees.size() a tree, above it a rock.
+    int PickTree(glm::vec2 pixel) const; // a tree or rock, or -1
+    bool IsRock(int i) const { return i >= static_cast<int>(m_trees.size()); }
+    MineableRock& RockAt(int i) { return m_rocks[static_cast<std::size_t>(i) - m_trees.size()]; }
+    const MineableRock& RockAt(int i) const { return m_rocks[static_cast<std::size_t>(i) - m_trees.size()]; }
+    glm::vec3 GatherBase(int i) const { return IsRock(i) ? RockAt(i).Base() : m_trees[static_cast<std::size_t>(i)].Base(); }
+    float GatherRadius(int i) const { return IsRock(i) ? RockAt(i).Radius() : m_trees[static_cast<std::size_t>(i)].TrunkRadius(); }
+    bool CanGather(int i) const { return IsRock(i) ? RockAt(i).CanMine() : m_trees[static_cast<std::size_t>(i)].CanChop(); }
+    std::size_t GatherCount() const { return m_trees.size() + m_rocks.size(); }
     void GoChop(int tree);
     // Gates: clicking one walks over and opens or closes it.
     int PickGate(glm::vec2 pixel) const; // index into m_gateModels, or -1
@@ -178,10 +187,6 @@ private:
     void UseGate(int gate);
     void SetGates(const std::vector<std::uint32_t>& open, bool snap);
     void UpdateGates(float deltaSeconds);
-    // Rocks in the mine yard: clicking one walks over and looks at it.
-    int PickRock(glm::vec2 pixel) const; // index into m_scene->rocks, or -1
-    void GoToRock(int rock);
-    void UpdateRocks();
     void StartChopping(int tree);
     void StopChopping(bool tellServer = true); // false: the rules already stopped us
     void UpdateGathering(float deltaSeconds);
@@ -250,7 +255,6 @@ private:
     game::Gates m_gates;                 // their solid shapes, and which are open
     std::vector<GateModel> m_gateModels; // how they look
     bool m_gatesSynced = false;          // heard from the server once (later changes swing rather than jump)
-    int m_rockTarget = -1;               // walking over to this rock
     int m_gateTarget = -1;               // walking over to open or close this gate
     // Fighting (MiravelleClientCombat.cpp). Creatures as the server (or, offline, the rules here) report them.
     struct CreatureView {
@@ -351,6 +355,7 @@ private:
     std::string m_characterName; // as the server has it (or --name offline)
     game::Role m_characterRole = game::Role::Player;
     std::vector<ChoppableTree> m_trees;
+    std::vector<MineableRock> m_rocks;
     int m_chopTarget = -1;   // walking over to chop this tree
     int m_choppingTree = -1; // chopping this tree now
     game::TreeField m_treeField; // which trees are standing (the server's word when online)

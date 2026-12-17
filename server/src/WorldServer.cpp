@@ -699,7 +699,11 @@ void WorldServer::UpdateGameplay(double tickSeconds)
     }
 
     for (auto& [id, player] : m_players) {
-        player.action = player.chop.tree >= 0 ? net::Action::Chopping : player.fighter.swinging ? net::Action::Fighting : net::Action::None;
+        const bool mining = player.chop.tree >= 0 && m_trees.Info(static_cast<std::uint32_t>(player.chop.tree)).rock;
+        player.action = mining                  ? net::Action::Mining
+                        : player.chop.tree >= 0 ? net::Action::Chopping
+                        : player.fighter.swinging ? net::Action::Fighting
+                                                  : net::Action::None;
     }
     // Trees falling and growing back: everyone hears about it.
     if (!world.empty()) {

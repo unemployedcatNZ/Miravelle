@@ -78,6 +78,22 @@ void UpdateObjectives(Character& c)
     }
 }
 
+std::string TrackedObjective(const Character& c, const std::string& quest)
+{
+    const Quest* q = c.quests.Find(quest);
+    if (!q) return {};
+    const QuestDef* def = GetContent().FindQuest(quest);
+    for (std::size_t i = 0; i < q->objectives.size(); ++i) {
+        if (q->objectives[i].done) continue;
+        if (def && i < def->objectives.size() && def->objectives[i].type == ObjectiveDef::Type::HaveItem && def->objectives[i].count > 1) {
+            const ObjectiveDef& o = def->objectives[i];
+            return std::format("{} ({}/{})", q->objectives[i].text, std::min(c.bag.Count(o.item), o.count), o.count);
+        }
+        return q->objectives[i].text;
+    }
+    return {};
+}
+
 // ---- NPCs and quests ----
 
 const std::vector<NpcDef>& TutorialNpcs()
@@ -270,6 +286,10 @@ bool HoldingAxe(const Character& c) { return c.gear.In(EquipSlot::MainHand) == "
 
 bool HasAxe(const Character& c) { return HoldingAxe(c) || c.bag.Has("stone_axe"); }
 
+bool HoldingPickaxe(const Character& c) { return c.gear.In(EquipSlot::MainHand) == "stone_pickaxe"; }
+
+bool HasPickaxe(const Character& c) { return HoldingPickaxe(c) || c.bag.Has("stone_pickaxe"); }
+
 bool AbandonQuest(Character& c, const std::string& quest, Events& events)
 {
     const QuestDef* def = GetContent().FindQuest(quest);
@@ -320,18 +340,19 @@ void FinishConversation(Character& c, const std::string& npc, Events& events)
 // ---- Trees ----
 
 namespace {
-constexpr char kTreeMagic[8] = {'M', 'V', 'T', 'R', 'E', '1', 0, 0};
+constexpr char kTreeMagic[8] = {'M', 'V', 'T', 'R', 'E', '2', 0, 0};
+constexpr std::size_t kTreeBytes = 20;
 }
 
 std::vector<std::uint8_t> SaveTrees(const std::vector<TreeInfo>& trees)
 {
     std::vector<std::uint8_t> out(kTreeMagic, kTreeMagic + 8);
     const auto count = static_cast<std::uint32_t>(trees.size());
-    out.resize(12 + trees.size() * 16);
+    out.resize(12 + trees.size() * kTreeBytes);
     std::memcpy(out.data() + 8, &count, 4);
     for (std::size_t i = 0; i < trees.size(); ++i) {
-        const float f[4] = {trees[i].base.x, trees[i].base.y, trees[i].base.z, trees[i].trunkRadius};
-        std::memcpy(out.data() + 12 + i * 16, f, 16);
+        const float f[5] = {trees[i].base.x, trees[i].base.y, trees[i].base.z, trees[i].trunkRadius, trees[i].rock ? 1.0f : 0.0f};
+        std::memcpy(out.data() + 12 + i * kTreeBytes, f, kTreeBytes);
     }
     return out;
 }
@@ -343,14 +364,14 @@ bool LoadTrees(std::span<const std::uint8_t> data, std::vector<TreeInfo>& trees)
     }
     std::uint32_t count = 0;
     std::memcpy(&count, data.data() + 8, 4);
-    if (data.size() != 12 + static_cast<std::size_t>(count) * 16) {
+    if (data.size() != 12 + static_cast<std::size_t>(count) * kTreeBytes) {
         return false;
     }
     trees.resize(count);
     for (std::uint32_t i = 0; i < count; ++i) {
-        float f[4];
-        std::memcpy(f, data.data() + 12 + static_cast<std::size_t>(i) * 16, 16);
-        trees[i] = {{f[0], f[1], f[2]}, f[3]};
+        float f[5];
+        std::memcpy(f, data.data() + 12 + static_cast<std::size_t>(i) * kTreeBytes, kTreeBytes);
+        trees[i] = {{f[0], f[1], f[2]}, f[3], f[4] > 0.5f};
     }
     return true;
 }
@@ -415,14 +436,15 @@ bool StartChopping(const Character& c, Chopping& chop, const TreeField& trees, s
     if (tree >= trees.Count()) {
         return refuse(nullptr);
     }
-    if (!HasAxe(c)) {
-        return refuse("You need an axe to chop down this tree.");
+    const bool rock = trees.Info(tree).rock;
+    if (rock ? !HasPickaxe(c) : !HasAxe(c)) {
+        return refuse(rock ? "You need a pickaxe to mine this rock." : "You need an axe to chop down this tree.");
     }
     if (!trees.Standing(tree)) {
-        return refuse("That tree has already been cut down.");
+        return refuse(rock ? "That rock has already been mined." : "That tree has already been cut down.");
     }
     if (DistanceToTree(trees, tree, position) > kChopReach + 0.75f) { // a little slack for lag
-        return refuse("You're too far away to reach that tree.");
+        return refuse(rock ? "You're too far away to reach that rock." : "You're too far away to reach that tree.");
     }
     chop = {static_cast<int>(tree), 0.0f, 0};
     return true;
@@ -435,8 +457,9 @@ void UpdateChopping(Character& c, Chopping& chop, TreeField& trees, glm::vec2 po
         return;
     }
     const auto tree = static_cast<std::uint32_t>(chop.tree);
-    // Walking off, losing the axe, or someone else felling it stops the work.
-    if (!trees.Standing(tree) || DistanceToTree(trees, tree, position) > kChopLeaveReach + 0.5f || !HasAxe(c)) {
+    // Walking off, losing the tool, or someone else getting there first stops the work.
+    const bool rock = trees.Info(tree).rock;
+    if (!trees.Standing(tree) || DistanceToTree(trees, tree, position) > kChopLeaveReach + 0.5f || !(rock ? HasPickaxe(c) : HasAxe(c))) {
         own.push_back({.type = EventType::ChopStopped, .tree = tree});
         chop = {};
         return;
@@ -449,15 +472,18 @@ void UpdateChopping(Character& c, Chopping& chop, TreeField& trees, glm::vec2 po
     for (int blow = blowsBefore; blow < blowsNow; ++blow) {
         ++chop.blows;
         // Each blow has a chance of felling the tree, better with a higher Lumbering level.
-        const int level = c.skills.Level("lumbering");
+        const char* skill = rock ? "mining" : "lumbering";
+        const int level = c.skills.Level(skill);
         const float chance = std::min(0.9f, 0.28f + 0.02f * static_cast<float>(level - 1));
         if (std::uniform_real_distribution<float>(0.0f, 1.0f)(random) < chance || chop.blows >= kMaxBlows) {
             trees.Fell(tree);
             world.push_back({.type = EventType::TreeFelled, .tree = tree, .position = position});
             own.push_back({.type = EventType::ChopStopped, .tree = tree});
             chop = {};
-            if (GiveItem(c, "logs", 1, "You get some logs.", own) > 0) {
-                GainSkillXp(c, "lumbering", kXpPerLog, own);
+            if (rock) {
+                if (GiveItem(c, "stone", 1, "You break off some stone.", own) > 0) GainSkillXp(c, skill, kXpPerStone, own);
+            } else if (GiveItem(c, "logs", 1, "You get some logs.", own) > 0) {
+                GainSkillXp(c, skill, kXpPerLog, own);
             }
             return;
         }
@@ -498,6 +524,9 @@ void ApplyDevSetup(Character& c, const DevSetup& setup)
         c.bag.Add(item, count);
         if (item == "stone_axe") {
             if (Skill* s = c.skills.Find("lumbering")) s->unlocked = true;
+        }
+        if (item == "stone_pickaxe") {
+            if (Skill* s = c.skills.Find("mining")) s->unlocked = true;
         }
     }
     if (setup.xp > 0) {

@@ -169,6 +169,39 @@ MV_TEST("The tutorial quests play through from Kyron to Carla")
     events.clear();
     game::FinishConversation(c, "sam", events);
     MV_CHECK(Has(events, game::EventType::QuestCompleted, "help_at_the_mines") && c.experience.Total() == 545);
+    // Sam hands over a pickaxe and wants four stone mined, then word taken to Kylia. The stone is kept.
+    MV_CHECK(game::QuestMarkerFor(c, "sam") == "!");
+    events.clear();
+    game::FinishConversation(c, "sam", events);
+    MV_CHECK(Has(events, game::EventType::QuestStarted, "goblin_rumours") && c.bag.Has("stone_pickaxe"));
+    MV_CHECK(Has(events, game::EventType::SkillUnlocked, "mining") && game::QuestMarkerFor(c, "kylia").empty());
+    game::TreeField rocks({{{3.0f, 0.0f, 0.0f}, 0.8f, true}});
+    for (int i = 0; i < 4; ++i) {
+        game::Chopping mine;
+        events.clear();
+        MV_CHECK(game::StartChopping(c, mine, rocks, 0, {4.5f, 0.0f}, events));
+        game::Events world;
+        events = ChopAway(c, mine, rocks, {4.5f, 0.0f}, world);
+        MV_CHECK(Has(world, game::EventType::TreeFelled) && Has(events, game::EventType::SkillExperience, "mining"));
+        rocks.SetStanding(0);
+        if (i == 1) MV_CHECK(game::TrackedObjective(c, "goblin_rumours").ends_with("(2/4)"));
+    }
+    MV_CHECK(c.bag.Count("stone") == 4 && !c.bag.Has("logs") && game::QuestMarkerFor(c, "kylia") == "?");
+    events.clear();
+    game::FinishConversation(c, "kylia", events);
+    MV_CHECK(Has(events, game::EventType::QuestCompleted, "goblin_rumours") && c.bag.Count("stone") == 4);
+}
+
+MV_TEST("Rocks need a pickaxe, not an axe")
+{
+    game::Character c = game::NewCharacter();
+    c.bag.Add("stone_axe");
+    game::TreeField rocks({{{3.0f, 0.0f, 0.0f}, 0.8f, true}});
+    game::Chopping mine;
+    game::Events events;
+    MV_CHECK(!game::StartChopping(c, mine, rocks, 0, {4.5f, 0.0f}, events));
+    c.bag.Add("stone_pickaxe");
+    MV_CHECK(game::StartChopping(c, mine, rocks, 0, {4.5f, 0.0f}, events));
 }
 
 MV_TEST("Report descriptions are tidied and kept short")
@@ -317,8 +350,8 @@ MV_TEST("Characters, events and trees survive the network")
     bad.bag.SetSlot(0, {"sword_of_cheating", 1});
     MV_CHECK(!net::Decode(net::Encode(net::Progress{bad}), decoded));
 
-    std::vector<game::TreeInfo> trees{{{1, 2, 3}, 0.4f}, {{-5, 0, 7}, 0.25f}}, loaded;
-    MV_CHECK(game::LoadTrees(game::SaveTrees(trees), loaded) && loaded.size() == 2 && loaded[1].base == glm::vec3(-5, 0, 7));
+    std::vector<game::TreeInfo> trees{{{1, 2, 3}, 0.4f}, {{-5, 0, 7}, 0.25f, true}}, loaded;
+    MV_CHECK(game::LoadTrees(game::SaveTrees(trees), loaded) && loaded.size() == 2 && loaded[1].base == glm::vec3(-5, 0, 7) && loaded[1].rock && !loaded[0].rock);
 }
 
 namespace {

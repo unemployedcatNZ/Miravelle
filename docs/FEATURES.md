@@ -33,6 +33,7 @@ What a player can do today, on the island of Velthymyr:
 - Talk to three NPCs (Kyron, Lieutenant Kylia and Carla the Maid) and complete two quests.
 - Earn experience and level up (to a maximum of 100).
 - Cut down any tree with a Stone Axe, train the Lumbering skill, and collect Logs in a 28-slot bag.
+- Mine rocks by the old mine with a Stone Pickaxe, train the Mining skill, and collect Stone.
 - Change settings (display, camera and interface), which are saved between sessions.
 
 **The biggest gaps** are that there are no accounts, and nothing about the character is saved. Sections 2 and 3 cover these first because everything else depends on them.
@@ -137,6 +138,7 @@ Dying sends you back to the start with full health; health comes back slowly out
 | Skills framework (levels 1–100) | ✅ Done | — | |
 | Skills window (K) | ✅ Done | — | |
 | Lumbering | ✅ Done | — | Every tree can be felled; logs and XP per tree; trees regrow after 45 seconds. |
+| Mining | 🟡 Partial | — | The rocks by Sam's hut can be mined for stone and XP; they come back after a while. Ore and the mine's own seams to come. |
 | Better axes and tree types | ⬜ Not started | P1 | Faster felling with better tools; tougher trees for higher levels and better logs. |
 | Further gathering skills | ⬜ Not started | P1 | For example mining or fishing. To be designed. |
 | Crafting skills that use gathered materials | ⬜ Not started | P1 | Gives logs and other materials a purpose. |
@@ -166,7 +168,7 @@ Dying sends you back to the start with full health; health comes back slowly out
 | Quest markers over NPCs and on the minimap | ✅ Done | — | `!` to pick up, `?` to hand in. |
 | Multi-step objectives | ✅ Done | — | |
 | Quests defined as data | ✅ Done | — | One JSON file per quest (steps, dialogue, requirements, actions and rewards) plus NPC everyday lines, checked strictly on load and reloaded on save during development. See [QUESTS.md](QUESTS.md). |
-| Tutorial questline on Velthymyr | 🟡 Partial | P0 | Ten quests so far (Report for Duty, A Strong Back, Logs for Carla, Helping Chum, Supper for the Garrison, Meeting Father Joshua, Speak Up, The Village Chapel, Keeping the Peace, Help at the Mines), with placeholder dialogue. Needs the full tutorial and the one-way exit to the mainland. |
+| Tutorial questline on Velthymyr | 🟡 Partial | P0 | Eleven quests so far (Report for Duty, A Strong Back, Logs for Carla, Helping Chum, Supper for the Garrison, Meeting Father Joshua, Speak Up, The Village Chapel, Keeping the Peace, Help at the Mines, Rumours of Goblins), with placeholder dialogue. Needs the full tutorial and the one-way exit to the mainland. |
 | Mainland quests | ⬜ Not started | P0 | Enough content for players to level through. |
 | Item rewards from quests | ✅ Done | — | Quest files can give items on accepting (`onAccept`) and on completion (`rewards.items`). |
 | Final dialogue and lore | ⬜ Not started | P1 | All current lines are placeholders. |

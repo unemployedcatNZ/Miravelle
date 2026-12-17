@@ -2,6 +2,10 @@
     "id": "sam",
     "lines": [
         {
+            "when": [{ "quest": "goblin_rumours", "is": "complete" }],
+            "pages": ["Told Kylia, did you? Good. Keep swinging that pickaxe; there's plenty more where that stone came from."]
+        },
+        {
             "when": [{ "quest": "help_at_the_mines", "is": "not_complete" }],
             "pages": ["Mind the rails, and don't go poking about in the mine without a lamp."]
         },

@@ -44,6 +44,9 @@ public:
     bool IsChopping() const { return m_chopping; }
     // An axe carried in the right hand (equipped), hanging at the side when not in use.
     void SetHoldingAxe(bool holding) { m_holdingAxe = holding; }
+    // A pickaxe instead: swung while mining (SetChopping with SetSwingingPickaxe), carried when equipped.
+    void SetHoldingPickaxe(bool holding) { m_holdingPickaxe = holding; }
+    void SetSwingingPickaxe(bool pickaxe) { m_swingPickaxe = pickaxe; }
     // Talking: the mouth moves and the head nods a little while true. Eyes blink on their own.
     void SetTalking(bool talking) { m_talking = talking; }
     // Where the middle of the face is, relative to the feet (for framing a portrait).
@@ -62,6 +65,7 @@ private:
     std::optional<Mesh> m_arm;
     std::optional<Mesh> m_leg;
     std::optional<Mesh> m_axe;
+    std::optional<Mesh> m_pickaxe;
     std::optional<Mesh> m_eyes;  // drawn apart from the head so they can blink
     std::optional<Mesh> m_mouth; // opens and closes when talking
     bool m_talking = false;
@@ -71,6 +75,8 @@ private:
     float m_blink = 0.0f;      // 1 while the eyes are shut
     bool m_chopping = false;
     bool m_holdingAxe = false;
+    bool m_holdingPickaxe = false;
+    bool m_swingPickaxe = false;
     float m_chopBlend = 0.0f; // 0 = normal pose, 1 = chopping
     float m_chopCycle = 0.0f; // 0..1 through a swing
     int m_chopsLanded = 0;

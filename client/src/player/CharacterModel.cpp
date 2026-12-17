@@ -149,6 +149,16 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         b.AddBox({0, -0.63f, 0.48f}, {0.075f, 0.07f, 0.08f}, {0.3f, 0.18f, 0.09f, 1.0f}); // lashing
         m_axe.emplace(b.Build());
     }
+    // A stone pickaxe: the same haft, with a long pointed head across its end.
+    {
+        MeshBuilder b;
+        b.AddBox({0, -0.63f, 0.2f}, {0.05f, 0.05f, 0.7f}, {0.42f, 0.27f, 0.13f, 1.0f});  // haft
+        b.AddBox({0, -0.63f, 0.5f}, {0.07f, 0.5f, 0.09f}, {0.5f, 0.49f, 0.46f, 1.0f});   // head, across the haft
+        b.AddBox({0, -0.9f, 0.5f}, {0.045f, 0.08f, 0.06f}, {0.62f, 0.61f, 0.58f, 1.0f}); // point
+        b.AddBox({0, -0.36f, 0.5f}, {0.045f, 0.08f, 0.06f}, {0.62f, 0.61f, 0.58f, 1.0f});
+        b.AddBox({0, -0.63f, 0.5f}, {0.08f, 0.1f, 0.1f}, {0.3f, 0.18f, 0.09f, 1.0f});    // lashing
+        m_pickaxe.emplace(b.Build());
+    }
 }
 
 void CharacterModel::SetChopping(bool chopping)
@@ -250,11 +260,12 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
         arm = glm::rotate(arm, roll, glm::vec3(0, 0, 1));
         out.push_back({&*m_arm, arm});
         if (side < 0 && m_chopBlend > 0.5f) {
-            out.push_back({&*m_axe, arm});
-        } else if (side < 0 && m_holdingAxe) {
+            out.push_back({m_swingPickaxe ? &*m_pickaxe : &*m_axe, arm});
+        } else if (side < 0 && (m_holdingAxe || m_holdingPickaxe)) {
             // Turned about the hand so the head hangs down beside the leg.
             const glm::vec3 hand(0.0f, -0.62f, 0.0f);
-            out.push_back({&*m_axe, glm::translate(glm::rotate(glm::translate(arm, hand), glm::half_pi<float>(), glm::vec3(1, 0, 0)), -hand)});
+            out.push_back({m_holdingPickaxe ? &*m_pickaxe : &*m_axe,
+                glm::translate(glm::rotate(glm::translate(arm, hand), glm::half_pi<float>(), glm::vec3(1, 0, 0)), -hand)});
         }
 
         // Legs; in the air one tucks up.

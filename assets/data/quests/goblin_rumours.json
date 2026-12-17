@@ -1,0 +1,43 @@
+{
+    "id": "goblin_rumours",
+    "title": "Rumours of Goblins",
+    "location": "Old Mine",
+    "giver": "sam",
+    "turnIn": "kylia",
+
+    "requires": { "quests": ["help_at_the_mines"] },
+
+    "description": "Sam has heard talk of goblins gathering to invade Velthymyr. He gave me a stone pickaxe and asked me to mine some stone from the rocks by his hut, then take word of the goblins to Lieutenant Kylia at the castle. The stone will be wanted for gear before long.",
+    "completedText": "I mined stone from the rocks by Sam's hut and took his warning about the goblins to Lieutenant Kylia. I've kept the stone; it'll be put to use making gear.",
+
+    "objectives": [
+        { "type": "have_item", "text": "Mine stone from the rocks by Sam's hut with your Stone Pickaxe.", "item": "stone", "count": 4 },
+        { "type": "turn_in", "text": "Tell Lieutenant Kylia at the castle about the goblins." }
+    ],
+
+    "onAccept": [
+        { "do": "give_item", "item": "stone_pickaxe", "count": 1, "message": "Sam hands you a Stone Pickaxe." },
+        { "do": "unlock_skill", "skill": "mining" }
+    ],
+
+    "rewards": { "xp": 150 },
+
+    "dialogue": {
+        "offer": [
+            "There's talk going round, from the few who still pass this way. Goblins, gathering beyond the hills. Enough of them to call it an invasion.",
+            "If they come, the garrison will need more than swords. They'll need gear, and gear needs stone.",
+            "Here, take this pickaxe. Break me some stone from the rocks out front, four good pieces. Keep hold of it, mind; it'll be wanted.",
+            "Then get yourself up to the castle and tell Lieutenant Kylia what I've heard. She'll want to know."
+        ],
+        "active": [
+            "The rocks are just out front, between the hut and the fields. Click one to start mining. Four pieces, then off to Kylia with you."
+        ],
+        "turnIn": [
+            "Goblins? Sam's no fool, and he doesn't scare easy. If he says they're gathering, I believe him.",
+            "You've brought stone, too. Good. Hold on to it; we'll have it made into something useful soon enough."
+        ],
+        "complete": [
+            "Keep your eyes open, recruit. If the goblins come, I want to know before they reach the walls."
+        ]
+    }
+}

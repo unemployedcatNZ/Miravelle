@@ -43,12 +43,12 @@ struct TutorialCastleScene {
         bool lowCeiling = false; // the camera stays under the roof (the mine)
     };
     std::vector<Indoors> indoors;
-    // Rocks in the mine yard that the player can click (for quests to come).
-    struct ClickRock {
-        glm::vec3 center;
-        float radius;
+    // Rocks in the mine yard that can be mined for stone (built on their own, like the trees).
+    struct RockSpec {
+        glm::vec3 base; // on the ground
+        float size;
     };
-    std::vector<ClickRock> rocks;
+    std::vector<RockSpec> rocks;
 };
 
 TutorialCastleScene BuildTutorialCastle();

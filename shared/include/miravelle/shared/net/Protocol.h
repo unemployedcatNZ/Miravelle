@@ -20,7 +20,7 @@
 
 namespace mv::net {
 
-inline constexpr std::uint32_t kProtocolVersion = 11;
+inline constexpr std::uint32_t kProtocolVersion = 12;
 inline constexpr std::uint16_t kDefaultPort = 27500;      // world server
 inline constexpr std::uint16_t kDefaultLoginPort = 27400; // login server
 inline constexpr int kTickRate = 20; // server simulation and update rate (per second)
@@ -80,7 +80,7 @@ enum class MessageType : std::uint8_t {
 enum class RejectReason : std::uint8_t { VersionMismatch = 1, ServerFull, BadRequest, LoginRequired };
 
 // What a character is doing, for others to see.
-enum class Action : std::uint8_t { None = 0, Chopping = 1, Fighting = 2 };
+enum class Action : std::uint8_t { None = 0, Chopping = 1, Fighting = 2, Mining = 3 };
 
 // Bit flags in Hello::appearance and EntityEnter::appearance.
 inline constexpr std::uint8_t kAppearanceFemale = 1;

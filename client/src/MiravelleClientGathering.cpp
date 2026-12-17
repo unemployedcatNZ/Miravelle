@@ -35,9 +35,14 @@ void MiravelleClient::SpawnTrees()
         m_trees.emplace_back(spec, seed++, *m_scene->collision);
         infos.push_back({m_trees.back().Base(), m_trees.back().TrunkRadius()});
     }
+    // Rocks come after the trees, numbered on from them.
+    for (const TutorialCastleScene::RockSpec& spec : m_scene->rocks) {
+        m_rocks.emplace_back(spec.base, spec.size, seed++, *m_scene->collision);
+        infos.push_back({m_rocks.back().Base(), m_rocks.back().Radius(), true});
+    }
     m_treeField = game::TreeField(std::move(infos));
     m_scene->trees.clear(); // the shapes are on the GPU now
-    MV_INFO("{} trees can be cut down", m_trees.size());
+    MV_INFO("{} trees can be cut down and {} rocks mined", m_trees.size(), m_rocks.size());
 }
 
 int MiravelleClient::PickTree(glm::vec2 pixel) const
@@ -54,20 +59,29 @@ int MiravelleClient::PickTree(glm::vec2 pixel) const
             bestDistance = t;
         }
     }
+    for (int i = 0; i < static_cast<int>(m_rocks.size()); ++i) {
+        const float t = m_rocks[static_cast<std::size_t>(i)].RayHit(origin, direction);
+        if (t > 0.0f && t < bestDistance + 1.0f) { // the rock is what the ray hit, so allow for its own collision
+            best = static_cast<int>(m_trees.size()) + i;
+            bestDistance = t;
+        }
+    }
     return best;
 }
 
 void MiravelleClient::GoChop(int tree)
 {
-    const ChoppableTree& t = m_trees[static_cast<std::size_t>(tree)];
-    if (!game::HasAxe(m_character)) {
-        ShowMessage("You need an axe to chop down this tree.", kWarningColor);
+    const bool rock = IsRock(tree);
+    if (rock ? !game::HasPickaxe(m_character) : !game::HasAxe(m_character)) {
+        ShowMessage(rock ? "You need a pickaxe to mine this rock." : "You need an axe to chop down this tree.", kWarningColor);
         return;
     }
     StopChopping();
+    const glm::vec3 base = GatherBase(tree);
+    const float radius = GatherRadius(tree);
     const glm::vec2 here(m_player.position.x, m_player.position.z);
-    const glm::vec2 at(t.Base().x, t.Base().z);
-    const float reach = t.TrunkRadius() + game::kChopReach;
+    const glm::vec2 at(base.x, base.z);
+    const float reach = radius + game::kChopReach;
     if (glm::distance(here, at) <= reach) {
         StartChopping(tree);
         return;
@@ -75,8 +89,8 @@ void MiravelleClient::GoChop(int tree)
     // Walk up to the trunk, stopping on our side of it.
     m_chopTarget = tree;
     const glm::vec2 dir = glm::length(here - at) > 0.01f ? glm::normalize(here - at) : glm::vec2(0.0f, -1.0f);
-    const glm::vec2 spot = at + dir * (t.TrunkRadius() + 0.85f);
-    SetDestination(glm::vec3(spot.x, m_scene->collision->GroundHeight(spot.x, spot.y, t.Base().y + 1.0f, 0.6f), spot.y), false);
+    const glm::vec2 spot = at + dir * (radius + 0.85f);
+    SetDestination(glm::vec3(spot.x, m_scene->collision->GroundHeight(spot.x, spot.y, base.y + 1.0f, 0.6f), spot.y), false);
 }
 
 // --- Gates --------------------------------------------------------------------------------------
@@ -169,72 +183,23 @@ void MiravelleClient::UpdateGates(float deltaSeconds)
     }
 }
 
-// --- Rocks --------------------------------------------------------------------------------------
-
-namespace {
-constexpr float kRockReach = 1.0f; // from the rock's edge
-}
-
-int MiravelleClient::PickRock(glm::vec2 pixel) const
-{
-    glm::vec3 origin, direction, hit;
-    PixelRay(pixel, origin, direction);
-    if (!m_scene->collision->Raycast(origin, direction, 400.0f, hit)) return -1;
-    for (std::size_t i = 0; i < m_scene->rocks.size(); ++i) {
-        const auto& r = m_scene->rocks[i];
-        if (glm::distance(hit, r.center) < r.radius * 1.4f + 0.3f) return static_cast<int>(i);
-    }
-    return -1;
-}
-
-void MiravelleClient::GoToRock(int rock)
-{
-    const auto& r = m_scene->rocks[static_cast<std::size_t>(rock)];
-    const glm::vec2 here(m_player.position.x, m_player.position.z);
-    const glm::vec2 at(r.center.x, r.center.z);
-    m_rockTarget = rock;
-    if (glm::distance(here, at) <= r.radius + kRockReach) {
-        UpdateRocks();
-        return;
-    }
-    const glm::vec2 dir = glm::length(here - at) > 0.01f ? glm::normalize(here - at) : glm::vec2(0.0f, 1.0f);
-    const glm::vec2 spot = at + dir * (r.radius + 0.7f);
-    SetDestination(glm::vec3(spot.x, m_scene->collision->GroundHeight(spot.x, spot.y, r.center.y + 1.5f, 0.6f), spot.y), false);
-}
-
-void MiravelleClient::UpdateRocks()
-{
-    if (m_rockTarget < 0) return;
-    const auto& r = m_scene->rocks[static_cast<std::size_t>(m_rockTarget)];
-    const glm::vec2 here(m_player.position.x, m_player.position.z);
-    const glm::vec2 toRock = glm::vec2(r.center.x, r.center.z) - here;
-    if (glm::length(toRock) <= r.radius + kRockReach + 0.3f) {
-        m_destination.reset();
-        m_route.clear();
-        m_rockTarget = -1;
-        if (glm::length(toRock) > 0.01f) m_playerYaw = std::atan2(toRock.x, toRock.y);
-        ShowMessage("A heavy grey rock. Someone at the mine might have a use for it.");
-    } else if (!m_destination) {
-        m_rockTarget = -1; // couldn't get there
-    }
-}
-
 void MiravelleClient::StartChopping(int tree)
 {
-    const ChoppableTree& t = m_trees[static_cast<std::size_t>(tree)];
+    const glm::vec3 base = GatherBase(tree);
     m_chopTarget = -1;
     m_choppingTree = tree;
     m_destination.reset();
     m_route.clear();
     m_holdingMove = false;
     const glm::vec2 here(m_player.position.x, m_player.position.z);
-    const glm::vec2 toTree = glm::vec2(t.Base().x, t.Base().z) - here;
+    const glm::vec2 toTree = glm::vec2(base.x, base.z) - here;
     if (glm::length(toTree) > 0.01f) {
         m_playerYaw = std::atan2(toTree.x, toTree.y);
     }
     // Start swinging straight away; the rules decide whether anything comes of it.
+    m_playerModel.SetSwingingPickaxe(IsRock(tree));
     m_playerModel.SetChopping(true);
-    ShowMessage("You swing your axe at the tree.");
+    ShowMessage(IsRock(tree) ? "You swing your pickaxe at the rock." : "You swing your axe at the tree.");
     if (PlayingOffline()) {
         game::Events events;
         game::StartChopping(m_character, m_chop, m_treeField, static_cast<std::uint32_t>(tree), here, events);
@@ -261,14 +226,17 @@ void MiravelleClient::UpdateGathering(float deltaSeconds)
     for (ChoppableTree& tree : m_trees) {
         tree.Update(deltaSeconds);
     }
+    for (MineableRock& rock : m_rocks) {
+        rock.Update(deltaSeconds);
+    }
     const glm::vec2 here(m_player.position.x, m_player.position.z);
 
     // Arrived at the tree we were walking to.
     if (m_chopTarget >= 0) {
-        const ChoppableTree& t = m_trees[static_cast<std::size_t>(m_chopTarget)];
-        if (!t.CanChop()) {
+        const glm::vec3 base = GatherBase(m_chopTarget);
+        if (!CanGather(m_chopTarget)) {
             m_chopTarget = -1; // someone beat us to it
-        } else if (glm::distance(here, glm::vec2(t.Base().x, t.Base().z)) <= t.TrunkRadius() + game::kChopReach) {
+        } else if (glm::distance(here, glm::vec2(base.x, base.z)) <= GatherRadius(m_chopTarget) + game::kChopReach) {
             StartChopping(m_chopTarget);
         } else if (!m_destination) {
             m_chopTarget = -1; // couldn't get there
@@ -327,7 +295,7 @@ void MiravelleClient::ApplyGameEvents(const game::Events& events)
             if (const ItemDef* def = FindItem(e.id)) {
                 MV_INFO("Received {} x{}", def->name, e.count);
             }
-            if (e.id == "stone_axe") {
+            if (e.id == "stone_axe" || e.id == "stone_pickaxe") {
                 m_menuBar->Find("bag")->highlighted = true;
             }
             break;
@@ -369,9 +337,13 @@ void MiravelleClient::ApplyGameEvents(const game::Events& events)
             }
             break;
         case game::EventType::TreeFelled:
-            if (e.tree < m_trees.size()) {
+            if (e.tree < GatherCount()) {
                 m_treeField.Fell(e.tree);
-                m_trees[e.tree].Fell(e.position);
+                if (IsRock(static_cast<int>(e.tree))) {
+                    RockAt(static_cast<int>(e.tree)).Break();
+                } else {
+                    m_trees[e.tree].Fell(e.position);
+                }
             }
             break;
         case game::EventType::Equipped:
@@ -381,9 +353,13 @@ void MiravelleClient::ApplyGameEvents(const game::Events& events)
             if (const ItemDef* def = FindItem(e.id)) ShowMessage("You put the " + def->name + " in your bag.");
             break;
         case game::EventType::TreeRegrown:
-            if (e.tree < m_trees.size()) {
+            if (e.tree < GatherCount()) {
                 m_treeField.SetStanding(e.tree);
-                m_trees[e.tree].Regrow();
+                if (IsRock(static_cast<int>(e.tree))) {
+                    RockAt(static_cast<int>(e.tree)).Restore();
+                } else {
+                    m_trees[e.tree].Regrow();
+                }
             }
             break;
         }
@@ -506,6 +482,7 @@ void MiravelleClient::RenderPortrait()
         m_portraitLook = look;
     }
     m_portraitModel->SetHoldingAxe(game::HoldingAxe(m_character));
+    m_portraitModel->SetHoldingPickaxe(game::HoldingPickaxe(m_character));
     m_portraitModel->Animate(0.0f, true, 1.0f / 60.0f);
 
     // Standing alone at the origin, facing the camera (yaw 0 faces +Z), lit like the island but without its fog.

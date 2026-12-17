@@ -86,9 +86,14 @@ bool Unequip(Character& c, EquipSlot slot, Events& events);
 bool HoldingAxe(const Character& c);
 // An axe in hand or in the bag: enough to chop trees with.
 bool HasAxe(const Character& c);
+// The same for a pickaxe, to mine rocks with.
+bool HoldingPickaxe(const Character& c);
+bool HasPickaxe(const Character& c);
 
 // Ticks quest objectives that depend on what you carry. Called after every change.
 void UpdateObjectives(Character& c);
+// What the quest tracker shows for a quest: its current objective, with a count where there's one ("... (2/4)").
+std::string TrackedObjective(const Character& c, const std::string& quest);
 
 // ---- NPCs and quests (the tutorial on Velthymyr) ----
 
@@ -119,9 +124,12 @@ bool AbandonQuest(Character& c, const std::string& quest, Events& events);
 
 // ---- Trees ----
 
+// Trees and rocks share one list: both are worked with a swing of a tool, give something, and come back
+// after a while. A rock is mined with a pickaxe (Mining) for stone; a tree is chopped with an axe (Lumbering).
 struct TreeInfo {
     glm::vec3 base{0.0f};
-    float trunkRadius = 0.3f;
+    float trunkRadius = 0.3f; // for a rock, its radius
+    bool rock = false;
 };
 // Tree positions as bytes, exported by the client next to the collision shapes so the server knows where they are.
 std::vector<std::uint8_t> SaveTrees(const std::vector<TreeInfo>& trees);
@@ -133,6 +141,7 @@ inline constexpr float kChopSeconds = 1.2f;    // one swing of the axe
 inline constexpr float kBlowFraction = 0.7f;   // the blow lands this far through a swing
 inline constexpr int kMaxBlows = 6;            // no tree takes more
 inline constexpr std::int64_t kXpPerLog = 25;
+inline constexpr std::int64_t kXpPerStone = 20;
 
 // Which trees are standing, shared by everyone in the world.
 class TreeField {
@@ -165,7 +174,7 @@ struct Chopping {
     int blows = 0;
 };
 
-// Starts chopping, if the character has an axe and is standing at a standing tree. Otherwise explains why not.
+// Starts chopping (or mining, for a rock), if the character has the tool and is standing at it. Otherwise explains why not.
 bool StartChopping(const Character& c, Chopping& chop, const TreeField& trees, std::uint32_t tree, glm::vec2 position, Events& events);
 // Swings away. Each blow may fell the tree (more likely at higher Lumbering levels), which gives logs and XP.
 // Events for the woodcutter go to `own`; things everyone nearby should see (the tree falling) go to `world`.

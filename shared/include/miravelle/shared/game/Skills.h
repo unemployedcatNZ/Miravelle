@@ -22,6 +22,7 @@ public:
     SkillBook()
     {
         m_skills.push_back({"lumbering", "Lumbering", "Felling trees for logs. Higher levels fell trees faster.", false, {}});
+        m_skills.push_back({"mining", "Mining", "Breaking rock for stone and ore. Higher levels break rocks faster.", false, {}});
     }
 
     Skill* Find(const std::string& id)

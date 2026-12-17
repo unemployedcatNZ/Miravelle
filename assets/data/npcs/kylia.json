@@ -2,6 +2,10 @@
     "id": "kylia",
     "lines": [
         {
+            "when": [{ "quest": "goblin_rumours", "is": "complete" }],
+            "pages": ["Goblins. As if this island hadn't troubles enough. Keep that stone safe, recruit."]
+        },
+        {
             "when": [{ "quest": "logs_for_carla", "is": "complete" }],
             "pages": ["Carla says you swing an axe well enough. Good. Rest while you can, recruit."]
         },

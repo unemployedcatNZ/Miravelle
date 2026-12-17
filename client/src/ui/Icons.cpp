@@ -49,6 +49,26 @@ void RawPork(Canvas& c, glm::vec2 p, float s)
     c.Rect(p + glm::vec2(-0.26f, -0.18f) * s, p + glm::vec2(-0.04f, -0.04f) * s, light, 0.07f * s);
 }
 
+void StonePickaxe(Canvas& c, glm::vec2 p, float s)
+{
+    // The haft, upright, and a long pointed stone head across the top.
+    c.Rect(p + glm::vec2(-0.06f, -0.3f) * s, p + glm::vec2(0.06f, 0.42f) * s, kWood, 0.05f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.04f, -0.26f) * s, p + glm::vec2(-0.01f, 0.38f) * s, kWoodLight, 0.02f * s);
+    c.Rect(p + glm::vec2(-0.42f, -0.4f) * s, p + glm::vec2(0.42f, -0.22f) * s, kStone, 0.09f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.38f, -0.37f) * s, p + glm::vec2(0.1f, -0.32f) * s, kStoneLight, 0.03f * s);
+    c.Rect(p + glm::vec2(-0.09f, -0.24f) * s, p + glm::vec2(0.09f, -0.16f) * s, kBinding, 0.02f * s, 1.0f, kOutline);
+}
+
+void Stone(Canvas& c, glm::vec2 p, float s)
+{
+    // A couple of rough grey chunks.
+    const glm::vec4 dark{0.45f, 0.44f, 0.42f, 1.0f};
+    c.Rect(p + glm::vec2(-0.38f, -0.12f) * s, p + glm::vec2(0.12f, 0.32f) * s, kStone, 0.14f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.32f, -0.06f) * s, p + glm::vec2(-0.08f, 0.06f) * s, kStoneLight, 0.05f * s);
+    c.Rect(p + glm::vec2(0.0f, -0.3f) * s, p + glm::vec2(0.38f, 0.04f) * s, dark, 0.11f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(0.06f, -0.25f) * s, p + glm::vec2(0.22f, -0.17f) * s, kStone, 0.04f * s);
+}
+
 } // namespace
 
 void DrawItemIcon(Canvas& canvas, ItemIcon icon, glm::vec2 center, float size)
@@ -63,6 +83,12 @@ void DrawItemIcon(Canvas& canvas, ItemIcon icon, glm::vec2 center, float size)
     case ItemIcon::RawPork:
         RawPork(canvas, center, size);
         break;
+    case ItemIcon::StonePickaxe:
+        StonePickaxe(canvas, center, size);
+        break;
+    case ItemIcon::Stone:
+        Stone(canvas, center, size);
+        break;
     }
 }
 
@@ -72,6 +98,10 @@ void DrawSkillIcon(Canvas& canvas, const std::string& skill, glm::vec2 center, f
         // A felled log with the axe stood over it.
         Logs(canvas, center + glm::vec2(0.0f, 0.16f) * size, size * 0.7f);
         StoneAxe(canvas, center + glm::vec2(0.1f, -0.08f) * size, size * 0.75f);
+    } else if (skill == "mining") {
+        // A chunk of stone with the pickaxe over it.
+        Stone(canvas, center + glm::vec2(0.0f, 0.18f) * size, size * 0.7f);
+        StonePickaxe(canvas, center + glm::vec2(0.05f, -0.1f) * size, size * 0.75f);
     }
 }
 

@@ -86,7 +86,7 @@ void MiravelleClient::ShowAccountScreens(std::string message, bool problem, bool
     m_remoteCharacters.clear();
     StopChopping(false);
     m_dialogue->Close();
-    m_talkingTo = m_talkTarget = m_chopTarget = m_gateTarget = m_rockTarget = -1;
+    m_talkingTo = m_talkTarget = m_chopTarget = m_gateTarget = -1;
     m_attackTarget = m_attacking = m_selected = 0;
     m_gatesSynced = false;
     m_journal->Close();
@@ -213,6 +213,9 @@ bool MiravelleClient::ExportCollision(const std::string& path) const
     for (const ChoppableTree& tree : m_trees) {
         trees.push_back({tree.Base(), tree.TrunkRadius()});
     }
+    for (const MineableRock& rock : m_rocks) {
+        trees.push_back({rock.Base(), rock.Radius(), true});
+    }
     const std::string treePath = std::filesystem::path(path).replace_extension(".trees").string();
     const std::vector<std::uint8_t> treeBytes = game::SaveTrees(trees);
     std::ofstream treeOut(treePath, std::ios::binary);
@@ -272,14 +275,22 @@ void MiravelleClient::UpdateNetwork(float deltaSeconds)
         m_character = std::move(*events.progress);
     }
     if (events.felledTrees) {
-        for (std::uint32_t i = 0; i < m_trees.size(); ++i) {
+        for (std::uint32_t i = 0; i < GatherCount(); ++i) {
             m_treeField.SetStanding(i);
-            m_trees[i].SetFelled(false);
+            if (IsRock(static_cast<int>(i))) {
+                RockAt(static_cast<int>(i)).SetBroken(false);
+            } else {
+                m_trees[i].SetFelled(false);
+            }
         }
         for (const std::uint32_t tree : *events.felledTrees) {
-            if (tree < m_trees.size()) {
+            if (tree < GatherCount()) {
                 m_treeField.Fell(tree);
-                m_trees[tree].SetFelled(true);
+                if (IsRock(static_cast<int>(tree))) {
+                    RockAt(static_cast<int>(tree)).SetBroken(true);
+                } else {
+                    m_trees[tree].SetFelled(true);
+                }
             }
         }
     }
@@ -377,7 +388,8 @@ void MiravelleClient::UpdateRemoteCharacters(float deltaSeconds)
             character.role = remote.role;
         }
         remote.snapshots.Sample(renderTime, character.shown);
-        character.model->SetChopping(character.shown.action == net::Action::Chopping || character.shown.action == net::Action::Fighting);
+        character.model->SetSwingingPickaxe(character.shown.action == net::Action::Mining);
+        character.model->SetChopping(character.shown.action != net::Action::None);
         character.model->Animate(character.shown.speed, character.shown.grounded, deltaSeconds);
     }
 }

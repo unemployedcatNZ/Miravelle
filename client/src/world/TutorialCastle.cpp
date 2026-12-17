@@ -800,7 +800,7 @@ TutorialCastleScene BuildTutorialCastle()
     std::vector<Clearing> clearings;
     BuildVillage(builder, clearings);
     std::vector<glm::vec4> grove = PlanGrove(clearings);
-    // Rocks between the mine's hut and the fields: clickable, for quests to come.
+    // Rocks between the mine's hut and the fields, to be mined for stone.
     const glm::vec2 kRockPatch{-121.0f, -125.0f};
     clearings.push_back({kRockPatch, 8.0f});
     BuildNature(builder, clearings);
@@ -810,14 +810,12 @@ TutorialCastleScene BuildTutorialCastle()
     builder.PigPen(kPigPenCenter, kPigPenHalfSize);
     BuildHill(builder);
     builder.Mine();
-    std::vector<TutorialCastleScene::ClickRock> rocks;
+    std::vector<TutorialCastleScene::RockSpec> rocks;
     for (const glm::vec3 r : {glm::vec3(-4.5f, -3.5f, 1.3f), glm::vec3(-1.0f, -5.0f, 1.0f), glm::vec3(2.5f, -3.0f, 1.4f), glm::vec3(5.0f, 0.5f, 1.1f),
              glm::vec3(1.0f, 1.0f, 1.6f), glm::vec3(-3.0f, 2.0f, 1.2f), glm::vec3(-6.0f, -0.5f, 0.9f), glm::vec3(3.5f, 4.0f, 1.0f),
              glm::vec3(-0.5f, 4.5f, 1.2f)}) {
         const glm::vec2 at = kRockPatch + glm::vec2(r.x, r.y);
-        const glm::vec3 center(at.x, Ground(at.x, at.y) + r.z * 0.35f, at.y);
-        builder.Rock(center, r.z, 0.0f, true);
-        rocks.push_back({center, r.z * 0.75f});
+        rocks.push_back({glm::vec3(at.x, Ground(at.x, at.y), at.y), r.z});
     }
 
     const std::size_t triangles = builder.Mesh().TriangleCount();
