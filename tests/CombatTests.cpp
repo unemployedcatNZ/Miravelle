@@ -60,7 +60,13 @@ MV_TEST("Killing a pig gives XP, pork and the quest objective; it fights back, t
     MV_CHECK(Has(f.everyone, game::EventType::CreatureHit) && Has(f.everyone, game::EventType::CreatureDied));
     MV_CHECK(Has(f.own, game::EventType::PlayerHurt)); // it bit back
     MV_CHECK(!f.died && f.fighter.health < f.fighter.maxHealth);
-    MV_CHECK(f.character.experience.Total() == 20 && f.character.bag.Has("raw_pork"));
+    // The pork stays on the corpse until it's looted, by the killer and from close by.
+    MV_CHECK(f.character.experience.Total() == 20 && !f.character.bag.Has("raw_pork"));
+    MV_CHECK(game::CreatureWorld::CanLoot(1, *f.world.Find(pig)) && !game::CreatureWorld::CanLoot(2, *f.world.Find(pig)));
+    MV_CHECK(f.world.TakeLoot(1, f.world.Find(pig)->position + glm::vec2(20.0f, 0.0f), f.character, pig, -1, f.own) == 0);
+    MV_CHECK(f.world.TakeLoot(2, f.world.Find(pig)->position, f.character, pig, -1, f.own) == 0);
+    MV_CHECK(f.world.TakeLoot(1, f.world.Find(pig)->position, f.character, pig, -1, f.own) == 1 && f.character.bag.Has("raw_pork"));
+    MV_CHECK(!game::CreatureWorld::CanLoot(1, *f.world.Find(pig))); // nothing left
     MV_CHECK(f.character.quests.Find("kill_pig")->objectives[0].done && game::QuestMarkerFor(f.character, "chum") == "?");
     MV_CHECK(f.fighter.target == 0);
 
@@ -96,7 +102,7 @@ MV_TEST("Creature reports survive the trip")
     Fight f;
     game::CreatureWorld::Prepare(f.character, f.fighter);
     f.fighter.target = f.world.All()[1].id;
-    const net::Creatures sent = net::CreaturesFor(f.world, f.fighter, f.character);
+    const net::Creatures sent = net::CreaturesFor(f.world, f.fighter, f.character, 1);
     net::Creatures got;
     MV_CHECK(net::Decode(net::Encode(sent), got));
     MV_CHECK(got.creatures.size() == 4 && got.target == sent.target && got.maxHealth == 20);
@@ -120,7 +126,7 @@ MV_TEST("Goblins outside the castle are only seen, and only fight, once Dressed 
 
     // Not yet: they aren't sent, don't notice you, and can't be fought.
     MV_CHECK(!f.world.CanSee(f.character, *goblin));
-    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character).creatures.size() == 4);
+    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 4);
     for (int i = 0; i < 40; ++i) f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
     MV_CHECK(f.world.Find(id)->state == game::Creature::State::Wander && !Has(f.own, game::EventType::PlayerHurt));
     f.fighter.target = id;
@@ -129,7 +135,7 @@ MV_TEST("Goblins outside the castle are only seen, and only fight, once Dressed 
 
     // Ready: there they are. They leave you alone until you strike, then fight back.
     f.character.quests.SetStage("dressed_for_battle", QuestStage::Complete);
-    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character).creatures.size() == 9);
+    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 9);
     for (int i = 0; i < 40; ++i) f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
     MV_CHECK(f.world.Find(id)->state == game::Creature::State::Wander && !Has(f.own, game::EventType::PlayerHurt));
     MV_CHECK(f.world.StartAttack(f.fighter, id, f.own));
@@ -187,7 +193,20 @@ MV_TEST("Goblins drop coins into the pouch and food into the bag; cooked food is
             f.Step(f.world.Find(goblin)->position + glm::vec2(1.0f, 0.0f));
             f.fighter.health = f.fighter.maxHealth;
         }
+        // Loot one thing at a time, then the rest.
+        const game::Creature& corpse = *f.world.Find(goblin);
+        if (game::CreatureWorld::CanLoot(1, corpse)) {
+            const std::size_t before = corpse.loot.size();
+            f.world.TakeLoot(1, corpse.position, f.character, goblin, 0, f.own);
+            MV_CHECK(corpse.loot.size() == before - 1);
+            f.world.TakeLoot(1, corpse.position, f.character, goblin, -1, f.own);
+            MV_CHECK(corpse.loot.empty());
+        }
     }
+    net::LootContents sent{goblin, {{"coins", 7}, {"bread", 1}}}, gotLoot;
+    MV_CHECK(net::Decode(net::Encode(sent), gotLoot) && gotLoot.creature == goblin && gotLoot.items.size() == 2 && gotLoot.items[0].count == 7);
+    net::TakeLoot take;
+    MV_CHECK(net::Decode(net::Encode(net::TakeLoot{goblin, -1}), take) && take.index == -1 && take.creature == goblin);
     MV_CHECK(f.character.coins > 0 && !f.character.bag.Has("coins"));
     MV_CHECK(f.character.bag.Has("bread") && f.character.bag.Has("raw_potato") && f.character.bag.Has("copper_ore"));
 

@@ -141,6 +141,7 @@ void MiravelleClient::OnStart()
     m_menuBar->Add({"logout", "Log Out or Exit", "", MenuBar::Icon::Power});
     m_logoutMenu = std::make_unique<LogoutMenu>(AssetsDirectory());
     m_bagWindow = std::make_unique<BagWindow>(AssetsDirectory());
+    m_lootWindow = std::make_unique<LootWindow>(AssetsDirectory());
     m_skillsWindow = std::make_unique<SkillsWindow>(AssetsDirectory());
     m_characterWindow = std::make_unique<CharacterWindow>(AssetsDirectory());
     m_characterName = m_options.name;
@@ -856,6 +857,7 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
     const int hoveredTree = hovered < 0 && !overUi ? PickTree(CursorPixels()) : -1;
     UpdateCursor(overUi, hovered >= 0);
     const std::uint32_t hoveredCreature = hovered < 0 ? m_hoveredCreature : 0;
+    const std::uint32_t hoveredCorpse = hovered < 0 && hoveredCreature == 0 ? m_hoveredCorpse : 0;
     const int hoveredGate = hovered < 0 && hoveredTree < 0 && hoveredCreature == 0 && !overUi ? PickGate(CursorPixels()) : -1;
     const std::uint32_t hoveredItem = hovered < 0 && hoveredCreature == 0 && !overUi ? PickGroundItem(CursorPixels()) : 0;
     const game::GroundItem* hoveredGround = hoveredItem ? m_ground.Find(hoveredItem) : nullptr;
@@ -888,8 +890,8 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
     }
     // "Talk to Kyron" (or "Chop down Tree") beside the cursor while hovering someone or something.
     std::string creatureName;
-    if (hoveredCreature != 0) {
-        const game::CreatureDef* def = game::GetContent().FindCreature(m_creatureViews.at(hoveredCreature).kind);
+    if (hoveredCreature != 0 || hoveredCorpse != 0) {
+        const game::CreatureDef* def = game::GetContent().FindCreature(m_creatureViews.at(hoveredCreature != 0 ? hoveredCreature : hoveredCorpse).kind);
         creatureName = def ? def->name : "creature";
     }
     std::string groundName;
@@ -898,9 +900,10 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
         groundName = def ? def->name : hoveredGround->item;
         if (hoveredGround->count > 1) groundName = std::to_string(hoveredGround->count) + " " + groundName;
     }
-    if (hovered >= 0 || hoveredTree >= 0 || hoveredGate >= 0 || hoveredCreature != 0 || hoveredGround || hoveredSmelter) {
+    if (hovered >= 0 || hoveredTree >= 0 || hoveredGate >= 0 || hoveredCreature != 0 || hoveredCorpse != 0 || hoveredGround || hoveredSmelter) {
         const std::string text = hovered >= 0       ? "Talk to " + m_npcs[static_cast<std::size_t>(hovered)].name
                                  : hoveredCreature != 0 ? "Attack " + creatureName
+                                 : hoveredCorpse != 0 ? "Loot " + creatureName
                                  : hoveredGround ? "Pick up " + groundName
                                  : hoveredSmelter ? std::string("Smelt Stone")
                                  : hoveredTree >= 0 ? std::string(IsRock(hoveredTree) ? "Mine Rock" : "Chop down Tree")
@@ -1251,6 +1254,10 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             if (m_rightDragged < 6.0f && m_mode == CameraMode::Player && !m_dialogue->Contains(m_rightDownPixel) && !m_menuBar->Contains(m_rightDownPixel)) {
                 if (const std::uint32_t creature = PickCreature(m_rightDownPixel, true); creature != 0) {
                     AttackCreature(creature);
+                } else if (const std::uint32_t corpse = PickCreature(m_rightDownPixel, false);
+                           corpse != 0 && (m_creatureViews.at(corpse).flags & net::kCreatureLootable)) {
+                    m_lootClickPixel = m_rightDownPixel;
+                    LootCorpse(corpse);
                 } else if (const int npc = PickNpc(m_rightDownPixel); npc >= 0) {
                     SelectNpc(npc);
                     StopAttacking();
@@ -1789,6 +1796,7 @@ void MiravelleClient::OnRender()
         m_menuBar->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_time);
         m_logoutMenu->Draw(*m_canvas, view.width, view.height, CursorPixels());
         DrawSidePanels(view.width, view.height);
+        m_lootWindow->Draw(*m_canvas, view.width, view.height, CursorPixels());
         DrawQuestLogHint(view.width, view.height);
         m_journal->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_character.quests);
         m_menuBar->Find("settings")->active = m_settingsWindow->IsOpen();

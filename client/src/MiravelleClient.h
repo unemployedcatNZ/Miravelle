@@ -15,6 +15,7 @@
 #include "ui/StaffReportsWindow.h"
 #include "ui/SettingsWindow.h"
 #include "ui/BagWindow.h"
+#include "ui/LootWindow.h"
 #include "ui/SkillsWindow.h"
 #include "ui/CharacterWindow.h"
 #include "world/ChoppableTree.h"
@@ -87,6 +88,7 @@ struct ClientOptions {
     // Developer option: --chop (walks to the nearest tree in the grove and starts chopping)
     bool chop = false;
     bool fight = false; // attack the nearest creature
+    bool loot = false;  // loot the first corpse we may (after --fight)
     std::string selectNpc; // select this NPC (by id), as a left click would
     std::string talkTo;    // --talk-to <npc id>: walk up to them and talk on start
     std::string ask;       // --ask "<question>": then ask them this (a question button's text)
@@ -207,6 +209,11 @@ private:
     void UnequipSlot(EquipSlot slot);
     void DropFromBag(int bagSlot); // puts the whole stack on the ground
     void EatFromBag(int bagSlot);
+    // Looting (MiravelleClientCombat.cpp): walk to a corpse, then take everything (auto loot) or open the loot window.
+    void LootCorpse(std::uint32_t creature);
+    void ReachedCorpse(std::uint32_t creature);
+    void TakeLoot(std::uint32_t creature, int index); // index -1: everything
+    void ShowLoot(std::uint32_t creature, std::vector<game::LootItem> items);
     // Dropped items: clicking one walks over and picks it up.
     std::uint32_t PickGroundItem(glm::vec2 pixel) const; // its id, or 0
     void GoPickUp(std::uint32_t id);
@@ -298,6 +305,9 @@ private:
     std::uint32_t m_selected = 0;           // shown in the target frame
     std::uint32_t m_attackTarget = 0;       // walking over to fight this
     std::uint32_t m_hoveredCreature = 0;
+    std::uint32_t m_hoveredCorpse = 0; // a corpse we may loot, under the cursor
+    std::uint32_t m_lootTarget = 0;    // walking over to loot this corpse
+    glm::vec2 m_lootClickPixel{0.0f};  // where it was clicked, for placing the loot window
     float m_chaseTimer = 0.0f;
     bool m_fightOnStart = false; // --fight
     struct Floater {
@@ -311,6 +321,7 @@ private:
     std::unique_ptr<Font> m_plateFont;
     SDL_Cursor* m_swordCursor = nullptr;
     SDL_Cursor* m_talkCursor = nullptr;
+    SDL_Cursor* m_lootCursor = nullptr;
     int m_cursorKind = 0; // 0 the usual arrow, 1 the sword, 2 the speech bubble
     int m_selectedNpc = -1; // index into m_npcs shown in the target frame, or -1
     RenderTarget m_targetPortrait, m_playerFramePortrait;
@@ -377,6 +388,7 @@ private:
     bool m_questLogHintShown = false;
 
     std::unique_ptr<BagWindow> m_bagWindow;
+    std::unique_ptr<LootWindow> m_lootWindow;
     std::unique_ptr<SkillsWindow> m_skillsWindow;
     std::unique_ptr<CharacterWindow> m_characterWindow;
     RenderTarget m_portrait;                     // the character, as shown in the Character window

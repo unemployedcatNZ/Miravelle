@@ -58,6 +58,7 @@ public:
         std::vector<net::ChatLine> chat;                       // lines for the chat box, oldest first
         std::optional<net::ReportList> reports;                // staff: the newest reports
         std::optional<std::vector<game::GroundItem>> ground;   // what we've dropped that's still lying about
+        std::vector<net::LootContents> loot;                   // what's on corpses we're looting, oldest first
     };
 
     ~NetSession();
@@ -91,6 +92,8 @@ public:
     void Unequip(EquipSlot slot);
     void Drop(int bagSlot);
     void Eat(int bagSlot);
+    void OpenLoot(std::uint32_t creature);
+    void TakeLoot(std::uint32_t creature, int index); // index -1: everything
     void PickUp(std::uint32_t id);
     void SendDevSetup(const game::DevSetup& setup);
 

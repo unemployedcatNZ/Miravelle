@@ -75,6 +75,7 @@ void GameSettings::Load(const std::string& path)
         else if (key == "rotate_minimap") Read(value, rotateMinimap);
         else if (key == "show_names") Read(value, showNames);
         else if (key == "show_quest_tracker") Read(value, showQuestTracker);
+        else if (key == "auto_loot") Read(value, autoLoot);
     }
     MV_INFO("Settings loaded from {}", path);
 }
@@ -103,7 +104,9 @@ void GameSettings::Save(const std::string& path) const
          << "[interface]\n"
          << "rotate_minimap = " << b(rotateMinimap) << "\n"
          << "show_names = " << b(showNames) << "\n"
-         << "show_quest_tracker = " << b(showQuestTracker) << "\n";
+         << "show_quest_tracker = " << b(showQuestTracker) << "\n"
+         << "[gameplay]\n"
+         << "auto_loot = " << b(autoLoot) << "\n";
 }
 
 } // namespace mv

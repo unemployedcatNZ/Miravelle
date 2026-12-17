@@ -15,6 +15,7 @@ add_executable(miravelle_client
     src/ui/MenuBar.cpp
     src/ui/SidePanel.cpp
     src/ui/BagWindow.cpp
+    src/ui/LootWindow.cpp
     src/ui/SkillsWindow.cpp
     src/ui/CharacterWindow.cpp
     src/ui/Icons.cpp

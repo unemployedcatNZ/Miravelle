@@ -231,6 +231,7 @@ void WorldServer::HandleEvent(const net::NetEvent& event)
                                  *type == net::MessageType::EquipItem || *type == net::MessageType::UnequipItem ||
                                  *type == net::MessageType::DropItem || *type == net::MessageType::PickUpItem ||
                                  *type == net::MessageType::StartSmelt || *type == net::MessageType::StopSmelt || *type == net::MessageType::EatItem ||
+                                 *type == net::MessageType::OpenLoot || *type == net::MessageType::TakeLoot ||
                                  *type == net::MessageType::UseGate || *type == net::MessageType::Attack ||
                                  *type == net::MessageType::StopAttack || *type == net::MessageType::ChatSay ||
                                  *type == net::MessageType::AbandonQuest)) {
@@ -488,6 +489,31 @@ void WorldServer::HandleGameplay(Player& player, net::MessageType type, const st
                 player.ground, events)) {
             m_net.Send(player.peer, net::Channel::Reliable, net::Encode(net::GroundState{player.ground.items}));
         }
+        break;
+    }
+    case net::MessageType::OpenLoot:
+    case net::MessageType::TakeLoot: {
+        std::uint32_t creature = 0;
+        if (type == net::MessageType::OpenLoot) {
+            net::OpenLoot m;
+            if (!net::Decode(data, m)) return;
+            creature = m.creature;
+            const game::Creature* c = m_creatures.Find(creature);
+            if (!c || !game::CreatureWorld::CanLoot(player.id, *c)) {
+                events.push_back({.type = game::EventType::Message, .text = "There's nothing there to loot.", .warning = true});
+            } else if (glm::distance(position, c->position) > game::kLootReach + 0.5f) { // a little slack for lag
+                events.push_back({.type = game::EventType::Message, .text = "You're too far away to loot that.", .warning = true});
+            }
+        } else {
+            net::TakeLoot m;
+            if (!net::Decode(data, m)) return;
+            creature = m.creature;
+            m_creatures.TakeLoot(player.id, position, player.character, creature, m.index, events);
+        }
+        // What's left on it (nothing, if it can't be looted by them).
+        net::LootContents contents{creature, {}};
+        if (const game::Creature* c = m_creatures.Find(creature); c && game::CreatureWorld::CanLoot(player.id, *c)) contents.items = c->loot;
+        m_net.Send(player.peer, net::Channel::Reliable, net::Encode(contents));
         break;
     }
     case net::MessageType::EatItem: {
@@ -866,7 +892,7 @@ void WorldServer::SendUpdates()
 
         // The creatures, a few times a second (there are few of them, so everyone hears about all they can see).
         if (m_tickCount % 2 == 0) {
-            m_net.Send(player.peer, net::Channel::Unreliable, net::Encode(net::CreaturesFor(m_creatures, player.fighter, player.character)));
+            m_net.Send(player.peer, net::Channel::Unreliable, net::Encode(net::CreaturesFor(m_creatures, player.fighter, player.character, player.id)));
         }
 
         net::PlayerState state;

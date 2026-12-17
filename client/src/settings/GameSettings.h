@@ -26,6 +26,9 @@ struct GameSettings {
     bool showNames = true;     // names above characters
     bool showQuestTracker = true;
 
+    // Gameplay
+    bool autoLoot = false; // looting a corpse takes everything on it, without opening the loot window
+
     // Reads settings saved earlier; anything missing or unreadable keeps its default.
     void Load(const std::string& path);
     void Save(const std::string& path) const;

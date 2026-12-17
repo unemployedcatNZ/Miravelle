@@ -20,7 +20,7 @@
 
 namespace mv::net {
 
-inline constexpr std::uint32_t kProtocolVersion = 19;
+inline constexpr std::uint32_t kProtocolVersion = 20;
 inline constexpr std::uint16_t kDefaultPort = 27500;      // world server
 inline constexpr std::uint16_t kDefaultLoginPort = 27400; // login server
 inline constexpr int kTickRate = 20; // server simulation and update rate (per second)
@@ -81,6 +81,9 @@ enum class MessageType : std::uint8_t {
     StartSmelt,     // client -> server, start feeding stone into the castle smelter
     StopSmelt,      // client -> server, stop
     EatItem,        // client -> server, eat the food in this bag slot
+    OpenLoot,       // client -> server, what's on this corpse?
+    LootContents,   // server -> client, what's on a corpse you're looting (empty: nothing left)
+    TakeLoot,       // client -> server, take one thing off a corpse, or everything
 };
 
 enum class RejectReason : std::uint8_t { VersionMismatch = 1, ServerFull, BadRequest, LoginRequired };
@@ -272,7 +275,8 @@ struct Attack {
 };
 struct StopAttack {};
 // A creature as everyone sees it.
-inline constexpr std::uint8_t kCreatureMoving = 1, kCreatureRooting = 2, kCreatureAttacking = 4, kCreatureDead = 8, kCreatureFighting = 16;
+inline constexpr std::uint8_t kCreatureMoving = 1, kCreatureRooting = 2, kCreatureAttacking = 4, kCreatureDead = 8, kCreatureFighting = 16,
+                                 kCreatureLootable = 32; // a corpse you may loot
 struct CreatureState {
     std::uint32_t id = 0;
     std::string kind;
@@ -295,7 +299,8 @@ bool Decode(std::span<const std::uint8_t> data, StopAttack& m);
 bool Decode(std::span<const std::uint8_t> data, Creatures& m);
 // What a fighter sees of a creature world (the server sends this; offline, the client uses it directly).
 // What one character is shown: only the creatures they can see.
-Creatures CreaturesFor(const game::CreatureWorld& world, const game::Fighter& fighter, const game::Character& who);
+// `id`: theirs as a Combatant, for which corpses they may loot.
+Creatures CreaturesFor(const game::CreatureWorld& world, const game::Fighter& fighter, const game::Character& who, std::uint32_t id);
 
 // Chat. Lines are at most this many characters (UTF-8 code points); the server checks, trims and logs them.
 inline constexpr std::size_t kMaxChatLength = 200;
@@ -377,6 +382,24 @@ struct EatItem {
 };
 std::vector<std::uint8_t> Encode(const EatItem& m);
 bool Decode(std::span<const std::uint8_t> data, EatItem& m);
+
+struct OpenLoot {
+    std::uint32_t creature = 0;
+};
+struct LootContents {
+    std::uint32_t creature = 0;
+    std::vector<game::LootItem> items;
+};
+struct TakeLoot {
+    std::uint32_t creature = 0;
+    std::int16_t index = -1; // -1: everything
+};
+std::vector<std::uint8_t> Encode(const OpenLoot& m);
+bool Decode(std::span<const std::uint8_t> data, OpenLoot& m);
+std::vector<std::uint8_t> Encode(const LootContents& m);
+bool Decode(std::span<const std::uint8_t> data, LootContents& m);
+std::vector<std::uint8_t> Encode(const TakeLoot& m);
+bool Decode(std::span<const std::uint8_t> data, TakeLoot& m);
 struct DevSetupMessage {
     game::DevSetup setup;
 };

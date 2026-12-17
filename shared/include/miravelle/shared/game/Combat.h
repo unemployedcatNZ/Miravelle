@@ -36,6 +36,13 @@ inline constexpr float kMeleeReach = 2.0f;        // centre to centre: close eno
 inline constexpr float kGiveUpDistance = 30.0f;   // walking this far from your target stops the attack
 inline constexpr float kOutOfCombatSeconds = 6.0f; // then health starts to come back
 inline constexpr float kCreatureRadius = 0.55f;
+inline constexpr float kLootReach = 2.6f; // how close you must stand to a corpse to loot it
+
+// Something left on a corpse to be looted.
+struct LootItem {
+    std::string item; // "coins" goes into the coin pouch
+    int count = 1;
+};
 
 int MaxHealth(const Character& c);
 // What the character is wearing adds up to this (see ItemDef::armour).
@@ -71,6 +78,8 @@ struct Creature {
     std::uint32_t foe = 0;  // who it's fighting
     float swing = 0.0f;
     float deadFor = 0.0f;
+    std::uint32_t looter = 0;   // dead: who killed it, and so may loot it
+    std::vector<LootItem> loot; // dead: what's still on the corpse
 };
 
 // Every creature in a world.
@@ -96,6 +105,12 @@ public:
     // Starts attacking a living creature (explains why not otherwise).
     bool StartAttack(Fighter& f, std::uint32_t creature, Events& own) const;
     static void StopAttack(Fighter& f);
+
+    // Whether `who` (a Combatant id) may loot this corpse: they killed it and something's left on it.
+    static bool CanLoot(std::uint32_t who, const Creature& c);
+    // Takes item `index` off the corpse (-1: everything) into the bag or coin pouch, standing at `at`.
+    // Returns how many were taken; explains why not otherwise. What won't fit stays on the corpse.
+    int TakeLoot(std::uint32_t who, glm::vec2 at, Character& ch, std::uint32_t creature, int index, Events& events);
 
     // Moves the fight on. Events everyone nearby should see (blows landing, deaths) go to `world`.
     void Update(float deltaSeconds, std::vector<Combatant>& players, std::mt19937& random, Events& world);

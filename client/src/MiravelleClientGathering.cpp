@@ -654,6 +654,18 @@ bool MiravelleClient::HandleSidePanelEvent(const SDL_Event& event)
     }
     const bool leftClick = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT;
     const bool rightClick = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_RIGHT;
+    // The loot window: click an item to take it, Take all for everything, the cross (or Esc) to close.
+    if (m_lootWindow->IsOpen()) {
+        if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE) {
+            m_lootWindow->Hide();
+            return true;
+        }
+        if ((leftClick || rightClick) && m_lootWindow->Contains(mouse)) {
+            if (leftClick && m_lootWindow->CloseButtonContains(mouse)) m_lootWindow->Hide();
+            else if (const auto take = m_lootWindow->TakeAt(mouse)) TakeLoot(m_lootWindow->Creature(), *take);
+            return true;
+        }
+    }
     // The bag's right-click menu takes the next click, wherever it lands.
     if (m_bagWindow->MenuOpen() && (leftClick || rightClick)) {
         const int slot = m_bagWindow->MenuSlot();

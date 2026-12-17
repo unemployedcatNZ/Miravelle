@@ -70,6 +70,8 @@ mv::ClientOptions ParseOptions(int argc, char* argv[])
             options.selectNpc = argv[++i];
         } else if (arg == "--fight") {
             options.fight = true;
+        } else if (arg == "--loot") {
+            options.loot = true;
         } else if (arg == "--gate") {
             options.gate = true;
         } else if (arg == "--chop") {

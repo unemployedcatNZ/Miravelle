@@ -87,6 +87,39 @@ void CreditKill(Character& c, const std::string& creature, Events* own)
     }
 }
 
+bool CreatureWorld::CanLoot(std::uint32_t who, const Creature& c)
+{
+    return c.state == Creature::State::Dead && c.looter == who && !c.loot.empty();
+}
+
+int CreatureWorld::TakeLoot(std::uint32_t who, glm::vec2 at, Character& ch, std::uint32_t creature, int index, Events& events)
+{
+    Creature* c = FindMutable(creature);
+    if (!c || !CanLoot(who, *c)) {
+        events.push_back({.type = EventType::Message, .text = "There's nothing there to loot.", .warning = true});
+        return 0;
+    }
+    if (glm::distance(at, c->position) > kLootReach + 0.5f) { // a little slack for lag
+        events.push_back({.type = EventType::Message, .text = "You're too far away to loot that.", .warning = true});
+        return 0;
+    }
+    int taken = 0;
+    for (int i = static_cast<int>(c->loot.size()) - 1; i >= 0; --i) {
+        if (index >= 0 && i != index) continue;
+        LootItem& item = c->loot[static_cast<std::size_t>(i)];
+        const ItemDef* def = FindItem(item.item);
+        const std::string name = def ? def->name : item.item;
+        const std::string text = def && def->currency ? std::format("You take {} coin{}.", item.count, item.count == 1 ? "" : "s")
+                                 : item.count > 1     ? std::format("You take {} {}.", item.count, name)
+                                                      : "You take the " + name + ".";
+        const int got = GiveItem(ch, item.item, item.count, text, events); // a full bag says so, and it stays on the corpse
+        taken += got;
+        item.count -= got;
+        if (item.count <= 0) c->loot.erase(c->loot.begin() + i);
+    }
+    return taken;
+}
+
 bool Eat(Character& c, Fighter& f, int bagSlot, Events& events)
 {
     if (bagSlot < 0 || bagSlot >= Inventory::kSlots) return false;
@@ -247,16 +280,14 @@ void CreatureWorld::Kill(Creature& c, const CreatureDef& def, Combatant& killer,
     Events& own = *killer.own;
     own.push_back({.type = EventType::Message, .text = "You killed the " + def.name + "."});
     GainExperience(ch, def.xp, "Killed a " + def.name, own);
+    // What it was carrying stays on the corpse, for the killer to loot (until it comes back).
+    c.loot.clear();
+    c.looter = killer.id;
     std::uniform_int_distribution<int> percent(1, 100);
     for (const LootDrop& drop : def.loot) {
         if (percent(random) <= drop.chance) {
-            const ItemDef* item = FindItem(drop.item);
             const int count = drop.countMax > drop.count ? std::uniform_int_distribution<int>(drop.count, drop.countMax)(random) : drop.count;
-            const std::string name = item ? item->name : drop.item;
-            const std::string text = item && item->currency ? std::format("You find {} coin{}.", count, count == 1 ? "" : "s")
-                                     : count > 1                ? std::format("You get {} {}.", count, name)
-                                                                : "You get " + name + ".";
-            GiveItem(ch, drop.item, count, text, own);
+            c.loot.push_back({drop.item, count});
         }
     }
     CreditKill(ch, def.id, &own);
@@ -349,6 +380,8 @@ void CreatureWorld::Update(float dt, std::vector<Combatant>& players, std::mt199
                 // A new one turns up somewhere in its patch.
                 c.state = Creature::State::Wander;
                 c.health = def->health;
+                c.loot.clear(); // anything not looted goes with the old corpse
+                c.looter = 0;
                 c.position = c.goal = RandomSpot(spawn, random);
                 c.wait = 1.0f;
                 c.deadFor = 0.0f;

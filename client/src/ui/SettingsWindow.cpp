@@ -48,6 +48,7 @@ SettingsWindow::SettingsWindow(const std::string& assetsDirectory)
         toggle("Interface", "Minimap turns with the camera", &GameSettings::rotateMinimap),
         toggle("Interface", "Names above characters", &GameSettings::showNames),
         toggle("Interface", "Quest tracker", &GameSettings::showQuestTracker),
+        toggle("Gameplay", "Auto loot (take everything from a corpse)", &GameSettings::autoLoot),
     };
 }
 
@@ -172,8 +173,8 @@ void SettingsWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm
     }
 
     // Size the window to its contents.
-    const float rowHeight = 38.0f * s;
-    const float sectionHeight = 34.0f * s;
+    const float rowHeight = 34.0f * s;
+    const float sectionHeight = 30.0f * s;
     int sections = 0;
     for (std::size_t i = 0; i < m_items.size(); ++i) {
         if (i == 0 || m_items[i].section != m_items[i - 1].section) {

@@ -297,6 +297,7 @@ void MiravelleClient::UpdateNetwork(float deltaSeconds)
     if (events.creatures && m_net.Joined()) {
         ApplyCreatures(*events.creatures);
     }
+    for (net::LootContents& loot : events.loot) ShowLoot(loot.creature, std::move(loot.items));
     if (events.ground) {
         m_ground.items = std::move(*events.ground);
     }

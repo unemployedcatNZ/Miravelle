@@ -215,6 +215,11 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
         }
         break;
     }
+    case net::MessageType::LootContents: {
+        net::LootContents loot;
+        if (net::Decode(data, loot)) events.loot.push_back(std::move(loot));
+        break;
+    }
     case net::MessageType::GroundState: {
         net::GroundState ground;
         if (net::Decode(data, ground)) events.ground = std::move(ground.items);
@@ -374,6 +379,16 @@ void NetSession::Eat(int bagSlot)
     if (Joined() && bagSlot >= 0 && bagSlot < Inventory::kSlots) {
         m_client.Send(net::Channel::Reliable, net::Encode(net::EatItem{static_cast<std::uint8_t>(bagSlot)}));
     }
+}
+
+void NetSession::OpenLoot(std::uint32_t creature)
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::OpenLoot{creature}));
+}
+
+void NetSession::TakeLoot(std::uint32_t creature, int index)
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::TakeLoot{creature, static_cast<std::int16_t>(index)}));
 }
 
 void NetSession::PickUp(std::uint32_t id)

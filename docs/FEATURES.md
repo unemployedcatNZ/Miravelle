@@ -122,6 +122,8 @@ Auto-attack combat, decided by the server. Hovering over a creature shows a swor
 its frame (portrait, name, level, health) appears beside yours at the top of the screen. Right click attacks: you walk
 into reach and swing every 2.4 s, with damage numbers floating up. Creatures are data files (see docs/QUESTS.md).
 Dying sends you back to the start with full health; health comes back slowly out of combat. Abilities wait for classes.
+What a creature carried stays on its corpse until it comes back: only its killer can loot it. Clicking the corpse walks
+over and opens a loot window (click an item to take it, or Take all); with Auto loot on in Settings, everything is taken at once.
 Creature spawns can need a finished quest: the goblin war band south-west of the castle (they only fight back once
 attacked) is only seen and fought by characters who have finished Dressed for Battle.
 
