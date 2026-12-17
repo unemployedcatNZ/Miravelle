@@ -227,6 +227,8 @@ void MiravelleClient::UpdateCreatures(float dt)
         // A quick lunge every so often while biting.
         const float lunge = std::pow(std::max(0.0f, std::sin(m_time * 2.6f + static_cast<float>(id))), 6.0f);
         v.attack += (((v.flags & net::kCreatureAttacking) ? lunge : 0.0f) - v.attack) * std::min(1.0f, dt * 12.0f);
+        const bool inFight = !(v.flags & net::kCreatureDead) && ((v.flags & net::kCreatureFighting) || id == m_attackTarget || id == m_attacking);
+        v.plate += ((inFight ? 1.0f : 0.0f) - v.plate) * std::min(1.0f, dt * (inFight ? 10.0f : 3.0f));
         if (IsGoblin(v)) {
             auto& model = m_goblinModels[id];
             if (!model) {
@@ -406,7 +408,55 @@ void MiravelleClient::ShowCreatureHit(const game::Event& e)
     const auto it = m_creatureViews.find(e.entity);
     const glm::vec3 at = it != m_creatureViews.end() ? CreatureFeet(it->second)
                                                      : glm::vec3(e.position.x, m_scene->collision->GroundHeight(e.position.x, e.position.y, 50.0f, 0.0f), e.position.y);
-    AddFloater(at + glm::vec3(0.0f, (it != m_creatureViews.end() ? CreatureHeight(it->second) : PigModel::kHeight) + 0.2f, 0.0f), std::to_string(e.amount), kHitColor);
+    AddFloater(at + glm::vec3(0.0f, (it != m_creatureViews.end() ? CreatureHeight(it->second) : PigModel::kHeight) + 0.9f, 0.0f), std::to_string(e.amount), kHitColor);
+}
+
+void MiravelleClient::DrawCreaturePlates(int screenWidth, int screenHeight)
+{
+    using namespace ui;
+    if (!m_plateFont) return;
+    bool any = false;
+    for (const auto& [id, v] : m_creatureViews) any = any || v.plate > 0.01f;
+    if (!any) return;
+    m_canvas->Begin(screenWidth, screenHeight);
+    for (const auto& [id, v] : m_creatureViews) {
+        if (v.plate <= 0.01f) continue;
+        const game::CreatureDef* def = game::GetContent().FindCreature(v.kind);
+        if (!def) continue;
+        const glm::vec3 head = CreatureFeet(v) + glm::vec3(0.0f, CreatureHeight(v) + 0.45f, 0.0f);
+        const float distance = glm::distance(m_player.position, head);
+        if (distance > 40.0f) continue;
+        const glm::vec4 clip = m_lastViewProj * glm::vec4(head, 1.0f);
+        if (clip.w <= 0.1f) continue;
+        const glm::vec2 ndc = glm::vec2(clip) / clip.w;
+        const glm::vec2 p((ndc.x * 0.5f + 0.5f) * static_cast<float>(screenWidth), (0.5f - ndc.y * 0.5f) * static_cast<float>(screenHeight));
+        const float a = v.plate * (1.0f - glm::smoothstep(32.0f, 40.0f, distance));
+
+        // [ 3 ][■■■■■■■■■■      14 / 18 ]
+        const float barW = 116.0f, barH = 17.0f, pill = barH + 5.0f, gap = 4.0f;
+        const float left = p.x - (pill + gap + barW) * 0.5f;
+        const glm::vec2 pillMin(left, p.y - pill * 0.5f), pillMax(left + pill, p.y + pill * 0.5f);
+        const glm::vec2 barMin(pillMax.x + gap, p.y - barH * 0.5f), barMax(barMin.x + barW, p.y + barH * 0.5f);
+        m_canvas->Shadow(pillMin, barMax + glm::vec2(0.0f, (pill - barH) * 0.5f), {0.0f, 0.0f, 0.0f, 0.4f * a}, 4.0f, 6.0f);
+
+        // The level, in a badge: red if it's well above yours, gold if about even, grey if far below.
+        const int gapLevels = def->level - m_character.experience.Level();
+        const glm::vec4 levelColor = gapLevels >= 3 ? glm::vec4(0.95f, 0.38f, 0.3f, 1.0f) : gapLevels <= -3 ? glm::vec4(0.65f, 0.65f, 0.62f, 1.0f) : kAccent;
+        m_canvas->Rect(pillMin, pillMax, WithAlpha(kPanel, 0.92f * a), 4.0f, 1.0f, WithAlpha(levelColor, 0.8f * a));
+        const std::string level = std::to_string(def->level);
+        const float lw = m_plateFont->Measure(level);
+        m_canvas->Text(*m_plateFont, {(pillMin.x + pillMax.x - lw) * 0.5f, p.y - m_plateFont->LineHeight() * 0.5f}, level, WithAlpha(levelColor, a));
+
+        // The bar: what's left in red over a dark track, with the numbers on it.
+        const float fill = std::clamp(static_cast<float>(v.health) / static_cast<float>(std::max(1, def->health)), 0.0f, 1.0f);
+        m_canvas->Rect(barMin, barMax, {0.06f, 0.05f, 0.05f, 0.85f * a}, 3.0f, 1.0f, {0.0f, 0.0f, 0.0f, 0.9f * a});
+        if (fill > 0.0f) m_canvas->Rect(barMin + glm::vec2(1.0f), {barMin.x + 1.0f + (barW - 2.0f) * fill, barMax.y - 1.0f}, {0.78f, 0.2f, 0.16f, a}, 2.5f);
+        const std::string hp = std::format("{} / {}", std::max(0, v.health), def->health);
+        const float hw = m_plateFont->Measure(hp);
+        m_canvas->TextHalo(*m_plateFont, {(barMin.x + barMax.x - hw) * 0.5f, p.y - m_plateFont->LineHeight() * 0.5f}, hp, {1.0f, 0.97f, 0.92f, a},
+            {0.0f, 0.0f, 0.0f, 0.7f * a}, 1.2f);
+    }
+    m_canvas->End();
 }
 
 void MiravelleClient::DrawFloaters(int screenWidth, int screenHeight)

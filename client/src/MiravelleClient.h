@@ -284,6 +284,7 @@ private:
         int health = 0;
         std::uint8_t flags = 0;
         float size = 1.0f, stride = 0.0f, phase = 0.0f, tail = 0.0f, rooting = 0.0f, attack = 0.0f, dead = 0.0f;
+        float plate = 0.0f; // the health bar over its head: 0 hidden, 1 shown (eases while in a fight)
     };
     std::map<std::uint32_t, CreatureView> m_creatureViews;
     std::unique_ptr<PigModel> m_pigModel;
@@ -306,6 +307,7 @@ private:
     };
     std::vector<Floater> m_floaters; // damage numbers
     std::unique_ptr<Font> m_floaterFont;
+    std::unique_ptr<Font> m_plateFont;
     SDL_Cursor* m_swordCursor = nullptr;
     SDL_Cursor* m_talkCursor = nullptr;
     int m_cursorKind = 0; // 0 the usual arrow, 1 the sword, 2 the speech bubble
@@ -331,6 +333,8 @@ private:
     void AddFloater(glm::vec3 at, std::string text, glm::vec4 color);
     void ShowCreatureHit(const game::Event& e);
     void DrawFloaters(int screenWidth, int screenHeight);
+    // Over the heads of creatures in a fight: their level, and a bar of the health they have left.
+    void DrawCreaturePlates(int screenWidth, int screenHeight);
     void RenderFramePortraits();
     // Draws the face of each character on the character list (once per look) for the account screen.
     void RenderCharacterFaces();

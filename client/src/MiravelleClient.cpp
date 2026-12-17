@@ -125,6 +125,7 @@ void MiravelleClient::OnStart()
     m_bannerFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontSemiBold, 14.5f);
     m_bannerTitleFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontDisplay, 36.0f);
     m_floaterFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontSemiBold, 26.0f);
+    m_plateFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontSemiBold, 13.5f);
     m_journal = std::make_unique<QuestJournal>(AssetsDirectory());
     m_reportWindow = std::make_unique<ReportWindow>(AssetsDirectory());
     m_staffWindow = std::make_unique<StaffReportsWindow>(AssetsDirectory());
@@ -1769,6 +1770,7 @@ void MiravelleClient::OnRender()
         DrawNpcLabels(view.width, view.height);
         DrawConnectionStatus(view.width, view.height);
         DrawQuestHud(view.width, view.height);
+        DrawCreaturePlates(view.width, view.height);
         DrawFloaters(view.width, view.height);
         DrawUnitFrames(view.width, view.height);
         DrawExperienceBar(view.width, view.height);
