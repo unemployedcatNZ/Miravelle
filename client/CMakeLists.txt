@@ -21,6 +21,7 @@ add_executable(miravelle_client
     src/audio/SoundEffects.cpp
     src/world/HeroesGuild.cpp
     src/world/Mainland.cpp
+    src/world/CityBuildings.cpp
     src/ui/SkillsWindow.cpp
     src/ui/CharacterWindow.cpp
     src/ui/Icons.cpp

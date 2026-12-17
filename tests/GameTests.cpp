@@ -13,6 +13,8 @@
 #include "miravelle/shared/net/Transport.h"
 
 #include <chrono>
+#include <fstream>
+#include <iterator>
 #include <functional>
 #include <thread>
 
@@ -820,4 +822,22 @@ MV_TEST("Depositing and withdrawing at a teller goes through the server")
     MV_CHECK(Pump(server, {&client}, [&] { const auto c = client.Character(); return c && c->bank.Count("logs") == 40 && !c->bag.Has("logs"); }));
     client.net.Send(net::Channel::Reliable, net::Encode(net::BankWithdraw{0, 5}));
     MV_CHECK(Pump(server, {&client}, [&] { const auto c = client.Character(); return c && c->bank.Count("logs") == 35 && c->bag.Count("logs") == 5; }));
+}
+
+MV_TEST("Nobody on the mainland stands inside a wall or building")
+{
+    std::ifstream in(MV_WORLD_FILE, std::ios::binary);
+    MV_CHECK(in.good());
+    const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    CollisionWorld world(tutorial::TerrainHeight, tutorial::kWorldMin, tutorial::kWorldMax);
+    MV_CHECK(world.LoadShapes(bytes));
+    for (const game::NpcDef& npc : game::TutorialNpcs()) {
+        if (!mainland::Contains(npc.position.x, npc.position.y)) continue;
+        const float terrain = tutorial::TerrainHeight(npc.position.x, npc.position.y);
+        const glm::vec2 pushed = world.ResolveCircle(npc.position, 0.25f, terrain, 1.8f, 0.3f);
+        const float moved = glm::length(pushed - npc.position);
+        // A standing NPC has its own 0.4 m blocker, which pushes the probe exactly 0.65 m; a light brush (< 0.25 m) is fine.
+        const bool ownBlocker = std::abs(moved - 0.65f) < 0.01f;
+        if (moved > 0.25f && !ownBlocker) ::mv::test::ReportFailure(__FILE__, __LINE__, npc.id + " is standing inside something (pushed " + std::to_string(moved) + " m)");
+    }
 }

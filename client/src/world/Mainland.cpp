@@ -1,5 +1,7 @@
 #include "TutorialCastle.h"
 
+#include "CityBuildings.h"
+
 #include "miravelle/shared/world/MainlandTerrain.h"
 #include "miravelle/shared/world/TutorialTerrain.h"
 
@@ -173,7 +175,7 @@ void Tavern(PropBuilder& b, glm::vec2 c, float g)
 }
 
 // The Bank of Brightwater: a great hall of pale stone you can walk into, its front (facing -X, across the square)
-// a portico of columns under a pediment, steps up to tall doors. Inside: a marble floor, the tellers' long counter,
+// a pediment on the wall over tall doors, level with the street (no columns, so it's easy to walk in and out). Inside: a marble floor, the tellers' long counter,
 // the vault door in the back wall, chandeliers and benches. Centred on `c`; kBankHalf is its half size (x, z).
 const glm::vec2 kBankHalf{12.0f, 9.0f};
 const glm::vec2 kBankAt{40.0f, 4.0f}; // from the middle of Brightwater's square
@@ -188,7 +190,7 @@ void Bank(PropBuilder& b, glm::vec2 c, float g)
     const glm::vec4 dark = Lit(glm::vec3(0.16f, 0.1f, 0.06f));
     const glm::vec4 gold = Lit(kGold);
     const float X = kBankHalf.x, Z = kBankHalf.y;
-    constexpr float kWall = 9.0f, T = 0.8f, kDoor = 1.8f, kDoorHeight = 4.6f;
+    constexpr float kWall = 9.0f, T = 0.8f, kDoor = 2.4f, kDoorHeight = 4.8f;
 
     // The walls, solid, with the doorway in the front; a base course round the foot.
     b.SolidBox(P(X - T * 0.5f, kWall * 0.5f - 0.5f, 0.0f), {T, kWall + 1.0f, Z * 2.0f}, stone);
@@ -222,28 +224,17 @@ void Bank(PropBuilder& b, glm::vec2 c, float g)
         }
     }
 
-    // The portico: steps up across the front, six columns, the entablature and the pediment, a gilded coin in it.
-    for (int s = 0; s < 3; ++s) {
-        b.SolidBox(P(-X - 4.0f + s * 0.8f, 0.12f + s * 0.22f, 0.0f), {2.2f - s * 0.2f, 0.25f + s * 0.44f, Z * 2.0f - 2.0f}, trim);
-    }
-    const float px = -X - 3.2f;
-    for (int i = 0; i < 6; ++i) {
-        const float z = -Z + 2.0f + i * (Z * 2.0f - 4.0f) / 5.0f;
-        b.Mesh().AddCylinder(Transform(P(px, 0.6f + 3.7f, z), {0.9f, 7.4f, 0.9f}), 12, trim);
-        b.Collision().AddCylinder({c.x + px, c.y + z}, 0.45f, g, g + 8.0f);
-        b.Mesh().AddBox(P(px, 8.15f, z), {1.2f, 0.3f, 1.2f}, trim);
-        b.Mesh().AddBox(P(px, 0.75f, z), {1.15f, 0.3f, 1.15f}, trim);
-    }
-    b.Mesh().AddBox(P(-X - 1.6f, 8.8f, 0.0f), {4.2f, 1.0f, Z * 2.0f}, stone); // entablature over the porch
-    b.Mesh().AddBox(P(-X - 3.4f, 8.4f, 0.0f), {0.6f, 0.25f, Z * 2.0f}, gold);
+    // The front: the pediment on the wall above the doors, a gilded coin in it. No steps: the floor is at street level.
+    b.Mesh().AddBox(P(-X - 0.3f, 8.8f, 0.0f), {0.8f, 1.0f, Z * 2.0f + 0.6f}, stone); // a band across the top of the front
+    b.Mesh().AddBox(P(-X - 0.72f, 8.4f, 0.0f), {0.1f, 0.25f, Z * 2.0f}, gold);
     {
-        const float x = -X - 3.65f, y0 = 9.3f, top = 12.6f;
+        const float x = -X - 0.6f, y0 = 9.3f, top = 12.6f;
         const glm::vec3 l = P(x, y0, -Z), r = P(x, y0, Z), t = P(x, top, 0.0f);
         b.Mesh().AddTriangle(l, t, r, trim);
         b.Mesh().AddTriangle(l, r, t, trim);
         for (const float side : {-1.0f, 1.0f}) {
             const float run = Z + 0.3f, rise = top - y0, len = std::sqrt(run * run + rise * rise);
-            b.Mesh().AddBox(Transform(P(-X - 1.6f, y0 + rise * 0.5f + 0.15f, side * run * 0.5f), {4.6f, 0.35f, len}, 0.0f, side * std::atan2(rise, run), 0.0f), Lit(kRoof * 0.8f));
+            b.Mesh().AddBox(Transform(P(-X - 0.4f, y0 + rise * 0.5f + 0.15f, side * run * 0.5f), {1.2f, 0.35f, len}, 0.0f, side * std::atan2(rise, run), 0.0f), Lit(kRoof * 0.8f));
         }
         b.Mesh().AddCylinder(Transform(P(x - 0.05f, y0 + 1.2f, 0.0f), {1.5f, 0.12f, 1.5f}, 0.0f, 0.0f, kPi * 0.5f), 16, gold);
     }
@@ -256,7 +247,7 @@ void Bank(PropBuilder& b, glm::vec2 c, float g)
         b.Mesh().AddBox(P(-X - 0.06f, 5.4f, side * (Z - 2.6f)), {0.05f, 4.4f, 1.6f}, Lit(kRoyalBlue));
         b.Mesh().AddBox(Transform(P(-X - 0.1f, 6.2f, side * (Z - 2.6f)), {0.05f, 0.6f, 0.6f}, 0.0f, kPi * 0.25f, 0.0f), gold);
     }
-    b.Mesh().AddBox(P(-X - 0.1f, kDoorHeight + 0.6f, 0.0f), {0.2f, 0.7f, 4.6f}, gold); // over the door
+    b.Mesh().AddBox(P(-X - 0.1f, kDoorHeight + 0.6f, 0.0f), {0.2f, 0.7f, kDoor * 2.0f + 1.0f}, gold); // over the door
 
     // Inside: a marble floor in squares, the counter across the hall, the vault behind.
     for (float x = -X + T + 0.6f; x < X - T; x += 1.2f) {
@@ -587,9 +578,18 @@ void BuildCity(PropBuilder& b)
     }
     b.Statue(at(kArrival + glm::vec2(-15.0f, 12.0f)), facing(kArrival + glm::vec2(-15.0f, 12.0f), kArrival), 3.2f);
 
-    // Places kept clear: the forge and the pie stall, the gates' mouths.
+    // Places kept clear: the forge and the pie stall, the gates' mouths, the plazas, the park, the cathedral, the
+    // barracks' quarter by the south gate.
     std::vector<std::pair<glm::vec2, float>> taken = {{{1290.0f, 50.0f}, 6.0f}, {{1156.0f, 191.0f}, 5.0f}};
     for (const glm::vec2 g : kGates) taken.push_back({g, 16.0f});
+    for (const glm::vec2 p : kPlazas) taken.push_back({p, kPlazaRadius + 1.0f});
+    taken.push_back({kPark, kParkRadius + 2.0f});
+    const float cathedralYaw = std::atan2(-std::cos(kCathedralAngle), -std::sin(kCathedralAngle)); // its length along the ring
+    const glm::vec2 along(-std::sin(kCathedralAngle), std::cos(kCathedralAngle)), outward(std::cos(kCathedralAngle), std::sin(kCathedralAngle));
+    for (const float t : {-26.0f, -13.0f, 0.0f, 13.0f, 26.0f}) taken.push_back({kCathedral + along * t + outward * 2.0f, 14.0f});
+    const glm::vec2 stables{1126.0f, -128.0f}, yard{1175.0f, -126.0f};
+    taken.push_back({stables, 11.0f});
+    taken.push_back({yard, 10.0f});
     auto free = [&](glm::vec2 p, float radius) {
         const float r = glm::distance(p, kCity);
         if (r < kHillRadius + 4.0f || r > kWallRadius - 12.0f) return false;
@@ -600,16 +600,97 @@ void BuildCity(PropBuilder& b)
         }
         return true;
     };
+    // Each quarter builds its own way: the nobles' mansions in the north, the craftsmen's workshops and terraces in the
+    // west, shops under awnings in the market quarter to the south, and plain houses and terraces everywhere else.
+    enum class Quarter { Noble, Crafts, Market, Common };
+    auto quarter = [&](glm::vec2 p) {
+        const float a = glm::degrees(std::atan2(p.y - kCity.y, p.x - kCity.x));
+        if (a > 55.0f && a < 125.0f) return Quarter::Noble;
+        if (a > -35.0f && a < 35.0f) return Quarter::Crafts;
+        if (a > -125.0f && a < -55.0f) return Quarter::Market;
+        return Quarter::Common;
+    };
     auto house = [&](glm::vec2 p, glm::vec2 street) {
+        const float yaw = facing(p, street);
+        const Quarter q = quarter(p);
+        if (q == Quarter::Noble && b.Chance(0.55f)) {
+            const glm::vec2 back = p + glm::normalize(p - street) * 3.0f; // set back behind its garden
+            if (free(back, 8.5f)) {
+                taken.push_back({back, 8.5f});
+                city::Mansion(b, at(back), yaw, b.R(4.4f, 6.0f), b.R(3.4f, 4.4f));
+                return;
+            }
+        }
+        if (q == Quarter::Crafts && b.Chance(0.45f) && free(p, 7.5f)) {
+            taken.push_back({p, 7.5f});
+            city::Workshop(b, at(p), yaw);
+            return;
+        }
+        if ((q == Quarter::Market && b.Chance(0.7f)) || (q != Quarter::Noble && b.Chance(0.3f))) {
+            if (free(p, 7.0f)) {
+                taken.push_back({p, 7.0f});
+                city::RowHouses(b, at(p), yaw, 3, 3.2f, q == Quarter::Market);
+                return;
+            }
+        }
         if (!free(p, 5.6f)) return;
         taken.push_back({p, 5.6f});
-        const float yaw = facing(p, street);
-        if (b.Chance(0.65f)) {
+        if (q == Quarter::Noble || b.Chance(0.65f)) {
             TownHouse(b, at(p), yaw, b.R(3.2f, 4.4f), b.R(2.8f, 3.4f));
         } else {
             b.House(at(p), yaw, b.R(5.5f, 7.0f), b.R(4.8f, 5.6f), PropBuilder::HouseState::Intact);
         }
     };
+
+    // The great buildings first.
+    city::Cathedral(b, at(kCathedral), cathedralYaw);
+    city::Stables(b, at(stables), facing(stables, {1150.0f, stables.y}));
+    city::TrainingYard(b, at(yard), facing(yard, {1150.0f, yard.y}), 7.0f);
+    // The plazas: a fountain in each, lamps and benches about it; market stalls in the southern one.
+    for (const glm::vec2 plaza : kPlazas) {
+        city::Fountain(b, at(plaza), 3.2f);
+        for (int i = 0; i < 4; ++i) {
+            const float a = kPi * 0.25f + kPi * 0.5f * static_cast<float>(i);
+            const glm::vec2 p = plaza + glm::vec2(std::cos(a), std::sin(a)) * 9.0f;
+            b.Lantern(at(p), 3.0f, true);
+            const glm::vec2 bench = plaza + glm::vec2(std::cos(a + 0.35f), std::sin(a + 0.35f)) * 6.2f;
+            city::Bench(b, at(bench), facing(bench, plaza));
+        }
+    }
+    for (const float deg : {20.0f, 160.0f, 200.0f, 340.0f}) {
+        const float a = glm::radians(deg);
+        const glm::vec2 p = kPlazas[0] + glm::vec2(std::cos(a), std::sin(a)) * 8.5f;
+        b.MarketStall(at(p), facing(p, kPlazas[0]), false);
+    }
+    // The King's Garden: the pond, a bandstand, benches round the walk, trees about the edge, beds of flowers.
+    city::Pond(b, kPond, kPondRadius, kPondLevel);
+    city::Bandstand(b, at(kPark + glm::vec2(7.5f, -7.5f)));
+    for (int i = 0; i < 6; ++i) {
+        const float a = 2.0f * kPi * static_cast<float>(i) / 6.0f + 0.3f;
+        const glm::vec2 p = kPond + glm::vec2(std::cos(a), std::sin(a)) * (kPondRadius + 3.6f);
+        if (glm::distance(p, kPark + glm::vec2(7.5f, -7.5f)) < 5.0f) continue;
+        city::Bench(b, at(p), facing(p, kPond));
+    }
+    for (int i = 0; i < 16; ++i) {
+        const float a = 2.0f * kPi * static_cast<float>(i) / 16.0f + b.R(-0.1f, 0.1f);
+        const glm::vec2 p = kPark + glm::vec2(std::cos(a), std::sin(a)) * (kParkRadius - b.R(1.0f, 2.5f));
+        if (StreetDistance(p.x, p.y) < 5.0f) continue;
+        if (i % 3 == 0) b.Bush(at(p), b.R(0.8f, 1.3f));
+        else b.BroadleafTree(at(p), b.R(6.0f, 9.0f));
+    }
+    for (int i = 0; i < 70; ++i) {
+        const float a = b.R(0.0f, 2.0f * kPi), d = b.R(kPondRadius + 5.0f, kParkRadius - 3.0f);
+        const glm::vec2 p = kPark + glm::vec2(std::cos(a), std::sin(a)) * d;
+        if (glm::distance(p, kPond) < kPondRadius + 3.5f || glm::distance(p, kPark + glm::vec2(7.5f, -7.5f)) < 4.5f) continue;
+        static const glm::vec3 kPetals[] = {{0.6f, 0.08f, 0.12f}, {0.65f, 0.5f, 0.08f}, {0.5f, 0.2f, 0.55f}, {0.7f, 0.65f, 0.6f}};
+        b.Mesh().AddSphere(Transform(at(p) + glm::vec3(0.0f, 0.2f, 0.0f), glm::vec3(0.35f, 0.3f, 0.35f)), 3, 5, Lit(kPetals[i % 4]));
+    }
+    b.Statue(at(kPark + glm::vec2(-9.0f, -8.0f)), facing(kPark + glm::vec2(-9.0f, -8.0f), kPond), 2.6f);
+    for (const float deg : {45.0f, 225.0f}) {
+        const glm::vec2 p = kPond + glm::vec2(std::cos(glm::radians(deg)), std::sin(glm::radians(deg))) * (kPondRadius + 2.2f);
+        b.Lantern(at(p), 2.8f, true);
+    }
+
     // Along both sides of the avenues.
     for (const auto& avenue : kAvenues) {
         const glm::vec2 dir = glm::normalize(avenue[1] - avenue[0]), side(-dir.y, dir.x);
@@ -626,7 +707,7 @@ void BuildCity(PropBuilder& b)
         for (float a = 0.0f; a < 2.0f * kPi; a += 12.0f / r) house(ringPoint(r, a), ringPoint(row.x, a));
     }
     // And the back lanes between, facing whichever street is nearer.
-    for (int i = 0; i < 700; ++i) {
+    for (int i = 0; i < 2600; ++i) {
         const float a = b.R(0.0f, 2.0f * kPi), r = b.R(kHillRadius + 8.0f, kWallRadius - 13.0f);
         const float street = std::abs(r - kInnerRing) < std::abs(r - kOuterRing) ? kInnerRing : kOuterRing;
         house(ringPoint(r, a), ringPoint(street, a));
@@ -643,15 +724,18 @@ void BuildCity(PropBuilder& b)
         b.MarketStall(at({1159.5f, 193.0f}), facing({1159.5f, 193.0f}, {1150.0f, 193.0f}), false);
     }
 
-    // Wells at the crossings of the avenues and the outer ring, gardens of trees, and lamps all along the streets.
+    // Lamps all along the streets.
     for (const auto& avenue : kAvenues) {
         const glm::vec2 dir = glm::normalize(avenue[1] - avenue[0]), side(-dir.y, dir.x);
-        const glm::vec2 cross = kCity + glm::normalize(avenue[0] - kCity) * kOuterRing;
-        if (glm::distance(cross, kVillage) < kVillageRadius + 6.0f) continue;
-        b.Well(at(cross + side * 5.5f + dir * 5.5f));
         float along = 8.0f;
         const float len = glm::distance(avenue[0], avenue[1]);
-        for (int s = 1; along < len - 20.0f; along += 18.0f, s = -s) b.Lantern(at(avenue[0] + dir * along + side * (3.9f * static_cast<float>(s))), 2.8f, true);
+        for (int s = 1; along < len - 20.0f; along += 18.0f, s = -s) {
+            const glm::vec2 p = avenue[0] + dir * along + side * (3.9f * static_cast<float>(s));
+            if (glm::distance(p, kCity) > kWallRadius) continue;
+            bool nearPlaza = false;
+            for (const glm::vec2 plaza : kPlazas) nearPlaza = nearPlaza || glm::distance(p, plaza) < kPlazaRadius + 1.0f;
+            if (!nearPlaza) b.Lantern(at(p), 2.8f, true);
+        }
     }
     for (const float r : {kInnerRing + 3.9f, kOuterRing + 3.9f}) {
         for (float a = 0.1f; a < 2.0f * kPi; a += 26.0f / r) {
@@ -660,7 +744,8 @@ void BuildCity(PropBuilder& b)
             b.Lantern(at(p), 2.8f, true);
         }
     }
-    for (int i = 0; i < 260; ++i) {
+    // In the gaps: trees and bushes, now and then a well, a cart, barrels, a cat's-cradle of washing lines.
+    for (int i = 0; i < 320; ++i) {
         const float a = b.R(0.0f, 2.0f * kPi), r = b.R(kHillRadius + 6.0f, kWallRadius - 6.0f);
         const glm::vec2 p = ringPoint(r, a);
         if (!free(p, 3.0f) && !(r > kWallRadius - 12.0f && StreetDistance(p.x, p.y) > 6.0f && glm::distance(p, kVillage) > kVillageRadius + 6.0f)) continue;
@@ -668,13 +753,106 @@ void BuildCity(PropBuilder& b)
         for (const auto& [q, rq] : taken) clear = clear && glm::distance(p, q) > rq + 2.5f;
         if (!clear || StreetDistance(p.x, p.y) < 6.0f) continue;
         taken.push_back({p, 2.5f});
-        if (b.Chance(0.55f)) {
+        const Quarter q = quarter(p);
+        if (b.Chance(q == Quarter::Noble ? 0.75f : 0.45f)) {
             b.BroadleafTree(at(p), b.R(5.0f, 8.0f));
+        } else if (b.Chance(0.12f)) {
+            b.Well(at(p));
+        } else if (b.Chance(0.12f) && q != Quarter::Noble) {
+            b.Cart(at(p), b.R(0.0f, 2.0f * kPi), 0.0f, false);
+        } else if (b.Chance(0.2f) && q != Quarter::Noble) {
+            const glm::vec3 g = at(p);
+            const float yaw = b.R(0.0f, kPi);
+            const glm::vec3 d(std::cos(yaw) * 2.2f, 0.0f, std::sin(yaw) * 2.2f);
+            b.Beam(g - d, g - d + glm::vec3(0.0f, 2.2f, 0.0f), 0.08f, Lit(glm::vec3(0.25f, 0.16f, 0.08f)));
+            b.Beam(g + d, g + d + glm::vec3(0.0f, 2.2f, 0.0f), 0.08f, Lit(glm::vec3(0.25f, 0.16f, 0.08f)));
+            for (int k = 0; k < 4; ++k) {
+                static const glm::vec3 kCloth[] = {{0.6f, 0.58f, 0.5f}, {0.35f, 0.15f, 0.12f}, {0.15f, 0.22f, 0.4f}, {0.5f, 0.45f, 0.25f}};
+                const glm::vec3 c = g + d * (-0.7f + 0.47f * static_cast<float>(k)) + glm::vec3(0.0f, 1.65f, 0.0f);
+                b.Mesh().AddBox(Transform(c, {0.6f, 0.7f, 0.03f}, std::atan2(d.x, d.z) + kPi * 0.5f), Lit(kCloth[(k + i) % 4]));
+            }
         } else if (b.Chance(0.5f)) {
             b.Bush(at(p), b.R(0.7f, 1.3f));
         } else {
             b.Barrel(at(p), b.Chance(0.2f));
         }
+    }
+}
+
+// Outside the walls: the Silverrun with its bridge and watermill, the farms and windmills in the patchwork of fields
+// north and south of the city, orchards, and the boulders of the crags.
+const glm::vec2 kWindmills[] = {{1104.0f, 262.0f}, {1196.0f, -186.0f}};
+const glm::vec2 kMill{1366.0f, 76.0f};
+
+void BuildCountryside(PropBuilder& b)
+{
+    using namespace mainland;
+    auto at = [&](glm::vec2 p) { return glm::vec3(p.x, Ground(p.x, p.y), p.y); };
+
+    // The river, the bridge carrying the West Avenue over it, and the mill on its city bank.
+    city::River(b, kRiver, static_cast<int>(std::size(kRiver)), kRiverHalfWidth, kRiverLevel);
+    {
+        float crossing = kRiver[3].x;
+        for (std::size_t i = 0; i + 1 < std::size(kRiver); ++i) {
+            const glm::vec2 a = kRiver[i], c = kRiver[i + 1];
+            if ((a.y - 40.0f) * (c.y - 40.0f) <= 0.0f) crossing = a.x + (c.x - a.x) * (40.0f - a.y) / (c.y - a.y);
+        }
+        const glm::vec2 from(crossing - kRiverHalfWidth - 4.5f, 40.0f), to(crossing + kRiverHalfWidth + 4.5f, 40.0f);
+        city::StoneBridge(b, at(from), at(to), 6.0f, kRiverLevel);
+    }
+    city::Watermill(b, at(kMill), 0.0f, kRiverLevel);
+
+    // The windmills, each with a cart and sacks at its door.
+    for (const glm::vec2 m : kWindmills) {
+        const float yaw = std::atan2(kCity.x - m.x, kCity.y - m.y);
+        city::Windmill(b, at(m), yaw);
+        b.Cart(at(m + glm::vec2(std::sin(yaw), std::cos(yaw)) * 6.0f + glm::vec2(std::cos(yaw), -std::sin(yaw)) * 3.0f), yaw + 1.2f, 0.0f, false);
+        for (int i = 0; i < 4; ++i) b.Mesh().AddSphere(Transform(at(m + glm::vec2(std::sin(yaw), std::cos(yaw)) * 4.4f + glm::vec2(b.R(-1.5f, 1.5f), b.R(-0.6f, 0.6f))) + glm::vec3(0, 0.35f, 0),
+            {0.6f, 0.7f, 0.5f}), 3, 6, Lit(glm::vec3(0.55f, 0.5f, 0.4f)));
+    }
+
+    // The fields: haystacks and scarecrows in the crops, orchards in rows on the fallow ones, a farmstead here and there.
+    std::vector<glm::vec2> farms;
+    for (int i = 0; i < 9000; ++i) {
+        const float a = b.R(0.0f, 2.0f * kPi), d = std::sqrt(b.R(0.0f, 1.0f)) * kLandRadius;
+        const glm::vec2 p = kCenter + glm::vec2(std::cos(a), std::sin(a)) * d;
+        glm::vec2 local;
+        const int field = FieldAt(p.x, p.y, &local);
+        if (field == 0 || glm::distance(p, kWindmills[0]) < 9.0f || glm::distance(p, kWindmills[1]) < 9.0f) continue;
+        if (local.x < 2.5f || local.y < 2.5f || local.x > 32.0f || local.y > 20.0f) continue;
+        if (field == 1 && b.Chance(0.012f)) b.Haystack(at(p));
+        else if (field == 2 && b.Chance(0.004f)) b.Scarecrow(at(p));
+        else if (field == 3 && b.Chance(0.0015f)) {
+            bool near = false;
+            for (const glm::vec2 f : farms) near = near || glm::distance(f, p) < 60.0f;
+            if (near) continue;
+            farms.push_back(p);
+            const float yaw = b.R(0.0f, 2.0f * kPi);
+            b.House(at(p), yaw, b.R(5.5f, 7.0f), b.R(4.8f, 5.6f), PropBuilder::HouseState::Intact);
+            b.Woodpile(at(p + glm::vec2(std::cos(yaw), -std::sin(yaw)) * 6.5f), yaw);
+            b.Haystack(at(p + glm::vec2(std::sin(yaw), std::cos(yaw)) * -7.0f));
+        }
+    }
+    // Orchards, laid out properly: every fallow field near the walls is planted in rows.
+    for (float x = kCenter.x - kLandRadius; x < kCenter.x + kLandRadius; x += 6.5f) {
+        for (float z = kCenter.y - kLandRadius; z < kCenter.y + kLandRadius; z += 6.5f) {
+            glm::vec2 local;
+            const glm::vec2 p(x + b.R(-0.4f, 0.4f), z + b.R(-0.4f, 0.4f));
+            if (FieldAt(p.x, p.y, &local) != 4 || local.x < 3.0f || local.y < 3.0f || local.x > 31.0f || local.y > 19.0f) continue;
+            if (glm::distance(p, kCity) > kWallRadius + 60.0f) continue;
+            bool byFarm = false;
+            for (const glm::vec2 f : farms) byFarm = byFarm || glm::distance(f, p) < 9.0f;
+            if (!byFarm) b.BroadleafTree(at(p), b.R(3.5f, 5.2f));
+        }
+    }
+
+    // The crags: boulders and broken rock among the pines.
+    for (int i = 0; i < 260; ++i) {
+        const float a = b.R(0.0f, 2.0f * kPi), d = std::sqrt(b.R(0.0f, 1.0f)) * kCragsRadius;
+        const glm::vec2 p = kCrags + glm::vec2(std::cos(a), std::sin(a)) * d;
+        if (CoastDistance(p.x, p.y) < 6.0f || StreetDistance(p.x, p.y) < 4.0f) continue;
+        const float size = b.R(0.8f, 1.0f) * (d < kCragsRadius * 0.6f ? b.R(1.5f, 4.5f) : b.R(0.6f, 2.0f));
+        b.Rock(at(p) + glm::vec3(0.0f, size * 0.2f, 0.0f), size, 0.0f, size > 1.5f);
     }
 }
 
@@ -820,6 +998,101 @@ void PropBuilder::RoyalCastle(glm::vec2 c, float g)
         m_mb.AddBox(P(side * 3.4f, 2.6f, front - 2.2f), {0.4f, 0.5f, 0.4f}, Glow(glm::vec3(2.6f, 1.5f, 0.5f)));
         WarmLight(P(side * 3.4f, 2.8f, front - 2.4f), 0.8f, 9.0f);
     }
+
+    // The keep's other faces: tall windows on the sides and back, buttresses between, battlements round the roof.
+    for (const float side : {-1.0f, 1.0f}) {
+        for (float z = keep.y - half.y + 2.5f; z < keep.y + half.y - 1.5f; z += 3.2f) {
+            for (int row = 0; row < 2; ++row) m_mb.AddBox(P(side * (half.x + 0.05f), 5.0f + row * 5.0f, z), {0.12f, 2.6f, 1.0f}, Glow(kWindow * (row == 0 ? 0.7f : 0.55f)));
+            m_mb.AddBox(P(side * (half.x + 0.5f), 5.0f, z + 1.6f), {1.0f, 10.0f, 0.9f}, stone());
+        }
+    }
+    for (float x = -7.0f; x <= 7.0f; x += 3.5f) {
+        for (int row = 0; row < 2; ++row) m_mb.AddBox(P(x, 5.0f + row * 5.0f, keep.y + half.y + 0.05f), {1.0f, 2.6f, 0.12f}, Glow(kWindow * 0.55f));
+    }
+    for (float x = -half.x + 0.5f; x <= half.x - 0.4f; x += 1.6f) {
+        for (const float z : {keep.y - half.y - 0.15f, keep.y + half.y + 0.15f}) m_mb.AddBox(P(x, kKeepHeight + 0.65f, z), {0.8f, 0.8f, 0.4f}, stone());
+    }
+    for (float z = keep.y - half.y + 0.5f; z <= keep.y + half.y - 0.4f; z += 1.6f) {
+        for (const float x : {-half.x - 0.15f, half.x + 0.15f}) m_mb.AddBox(P(x, kKeepHeight + 0.65f, z), {0.4f, 0.8f, 0.8f}, stone());
+    }
+
+    // Square towers halfway along the side and back walls, with their own little roofs.
+    for (const glm::vec2 mid : {glm::vec2(-H, 0.0f), glm::vec2(H, 0.0f), glm::vec2(0.0f, H)}) {
+        SolidBox(P(mid.x, 6.5f, mid.y), {5.0f, 13.0f, 5.0f}, stone());
+        m_mb.AddBox(P(mid.x, 13.3f, mid.y), {5.6f, 0.6f, 5.6f}, stone());
+        m_mb.AddCone(Transform(P(mid.x, 15.6f, mid.y), {6.4f, 4.0f, 6.4f}, kPi * 0.25f), 4, Lit(kRoof));
+        m_mb.AddBox(P(mid.x + (mid.x > 0.0f ? 2.55f : mid.x < 0.0f ? -2.55f : 0.0f), 9.0f, mid.y + (mid.y > 0.0f ? 2.55f : 0.0f)), {mid.x == 0.0f ? 0.8f : 0.1f, 1.4f, mid.x == 0.0f ? 0.1f : 0.8f},
+            Glow(kWindow * 0.6f));
+    }
+    // Banners hung down the inside of the curtain walls.
+    for (float x = -H + 6.0f; x < H - 4.0f; x += 8.0f) {
+        if (std::abs(x) < 6.0f) continue;
+        m_mb.AddBox(P(x, kWallHeight - 2.8f, H - kThick * 0.5f - 0.06f), {1.4f, 4.0f, 0.05f}, Lit(kRoyalBlue));
+        m_mb.AddBox(Transform(P(x, kWallHeight - 2.4f, H - kThick * 0.5f - 0.1f), {0.5f, 0.5f, 0.05f}, 0.0f, 0.0f, kPi * 0.25f), Lit(kGold));
+    }
+
+    // In the courtyard: the royal stables along the west wall, the guards' barracks along the east, dummies to train on
+    // by the gate, a well and flower beds in the garden behind the keep.
+    city::Stables(*this, P(-18.3f, 0.0f, -9.5f), kPi * 0.5f);
+    city::Barracks(*this, P(18.0f, 0.0f, 4.0f), -kPi * 0.5f, 7.5f);
+    for (int i = 0; i < 3; ++i) {
+        const glm::vec3 d = P(-7.5f - static_cast<float>(i) * 2.2f, 0.0f, -19.5f);
+        const glm::vec4 wood = Lit(glm::vec3(0.30f, 0.20f, 0.11f)), straw = Lit(glm::vec3(0.55f, 0.45f, 0.20f));
+        Beam(d, d + glm::vec3(0.0f, 2.1f, 0.0f), 0.12f, wood);
+        m_mb.AddBox(d + glm::vec3(0.0f, 1.5f, 0.0f), {0.55f, 0.9f, 0.4f}, straw);
+        m_mb.AddSphere(Transform(d + glm::vec3(0.0f, 2.2f, 0.0f), glm::vec3(0.4f)), 3, 6, straw);
+        m_mb.AddBox(d + glm::vec3(0.0f, 1.75f, 0.0f), {1.4f, 0.12f, 0.12f}, wood);
+    }
+    Well(P(-5.0f, 0.0f, 18.5f));
+    for (const float x : {4.0f, 9.0f}) {
+        m_mb.AddBox(P(x, 0.2f, 18.0f), {3.6f, 0.4f, 1.6f}, Lit(glm::vec3(0.25f, 0.16f, 0.09f)));
+        for (int i = 0; i < 8; ++i) {
+            m_mb.AddSphere(Transform(P(x + R(-1.5f, 1.5f), 0.55f, 18.0f + R(-0.6f, 0.6f)), glm::vec3(0.35f)), 3, 5,
+                Lit(Chance(0.5f) ? glm::vec3(0.6f, 0.08f, 0.12f) : glm::vec3(0.65f, 0.5f, 0.08f)));
+        }
+    }
+
+    // The outer wall round the hilltop, lower than the curtain, its towers every so often and a gate where the path
+    // comes up; the path's last stretch runs through it to the castle gate.
+    {
+        constexpr float kR = 38.5f, kOuterHeight = 6.0f, kOuterThick = 1.8f;
+        const float gateAngle = std::atan2(-38.0f, 5.0f); // where the path comes over the top
+        constexpr float kGap = 0.16f;                       // radians either side of it
+        constexpr int kSegments = 48;
+        auto angleOff = [&](float a) { return std::abs(std::remainder(a - gateAngle, 2.0f * kPi)); };
+        for (int i = 0; i < kSegments; ++i) {
+            const float a0 = 2.0f * kPi * static_cast<float>(i) / kSegments, a1 = 2.0f * kPi * static_cast<float>(i + 1) / kSegments;
+            const float am = (a0 + a1) * 0.5f;
+            if (angleOff(am) < kGap) continue;
+            const glm::vec2 p0(std::cos(a0) * kR, std::sin(a0) * kR), p1(std::cos(a1) * kR, std::sin(a1) * kR), mid = (p0 + p1) * 0.5f;
+            const glm::vec2 out = glm::normalize(mid);
+            const float yaw = std::atan2(-(p1 - p0).y, (p1 - p0).x);
+            const float len = glm::distance(p0, p1) + 0.2f;
+            SolidBox(P(mid.x, kOuterHeight * 0.5f - 2.0f, mid.y), {len, kOuterHeight + 4.0f, kOuterThick}, stone(), yaw);
+            m_mb.AddBox(Transform(P(mid.x + out.x * 0.5f, kOuterHeight + 0.5f, mid.y + out.y * 0.5f), {1.0f, 1.0f, 0.5f}, yaw), stone());
+            if (i % 6 == 3 && angleOff(am) > kGap + 0.25f) {
+                const glm::vec3 t = P(mid.x, 0.0f, mid.y);
+                m_mb.AddCylinder(Transform(t + glm::vec3(0.0f, 3.5f, 0.0f), {5.6f, 11.0f, 5.6f}), 14, stone());
+                m_collision.AddCylinder({t.x, t.z}, 2.8f, t.y - 2.0f, t.y + 9.0f);
+                m_mb.AddCone(Transform(t + glm::vec3(0.0f, 11.2f, 0.0f), {6.4f, 4.4f, 6.4f}), 14, Lit(kRoof * R(0.9f, 1.1f)));
+                m_mb.AddBox(Transform(t + glm::vec3(out.x * 2.8f, 5.0f, out.y * 2.8f), {0.25f, 0.9f, 0.1f}, std::atan2(out.x, out.y)), Glow(kWindow * 0.6f));
+            }
+        }
+        // The gatehouse: a tower either side of the gap, an arch over it, banners.
+        for (const float s : {-1.0f, 1.0f}) {
+            const float a = gateAngle + s * (kGap + 0.06f);
+            const glm::vec3 t = P(std::cos(a) * kR, 0.0f, std::sin(a) * kR);
+            m_mb.AddCylinder(Transform(t + glm::vec3(0.0f, 4.0f, 0.0f), {5.0f, 12.0f, 5.0f}), 14, stone());
+            m_collision.AddCylinder({t.x, t.z}, 2.5f, t.y - 2.0f, t.y + 10.0f);
+            m_mb.AddCone(Transform(t + glm::vec3(0.0f, 12.0f, 0.0f), {5.8f, 4.0f, 5.8f}), 14, Lit(kRoof));
+            Beam(t + glm::vec3(0.0f, 14.0f, 0.0f), t + glm::vec3(0.0f, 16.4f, 0.0f), 0.07f, Lit(kGold));
+            m_mb.AddBox(Transform(t + glm::vec3(0.7f, 16.0f, 0.0f), {1.4f, 0.6f, 0.05f}, R(-0.4f, 0.4f)), Lit(kRoyalBlue));
+        }
+        const glm::vec3 g0 = P(std::cos(gateAngle) * kR, 0.0f, std::sin(gateAngle) * kR);
+        const glm::vec2 out(std::cos(gateAngle), std::sin(gateAngle));
+        m_mb.AddBox(Transform(g0 + glm::vec3(0.0f, 7.0f, 0.0f), {kR * 2.0f * kGap * 1.25f, 2.0f, kOuterThick + 0.4f}, std::atan2(-out.x, -out.y)), stone());
+        m_mb.AddBox(Transform(g0 + glm::vec3(out.x * 1.2f, 6.2f, out.y * 1.2f), {1.0f, 1.0f, 0.1f}, std::atan2(out.x, out.y), 0.0f, kPi * 0.25f), Lit(kGold));
+    }
 }
 
 // =============================================================================================
@@ -841,6 +1114,7 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
     CityWall(b);
     BuildCity(b);
     b.RoyalCastle(kCastleHill, kHillTop);
+    BuildCountryside(b);
 
     // Lanterns along the path up the hill, on alternate sides.
     {
@@ -865,7 +1139,9 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         if (city < kWallRadius + 10.0f + margin && city > kHillRadius - 6.0f) return false; // the city has its own
         return PathDistance(p.x, p.y) > 4.0f + margin && glm::distance(p, kArrival) > 18.0f + margin &&
                glm::distance(p, kCastleHill) > kPlateauRadius + 4.0f + margin && CoastDistance(p.x, p.y) > 8.0f &&
-               glm::distance(p, kVillage) > kVillageRadius + 16.0f + margin && VillageRoadDistance(p.x, p.y) > 4.0f + margin;
+               glm::distance(p, kVillage) > kVillageRadius + 16.0f + margin && VillageRoadDistance(p.x, p.y) > 4.0f + margin &&
+               FieldAt(p.x, p.y) == 0 && RiverDistance(p.x, p.y) > kRiverHalfWidth + 3.0f + margin && StreetDistance(p.x, p.y) > 4.0f + margin &&
+               glm::distance(p, kWindmills[0]) > 8.0f && glm::distance(p, kWindmills[1]) > 8.0f && glm::distance(p, kMill) > 10.0f;
     };
     for (int i = 0; i < 2400; ++i) {
         const float a = b.R(0.0f, 2.0f * kPi), d = std::sqrt(b.R(0.0f, 1.0f)) * kLandRadius;
@@ -873,9 +1149,10 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         const float grove = 0.5f + 0.5f * std::sin(p.x * 0.031f + 1.3f) * std::cos(p.y * 0.027f - 0.4f);
         const bool hillside = glm::distance(p, kCastleHill) < kHillRadius;
         const float chance = hillside ? 0.22f : grove * grove * 0.8f;
-        if (!b.Chance(chance) || !open(p, 1.0f)) continue;
+        const bool crags = glm::distance(p, kCrags) < kCragsRadius;
+        if (!b.Chance(crags ? 0.45f : chance) || !open(p, 1.0f)) continue;
         const glm::vec3 base(p.x, Ground(p.x, p.y), p.y);
-        if (hillside || CoastDistance(p.x, p.y) < 30.0f || b.Chance(0.25f)) {
+        if (hillside || crags || CoastDistance(p.x, p.y) < 30.0f || b.Chance(0.25f)) {
             b.PineTree(base, b.R(7.0f, 13.0f));
         } else {
             b.BroadleafTree(base, b.R(6.0f, 10.0f));
@@ -895,6 +1172,8 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         if (PathDistance(p.x, p.y) < 2.2f || CoastDistance(p.x, p.y) < 4.0f || glm::distance(p, kCastleHill) < kPlateauRadius) continue;
         if (glm::distance(p, kArrival) < 3.5f) continue;
         if (glm::distance(p, kVillage) < kVillageRadius + 4.0f || VillageRoadDistance(p.x, p.y) < 2.4f) continue;
+        if (RiverDistance(p.x, p.y) < kRiverHalfWidth + 0.5f || glm::distance(p, kPond) < kPondRadius + 0.5f || FieldAt(p.x, p.y) == 3) continue;
+        if (StreetDistance(p.x, p.y) < 3.5f) continue;
         const glm::vec3 base(p.x, Ground(p.x, p.y), p.y);
         if (b.Chance(0.4f)) {
             Flower(b, base);
@@ -918,6 +1197,11 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         {kVillage + glm::vec2(0.0f, 27.0f), MapIcon::Tavern, "The Gilded Flagon"},
         {kVillage + kBankAt, MapIcon::Bank, "The Bank of Brightwater"},
         {kVillage + glm::vec2(-60.0f, 30.0f), MapIcon::Chapel, "Brightwater Chapel"},
+        {kCathedral, MapIcon::Chapel, "Kingsreach Cathedral", true},
+        {kPark, MapIcon::Well, "The King's Garden"},
+        {kPlazas[0], MapIcon::Market, "Market Cross"},
+        {kMill, MapIcon::Village, "Silverrun Mill"},
+        {kCrags, MapIcon::Mine, "The Crags"},
     };
     return scene;
 }

@@ -91,7 +91,35 @@ float StreetDistance(float x, float z)
     const float r = glm::distance(p, kCity);
     best = std::min({best, std::abs(r - kInnerRing), std::abs(r - kOuterRing)});
     for (const auto& a : kAvenues) best = std::min(best, SegmentDistance(p, a[0], a[1]));
+    for (const glm::vec2 plaza : kPlazas) best = std::min(best, glm::distance(p, plaza) - kPlazaRadius);
     return best;
+}
+
+float RiverDistance(float x, float z)
+{
+    float best = 1e9f;
+    for (std::size_t i = 0; i + 1 < std::size(kRiver); ++i) best = std::min(best, SegmentDistance({x, z}, kRiver[i], kRiver[i + 1]));
+    return std::min(best, glm::distance(glm::vec2(x, z), kRiver[0]) - 3.0f); // the spring pool, a little wider
+}
+
+int FieldAt(float x, float z, glm::vec2* local)
+{
+    const glm::vec2 p(x, z);
+    const float r = glm::distance(p, kCity);
+    if (r < kWallRadius + 14.0f || CoastDistance(x, z) < 18.0f) return 0;
+    // North and south of the walls only, clear of the roads and the river's valley.
+    const glm::vec2 d = (p - kCity) / r;
+    if (std::abs(d.y) < 0.55f) return 0;
+    if (std::abs(x - kCity.x) < 7.0f || RiverDistance(x, z) < 22.0f) return 0;
+    // Fields of about 22 x 34 m on a grid turned a little, each a crop of its own.
+    constexpr float kTurn = 0.32f;
+    const float u = x * std::cos(kTurn) - z * std::sin(kTurn), v = x * std::sin(kTurn) + z * std::cos(kTurn);
+    const float cu = std::floor(u / 22.0f), cv = std::floor(v / 34.0f);
+    const float fu = u - cu * 22.0f, fv = v - cv * 34.0f;
+    if (fu < 1.2f || fv < 1.2f) return 0; // the hedges and tracks between
+    if (local) *local = {fv, fu};
+    const float pick = Hash(static_cast<int>(cu) + 31, static_cast<int>(cv) - 7);
+    return pick < 0.3f ? 1 : pick < 0.52f ? 2 : pick < 0.78f ? 3 : 4;
 }
 
 float Height(float x, float z)
@@ -113,6 +141,25 @@ float Height(float x, float z)
     const float village = 1.0f - Smoothstep(kVillageRadius - 2.0f, kVillageRadius + 22.0f, glm::distance(glm::vec2(x, z), kVillage));
     h = glm::mix(h, kVillageLevel + (Fbm(x * 0.05f + 7.0f, z * 0.05f, 2) - 0.5f) * 0.25f, village);
     h = glm::mix(h, h * 0.7f + kVillageLevel * 0.3f, (1.0f - Smoothstep(2.0f, 5.0f, VillageRoadDistance(x, z))) * (1.0f - village) * 0.5f);
+    // The crags past the east gate: broken, rocky hills.
+    {
+        const float crag = 1.0f - Smoothstep(kCragsRadius * 0.35f, kCragsRadius, glm::distance(glm::vec2(x, z), kCrags));
+        const float ridge = 1.0f - std::abs(2.0f * Fbm(x * 0.035f + 5.0f, z * 0.035f - 2.0f, 4) - 1.0f);
+        h += crag * (4.0f + 15.0f * ridge * ridge);
+    }
+    // The Silverrun's valley, its bed below the water, and the spring pool it rises in.
+    {
+        const float d = RiverDistance(x, z);
+        const float valley = 1.0f - Smoothstep(kRiverHalfWidth + 2.0f, kRiverHalfWidth + 26.0f, d);
+        h = glm::mix(h, kRiverLevel + 1.3f + (Fbm(x * 0.05f, z * 0.05f, 2) - 0.5f) * 0.6f, valley);
+        const float channel = 1.0f - Smoothstep(kRiverHalfWidth - 1.5f, kRiverHalfWidth + 0.6f, d);
+        h = glm::mix(h, kRiverLevel - 0.9f, channel);
+    }
+    // The King's Garden: its lawns a touch lower, and the pond.
+    {
+        const float pond = 1.0f - Smoothstep(kPondRadius - 2.0f, kPondRadius + 0.8f, glm::distance(glm::vec2(x, z), kPond));
+        h = glm::mix(h, kPondLevel - 0.8f, pond);
+    }
     // Cliffs down to the sea.
     const float coast = CoastDistance(x, z);
     h = glm::mix(h, tutorial::kSeaLevel - 10.0f, Smoothstep(-2.0f, 12.0f, -coast));
@@ -130,9 +177,46 @@ glm::vec4 Color(const glm::vec3& p, const glm::vec3& normal)
     c *= 0.85f + 0.3f * n2;
     // Clover and flowers dotting it.
     if (n2 > 0.72f) c = glm::mix(c, glm::vec3(0.30f, 0.28f, 0.12f), (n2 - 0.72f) * 2.0f);
-    // The city's streets: worn grey cobbles.
+    const glm::vec2 xz(p.x, p.z);
+    const float fromCity = glm::distance(xz, kCity);
+    // The fields outside the walls: ripe wheat, green barley, ploughed furrows, fallow grass; hedges between.
+    glm::vec2 row;
+    switch (FieldAt(p.x, p.z, &row)) {
+    case 1: c = glm::vec3(0.42f, 0.33f, 0.11f) * (0.85f + 0.2f * n2) * (0.9f + 0.1f * std::sin(row.y * 4.0f)); break;
+    case 2: c = glm::vec3(0.17f, 0.25f, 0.06f) * (0.9f + 0.15f * n2) * (0.88f + 0.12f * std::sin(row.y * 4.0f)); break;
+    case 3: c = glm::mix(glm::vec3(0.16f, 0.10f, 0.06f), glm::vec3(0.25f, 0.17f, 0.10f), 0.5f + 0.5f * std::sin(row.y * 3.2f)); break;
+    case 4: c = glm::mix(c, glm::vec3(0.20f, 0.22f, 0.08f), 0.5f); break;
+    default:
+        if (fromCity > kWallRadius + 14.0f && FieldAt(p.x + 2.0f, p.z, nullptr) + FieldAt(p.x, p.z + 2.0f, nullptr) > 0) c *= glm::vec3(0.6f, 0.8f, 0.55f); // hedgerows
+        break;
+    }
+    // Inside the walls, each quarter its own ground: lawns in the noble north, trodden dust in the craftsmen's west.
+    if (fromCity < kWallRadius && fromCity > kHillRadius) {
+        const glm::vec2 d = (xz - kCity) / fromCity;
+        if (d.y > 0.55f) c = glm::mix(c, glm::vec3(0.09f, 0.21f, 0.05f) * (0.85f + 0.3f * n2), 0.5f);
+        if (d.x > 0.8f) c = glm::mix(c, glm::vec3(0.24f, 0.19f, 0.13f) * (0.8f + 0.4f * n2), 0.35f + 0.3f * n1);
+    }
+    // The King's Garden: rich lawn, a gravel walk round the pond.
+    {
+        const float pond = glm::distance(xz, kPond), park = glm::distance(xz, kPark);
+        if (park < kParkRadius) c = glm::mix(c, glm::vec3(0.07f, 0.2f, 0.04f) * (0.9f + 0.2f * n2), 0.7f);
+        if (std::abs(pond - kPondRadius - 2.2f) < 0.9f) c = glm::vec3(0.36f, 0.32f, 0.25f) * (0.9f + 0.2f * n2);
+    }
+    // The city's streets and plazas: worn grey cobbles.
     const float street = 1.0f - Smoothstep(2.6f, 3.6f, StreetDistance(p.x, p.z));
-    if (glm::distance(glm::vec2(p.x, p.z), kCity) < kWallRadius + 30.0f) c = glm::mix(c, glm::vec3(0.25f, 0.24f, 0.22f) * (0.8f + 0.35f * n2), street);
+    c = glm::mix(c, glm::vec3(0.25f, 0.24f, 0.22f) * (0.8f + 0.35f * n2), street);
+    // The crags: grey rock breaking through thin grass.
+    {
+        const float crag = 1.0f - glm::clamp((glm::distance(xz, kCrags) - kCragsRadius * 0.3f) / (kCragsRadius * 0.6f), 0.0f, 1.0f);
+        c = glm::mix(c, glm::vec3(0.31f, 0.30f, 0.27f) * (0.75f + 0.4f * n1), glm::clamp(crag * (0.4f + slope * 3.0f) * (0.6f + n2), 0.0f, 1.0f));
+    }
+    // River and pond beds: dark mud and stones; the banks a little darker and wetter.
+    {
+        const float river = RiverDistance(p.x, p.z);
+        const float wet = 1.0f - glm::clamp((std::min(river - kRiverHalfWidth, glm::distance(xz, kPond) - kPondRadius) - 0.5f) / 3.0f, 0.0f, 1.0f);
+        c = glm::mix(c, c * 0.6f + glm::vec3(0.02f, 0.03f, 0.0f), wet);
+        if (river < kRiverHalfWidth || glm::distance(xz, kPond) < kPondRadius) c = glm::vec3(0.12f, 0.11f, 0.08f) * (0.8f + 0.4f * n2);
+    }
     // The path: packed earth and pale gravel.
     const float path = 1.0f - Smoothstep(1.6f, 2.8f, std::min(PathDistance(p.x, p.z), VillageRoadDistance(p.x, p.z) - 0.6f));
     c = glm::mix(c, glm::vec3(0.28f, 0.22f, 0.14f) * (0.85f + 0.3f * n2), path);

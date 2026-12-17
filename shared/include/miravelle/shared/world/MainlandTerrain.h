@@ -37,7 +37,7 @@ constexpr float kInnerRing = 112.0f, kOuterRing = 152.0f;
 // The gates: south, west (+X), north and east (-X, past Brightwater).
 inline constexpr glm::vec2 kGates[] = {{1150.0f, -150.0f}, {1340.0f, 40.0f}, {1150.0f, 230.0f}, {977.7f, -40.0f}};
 // The avenues, each from the inner ring (or Brightwater's east street) out through its gate and a little beyond.
-inline constexpr glm::vec2 kAvenues[][2] = {{{1150.0f, -72.0f}, {1150.0f, -178.0f}}, {{1262.0f, 40.0f}, {1368.0f, 40.0f}},
+inline constexpr glm::vec2 kAvenues[][2] = {{{1150.0f, -72.0f}, {1150.0f, -178.0f}}, {{1262.0f, 40.0f}, {1404.0f, 40.0f}},
                                             {{1150.0f, 152.0f}, {1150.0f, 258.0f}}, {{992.0f, -40.0f}, {950.0f, -40.0f}}};
 // Distance (m) to the middle of the nearest city street (avenues and rings), or to the edge of the great square.
 float StreetDistance(float x, float z);
@@ -52,6 +52,38 @@ inline constexpr glm::vec2 kVillageRoad[] = {{1133.0f, -70.0f}, {1112.0f, -64.0f
 inline constexpr glm::vec2 kVillageStreets[][2] = {{{0.0f, -12.0f}, {0.0f, -66.0f}}, {{-12.0f, 0.0f}, {-68.0f, 0.0f}}};
 // Distance (m) to the road to the village, its streets, or the square.
 float VillageRoadDistance(float x, float z);
+
+// Plazas where the avenues cross the outer ring (south, west and north), cobbled, each with a fountain in the middle.
+inline constexpr glm::vec2 kPlazas[] = {{1150.0f, -112.0f}, {1302.0f, 40.0f}, {1150.0f, 192.0f}};
+constexpr float kPlazaRadius = 11.0f;
+
+// The King's Garden: a park between the ring streets in the north-east of the city, with a pond.
+const glm::vec2 kPark{1022.5f, 74.0f};
+constexpr float kParkRadius = 17.0f;
+const glm::vec2 kPond{1018.0f, 78.0f};
+constexpr float kPondRadius = 7.5f;
+constexpr float kPondLevel = 4.05f; // its surface
+
+// Kingsreach Cathedral, between the ring streets in the north of the city, its length along the ring.
+const glm::vec2 kCathedral{1109.8f, 163.6f}; // kCity + 130 m at 108 degrees
+constexpr float kCathedralAngle = 1.885f;    // radians about kCity
+
+// The Silverrun: a river in the meadows west of the walls (+X), from a spring pool in the north to a fall over the
+// sea cliffs in the south. The West Avenue crosses it on a stone bridge.
+inline constexpr glm::vec2 kRiver[] = {{1372.0f, 150.0f}, {1380.0f, 110.0f}, {1374.0f, 70.0f}, {1384.0f, 40.0f}, {1378.0f, 0.0f},
+    {1388.0f, -45.0f}, {1380.0f, -95.0f}, {1372.0f, -145.0f}, {1368.0f, -200.0f}, {1362.0f, -240.0f}};
+constexpr float kRiverHalfWidth = 5.0f;
+constexpr float kRiverLevel = 3.0f; // its surface: knee deep, you can wade it
+// Distance (m) to the middle of the river.
+float RiverDistance(float x, float z);
+
+// The crags: rocky hills out past the east gate, beyond Brightwater.
+const glm::vec2 kCrags{905.0f, 55.0f};
+constexpr float kCragsRadius = 70.0f;
+
+// Farmland outside the north and south gates: a patchwork of fields. Returns the kind of field (0: not a field;
+// 1 wheat, 2 barley, 3 ploughed, 4 fallow) and, in `local`, where in it (along its rows, across them).
+int FieldAt(float x, float z, glm::vec2* local = nullptr);
 
 inline bool Contains(float x, float /*z*/) { return x > kBorderX; }
 float Height(float x, float z);
