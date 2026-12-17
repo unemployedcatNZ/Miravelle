@@ -72,6 +72,10 @@ public:
     const game::Gates& Gates() const { return m_gates; }
     const game::CreatureWorld& Creatures() const { return m_creatures; }
 
+    // Moves an item's market price (below 0 means back to its base value): kept in the database and sent to everyone.
+    // This is where whatever ends up moving prices (trading, a timer, staff) will call.
+    void SetPrice(const std::string& item, int price);
+
 private:
     struct Player {
         std::uint32_t id = 0;
@@ -112,6 +116,7 @@ private:
     // Gives this connection the character and tells the client everything about it.
     void Admit(std::uint32_t peer, Player& player, bool resumed);
     void Save(const Player& player);
+    void BroadcastPrices();
     void HandleInput(Player& player, const net::Input& input);
     void Reject(std::uint32_t peer, net::RejectReason reason, const std::string& message);
     void RemovePlayer(std::uint32_t id, const char* why);

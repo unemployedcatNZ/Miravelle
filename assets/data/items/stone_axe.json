@@ -1,0 +1,11 @@
+{
+    "id": "stone_axe",
+    "name": "Stone Axe",
+    "description": "A sharpened stone lashed to a wooden haft. Good enough for felling trees.",
+    "icon": "stone_axe",
+    "slot": "main_hand",
+    "damage": [2, 4],
+    "tool": "axe",
+    "toolTier": 1,
+    "value": 25
+}

@@ -1,0 +1,9 @@
+{
+    "id": "bread",
+    "name": "Bread",
+    "description": "A heel of dark, chewy bread. Filling, if a little stale.",
+    "icon": "bread",
+    "stackable": true,
+    "heals": 6,
+    "value": 4
+}

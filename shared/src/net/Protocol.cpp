@@ -1338,4 +1338,30 @@ bool Decode(std::span<const std::uint8_t> data, TreeStates& m)
     return Finish(r);
 }
 
+std::vector<std::uint8_t> Encode(const MarketPrices& m)
+{
+    ByteWriter w = Begin(MessageType::MarketPrices);
+    w.Put(static_cast<std::uint32_t>(m.prices.size()));
+    for (const auto& [item, price] : m.prices) {
+        w.PutString(item);
+        w.Put(price);
+    }
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, MarketPrices& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::MarketPrices, r)) return false;
+    const auto count = r.Get<std::uint32_t>();
+    if (count > 100000) return false;
+    m.prices.clear();
+    for (std::uint32_t i = 0; i < count; ++i) {
+        std::string item = r.GetString(64);
+        const auto price = r.Get<std::int32_t>();
+        m.prices[std::move(item)] = price;
+    }
+    return Finish(r);
+}
+
 } // namespace mv::net

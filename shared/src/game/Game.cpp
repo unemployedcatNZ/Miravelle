@@ -277,7 +277,7 @@ const Villager kVillagers[] = {
         {"oswin", "Oswin the Fishmonger", {-6.5f, -11.7f}, 0.5071f, 5, 1.0f, "beard apron"},
         {"tilda", "Tilda the Weaver", {6.5f, -11.7f}, -0.5071f, 5, 1.0f, "female headscarf"},
         {"hamish", "Hamish the Butcher", {11.7f, -5.2f}, -1.1526f, 6, 1.0f, "beard apron"},
-        {"elder_maud", "Elder Maud", {2.2f, 1.6f}, 2.3387f, 12, 1.0f, "female elder robe"},
+        {"elder_maud", "Elder Maud", {27.0f, -1.8f}, -1.5708f, 12, 1.0f, "female elder robe"},
         {"pip", "Pip", {-4.0f, 4.0f}, -2.3562f, 1, 0.7f, "child"},
         {"wren", "Wren", {-6.0f, 2.0f}, 0.7854f, 1, 0.7f, "female child"},
         {"captain_holt", "Captain Holt", {19.0f, -9.0f}, 2.2035f, 25, 1.0f, "guard beard"},

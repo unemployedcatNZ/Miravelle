@@ -141,6 +141,14 @@ const char* const kMigrations[] = {
         PRIMARY KEY (character_id, slot)
     );
     )sql",
+    // 10: what items are worth on the market (an item that isn't here is at its base value).
+    R"sql(
+    CREATE TABLE item_prices (
+        item       TEXT PRIMARY KEY,
+        price      INTEGER NOT NULL CHECK (price >= 0),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    )sql",
 };
 
 std::string Lower(const std::string& s)
@@ -448,6 +456,26 @@ bool UpdateReport(Database& db, std::int64_t id, game::ReportStatus status, cons
         {Str(id), Str(std::int64_t{static_cast<int>(status)}), note, staffName});
     if (!r.Ok()) MV_ERROR("Couldn't update report {}: {}", id, r.Error());
     return r.Ok() && r.Rows() == 1;
+}
+
+std::optional<std::map<std::string, std::int32_t>> LoadPrices(Database& db)
+{
+    const Database::Result r = db.Exec("SELECT item, price FROM item_prices");
+    if (!r.Ok()) return std::nullopt;
+    std::map<std::string, std::int32_t> prices;
+    for (int i = 0; i < r.Rows(); ++i) prices[r.Text(i, 0)] = static_cast<std::int32_t>(r.Int(i, 1));
+    return prices;
+}
+
+bool SavePrice(Database& db, const std::string& item, std::int32_t price)
+{
+    return db.Exec("INSERT INTO item_prices (item, price) VALUES ($1, $2) ON CONFLICT (item) DO UPDATE SET price = $2, updated_at = now()",
+        {item, Str(std::int64_t{price})}).Ok();
+}
+
+bool ClearPrice(Database& db, const std::string& item)
+{
+    return db.Exec("DELETE FROM item_prices WHERE item = $1", {item}).Ok();
 }
 
 bool SetRole(Database& db, const std::string& characterName, game::Role role)

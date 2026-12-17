@@ -1,0 +1,9 @@
+{
+    "id": "coins",
+    "name": "Coins",
+    "description": "Small copper coins, stamped with a crown worn almost smooth.",
+    "icon": "coins",
+    "stackable": true,
+    "currency": true,
+    "value": 1
+}

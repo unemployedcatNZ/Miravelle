@@ -1,3 +1,4 @@
+#include "miravelle/shared/game/Market.h"
 #include "BagWindow.h"
 
 #include "Icons.h"
@@ -220,7 +221,9 @@ void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec
         else if (hovered->Edible()) use = "Click to eat (+" + std::to_string(hovered->heals) + " health)";
         else if (hovered->Raw()) { use = "Raw: it needs cooking before you can eat it"; useColor = kTextFaint; }
         const std::string title = hovered->stackable && hoveredCount > 1 ? hovered->name + " (" + std::to_string(hoveredCount) + ")" : hovered->name;
-        const float h = m_headingFont->LineHeight() + 6.0f + static_cast<float>(lines.size() + (use.empty() ? 1 : 2)) * m_smallFont->LineHeight() + 6.0f;
+        const std::string worth = game::WorthText(hovered->id, hoveredCount);
+        const float h = m_headingFont->LineHeight() + 6.0f +
+            static_cast<float>(lines.size() + (use.empty() ? 1 : 2) + (worth.empty() ? 0 : 1)) * m_smallFont->LineHeight() + 6.0f;
         const glm::vec2 tmax(m_min.x - 10.0f, std::min(hoveredAt.y + h + 20.0f, static_cast<float>(screenHeight) - 10.0f));
         const glm::vec2 tmin = tmax - glm::vec2(width + 24.0f, h + 20.0f);
         canvas.Shadow(tmin, tmax, kShadow, 10.0f, 12.0f);
@@ -233,6 +236,10 @@ void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec
             y += m_smallFont->LineHeight();
         }
         y += 6.0f;
+        if (!worth.empty()) {
+            canvas.Text(*m_smallFont, {tmin.x + 12.0f, y}, worth, kCoin);
+            y += m_smallFont->LineHeight();
+        }
         if (!use.empty()) {
             canvas.Text(*m_smallFont, {tmin.x + 12.0f, y}, use, useColor);
             y += m_smallFont->LineHeight();

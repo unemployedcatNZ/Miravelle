@@ -2,6 +2,7 @@
 
 #include "miravelle/shared/game/Content.h"
 #include "miravelle/shared/game/Game.h"
+#include "miravelle/shared/game/Market.h"
 #include "miravelle/shared/net/Protocol.h"
 
 #include <algorithm>
@@ -173,4 +174,56 @@ MV_TEST("Quests remember the order they were finished in, for the Quest Log")
     MV_CHECK(net::Decode(net::Encode(net::Progress{c}), got) && got.character.quests.Find("report_for_duty")->completedOrder == 2);
     game::RefreshQuests(c.quests);
     MV_CHECK(c.quests.Find("help_carla")->completedOrder == 1);
+}
+
+MV_TEST("Items come from their data files, each with a value")
+{
+    MV_CHECK(AllItems().size() >= 21);
+    for (const ItemDef& item : AllItems()) MV_CHECK(item.value > 0);
+    const ItemDef* axe = FindItem("stone_axe");
+    MV_CHECK(axe && axe->tool == ToolKind::Axe && axe->toolTier == 1 && axe->slot == EquipSlot::MainHand && axe->damageMax == 4);
+    const ItemDef* coins = FindItem("coins");
+    MV_CHECK(coins && coins->currency && coins->stackable);
+    MV_CHECK(FindItem("cooked_trout") && FindItem("cooked_trout")->heals == 8);
+}
+
+MV_TEST("An item file with a mistake is reported")
+{
+    std::vector<std::string> errors;
+    ItemDef item;
+    MV_CHECK(!game::ParseItem(R"({"id": "x", "name": "X", "description": "d", "icon": "nope", "slot": "tail", "value": 3, "colour": 1})",
+        "items/x.json", item, errors));
+    MV_CHECK(Mentions(errors, "icon") && Mentions(errors, "slot") && Mentions(errors, "colour"));
+    errors.clear();
+    MV_CHECK(!game::ParseItem(R"({"id": "x", "name": "X", "description": "d", "icon": "logs"})", "items/x.json", item, errors));
+    MV_CHECK(Mentions(errors, "value"));
+}
+
+MV_TEST("The market starts every item at its value, and a price can move and come back")
+{
+    game::Market market;
+    MV_CHECK(market.Price("stone_sword") == FindItem("stone_sword")->value);
+    market.SetPrice("stone_sword", 55);
+    MV_CHECK(market.Price("stone_sword") == 55);
+    market.SetPrice("logs", -4);
+    MV_CHECK(market.Price("logs") == 0);
+    market.ClearPrice("stone_sword");
+    MV_CHECK(market.Price("stone_sword") == FindItem("stone_sword")->value);
+    MV_CHECK(market.Price("no_such_thing") == 0);
+
+    game::CurrentMarket().SetPrices({});
+    MV_CHECK(game::WorthText("logs", 1) == "Worth 4 coins");
+    MV_CHECK(game::WorthText("logs", 300) == "Worth 4 coins each (1,200 in all)");
+    MV_CHECK(game::WorthText("coins", 10).empty());
+}
+
+MV_TEST("Market prices go across the network")
+{
+    net::MarketPrices out;
+    out.prices = {{"logs", 7}, {"stone_sword", 52}};
+    const auto bytes = net::Encode(out);
+    net::MarketPrices in;
+    MV_CHECK(net::Decode(bytes, in));
+    MV_CHECK(in.prices == out.prices);
+    MV_CHECK(net::PeekType(bytes) && *net::PeekType(bytes) == net::MessageType::MarketPrices);
 }

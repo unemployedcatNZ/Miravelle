@@ -1,0 +1,9 @@
+{
+    "id": "carrot",
+    "name": "Carrot",
+    "description": "A knobbly carrot with the soil still on it. Crunchy.",
+    "icon": "carrot",
+    "stackable": true,
+    "heals": 2,
+    "value": 1
+}

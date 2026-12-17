@@ -1,0 +1,39 @@
+{
+    "id": "many_kinds_of_hero",
+    "title": "Many Kinds of Hero",
+    "location": "Brightwater",
+    "giver": "elder_maud",
+    "turnIn": "king_vedrick",
+
+    "requires": { "quests": ["a_word_with_the_tellers"] },
+
+    "description": "Outside the Bank of Brightwater, Elder Maud stopped me. She grew up on Velthymyr, and long ago she was one of the Heroes' Guild there, fighting beside Joshua. She told me there are many ways to be a hero, and sent me to ask King Vedrick about finding the Heroes' Guild.",
+    "completedText": "I told King Vedrick what Elder Maud said. He knew her name, and he knew the guild's. Whatever is left of the Heroes' Guild, he means to help me find it.",
+
+    "objectives": [
+        { "type": "turn_in", "text": "Go up to the castle and ask King Vedrick about the Heroes' Guild.", "area": { "x": 1150, "z": 33, "radius": 6 } }
+    ],
+
+    "rewards": { "xp": 150 },
+
+    "dialogue": {
+        "offer": [
+            "You. Yes, you, with the sea still in your hair. Stand still a moment and let an old woman look at you.",
+            "I thought so. You came across from Velthymyr. I'd know that look anywhere. I grew up on that island, long before I ever saw Brightwater.",
+            "Everyone here calls me Elder Maud and thinks I've never lifted anything heavier than a teapot. Once, I was one of the Heroes' Guild.",
+            "I fought beside Joshua. Many battles, and more nights in the cold than I care to count. He was a king then, and the best of us.",
+            "And now you're walking the road we walked. Don't look so surprised. Joshua doesn't send just anyone across the sea.",
+            "Listen to me. There are many ways to be a hero. Some swing a sword. Some keep a gate, or a ledger, or a promise. The guild had room for all of them.",
+            "The guild's long scattered, but not forgotten. Go up to the castle and ask the king about finding the Heroes' Guild. Tell him Maud sent you."
+        ],
+        "active": [
+            "The king, child. Up the hill. Ask him about the Heroes' Guild, and tell him Maud sent you."
+        ],
+        "turnIn": [
+            "Maud? Old Maud, from Brightwater? So she's finally told someone.",
+            "She's right, of course. She usually is. The Heroes' Guild was the finest thing these lands ever had, and it was let go to ruin.",
+            "Finding what's left of it is no small thing. Leave it with me. When the time is right, I'll tell you where to begin.",
+            "Until then, remember what she said. There's more than one way to be a hero."
+        ]
+    }
+}

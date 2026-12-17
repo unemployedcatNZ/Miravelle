@@ -1,5 +1,6 @@
 #include "net/NetSession.h"
 
+#include "miravelle/shared/game/Market.h"
 #include "miravelle/shared/Log.h"
 #include "miravelle/shared/Version.h"
 
@@ -223,6 +224,11 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
     case net::MessageType::GroundState: {
         net::GroundState ground;
         if (net::Decode(data, ground)) events.ground = std::move(ground.items);
+        break;
+    }
+    case net::MessageType::MarketPrices: {
+        net::MarketPrices prices;
+        if (net::Decode(data, prices)) game::CurrentMarket().SetPrices(std::move(prices.prices)); // shown in tooltips from now on
         break;
     }
     case net::MessageType::GateStates: {

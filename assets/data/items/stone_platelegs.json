@@ -1,0 +1,9 @@
+{
+    "id": "stone_platelegs",
+    "name": "Stone Platelegs",
+    "description": "Stone plates strapped over the thighs and shins.",
+    "icon": "stone_legs",
+    "slot": "legs",
+    "armour": 1,
+    "value": 45
+}

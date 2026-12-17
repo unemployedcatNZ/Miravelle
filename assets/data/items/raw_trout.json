@@ -1,0 +1,8 @@
+{
+    "id": "raw_trout",
+    "name": "Raw Trout",
+    "description": "A speckled trout, fresh from the lake. It wants cooking before anyone eats it.",
+    "icon": "raw_trout",
+    "stackable": true,
+    "value": 5
+}

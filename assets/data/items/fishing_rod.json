@@ -1,0 +1,9 @@
+{
+    "id": "fishing_rod",
+    "name": "Fishing Rod",
+    "description": "A supple willow rod with a horn reel and a good length of line. Tobin's spare.",
+    "icon": "fishing_rod",
+    "tool": "fishing_rod",
+    "toolTier": 1,
+    "value": 20
+}

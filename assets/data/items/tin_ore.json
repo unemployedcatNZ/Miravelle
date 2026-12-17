@@ -1,0 +1,8 @@
+{
+    "id": "tin_ore",
+    "name": "Tin Ore",
+    "description": "A dull grey lump, heavier than it looks. Tin, by the shine of it.",
+    "icon": "tin_ore",
+    "stackable": true,
+    "value": 6
+}

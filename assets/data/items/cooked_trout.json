@@ -1,0 +1,9 @@
+{
+    "id": "cooked_trout",
+    "name": "Cooked Trout",
+    "description": "A trout cooked over Rona's fire, the skin crisp and the flesh flaking. Good, honest food for a long fight.",
+    "icon": "cooked_trout",
+    "stackable": true,
+    "heals": 8,
+    "value": 9
+}

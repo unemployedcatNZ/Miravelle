@@ -1,0 +1,8 @@
+{
+    "id": "raw_potato",
+    "name": "Raw Potato",
+    "description": "A lumpy potato. Hard as a stone until it's been cooked.",
+    "icon": "raw_potato",
+    "stackable": true,
+    "value": 1
+}

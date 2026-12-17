@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <vector>
 #include <utility>
 
 namespace mv {
@@ -36,6 +37,7 @@ struct ItemDef {
     bool currency = false;            // coins: kept in the coin pouch, never in the bag
     ToolKind tool = ToolKind::Count;  // a tool: goes on the toolbelt (Count: not a tool)
     int toolTier = 0;                 // better tools have higher tiers, and replace worse ones on the belt
+    int value = 0;                    // what one is worth, in coins, before the market moves it (see game::Market)
     bool Tool() const { return tool != ToolKind::Count; }
     bool Equippable() const { return slot != EquipSlot::Count; }
     bool Edible() const { return heals > 0; }
@@ -43,8 +45,14 @@ struct ItemDef {
     bool Raw() const { return id.starts_with("raw_"); }
 };
 
-// Every item in the game, by id. Returns nullptr for an unknown id.
+// Every item in the game, by id. Returns nullptr for an unknown id. Items come from assets/data/items/<id>.json,
+// loaded with the rest of the content (game::LoadContent); there are none until then.
 const ItemDef* FindItem(const std::string& id);
+// Puts a list of items in use (LoadContent does this). Earlier lists are kept, so pointers to them stay good.
+void SetItems(std::vector<ItemDef> items);
+const std::vector<ItemDef>& AllItems();
+// "stone_axe" -> ItemIcon::StoneAxe; false if there's no such icon.
+bool ParseItemIcon(const std::string& name, ItemIcon& icon);
 
 // The player's bag: a fixed number of slots, each holding one item (or a stack of one kind).
 class Inventory {

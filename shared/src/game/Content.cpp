@@ -338,6 +338,68 @@ bool ParseCreature(const std::string& text, const std::string& file, CreatureDef
     return r.Ok();
 }
 
+bool ParseItem(const std::string& text, const std::string& file, ItemDef& item, std::vector<std::string>& errors)
+{
+    Reader r(file, errors);
+    r.Begin();
+    json o;
+    if (!Parse(text, r, o)) return false;
+    if (!r.Object(o, "", {"id", "name", "description", "icon", "stackable", "slot", "damage", "armour", "heals", "currency", "tool",
+            "toolTier", "value"})) {
+        return false;
+    }
+    item = {};
+    item.id = r.String(o, "", "id", true);
+    item.name = r.String(o, "", "name", true);
+    item.description = r.String(o, "", "description", true);
+    const std::string icon = r.String(o, "", "icon", true);
+    if (!icon.empty() && !ParseItemIcon(icon, item.icon)) r.Error("icon", "\"" + icon + "\" isn't an icon the game can draw");
+    const auto flag = [&](const char* key) {
+        if (!o.contains(key)) return false;
+        if (!o[key].is_boolean()) {
+            r.Error(key, "should be true or false");
+            return false;
+        }
+        return o[key].get<bool>();
+    };
+    item.stackable = flag("stackable");
+    item.currency = flag("currency");
+    if (o.contains("slot")) {
+        static const std::pair<const char*, EquipSlot> kSlots[] = {{"head", EquipSlot::Head}, {"chest", EquipSlot::Chest},
+            {"hands", EquipSlot::Hands}, {"legs", EquipSlot::Legs}, {"feet", EquipSlot::Feet}, {"main_hand", EquipSlot::MainHand},
+            {"off_hand", EquipSlot::OffHand}};
+        const std::string slot = r.String(o, "", "slot", true);
+        const auto it = std::find_if(std::begin(kSlots), std::end(kSlots), [&](const auto& s) { return slot == s.first; });
+        if (it != std::end(kSlots)) item.slot = it->second;
+        else if (!slot.empty()) r.Error("slot", "\"" + slot + "\" isn't a slot (use head, chest, hands, legs, feet, main_hand or off_hand)");
+    }
+    if (o.contains("damage")) {
+        if (!o["damage"].is_array() || o["damage"].size() != 2 || !o["damage"][0].is_number_integer() || !o["damage"][1].is_number_integer()) {
+            r.Error("damage", "should be two whole numbers, the least and most it hits for, like [2, 4]");
+        } else {
+            item.damageMin = o["damage"][0].get<int>();
+            item.damageMax = o["damage"][1].get<int>();
+            if (item.damageMin < 0 || item.damageMax < item.damageMin) r.Error("damage", "the second number should be at least the first, and neither below 0");
+        }
+    }
+    item.armour = static_cast<int>(r.Number(o, "", "armour", 0, 0, 10000));
+    item.heals = static_cast<int>(r.Number(o, "", "heals", 0, 0, 100000));
+    if (o.contains("tool")) {
+        const std::string tool = r.String(o, "", "tool", true);
+        if (tool == "axe") item.tool = ToolKind::Axe;
+        else if (tool == "pickaxe") item.tool = ToolKind::Pickaxe;
+        else if (tool == "fishing_rod") item.tool = ToolKind::FishingRod;
+        else if (!tool.empty()) r.Error("tool", "\"" + tool + "\" isn't a kind of tool (use axe, pickaxe or fishing_rod)");
+        item.toolTier = static_cast<int>(r.Number(o, "", "toolTier", 1, 1, 100));
+    } else if (o.contains("toolTier")) {
+        r.Error("toolTier", "only means something with \"tool\"");
+    }
+    if (!o.contains("value")) r.Error("value", "is missing (what one is worth in coins, before the market moves it)");
+    item.value = static_cast<int>(r.Number(o, "", "value", 0, 0, 2'000'000'000));
+    if (item.currency && item.Equippable()) r.Error("currency", "coins can't also be worn");
+    return r.Ok();
+}
+
 const NpcDialogue* Content::FindNpc(const std::string& id) const
 {
     for (const NpcDialogue& n : npcs) {
@@ -508,7 +570,19 @@ void CheckContent(const Content& content, std::vector<std::string>& errors)
 {
     const SkillBook skills;
     const auto npcKnown = [](const std::string& id) { return id.empty() || FindNpc(id) != nullptr; };
-    const auto itemKnown = [](const std::string& id) { return id.empty() || FindItem(id) != nullptr; };
+    // Items: the ones being loaded with this content, or those already in use (tests set content without items).
+    const auto findItem = [&](const std::string& id) -> const ItemDef* {
+        if (content.items.empty()) return FindItem(id);
+        for (const ItemDef& item : content.items) {
+            if (item.id == id) return &item;
+        }
+        return nullptr;
+    };
+    const auto itemKnown = [&](const std::string& id) { return id.empty() || findItem(id) != nullptr; };
+    std::set<std::string> itemIds;
+    for (const ItemDef& item : content.items) {
+        if (!itemIds.insert(item.id).second) errors.push_back("items/" + item.id + ".json: id: another item already uses \"" + item.id + "\"");
+    }
 
     std::set<std::string> ids;
     for (const QuestDef& q : content.quests) {
@@ -525,7 +599,7 @@ void CheckContent(const Content& content, std::vector<std::string>& errors)
         }
         for (std::size_t i = 0; i < q.objectives.size(); ++i) {
             if (q.objectives[i].type == ObjectiveDef::Type::WearItem) {
-                const ItemDef* worn = FindItem(q.objectives[i].item);
+                const ItemDef* worn = findItem(q.objectives[i].item);
                 if (!worn || !worn->Equippable()) error(std::format("objectives[{}].item", i), "\"" + q.objectives[i].item + "\" isn't something you can wear or hold");
             }
             const std::string& creature = q.objectives[i].creature;
@@ -610,11 +684,13 @@ bool LoadContent(const std::filesystem::path& directory, std::vector<std::string
             list.push_back(std::move(item));
         }
     };
+    load("items", content.items, &ParseItem);
     load("quests", content.quests, &ParseQuest);
     load("npcs", content.npcs, &ParseNpc);
     load("creatures", content.creatures, &ParseCreature);
     if (errors.size() == before) CheckContent(content, errors);
     if (errors.size() != before) return false;
+    if (!content.items.empty()) SetItems(content.items);
     SetContent(std::move(content));
     return true;
 }
@@ -648,7 +724,7 @@ std::uint64_t ContentWatcher::Signature() const
     // A hash of every file's name, size and modification time.
     std::uint64_t h = 1469598103934665603ull;
     const auto mix = [&](std::uint64_t v) { h = (h ^ v) * 1099511628211ull; };
-    for (const char* folder : {"quests", "npcs"}) {
+    for (const char* folder : {"items", "quests", "npcs", "creatures"}) {
         for (const auto& path : JsonFiles(m_directory / folder)) {
             std::error_code ec;
             for (char ch : path.filename().string()) mix(static_cast<unsigned char>(ch));

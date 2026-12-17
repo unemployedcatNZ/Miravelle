@@ -1,0 +1,9 @@
+{
+    "id": "cheese",
+    "name": "Cheese",
+    "description": "A wedge of hard, crumbly cheese wrapped in a scrap of cloth.",
+    "icon": "cheese",
+    "stackable": true,
+    "heals": 4,
+    "value": 5
+}

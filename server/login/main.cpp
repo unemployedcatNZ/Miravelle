@@ -3,11 +3,13 @@
 #include "Store.h"
 
 #include "miravelle/shared/Log.h"
+#include "miravelle/shared/game/Content.h"
 #include "miravelle/shared/Version.h"
 
 #include <atomic>
 #include <cstdlib>
 #include <exception>
+#include <filesystem>
 #include <stdexcept>
 #include <string_view>
 
@@ -69,6 +71,19 @@ int main(int argc, char* argv[])
             else if (arg == "--world-host" && i + 1 < argc) config.worldHost = argv[++i];
             else if (arg == "--world-port" && i + 1 < argc) config.worldPort = static_cast<std::uint16_t>(std::atoi(argv[++i]));
             else MV_WARN("Unknown argument '{}'", arg);
+        }
+
+        // The items, so characters' gear reads back (the character list shows what each is wearing).
+        {
+            namespace fs = std::filesystem;
+            fs::path dir = fs::absolute(argv[0]).parent_path() / "assets/data";
+            if (!fs::is_directory(dir / "items")) dir = "assets/data";
+            if (!fs::is_directory(dir / "items")) dir = MIRAVELLE_SOURCE_DATA;
+            std::vector<std::string> errors;
+            if (!mv::game::LoadContent(dir, errors)) {
+                for (const std::string& e : errors) MV_ERROR("  {}", e);
+                throw std::runtime_error("The data files in " + dir.string() + " have problems (listed above)");
+            }
         }
 
         mv::ServerSettings settings;

@@ -1,0 +1,8 @@
+{
+    "id": "logs",
+    "name": "Logs",
+    "description": "Freshly cut logs. Someone will be glad of these.",
+    "icon": "logs",
+    "stackable": true,
+    "value": 4
+}

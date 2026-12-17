@@ -1,0 +1,8 @@
+{
+    "id": "copper_ore",
+    "name": "Copper Ore",
+    "description": "A lump of rock veined with green and orange. There's copper in it.",
+    "icon": "copper_ore",
+    "stackable": true,
+    "value": 6
+}

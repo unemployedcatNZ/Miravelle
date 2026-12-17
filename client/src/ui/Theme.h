@@ -45,6 +45,7 @@ inline const glm::vec4 kAccentSoft{0.886f, 0.714f, 0.361f, 0.16f};
 inline const glm::vec4 kDanger{0.9f, 0.42f, 0.38f, 1.0f};
 inline const glm::vec4 kSuccess{0.52f, 0.82f, 0.56f, 1.0f};
 inline const glm::vec4 kInfo{0.5f, 0.72f, 0.95f, 1.0f};
+inline const glm::vec4 kCoin{0.93f, 0.8f, 0.52f, 0.8f};     // what things are worth
 
 inline bool Inside(glm::vec2 p, glm::vec2 min, glm::vec2 max)
 {

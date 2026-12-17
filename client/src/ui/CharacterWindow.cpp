@@ -1,3 +1,4 @@
+#include "miravelle/shared/game/Market.h"
 #include "CharacterWindow.h"
 
 #include "Icons.h"
@@ -257,7 +258,8 @@ void CharacterWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, gl
             start = end + 1;
         }
         if (!line.empty()) lines.push_back(line);
-        const float h = m_headingFont->LineHeight() + 12.0f + static_cast<float>(lines.size() + 1) * m_smallFont->LineHeight();
+        const std::string worth = game::WorthText(hovered->id, 1);
+        const float h = m_headingFont->LineHeight() + 12.0f + static_cast<float>(lines.size() + (worth.empty() ? 1 : 2)) * m_smallFont->LineHeight();
         const glm::vec2 tmax(m_min.x - 10.0f, std::min(hoveredAt.y + h + 20.0f, static_cast<float>(screenHeight) - 10.0f));
         const glm::vec2 tmin = tmax - glm::vec2(width + 24.0f, h + 20.0f);
         canvas.Shadow(tmin, tmax, kShadow, 10.0f, 12.0f);
@@ -270,6 +272,10 @@ void CharacterWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, gl
             ty += m_smallFont->LineHeight();
         }
         ty += 6.0f;
+        if (!worth.empty()) {
+            canvas.Text(*m_smallFont, {tmin.x + 12.0f, ty}, worth, kCoin);
+            ty += m_smallFont->LineHeight();
+        }
         canvas.Text(*m_smallFont, {tmin.x + 12.0f, ty}, action, kAccent);
     }
     canvas.End();

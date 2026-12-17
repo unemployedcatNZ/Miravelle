@@ -1,0 +1,9 @@
+{
+    "id": "cabbage",
+    "name": "Cabbage",
+    "description": "A small, tight cabbage. Not exciting, but it'll keep you going.",
+    "icon": "cabbage",
+    "stackable": true,
+    "heals": 3,
+    "value": 2
+}

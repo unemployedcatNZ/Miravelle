@@ -1,0 +1,9 @@
+{
+    "id": "stone_helmet",
+    "name": "Stone Helmet",
+    "description": "A rough-hewn helm of smelted stone. Heavy, but it'll turn a blow.",
+    "icon": "stone_helmet",
+    "slot": "head",
+    "armour": 1,
+    "value": 30
+}

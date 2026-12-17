@@ -2,6 +2,18 @@
     "id": "elder_maud",
     "lines": [
         {
+            "when": [
+                {
+                    "quest": "many_kinds_of_hero",
+                    "is": "complete"
+                }
+            ],
+            "pages": [
+                "So you went to the king. Good. He'll come round to it; he always did take his time.",
+                "Joshua would be proud of you, I think. Don't tell him I said so."
+            ]
+        },
+        {
             "pages": [
                 "I've been the elder here since before your mother was born, I'd wager. You're new. I know every face in Brightwater.",
                 "You've come from the king's hill road. Whatever news you carry, carry it gently. Folk here have had a long peace, and they've grown soft in it."

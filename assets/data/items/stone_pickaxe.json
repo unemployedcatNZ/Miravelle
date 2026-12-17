@@ -1,0 +1,10 @@
+{
+    "id": "stone_pickaxe",
+    "name": "Stone Pickaxe",
+    "description": "A pointed stone bound to a stout haft. Good enough for breaking rock.",
+    "icon": "stone_pickaxe",
+    "slot": "main_hand",
+    "tool": "pickaxe",
+    "toolTier": 1,
+    "value": 25
+}

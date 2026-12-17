@@ -5,11 +5,13 @@
 //   assets/data/quests/<id>.json   one quest each
 //   assets/data/npcs/<id>.json     an NPC's everyday lines (what they say when no quest needs them)
 //   assets/data/creatures/<id>.json  a kind of creature you can fight: its level, health, damage, loot and so on
+//   assets/data/items/<id>.json    an item: what it's called, what it does, and what it's worth
 //
 // Files are checked strictly when they're loaded: an unknown field, NPC, item, skill or quest is reported with the
 // file and field it's in, and a set of files with any problem is not used at all. The world server refuses to start
 // on a problem; a reload that finds one keeps the content it already had. See docs/QUESTS.md for the format.
 
+#include "miravelle/shared/game/Inventory.h"
 #include "miravelle/shared/game/Quest.h"
 
 #include <algorithm>
@@ -146,6 +148,7 @@ struct Content {
     std::vector<QuestDef> quests; // in file name order
     std::vector<NpcDialogue> npcs;
     std::vector<CreatureDef> creatures;
+    std::vector<ItemDef> items; // put in use (SetItems) when the content is loaded
 
     const QuestDef* FindQuest(const std::string& id) const;
     const CreatureDef* FindCreature(const std::string& id) const;
@@ -156,10 +159,11 @@ struct Content {
 bool ParseQuest(const std::string& text, const std::string& file, QuestDef& out, std::vector<std::string>& errors);
 bool ParseNpc(const std::string& text, const std::string& file, NpcDialogue& out, std::vector<std::string>& errors);
 bool ParseCreature(const std::string& text, const std::string& file, CreatureDef& out, std::vector<std::string>& errors);
+bool ParseItem(const std::string& text, const std::string& file, ItemDef& out, std::vector<std::string>& errors);
 // Checks across files: quests and NPCs that refer to each other exist, ids are unique, and so on.
 void CheckContent(const Content& content, std::vector<std::string>& errors);
 
-// Loads every file under `directory` (quests/, npcs/ and creatures/). On success it becomes the content the game uses.
+// Loads every file under `directory` (items/, quests/, npcs/ and creatures/). On success it becomes the content the game uses.
 // On any problem nothing changes and the problems are listed in `errors`.
 bool LoadContent(const std::filesystem::path& directory, std::vector<std::string>& errors);
 // Uses this content directly (tests).

@@ -1,0 +1,9 @@
+{
+    "id": "stone_sword",
+    "name": "Stone Sword",
+    "description": "A broad blade of smelted stone with a leather grip. Made for fighting, not for felling trees.",
+    "icon": "stone_sword",
+    "slot": "main_hand",
+    "damage": [3, 6],
+    "value": 40
+}

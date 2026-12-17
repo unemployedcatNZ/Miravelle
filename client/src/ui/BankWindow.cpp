@@ -1,3 +1,4 @@
+#include "miravelle/shared/game/Market.h"
 #include "BankWindow.h"
 
 #include "Icons.h"
@@ -326,8 +327,9 @@ void BankWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::ve
         const std::string title = hoveredCount > 1 ? hovered->name + " \xC3\x97" + Grouped(hoveredCount) : hovered->name;
         const std::string take = m_amount == 0 ? "Click to take them all out" : std::format("Click to take {} out", m_amount);
         const std::string more = "Right-click for more  \xC2\xB7  drag to move";
-        const float w = std::max({m_headingFont->Measure(title), m_smallFont->Measure(take), m_smallFont->Measure(more)}) + 24.0f;
-        const float h = m_headingFont->LineHeight() + 2.0f * m_smallFont->LineHeight() + 24.0f;
+        const std::string worth = game::WorthText(hovered->id, hoveredCount);
+        const float w = std::max({m_headingFont->Measure(title), m_smallFont->Measure(take), m_smallFont->Measure(more), m_smallFont->Measure(worth)}) + 24.0f;
+        const float h = m_headingFont->LineHeight() + (worth.empty() ? 2.0f : 3.0f) * m_smallFont->LineHeight() + 24.0f;
         glm::vec2 tmin = mouse + glm::vec2(16.0f, 18.0f);
         tmin.x = std::min(tmin.x, static_cast<float>(screenWidth) - w - 8.0f);
         tmin.y = std::min(tmin.y, static_cast<float>(screenHeight) - h - 8.0f);
@@ -337,6 +339,10 @@ void BankWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::ve
         float y = tmin.y + 10.0f;
         canvas.Text(*m_headingFont, {tmin.x + 12.0f, y}, title, kText);
         y += m_headingFont->LineHeight() + 2.0f;
+        if (!worth.empty()) {
+            canvas.Text(*m_smallFont, {tmin.x + 12.0f, y}, worth, kCoin);
+            y += m_smallFont->LineHeight();
+        }
         canvas.Text(*m_smallFont, {tmin.x + 12.0f, y}, take, kAccent);
         y += m_smallFont->LineHeight();
         canvas.Text(*m_smallFont, {tmin.x + 12.0f, y}, more, kTextFaint);

@@ -13,6 +13,7 @@
 #include "miravelle/shared/world/CharacterMotor.h"
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
@@ -20,7 +21,7 @@
 
 namespace mv::net {
 
-inline constexpr std::uint32_t kProtocolVersion = 28;
+inline constexpr std::uint32_t kProtocolVersion = 29;
 inline constexpr std::uint16_t kDefaultPort = 27500;      // world server
 inline constexpr std::uint16_t kDefaultLoginPort = 27400; // login server
 inline constexpr int kTickRate = 20; // server simulation and update rate (per second)
@@ -94,8 +95,9 @@ enum class MessageType : std::uint8_t {
     BankDepositAll, // client -> server, put everything in the bag in the bank
     BankWithdraw,   // client -> server, take (some of) a bank slot out into the bag
     BankMove,       // client -> server, move a bank slot onto another (swapping them), maybe in another tab
+    MarketPrices,   // server -> client, what items are worth now (on joining, and whenever a price moves)
 
-    Last = BankMove, // keep this the last one above: anything past it is thrown away as unknown
+    Last = MarketPrices, // keep this the last one above: anything past it is thrown away as unknown
 };
 
 enum class RejectReason : std::uint8_t { VersionMismatch = 1, ServerFull, BadRequest, LoginRequired };
@@ -474,6 +476,12 @@ struct GameEvents {
 struct TreeStates {
     std::vector<std::uint32_t> felled;
 };
+// Every item with a market price (the rest are at their base value).
+struct MarketPrices {
+    std::map<std::string, std::int32_t> prices;
+};
+std::vector<std::uint8_t> Encode(const MarketPrices& m);
+bool Decode(std::span<const std::uint8_t> data, MarketPrices& m);
 
 std::vector<std::uint8_t> Encode(const FinishTalk& m);
 std::vector<std::uint8_t> Encode(const StartChop& m);

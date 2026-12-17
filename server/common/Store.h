@@ -11,6 +11,7 @@
 #include <glm/glm.hpp>
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -72,6 +73,12 @@ ReportResult FileReport(Database& db, std::int64_t reporterId, const std::string
 std::vector<net::ReportEntry> ListReports(Database& db, std::size_t limit);
 // A Mod or Admin changing a report. False if there's no such report.
 bool UpdateReport(Database& db, std::int64_t id, game::ReportStatus status, const std::string& note, const std::string& staffName);
+
+// Market prices: every item that has one (nothing if the database couldn't be read); setting one; going back to the
+// item's base value.
+std::optional<std::map<std::string, std::int32_t>> LoadPrices(Database& db);
+bool SavePrice(Database& db, const std::string& item, std::int32_t price);
+bool ClearPrice(Database& db, const std::string& item);
 
 // Makes a character a Mod, an Admin, or a player again. False if there's no character by that name.
 bool SetRole(Database& db, const std::string& characterName, game::Role role);

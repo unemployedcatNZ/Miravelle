@@ -2,6 +2,7 @@
 
 #include "miravelle/shared/Log.h"
 #include "miravelle/shared/game/Chat.h"
+#include "miravelle/shared/game/Market.h"
 #include "miravelle/shared/Version.h"
 #include "miravelle/shared/net/Interest.h"
 
@@ -35,7 +36,42 @@ WorldServer::WorldServer(const ServerConfig& config, std::unique_ptr<CollisionWo
     m_creatures.Populate(game::TutorialSpawns(), m_gameRandom);
     if (!m_config.databaseConnection.empty()) {
         m_db = std::make_unique<DatabaseWorker>(m_config.databaseConnection);
+        // The market as it was left: until this arrives, everything is at its base value.
+        m_db->Post([this, alive = m_alive](Database& db) -> DatabaseWorker::Reply {
+            auto prices = store::LoadPrices(db);
+            return [this, alive, prices = std::move(prices)]() mutable {
+                if (!*alive) return;
+                if (!prices) {
+                    MV_ERROR("Couldn't read the market prices; everything is at its base value");
+                    return;
+                }
+                MV_INFO("Market: {} items priced", prices->size());
+                game::CurrentMarket().SetPrices(std::move(*prices));
+                BroadcastPrices();
+            };
+        });
     }
+}
+
+void WorldServer::SetPrice(const std::string& item, int price)
+{
+    if (!FindItem(item)) return;
+    if (price < 0) game::CurrentMarket().ClearPrice(item);
+    else game::CurrentMarket().SetPrice(item, price);
+    if (m_db) {
+        m_db->Post([item, price](Database& db) -> DatabaseWorker::Reply {
+            const bool ok = price < 0 ? store::ClearPrice(db, item) : store::SavePrice(db, item, price);
+            if (!ok) MV_ERROR("Couldn't save the price of {}", item);
+            return {};
+        });
+    }
+    BroadcastPrices();
+}
+
+void WorldServer::BroadcastPrices()
+{
+    const std::vector<std::uint8_t> message = net::Encode(net::MarketPrices{game::CurrentMarket().Prices()});
+    for (const auto& [peer, id] : m_peerToPlayer) m_net.Send(peer, net::Channel::Reliable, message);
 }
 
 WorldServer::~WorldServer()
@@ -395,6 +431,7 @@ void WorldServer::Admit(std::uint32_t peer, Player& player, bool resumed)
     m_net.Send(peer, net::Channel::Reliable, net::Encode(net::TreeStates{m_trees.Felled()}));
     m_net.Send(peer, net::Channel::Reliable, net::Encode(net::GateStates{m_gates.OpenGates()}));
     m_net.Send(peer, net::Channel::Reliable, net::Encode(net::GroundState{player.ground.items}));
+    m_net.Send(peer, net::Channel::Reliable, net::Encode(net::MarketPrices{game::CurrentMarket().Prices()}));
 }
 
 void WorldServer::Save(const Player& player)

@@ -171,13 +171,46 @@ Each kind of creature you can fight has a file in `assets/data/creatures/`. For 
 
 Where creatures live, and how many, is still set in code (the four pigs in Chum's pen).
 
+## An item
+
+`assets/data/items/<id>.json`, one item each. For example `stone_sword.json`:
+
+```json
+{
+    "id": "stone_sword",
+    "name": "Stone Sword",
+    "description": "A broad blade of smelted stone with a leather grip.",
+    "icon": "stone_sword",
+    "slot": "main_hand",
+    "damage": [3, 6],
+    "value": 40
+}
+```
+
+| Field | |
+|---|---|
+| `id`, `name`, `description` | required; the id matches the file name |
+| `icon` | required; one of the icons the game can draw (the item ids below, plus `stone_chest` and `stone_legs` for the platebody and platelegs) |
+| `value` | required; what one is worth in coins before the market moves it |
+| `stackable` | `true` if many fit in one bag slot |
+| `slot` | worn or held: `head`, `chest`, `hands`, `legs`, `feet`, `main_hand` or `off_hand` |
+| `damage` | a weapon: the least and most it hits for |
+| `armour` | worn: softens every blow taken |
+| `heals` | food: health back for eating one |
+| `currency` | `true` for coins (kept in the coin pouch) |
+| `tool`, `toolTier` | `axe`, `pickaxe` or `fishing_rod`, and how good it is; it goes on the toolbelt, and a higher tier replaces a lower |
+
+**Market prices.** Every item starts at its `value`. The world server keeps a market price for any item whose price
+has moved (in the `item_prices` table), sends the prices to every player, and tooltips show "Worth 40 coins". An
+item with no market price is at its `value`, so changing `value` moves it.
+
 ## Ids you can use
 
 | NPCs | Items | Skills | Creatures |
 |---|---|---|---|
 | `kyron`, `kylia`, `carla`, `chum`, `father_joshua`, `father_abraham`, `sam`, `jones`, `goblin_general`, `sebridon`, `tobin`, `rona` | `logs`, `stone_axe`, `raw_pork`, `stone_pickaxe`, `stone`, `stone_bar`, `stone_helmet`, `stone_platebody`, `stone_platelegs`, `stone_sword`, `fishing_rod`, `raw_trout`, `cooked_trout` | `lumbering`, `mining`, `fishing`, `cooking` | `pig` |
 
-NPCs, their names and where they stand are still set in code, as are items and skills; these will move into data too. An NPC can be set to turn up only once a quest has been taken (the Goblin General appears when you accept `the_dark_general`).
+NPCs, their names and where they stand are still set in code, as are skills; these will move into data too. An NPC can be set to turn up only once a quest has been taken (the Goblin General appears when you accept `the_dark_general`).
 
 ## Coming later
 

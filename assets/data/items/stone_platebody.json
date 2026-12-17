@@ -1,0 +1,9 @@
+{
+    "id": "stone_platebody",
+    "name": "Stone Platebody",
+    "description": "Plates of smelted stone riveted over a leather jerkin.",
+    "icon": "stone_chest",
+    "slot": "chest",
+    "armour": 2,
+    "value": 60
+}
