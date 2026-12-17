@@ -269,6 +269,15 @@ void MiravelleClient::ApplyGameEvents(const game::Events& events)
         case game::EventType::QuestProgress:
             ShowQuestProgress(e.text);
             break;
+        case game::EventType::BankOpened:
+            for (int i = 0; i < static_cast<int>(m_npcs.size()); ++i) {
+                if (m_npcs[static_cast<std::size_t>(i)].id == e.id) OpenBank(i);
+            }
+            break;
+        case game::EventType::BankChanged:
+            if (!e.id.empty() && e.count > 0) m_bankWindow->Flash(e.id, m_time);
+            if (!e.id.empty() && e.count < 0) m_bagWindow->Flash(e.id, m_time);
+            break;
         case game::EventType::CreatureSays: {
             const auto it = m_creatureViews.find(e.entity);
             const game::CreatureDef* def = it != m_creatureViews.end() ? game::GetContent().FindCreature(it->second.kind) : nullptr;
@@ -934,6 +943,58 @@ void MiravelleClient::TakeToolFromBelt(ToolKind kind)
     }
 }
 
+void MiravelleClient::OpenBank(int teller)
+{
+    m_bankTeller = teller;
+    m_bankWindow->Open();
+    m_skillsWindow->Close();
+    m_bagWindow->Open(); // beside it, to put things in
+    MV_INFO("Opened the bank at {}", m_npcs[static_cast<std::size_t>(teller)].name);
+}
+
+void MiravelleClient::DepositFirstForTesting()
+{
+    if (!m_options.depositFirst || !m_bankWindow->IsOpen() || (!m_options.offline && (!m_net.Joined() || !game::HasBank(m_character)))) return;
+    {
+        m_options.depositFirst = false;
+        for (int i = 0; i < Inventory::kSlots; ++i) {
+            if (!m_character.bag.Slots()[static_cast<std::size_t>(i)].item.empty()) {
+                DepositToBank(i, 0);
+                break;
+            }
+        }
+    }
+}
+
+void MiravelleClient::DepositToBank(int bagSlot, int count)
+{
+    const int tab = m_bankWindow->Tab();
+    MV_DEBUG("Depositing bag slot {} ({}) x{} into tab {}", bagSlot, m_character.bag.Slots()[static_cast<std::size_t>(bagSlot)].item, count, tab);
+    if (PlayingOffline()) {
+        game::Events events;
+        game::BankDeposit(m_character, bagSlot, count, tab, events);
+        ApplyGameEvents(events);
+    } else {
+        m_net.BankDeposit(bagSlot, count, tab);
+    }
+}
+
+void MiravelleClient::DoBankAction(const BankWindow::Action& action)
+{
+    using Kind = BankWindow::Action::Kind;
+    if (PlayingOffline()) {
+        game::Events events;
+        if (action.kind == Kind::Withdraw) game::BankWithdraw(m_character, action.slot, action.count, events);
+        if (action.kind == Kind::Move) game::BankMove(m_character, action.slot, action.to, events);
+        if (action.kind == Kind::DepositAll) game::BankDepositAll(m_character, m_bankWindow->Tab(), events);
+        ApplyGameEvents(events);
+        return;
+    }
+    if (action.kind == Kind::Withdraw) m_net.BankWithdraw(action.slot, action.count);
+    if (action.kind == Kind::Move) m_net.BankMove(action.slot, action.to);
+    if (action.kind == Kind::DepositAll) m_net.BankDepositAll(m_bankWindow->Tab());
+}
+
 bool MiravelleClient::HandleSidePanelEvent(const SDL_Event& event)
 {
     const glm::vec2 mouse = CursorPixels();
@@ -954,6 +1015,12 @@ bool MiravelleClient::HandleSidePanelEvent(const SDL_Event& event)
             return true;
         }
     }
+    // The bank: its own clicks and drags.
+    {
+        bool used = false;
+        if (const auto action = m_bankWindow->HandleEvent(event, mouse, m_character.bank, used)) DoBankAction(*action);
+        if (used) return true;
+    }
     // The bag's right-click menu takes the next click, wherever it lands.
     if (m_bagWindow->MenuOpen() && (leftClick || rightClick)) {
         const int slot = m_bagWindow->MenuSlot();
@@ -963,6 +1030,7 @@ bool MiravelleClient::HandleSidePanelEvent(const SDL_Event& event)
         if (choice == BagWindow::Choice::Equip) EquipFromBag(slot);
         if (choice == BagWindow::Choice::Eat) EatFromBag(slot);
         if (choice == BagWindow::Choice::Drop) DropFromBag(slot);
+        if (choice && *choice >= BagWindow::Choice::Deposit1) DepositToBank(slot, BagWindow::DepositCount(*choice));
         if (choice || overMenu) return true;
         if (!rightClick || !m_bagWindow->Contains(mouse)) return m_bagWindow->Contains(mouse);
     }
@@ -983,8 +1051,10 @@ bool MiravelleClient::HandleSidePanelEvent(const SDL_Event& event)
             if (panel->CloseButtonContains(mouse)) {
                 panel->Close();
             } else if (panel == m_bagWindow.get()) {
-                // Clicking gear in the bag puts it on; clicking food eats it.
-                if (const auto slot = m_bagWindow->SlotAt(mouse, m_character.bag)) {
+                // Clicking gear in the bag puts it on; clicking food eats it. With the bank open, it goes in the bank.
+                if (const auto slot = m_bagWindow->SlotAt(mouse, m_character.bag); slot && m_bankWindow->IsOpen()) {
+                    DepositToBank(*slot, m_bankWindow->Amount());
+                } else if (slot) {
                     const ItemDef* def = FindItem(m_character.bag.Slots()[static_cast<std::size_t>(*slot)].item);
                     if (def && def->Equippable()) EquipFromBag(*slot);
                     else if (def && (def->Edible() || def->Raw())) EatFromBag(*slot); // raw: told it needs cooking
@@ -1007,10 +1077,14 @@ void MiravelleClient::DrawSidePanels(int screenWidth, int screenHeight)
     // Just above the menu bar, right-aligned with it. The Character window sits to the left of the Bag or Skills.
     const glm::vec2 anchor(m_menuBar->BarMax().x, m_menuBar->BarMin().y - 10.0f);
     m_menuBar->Find("bag")->active = m_bagWindow->IsOpen();
+    m_bagWindow->SetBanking(m_bankWindow->IsOpen());
+    DepositFirstForTesting();
     m_menuBar->Find("skills")->active = m_skillsWindow->IsOpen();
     m_menuBar->Find("character")->active = m_characterWindow->IsOpen();
     glm::vec2 characterAnchor = anchor;
     if (m_bagWindow->IsOpen()) characterAnchor.x -= m_bagWindow->Size().x + 12.0f;
+    const glm::vec2 bankAnchor = characterAnchor; // the bank beside the Bag, and the Character window beyond it
+    if (m_bankWindow->IsOpen()) characterAnchor.x -= m_bankWindow->Size().x + 12.0f;
     if (m_options.bagMenu && m_bagWindow->IsOpen() && !m_character.bag.Slots()[0].item.empty()) {
         m_options.bagMenu = false;
         m_bagWindow->OpenMenu(0, anchor - glm::vec2(m_bagWindow->Size().x + 10.0f, m_bagWindow->Size().y - 40.0f));
@@ -1020,6 +1094,7 @@ void MiravelleClient::DrawSidePanels(int screenWidth, int screenHeight)
     RenderPortrait();
     m_characterWindow->Draw(*m_canvas, screenWidth, screenHeight, characterAnchor, CursorPixels(),
         m_characterName.empty() ? "Traveller" : m_characterName, m_character, m_portrait.Texture(), m_characterRole);
+    m_bankWindow->Draw(*m_canvas, screenWidth, screenHeight, bankAnchor, CursorPixels(), m_character.bank, m_time);
     m_bagWindow->Draw(*m_canvas, screenWidth, screenHeight, anchor, CursorPixels(), m_character.bag, m_character.coins, m_time);
     m_skillsWindow->Draw(*m_canvas, screenWidth, screenHeight, anchor, CursorPixels(), m_character.skills);
 }

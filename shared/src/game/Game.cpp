@@ -49,6 +49,105 @@ int GiveItem(Character& c, const std::string& item, int count, const std::string
 
 bool HasToolbelt(const Character& c) { return c.quests.Stage(kToolbeltQuest) == QuestStage::Complete; }
 
+// ---- The bank ----
+
+bool HasBank(const Character& c) { return c.quests.Stage(kBankQuest) == QuestStage::Complete; }
+
+bool IsTeller(const std::string& npc) { return npc.starts_with("teller_"); }
+
+bool NearTeller(glm::vec2 position)
+{
+    for (const NpcDef& npc : TutorialNpcs()) {
+        if (IsTeller(npc.id) && glm::distance(position, npc.position) <= kTalkLeaveDistance + 1.0f) return true;
+    }
+    return false;
+}
+
+bool BankDeposit(Character& c, int bagSlot, int count, int tab, Events& events)
+{
+    if (!HasBank(c) || bagSlot < 0 || bagSlot >= Inventory::kSlots) return false;
+    const Inventory::Slot from = c.bag.Slots()[static_cast<std::size_t>(bagSlot)];
+    const ItemDef* def = from.item.empty() ? nullptr : FindItem(from.item);
+    if (!def) return false;
+    const int have = c.bag.Count(def->id);
+    const int want = count <= 0 ? have : std::min(count, have);
+    const int stored = c.bank.Deposit(def->id, want, tab);
+    if (stored <= 0) {
+        events.push_back({.type = EventType::Message, .text = "Your bank is full.", .warning = true});
+        return false;
+    }
+    // This slot's first (so the one you clicked empties), then the rest from wherever they are.
+    int left = stored;
+    if (def->stackable) {
+        c.bag.SetSlot(bagSlot, from.count > left ? Inventory::Slot{from.item, from.count - left} : Inventory::Slot{});
+    } else {
+        c.bag.SetSlot(bagSlot, {});
+        if (--left > 0) c.bag.Remove(def->id, left);
+    }
+    events.push_back({.type = EventType::BankChanged, .id = def->id, .count = stored});
+    UpdateObjectives(c);
+    return true;
+}
+
+int BankDepositAll(Character& c, int tab, Events& events)
+{
+    if (!HasBank(c)) return 0;
+    int emptied = 0;
+    bool full = false;
+    for (int i = 0; i < Inventory::kSlots; ++i) {
+        const Inventory::Slot slot = c.bag.Slots()[static_cast<std::size_t>(i)];
+        if (slot.item.empty()) continue;
+        if (c.bank.Deposit(slot.item, slot.count, tab) == slot.count) {
+            c.bag.SetSlot(i, {});
+            ++emptied;
+        } else {
+            full = true;
+        }
+    }
+    if (full) events.push_back({.type = EventType::Message, .text = "Your bank is full.", .warning = true});
+    if (emptied > 0) events.push_back({.type = EventType::BankChanged, .count = emptied});
+    UpdateObjectives(c);
+    return emptied;
+}
+
+bool BankWithdraw(Character& c, int index, int count, Events& events)
+{
+    if (!HasBank(c) || index < 0 || index >= Bank::kSlots) return false;
+    const Bank::Slot slot = c.bank.At(index);
+    const ItemDef* def = slot.item.empty() ? nullptr : FindItem(slot.item);
+    if (!def) return false;
+    // In the bag a stack takes one slot; anything else, one slot each.
+    int room = def->stackable ? (c.bag.Has(def->id) || c.bag.FreeSlots() > 0 ? slot.count : 0) : c.bag.FreeSlots();
+    const int want = std::min(count <= 0 ? slot.count : count, std::min(slot.count, room));
+    if (want <= 0) {
+        events.push_back({.type = EventType::Message, .text = "Your bag is full.", .warning = true});
+        return false;
+    }
+    const int added = c.bag.Add(def->id, want);
+    c.bank.Take(index, added);
+    events.push_back({.type = EventType::BankChanged, .id = def->id, .count = -added});
+    BeltTools(c, events); // a tool taken out goes on the belt, as ever
+    UpdateObjectives(c);
+    return added > 0;
+}
+
+bool BankMove(Character& c, int from, int to, Events& events)
+{
+    if (!HasBank(c) || from < 0 || to < 0 || from >= Bank::kSlots || to >= Bank::kSlots || from == to) return false;
+    if (c.bank.At(from).item.empty()) return false;
+    // Onto a slot in use: they swap. Anywhere else in a tab: to the end of it (or of a new tab, just past the last).
+    if (c.bank.At(to).item.empty()) {
+        const int tab = std::min(Bank::TabOf(to), c.bank.Tabs());
+        if (tab >= Bank::kTabs || tab == Bank::TabOf(from) && c.bank.Used(tab) == 1) return false;
+        to = c.bank.FirstFree(tab);
+        if (to < 0) return false;
+    }
+    c.bank.Swap(from, to);
+    c.bank.Tidy();
+    events.push_back({.type = EventType::BankChanged});
+    return true;
+}
+
 bool HasFishingRod(const Character& c) { return c.bag.Has("fishing_rod") || c.belt.Has("fishing_rod"); }
 
 bool BeltTools(Character& c, Events& events)
@@ -443,7 +542,7 @@ Talk TalkWith(const Character& c, const std::string& npc)
     if (!NpcPresent(c, npc)) return {};
     // A quest you can hand in to them comes first, then one they can give you, then one you're doing for them.
     for (const QuestDef& q : content.quests) {
-        if (q.turnIn == npc && ReadyToHandIn(c, q)) return {Talk::Then::HandIn, &q, &q.turnInPages};
+        if (q.TurnsInTo(npc) && ReadyToHandIn(c, q)) return {Talk::Then::HandIn, &q, &q.turnInPages};
     }
     for (const QuestDef& q : content.quests) {
         if (q.giver == npc && OnOffer(c, q)) return {Talk::Then::Accept, &q, &q.offer};
@@ -507,7 +606,7 @@ std::string QuestMarkerFor(const Character& c, const std::string& npc)
     const Content& content = GetContent();
     if (!NpcPresent(c, npc)) return {};
     for (const QuestDef& q : content.quests) {
-        if (q.turnIn == npc && ReadyToHandIn(c, q)) return "?";
+        if (q.TurnsInTo(npc) && ReadyToHandIn(c, q)) return "?";
     }
     for (const QuestDef& q : content.quests) {
         if (q.giver == npc && OnOffer(c, q)) return "!";
@@ -677,6 +776,10 @@ void FinishConversation(Character& c, const std::string& npc, Events& events)
             if (talk.quest->id == kToolbeltQuest) {
                 events.push_back({.type = EventType::Message, .text = "You can now carry your tools on your toolbelt. See it in your Character window."});
                 BeltTools(c, events); // every tool you have, straight on
+            }
+            if (talk.quest->id == kBankQuest) {
+                events.push_back({.type = EventType::Message, .text = "You now have an account at the Bank of Brightwater. Speak to any teller to use it."});
+                events.push_back({.type = EventType::BankOpened, .id = npc});
             }
             for (const ItemReward& r : talk.quest->itemRewards) {
                 const ItemDef* item = FindItem(r.item);

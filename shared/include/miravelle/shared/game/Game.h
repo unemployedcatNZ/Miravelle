@@ -30,6 +30,7 @@ struct Character {
     Inventory bag;
     Equipment gear; // worn and held, not in the bag
     Toolbelt belt;  // tools carried on the belt (once Ysolde has shown you how), not in the bag
+    Bank bank;      // kept at the Bank of Brightwater (once you have an account there)
     SkillBook skills;
     QuestLog quests;
     std::int64_t coins = 0; // the coin pouch: every coin goes here, never in the bag
@@ -65,6 +66,8 @@ enum class EventType : std::uint8_t {
     Ate,             // id: the food you ate
     CookStopped,     // you're no longer cooking
     CreatureSays,    // text: what it says, entity: the creature (its last words, say), over its head and in the messages
+    BankOpened,      // a teller has opened your account for you: show the bank
+    BankChanged,     // something went into or out of the bank
 };
 
 struct Event {
@@ -180,6 +183,23 @@ bool HasToolbelt(const Character& c);
 bool BeltTools(Character& c, Events& events);
 // Takes a tool off the belt and puts it in the bag (to hold it, say). False if there's none, or the bag is full.
 bool TakeFromBelt(Character& c, ToolKind kind, Events& events);
+// A Word with the Tellers: Ysolde sends you to the Bank of Brightwater, and any teller there opens an account for
+// you. From then on talking to a teller opens the bank.
+inline constexpr const char* kBankQuest = "a_word_with_the_tellers";
+bool HasBank(const Character& c);
+// One of the bank's tellers (anyone at the counter can open the bank for you).
+bool IsTeller(const std::string& npc);
+// Standing close enough to a teller to use the bank (the server checks this before every bank action).
+bool NearTeller(glm::vec2 position);
+// Puts `count` of what's in a bag slot into the bank (count <= 0, or more than there is: all of it; for things that
+// don't stack in the bag, that many of the same item from across the bag). A new kind of item goes in `tab`.
+bool BankDeposit(Character& c, int bagSlot, int count, int tab, Events& events);
+// Everything in the bag into the bank. Returns how many slots it emptied.
+int BankDepositAll(Character& c, int tab, Events& events);
+// Takes up to `count` from a bank slot into the bag (count <= 0: as many as fit).
+bool BankWithdraw(Character& c, int index, int count, Events& events);
+// Moves a bank slot onto another (swapping them), within a tab or into another one.
+bool BankMove(Character& c, int from, int to, Events& events);
 // Whether the character has a fishing rod (in the bag or on the belt).
 bool HasFishingRod(const Character& c);
 // If the character is standing in the wrong land (on the island once they belong on the mainland, or the other way

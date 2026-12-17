@@ -231,6 +231,8 @@ void WorldServer::HandleEvent(const net::NetEvent& event)
         } else if (player && (*type == net::MessageType::FinishTalk || *type == net::MessageType::StartChop ||
                                  *type == net::MessageType::StopChop || *type == net::MessageType::DevSetup ||
                                  *type == net::MessageType::EquipItem || *type == net::MessageType::UnequipItem || *type == net::MessageType::TakeTool ||
+                                 *type == net::MessageType::BankDeposit || *type == net::MessageType::BankDepositAll ||
+                                 *type == net::MessageType::BankWithdraw || *type == net::MessageType::BankMove ||
                                  *type == net::MessageType::DropItem || *type == net::MessageType::PickUpItem ||
                                  *type == net::MessageType::StartSmelt || *type == net::MessageType::StopSmelt || *type == net::MessageType::EatItem ||
                                  *type == net::MessageType::OpenLoot || *type == net::MessageType::TakeLoot ||
@@ -587,6 +589,30 @@ void WorldServer::HandleGameplay(Player& player, net::MessageType type, const st
         net::TakeTool m;
         if (!net::Decode(data, m)) return;
         game::TakeFromBelt(player.character, m.kind, events);
+        break;
+    }
+    case net::MessageType::BankDeposit:
+    case net::MessageType::BankDepositAll:
+    case net::MessageType::BankWithdraw:
+    case net::MessageType::BankMove: {
+        // The bank is only open across the counter from a teller.
+        if (!game::NearTeller(position)) {
+            MV_WARN("{} tried to use the bank away from the tellers, at {:.1f}, {:.1f}", player.name, position.x, position.y);
+            return;
+        }
+        if (type == net::MessageType::BankDeposit) {
+            net::BankDeposit m;
+            if (net::Decode(data, m)) game::BankDeposit(player.character, m.bagSlot, m.count, m.tab, events);
+        } else if (type == net::MessageType::BankDepositAll) {
+            net::BankDepositAll m;
+            if (net::Decode(data, m)) game::BankDepositAll(player.character, m.tab, events);
+        } else if (type == net::MessageType::BankWithdraw) {
+            net::BankWithdraw m;
+            if (net::Decode(data, m)) game::BankWithdraw(player.character, m.slot, m.count, events);
+        } else {
+            net::BankMove m;
+            if (net::Decode(data, m)) game::BankMove(player.character, m.from, m.to, events);
+        }
         break;
     }
     case net::MessageType::DevSetup: {

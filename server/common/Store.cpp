@@ -131,6 +131,16 @@ const char* const kMigrations[] = {
         PRIMARY KEY (character_id, kind)
     );
     )sql",
+    // 9: the bank: every slot of every tab (game::Bank numbers them across the whole bank).
+    R"sql(
+    CREATE TABLE character_bank (
+        character_id BIGINT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+        slot         SMALLINT NOT NULL,
+        item         TEXT NOT NULL,
+        count        INTEGER NOT NULL,
+        PRIMARY KEY (character_id, slot)
+    );
+    )sql",
 };
 
 std::string Lower(const std::string& s)
@@ -327,6 +337,11 @@ std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t character
         const ItemDef* def = FindItem(belt.Text(i, 1));
         if (def && def->Tool() && static_cast<int>(def->tool) == belt.Int(i, 0)) s.character.belt.Set(def->tool, def->id);
     }
+    const Database::Result bank = db.Exec("SELECT slot, item, count FROM character_bank WHERE character_id = $1", {id});
+    for (int i = 0; i < bank.Rows(); ++i) {
+        const int slot = static_cast<int>(bank.Int(i, 0)), count = static_cast<int>(bank.Int(i, 2));
+        if (slot >= 0 && slot < Bank::kSlots && count > 0 && FindItem(bank.Text(i, 1))) s.character.bank.SetSlot(slot, {bank.Text(i, 1), count});
+    }
     const Database::Result gear = db.Exec("SELECT slot, item FROM character_equipment WHERE character_id = $1", {id});
     for (int i = 0; i < gear.Rows(); ++i) {
         const auto slot = static_cast<int>(gear.Int(i, 0));
@@ -476,6 +491,12 @@ bool SaveCharacter(Database& db, const SavedCharacter& s)
             const std::string& item = s.character.belt.All()[static_cast<std::size_t>(kind)];
             if (item.empty()) continue;
             if (!d.Exec("INSERT INTO character_toolbelt VALUES ($1, $2, $3)", {id, Str(std::int64_t{kind}), item}).Ok()) return false;
+        }
+        if (!d.Exec("DELETE FROM character_bank WHERE character_id = $1", {id}).Ok()) return false;
+        for (int slot = 0; slot < Bank::kSlots; ++slot) {
+            const Bank::Slot& b = s.character.bank.At(slot);
+            if (b.item.empty()) continue;
+            if (!d.Exec("INSERT INTO character_bank VALUES ($1, $2, $3, $4)", {id, Str(std::int64_t{slot}), b.item, Str(std::int64_t{b.count})}).Ok()) return false;
         }
         for (const Skill& skill : s.character.skills.All()) {
             if (!d.Exec("INSERT INTO character_skills VALUES ($1, $2, $3, $4) ON CONFLICT (character_id, skill) DO UPDATE SET unlocked = $3, xp = $4",

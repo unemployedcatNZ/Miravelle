@@ -46,6 +46,16 @@ std::optional<int> BagWindow::SlotAt(glm::vec2 mouse, const Inventory& bag) cons
     return std::nullopt;
 }
 
+int BagWindow::DepositCount(Choice choice)
+{
+    switch (choice) {
+    case Choice::Deposit1: return 1;
+    case Choice::Deposit5: return 5;
+    case Choice::Deposit10: return 10;
+    default: return 0;
+    }
+}
+
 std::vector<BagWindow::MenuRow> BagWindow::MenuRows(const Inventory& bag) const
 {
     std::vector<MenuRow> rows;
@@ -53,6 +63,13 @@ std::vector<BagWindow::MenuRow> BagWindow::MenuRows(const Inventory& bag) const
     const auto& slot = bag.Slots()[static_cast<std::size_t>(m_menuSlot)];
     const ItemDef* def = FindItem(slot.item);
     if (!def) return rows;
+    if (m_banking) {
+        rows.push_back({Choice::Deposit1, "Deposit-1"});
+        rows.push_back({Choice::Deposit5, "Deposit-5"});
+        rows.push_back({Choice::Deposit10, "Deposit-10"});
+        rows.push_back({Choice::DepositAll, "Deposit-All"});
+        return rows;
+    }
     if (def->Equippable()) rows.push_back({Choice::Equip, "Equip"});
     if (def->Edible()) rows.push_back({Choice::Eat, "Eat"});
     rows.push_back({Choice::Drop, def->stackable && slot.count > 1 ? "Drop all " + std::to_string(slot.count) : std::string("Drop")});
@@ -198,7 +215,8 @@ void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec
         // What it's good for, on a line of its own: "Click to equip", "Click to eat (+6 health)" or "Needs cooking".
         std::string use;
         glm::vec4 useColor = kAccent;
-        if (equippable) use = std::string("Click to equip (") + EquipSlotName(hovered->slot) + ")";
+        if (m_banking) use = "Click to deposit";
+        else if (equippable) use = std::string("Click to equip (") + EquipSlotName(hovered->slot) + ")";
         else if (hovered->Edible()) use = "Click to eat (+" + std::to_string(hovered->heals) + " health)";
         else if (hovered->Raw()) { use = "Raw: it needs cooking before you can eat it"; useColor = kTextFaint; }
         const std::string title = hovered->stackable && hoveredCount > 1 ? hovered->name + " (" + std::to_string(hoveredCount) + ")" : hovered->name;

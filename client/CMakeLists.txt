@@ -15,6 +15,7 @@ add_executable(miravelle_client
     src/ui/MenuBar.cpp
     src/ui/SidePanel.cpp
     src/ui/BagWindow.cpp
+    src/ui/BankWindow.cpp
     src/ui/LootWindow.cpp
     src/audio/Music.cpp
     src/audio/SoundEffects.cpp

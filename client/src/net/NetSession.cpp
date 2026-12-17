@@ -431,4 +431,24 @@ void NetSession::TakeTool(ToolKind kind)
     if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::TakeTool{kind}));
 }
 
+void NetSession::BankDeposit(int bagSlot, int count, int tab)
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::BankDeposit{static_cast<std::uint8_t>(bagSlot), count, static_cast<std::uint8_t>(tab)}));
+}
+
+void NetSession::BankDepositAll(int tab)
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::BankDepositAll{static_cast<std::uint8_t>(tab)}));
+}
+
+void NetSession::BankWithdraw(int slot, int count)
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::BankWithdraw{static_cast<std::uint16_t>(slot), count}));
+}
+
+void NetSession::BankMove(int from, int to)
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::BankMove{static_cast<std::uint16_t>(from), static_cast<std::uint16_t>(to)}));
+}
+
 } // namespace mv

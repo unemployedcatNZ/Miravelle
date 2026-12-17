@@ -1,0 +1,37 @@
+{
+    "id": "a_word_with_the_tellers",
+    "title": "A Word with the Tellers",
+    "location": "Brightwater",
+    "giver": "ysolde",
+    "turnIn": ["teller_agatha", "teller_osgood", "teller_mirabel", "teller_wim", "teller_hollis", "teller_rosamund"],
+
+    "requires": { "quests": ["the_keeper_of_the_stones"] },
+
+    "description": "Ysolde says a belt only goes so far. For everything else I own, she sent me to the Bank of Brightwater, beside the Gilded Flagon, to open an account with the tellers.",
+    "completedText": "I have an account at the Bank of Brightwater now. Whatever I can't carry, the tellers will keep for me, and any of them will fetch it back.",
+
+    "objectives": [
+        { "type": "turn_in", "text": "Go to the Bank of Brightwater and speak to any of the tellers.", "area": { "x": 1100, "z": -36, "radius": 10 } }
+    ],
+
+    "rewards": { "xp": 100 },
+
+    "dialogue": {
+        "offer": [
+            "There. Your tools are seen to. The rest of it, though... ore, logs, fish, whatever else you drag about. A belt won't hold that.",
+            "No magic for that, I'm afraid. Just good, honest stone walls and people who can count.",
+            "Go down to Brightwater, to the bank beside the Gilded Flagon. Speak to any of the tellers at the counter and ask them to open an account for you.",
+            "Whatever you leave with them, they'll keep. Every bit of it, stacked neat, sorted however you like."
+        ],
+        "active": [
+            "The Bank of Brightwater, by the tavern. Any teller at the counter will see to you."
+        ],
+        "turnIn": [
+            "An account? Of course. Ysolde sent you, did she? She sends us all her strays.",
+            "Name here... and here. Lovely. You're on the books.",
+            "Everything you leave with us goes in your vault. Like things stack together, however many you bring: a hundred swords takes no more room than one.",
+            "Sort it into tabs as you please. Any of us at the counter can open it for you, any time.",
+            "Here, have a look."
+        ]
+    }
+}

@@ -24,7 +24,12 @@ public:
     std::optional<int> SlotAt(glm::vec2 mouse, const Inventory& bag) const;
 
     // The right-click menu for one slot.
-    enum class Choice { Equip, Eat, Drop };
+    // With the bank open, it offers to deposit instead: Deposit-1, -5, -10 and -All.
+    enum class Choice { Equip, Eat, Drop, Deposit1, Deposit5, Deposit10, DepositAll };
+    // How many a Deposit choice puts in (0: all).
+    static int DepositCount(Choice choice);
+    // The bank is open beside the bag: clicks deposit, and the menu offers Deposit.
+    void SetBanking(bool banking) { m_banking = banking; }
     void OpenMenu(int slot, glm::vec2 at) { m_menuSlot = slot; m_menuAt = at; }
     void CloseMenu() { m_menuSlot = -1; }
     bool MenuOpen() const { return m_open && m_menuSlot >= 0; }
@@ -34,6 +39,7 @@ public:
     std::optional<Choice> MenuChoiceAt(glm::vec2 mouse, const Inventory& bag) const;
 
 private:
+    bool m_banking = false;
     std::string m_flashItem;
     float m_flashTime = -100.0f;
     glm::vec2 m_pageMin{0.0f};

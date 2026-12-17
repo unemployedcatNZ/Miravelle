@@ -361,8 +361,10 @@ bool ParseQuest(const std::string& text, const std::string& file, QuestDef& q, s
     q.title = r.String(o, "", "title", true);
     q.location = r.String(o, "", "location", true);
     q.giver = r.String(o, "", "giver", true);
-    q.turnIn = r.String(o, "", "turnIn", false);
-    if (q.turnIn.empty()) q.turnIn = q.giver;
+    if (o.contains("turnIn") && o["turnIn"].is_array()) q.turnIns = r.Strings(o, "", "turnIn", true);
+    else if (std::string one = r.String(o, "", "turnIn", false); !one.empty()) q.turnIns = {std::move(one)};
+    if (q.turnIns.empty()) q.turnIns = {q.giver};
+    q.turnIn = q.turnIns.front();
     q.description = r.String(o, "", "description", true);
     q.completedText = r.String(o, "", "completedText", true);
 
@@ -514,7 +516,9 @@ void CheckContent(const Content& content, std::vector<std::string>& errors)
         const auto error = [&](const std::string& field, const std::string& what) { errors.push_back(file + ": " + field + ": " + what); };
         if (!ids.insert(q.id).second) error("id", "another quest already uses \"" + q.id + "\"");
         if (!npcKnown(q.giver)) error("giver", "there's no NPC called \"" + q.giver + "\"");
-        if (!npcKnown(q.turnIn)) error("turnIn", "there's no NPC called \"" + q.turnIn + "\"");
+        for (const std::string& t : q.turnIns) {
+            if (!npcKnown(t)) error("turnIn", "there's no NPC called \"" + t + "\"");
+        }
         for (const std::string& r : q.requiresQuests) {
             if (r == q.id) error("requires.quests", "a quest can't require itself");
             else if (!content.FindQuest(r)) error("requires.quests", "there's no quest called \"" + r + "\"");

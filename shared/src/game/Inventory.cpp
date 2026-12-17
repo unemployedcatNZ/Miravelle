@@ -61,6 +61,94 @@ const char* ToolKindName(ToolKind kind)
     return "";
 }
 
+int Bank::Find(const std::string& item) const
+{
+    for (int i = 0; i < kSlots; ++i) {
+        if (m_slots[static_cast<std::size_t>(i)].item == item) return i;
+    }
+    return -1;
+}
+
+int Bank::FirstFree(int tab) const
+{
+    if (tab < 0 || tab >= kTabs) return -1;
+    for (int i = tab * kTabSlots; i < (tab + 1) * kTabSlots; ++i) {
+        if (m_slots[static_cast<std::size_t>(i)].item.empty()) return i;
+    }
+    return -1;
+}
+
+int Bank::Used(int tab) const
+{
+    int used = 0;
+    for (int i = tab * kTabSlots; i < (tab + 1) * kTabSlots; ++i) used += m_slots[static_cast<std::size_t>(i)].item.empty() ? 0 : 1;
+    return used;
+}
+
+int Bank::Tabs() const
+{
+    int tabs = 1;
+    for (int t = 1; t < kTabs; ++t) {
+        if (Used(t) > 0) tabs = t + 1;
+    }
+    return tabs;
+}
+
+void Bank::Tidy()
+{
+    // Each tab's items, in order, without the gaps; then the tabs that have any, in order.
+    std::vector<std::vector<Slot>> tabs;
+    for (int t = 0; t < kTabs; ++t) {
+        std::vector<Slot> items;
+        for (int i = t * kTabSlots; i < (t + 1) * kTabSlots; ++i) {
+            if (!m_slots[static_cast<std::size_t>(i)].item.empty()) items.push_back(std::move(m_slots[static_cast<std::size_t>(i)]));
+        }
+        if (!items.empty() || t == 0) tabs.push_back(std::move(items));
+    }
+    m_slots = {};
+    for (std::size_t t = 0; t < tabs.size(); ++t) {
+        for (std::size_t i = 0; i < tabs[t].size(); ++i) m_slots[t * kTabSlots + i] = std::move(tabs[t][i]);
+    }
+}
+
+int Bank::Count(const std::string& item) const
+{
+    const int at = Find(item);
+    return at < 0 ? 0 : m_slots[static_cast<std::size_t>(at)].count;
+}
+
+int Bank::Deposit(const std::string& item, int count, int tab)
+{
+    const ItemDef* def = FindItem(item);
+    if (!def || def->currency || count <= 0) return 0;
+    int at = Find(item);
+    if (at >= 0) {
+        Slot& slot = m_slots[static_cast<std::size_t>(at)];
+        const int fits = std::min(count, kMaxStack - slot.count);
+        slot.count += fits;
+        return fits;
+    }
+    at = FirstFree(std::clamp(tab, 0, std::min(Tabs(), kTabs - 1))); // at most one past the last tab: a new one
+    for (int t = 0; at < 0 && t < kTabs; ++t) at = FirstFree(t);
+    if (at < 0) return 0;
+    const int fits = std::min(count, kMaxStack);
+    m_slots[static_cast<std::size_t>(at)] = {item, fits};
+    return fits;
+}
+
+int Bank::Take(int index, int count)
+{
+    if (index < 0 || index >= kSlots || count <= 0) return 0;
+    Slot& slot = m_slots[static_cast<std::size_t>(index)];
+    const int taken = std::min(count, slot.count);
+    slot.count -= taken;
+    if (slot.count <= 0) {
+        slot = {};
+        Tidy();
+    }
+    return taken;
+}
+
 bool Toolbelt::Has(const std::string& item) const
 {
     return !item.empty() && std::find(m_tools.begin(), m_tools.end(), item) != m_tools.end();

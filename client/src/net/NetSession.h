@@ -96,6 +96,10 @@ public:
     void Equip(int bagSlot);
     void Unequip(EquipSlot slot);
     void TakeTool(ToolKind kind);
+    void BankDeposit(int bagSlot, int count, int tab);
+    void BankDepositAll(int tab);
+    void BankWithdraw(int slot, int count);
+    void BankMove(int from, int to);
     void Drop(int bagSlot);
     void Eat(int bagSlot);
     void OpenLoot(std::uint32_t creature);

@@ -17,6 +17,7 @@
 #include "ui/BagWindow.h"
 #include "ui/LootWindow.h"
 #include "ui/SkillsWindow.h"
+#include "ui/BankWindow.h"
 #include "ui/CharacterWindow.h"
 #include "world/ChoppableTree.h"
 #include "world/MineableRock.h"
@@ -85,6 +86,7 @@ struct ClientOptions {
     bool openBag = false;
     bool bagMenu = false; // and right-click the first item (to see the menu)
     bool dropFirst = false; // drop whatever's in the first bag slot
+    bool depositFirst = false; // once the bank opens, put the first thing in the bag in it
     bool openSkills = false;
     bool openCharacter = false; // --character
     // Developer option: --chop (walks to the nearest tree in the grove and starts chopping)
@@ -220,6 +222,11 @@ private:
     void EquipFromBag(int bagSlot);
     void UnequipSlot(EquipSlot slot);
     void TakeToolFromBelt(ToolKind kind);
+    // The bank (a teller opens it; walking away from the counter closes it). Run here offline, asked of the server online.
+    void OpenBank(int teller);
+    void DepositToBank(int bagSlot, int count); // count 0: all of it
+    void DoBankAction(const BankWindow::Action& action);
+    void DepositFirstForTesting(); // --deposit-first
     void DropFromBag(int bagSlot); // puts the whole stack on the ground
     void EatFromBag(int bagSlot);
     // Looting (MiravelleClientCombat.cpp): walk to a corpse, then take everything (auto loot) or open the loot window.
@@ -442,6 +449,8 @@ private:
     std::unique_ptr<LootWindow> m_lootWindow;
     std::unique_ptr<SkillsWindow> m_skillsWindow;
     std::unique_ptr<CharacterWindow> m_characterWindow;
+    std::unique_ptr<BankWindow> m_bankWindow;
+    int m_bankTeller = -1; // the teller the bank was opened at (it closes when you walk away)
     RenderTarget m_portrait;                     // the character, as shown in the Character window
     RenderTarget m_dialoguePortrait;             // the face of whoever we're talking to
     std::optional<CharacterModel> m_portraitModel;

@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <utility>
 
 namespace mv {
 
@@ -93,6 +94,45 @@ public:
 
 private:
     std::array<std::string, kToolKinds> m_tools{};
+};
+
+// The bank: tabs of slots kept safe at the Bank of Brightwater. Unlike the bag, everything stacks here (a pile
+// of swords is one slot), and each kind of item has one stack in the whole bank, in whichever tab it was first put.
+// It's kept tidy: each tab's items are packed to the front with no gaps, and a tab with nothing left in it goes
+// (the ones after it move up). There's always the first tab; a new one is made by putting something in the next.
+class Bank {
+public:
+    static constexpr int kTabs = 8;
+    static constexpr int kTabSlots = 60; // ten across, six down
+    static constexpr int kSlots = kTabs * kTabSlots;
+    static constexpr int kMaxStack = 2'000'000'000;
+
+    using Slot = Inventory::Slot;
+
+    // Slots are numbered across the whole bank: tab * kTabSlots + the slot within the tab.
+    static int TabOf(int index) { return index / kTabSlots; }
+    const Slot& At(int index) const { return m_slots[static_cast<std::size_t>(index)]; }
+    void SetSlot(int index, Slot slot) { m_slots[static_cast<std::size_t>(index)] = std::move(slot); }
+    // Where this item's stack is (-1: there's none).
+    int Find(const std::string& item) const;
+    // Puts items in: on their stack if there is one, else in the first free slot of `tab` (or of any tab, if that
+    // one is full). Returns how many went in (0: no room, or not an item the bank takes).
+    int Deposit(const std::string& item, int count, int tab);
+    // How many tabs are in use (at least 1). A new tab is made by putting something in tab Tabs().
+    int Tabs() const;
+    // Packs every tab to the front and closes up empty tabs (see above).
+    void Tidy();
+    // Takes up to `count` from a slot. Returns how many came out; the slot is emptied when the last one goes.
+    int Take(int index, int count);
+    // Swaps two slots (moving onto an empty one is a swap with nothing).
+    void Swap(int a, int b) { std::swap(m_slots[static_cast<std::size_t>(a)], m_slots[static_cast<std::size_t>(b)]); }
+    // The first free slot in a tab (-1: it's full).
+    int FirstFree(int tab) const;
+    int Used(int tab) const;
+    int Count(const std::string& item) const;
+
+private:
+    std::array<Slot, kSlots> m_slots{};
 };
 
 } // namespace mv

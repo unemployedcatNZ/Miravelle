@@ -12,6 +12,7 @@
 
 #include "miravelle/shared/game/Quest.h"
 
+#include <algorithm>
 #include <glm/glm.hpp>
 
 #include <cstdint>
@@ -77,7 +78,9 @@ struct QuestDef {
     std::string title;
     std::string location;
     std::string giver;  // NPC id
-    std::string turnIn; // NPC id (the giver unless the file says otherwise)
+    std::string turnIn; // NPC id (the giver unless the file says otherwise); the first, if there are several
+    std::vector<std::string> turnIns; // everyone it can be handed in to ("turnIn": ["a", "b"]): any of them will do
+    bool TurnsInTo(const std::string& npc) const { return std::find(turnIns.begin(), turnIns.end(), npc) != turnIns.end(); }
     std::vector<std::string> requiresQuests; // complete before it's offered
     int requiresLevel = 1;
     std::string description;

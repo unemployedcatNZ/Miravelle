@@ -71,7 +71,7 @@ automated tests also load every file.
 | `id` | yes | A unique name in lower case with underscores. Saved characters refer to it, so don't change it once players have the quest. |
 | `title`, `location` | yes | Shown in the Quest Log and tracker. |
 | `giver` | yes | The NPC who offers it (see the NPC ids below). |
-| `turnIn` | no | The NPC you hand it in to. Leave it out to hand it back to the giver. |
+| `turnIn` | no | The NPC you hand it in to, or a list of them (`["teller_wim", "teller_agatha"]`) when any of them will do. Leave it out to hand it back to the giver. |
 | `requires` | no | `quests`: ones that must be complete first. `level`: the lowest character level. |
 | `description`, `completedText` | yes | The Quest Log's story, before and after. Written as the player's own notes. |
 | `objectives` | yes | The steps, in order. The tracker shows the first one not yet done. |

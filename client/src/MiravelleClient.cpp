@@ -150,6 +150,7 @@ void MiravelleClient::OnStart()
     m_lootWindow = std::make_unique<LootWindow>(AssetsDirectory());
     m_skillsWindow = std::make_unique<SkillsWindow>(AssetsDirectory());
     m_characterWindow = std::make_unique<CharacterWindow>(AssetsDirectory());
+    m_bankWindow = std::make_unique<BankWindow>(AssetsDirectory());
     m_characterName = m_options.name;
     m_settingsWindow = std::make_unique<SettingsWindow>(AssetsDirectory());
     m_accountScreen = std::make_unique<AccountScreen>(AssetsDirectory());
@@ -702,6 +703,12 @@ void MiravelleClient::StartConversation(int npc)
     if (glm::length(toNpc) > 0.01f) {
         m_playerYaw = std::atan2(toNpc.x, toNpc.y);
     }
+    // A teller, once you have an account: straight to the bank (unless there's a quest to see to with them first).
+    if (game::IsTeller(n.id) && game::HasBank(m_character) && game::QuestMarkerFor(m_character, n.id).empty()) {
+        m_talkingTo = -1;
+        OpenBank(npc);
+        return;
+    }
     m_dialogue->Open(n.name, game::DialogueFor(m_character, n.id), game::QuestionsFor(m_character, n.id));
     MV_INFO("Talking to {}", n.name);
 }
@@ -722,6 +729,13 @@ void MiravelleClient::UpdateNpcs(float deltaSeconds)
             m_talkTarget = -1; // couldn't get there
         }
     }
+
+    // The bank closes when you walk away from the counter.
+    if (m_bankWindow->IsOpen() && m_bankTeller >= 0) {
+        const Npc& n = m_npcs[static_cast<std::size_t>(m_bankTeller)];
+        if (glm::distance(here, glm::vec2(n.position.x, n.position.z)) > game::kTalkLeaveDistance) m_bankWindow->Close();
+    }
+    if (!m_bankWindow->IsOpen()) m_bankTeller = -1;
 
     // The conversation ends when it's finished or you walk away.
     if (m_talkingTo >= 0) {
@@ -1379,7 +1393,7 @@ void MiravelleClient::UpdateWaypoint()
         }
         // Whoever a quest under way is handed in to, shown greyed until it's ready.
         for (const game::QuestDef& q : game::GetContent().quests) {
-            if (q.turnIn == npc.id && m_character.quests.Stage(q.id) == QuestStage::Active) {
+            if (q.TurnsInTo(npc.id) && m_character.quests.Stage(q.id) == QuestStage::Active) {
                 m_minimap->questMarkers.push_back({at, true, false});
                 break;
             }
@@ -1644,7 +1658,8 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             // Esc closes whatever is open (handled above); with nothing open, it opens Settings.
             if (m_journal->IsOpen()) {
                 m_journal->Close();
-            } else if (m_bagWindow->IsOpen() || m_skillsWindow->IsOpen() || m_characterWindow->IsOpen()) {
+            } else if (m_bagWindow->IsOpen() || m_skillsWindow->IsOpen() || m_characterWindow->IsOpen() || m_bankWindow->IsOpen()) {
+                m_bankWindow->Close();
                 m_bagWindow->Close();
                 m_skillsWindow->Close();
                 m_characterWindow->Close();

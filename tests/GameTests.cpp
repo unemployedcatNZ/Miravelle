@@ -718,3 +718,106 @@ MV_TEST("King Vedrick sends you to Ysolde, and she puts your tools on a toolbelt
     MV_CHECK(c.belt.In(ToolKind::Axe) == "stone_axe" && c.belt.In(ToolKind::Pickaxe) == "stone_pickaxe");
     MV_CHECK(!c.bag.Has("stone_axe") && !c.bag.Has("stone_pickaxe"));
 }
+
+MV_TEST("Ysolde sends you to the bank, and any teller opens an account")
+{
+    game::Character c = game::NewCharacter();
+    game::DevSetup setup;
+    setup.quests.push_back({game::kToolbeltQuest, QuestStage::Complete});
+    game::ApplyDevSetup(c, setup);
+    game::Events events;
+    MV_CHECK(game::QuestMarkerFor(c, "ysolde") == "!");
+    game::FinishConversation(c, "ysolde", events);
+    MV_CHECK(c.quests.Stage(game::kBankQuest) == QuestStage::Active);
+    MV_CHECK(game::QuestMarkerFor(c, "teller_agatha") == "?" && game::QuestMarkerFor(c, "teller_rosamund") == "?");
+    events.clear();
+    game::FinishConversation(c, "teller_hollis", events);
+    MV_CHECK(game::HasBank(c));
+    MV_CHECK(std::any_of(events.begin(), events.end(), [](const game::Event& e) { return e.type == game::EventType::BankOpened && e.id == "teller_hollis"; }));
+}
+
+MV_TEST("The bank stacks everything, in tabs, and gives it back")
+{
+    game::Character c = game::NewCharacter();
+    game::DevSetup setup;
+    setup.quests.push_back({game::kBankQuest, QuestStage::Complete});
+    game::ApplyDevSetup(c, setup);
+    game::Events events;
+    MV_CHECK(c.bank.Tabs() == 1); // one tab to start with
+    c.bag.Add("stone_sword", 3); // three slots in the bag...
+    c.bag.Add("logs", 40);
+    const auto slotOf = [&](const std::string& item) {
+        for (int i = 0; i < Inventory::kSlots; ++i) if (c.bag.Slots()[static_cast<std::size_t>(i)].item == item) return i;
+        return -1;
+    };
+    MV_CHECK(game::BankDeposit(c, slotOf("stone_sword"), 0, 0, events));
+    MV_CHECK(!c.bag.Has("stone_sword") && c.bank.Find("stone_sword") == 0 && c.bank.At(0).count == 3); // ...one stack in the bank
+
+    // Part of a stack, then the rest: onto the same stack, packed after the swords.
+    MV_CHECK(game::BankDeposit(c, slotOf("logs"), 10, 0, events));
+    MV_CHECK(c.bag.Count("logs") == 30 && c.bank.Find("logs") == 1 && c.bank.Count("logs") == 10);
+    MV_CHECK(game::BankDepositAll(c, 0, events) > 0);
+    MV_CHECK(c.bag.FreeSlots() == Inventory::kSlots && c.bank.Count("logs") == 40);
+
+    // A tab far past the last can't be skipped to: putting something in it makes tab 2.
+    c.bag.Add("stone", 5);
+    MV_CHECK(game::BankDeposit(c, slotOf("stone"), 0, 6, events));
+    MV_CHECK(c.bank.Tabs() == 2 && c.bank.Find("stone") == Bank::kTabSlots);
+
+    // Dragging the logs onto the new tab: tab 1 closes up, tab 2 gets them at its end.
+    MV_CHECK(game::BankMove(c, c.bank.Find("logs"), c.bank.FirstFree(1), events));
+    MV_CHECK(c.bank.Find("logs") == Bank::kTabSlots + 1 && c.bank.Find("stone_sword") == 0);
+    // Taking the last of tab 2's first item out leaves no gap.
+    MV_CHECK(game::BankWithdraw(c, c.bank.Find("stone"), 0, events));
+    MV_CHECK(c.bank.Find("logs") == Bank::kTabSlots);
+    // And emptying tab 1 closes it: tab 2 becomes tab 1... except the first tab always stays.
+    MV_CHECK(game::BankWithdraw(c, c.bank.Find("logs"), 0, events));
+    MV_CHECK(c.bank.Tabs() == 1 && c.bag.Count("logs") == 40);
+
+    // Out again: swords one slot each.
+    MV_CHECK(game::BankWithdraw(c, c.bank.Find("stone_sword"), 2, events));
+    MV_CHECK(c.bag.Count("stone_sword") == 2 && c.bank.Count("stone_sword") == 1);
+
+    // A full bag takes no more swords out.
+    c.bag.Add("stone_helmet", Inventory::kSlots);
+    MV_CHECK(!game::BankWithdraw(c, c.bank.Find("stone_sword"), 1, events) && c.bank.Count("stone_sword") == 1);
+
+    // The whole bank across the wire.
+    net::Progress p;
+    MV_CHECK(net::Decode(net::Encode(net::Progress{c}), p));
+    MV_CHECK(p.character.bank.Find("stone_sword") == 0 && p.character.bank.Count("stone_sword") == 1);
+
+    // No account, no bank.
+    game::Character stranger = game::NewCharacter();
+    stranger.bag.Add("logs", 5);
+    MV_CHECK(!game::BankDeposit(stranger, 0, 0, 0, events));
+}
+
+MV_TEST("Depositing and withdrawing at a teller goes through the server")
+{
+    ServerConfig config;
+    config.allowGuests = true;
+    config.port = 27595;
+    config.allowSpawnRequests = true;
+    const game::NpcDef* wim = game::FindNpc("teller_wim");
+    MV_CHECK(wim != nullptr);
+    if (!wim) return;
+    net::WorldRules rules;
+    rules.spawn = glm::vec3(wim->position.x - 2.0f, 0.0f, wim->position.y); // so being sent "home" keeps them at the counter
+    WorldServer server(config, std::make_unique<CollisionWorld>([](float, float) { return 0.0f; }, wim->position - 100.0f, wim->position + 100.0f),
+        rules);
+    MV_CHECK(server.Start());
+    TestClient client;
+    Join(server, client, config.port, wim->position - glm::vec2(2.0f, 0.0f));
+    game::DevSetup dev;
+    dev.items = {{"logs", 40}};
+    dev.quests = {{game::kMainlandQuest, QuestStage::Complete}, {game::kBankQuest, QuestStage::Complete}};
+    client.net.Send(net::Channel::Reliable, net::Encode(net::DevSetupMessage{dev}));
+    MV_CHECK(Pump(server, {&client}, [&] { const auto c = client.Character(); return c && c->bag.Has("logs") && game::HasBank(*c); }));
+    int slot = 0;
+    while (client.Character()->bag.Slots()[static_cast<std::size_t>(slot)].item != "logs") ++slot;
+    client.net.Send(net::Channel::Reliable, net::Encode(net::BankDeposit{static_cast<std::uint8_t>(slot), 0, 0}));
+    MV_CHECK(Pump(server, {&client}, [&] { const auto c = client.Character(); return c && c->bank.Count("logs") == 40 && !c->bag.Has("logs"); }));
+    client.net.Send(net::Channel::Reliable, net::Encode(net::BankWithdraw{0, 5}));
+    MV_CHECK(Pump(server, {&client}, [&] { const auto c = client.Character(); return c && c->bank.Count("logs") == 35 && c->bag.Count("logs") == 5; }));
+}

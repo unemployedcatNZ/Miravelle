@@ -112,6 +112,8 @@ mv::ClientOptions ParseOptions(int argc, char* argv[])
             options.loginPassword = argv[++i];
         } else if (arg == "--play" && i + 1 < argc) {
             options.playName = argv[++i];
+        } else if (arg == "--deposit-first") {
+            options.depositFirst = true;
         } else if (arg == "--guest") {
             options.guest = true;
         } else if (arg == "--offline") {

@@ -83,7 +83,7 @@ bool GetEntity(ByteReader& r, EntityState& e)
 
 std::optional<MessageType> PeekType(std::span<const std::uint8_t> data)
 {
-    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::ExamineThing)) {
+    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::Last)) {
         return std::nullopt;
     }
     return static_cast<MessageType>(data[0]);
@@ -610,6 +610,74 @@ bool Decode(std::span<const std::uint8_t> data, TakeTool& m)
     return Finish(r) && kind < kToolKinds;
 }
 
+std::vector<std::uint8_t> Encode(const BankDeposit& m)
+{
+    ByteWriter w = Begin(MessageType::BankDeposit);
+    w.Put(m.bagSlot);
+    w.Put(m.count);
+    w.Put(m.tab);
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, BankDeposit& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::BankDeposit, r)) return false;
+    m.bagSlot = r.Get<std::uint8_t>();
+    m.count = r.Get<std::int32_t>();
+    m.tab = r.Get<std::uint8_t>();
+    return Finish(r) && m.bagSlot < Inventory::kSlots && m.tab < Bank::kTabs;
+}
+
+std::vector<std::uint8_t> Encode(const BankDepositAll& m)
+{
+    ByteWriter w = Begin(MessageType::BankDepositAll);
+    w.Put(m.tab);
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, BankDepositAll& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::BankDepositAll, r)) return false;
+    m.tab = r.Get<std::uint8_t>();
+    return Finish(r) && m.tab < Bank::kTabs;
+}
+
+std::vector<std::uint8_t> Encode(const BankWithdraw& m)
+{
+    ByteWriter w = Begin(MessageType::BankWithdraw);
+    w.Put(m.slot);
+    w.Put(m.count);
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, BankWithdraw& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::BankWithdraw, r)) return false;
+    m.slot = r.Get<std::uint16_t>();
+    m.count = r.Get<std::int32_t>();
+    return Finish(r) && m.slot < Bank::kSlots;
+}
+
+std::vector<std::uint8_t> Encode(const BankMove& m)
+{
+    ByteWriter w = Begin(MessageType::BankMove);
+    w.Put(m.from);
+    w.Put(m.to);
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, BankMove& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::BankMove, r)) return false;
+    m.from = r.Get<std::uint16_t>();
+    m.to = r.Get<std::uint16_t>();
+    return Finish(r) && m.from < Bank::kSlots && m.to < Bank::kSlots;
+}
+
 std::vector<std::uint8_t> Encode(const UnequipItem& m)
 {
     ByteWriter w = Begin(MessageType::UnequipItem);
@@ -1099,6 +1167,17 @@ std::vector<std::uint8_t> Encode(const Progress& m)
         w.PutString(item);
     }
 
+    std::uint16_t banked = 0;
+    for (int i = 0; i < Bank::kSlots; ++i) banked += c.bank.At(i).item.empty() ? 0 : 1;
+    w.Put(banked);
+    for (int i = 0; i < Bank::kSlots; ++i) {
+        const Bank::Slot& slot = c.bank.At(i);
+        if (slot.item.empty()) continue;
+        w.Put(static_cast<std::uint16_t>(i));
+        w.PutString(slot.item);
+        w.Put(static_cast<std::int32_t>(slot.count));
+    }
+
     w.Put(static_cast<std::uint8_t>(c.skills.All().size()));
     for (const Skill& skill : c.skills.All()) {
         w.PutString(skill.id);
@@ -1156,6 +1235,16 @@ bool Decode(std::span<const std::uint8_t> data, Progress& m)
         const ItemDef* def = FindItem(item);
         if (kind >= kToolKinds || !def || static_cast<int>(def->tool) != kind) return false;
         c.belt.Set(static_cast<ToolKind>(kind), std::move(item));
+    }
+
+    const auto banked = r.Get<std::uint16_t>();
+    if (banked > Bank::kSlots) return false;
+    for (int i = 0; i < banked && r.Ok(); ++i) {
+        const auto index = r.Get<std::uint16_t>();
+        std::string item = r.GetString(kMaxIdLength);
+        const auto count = r.Get<std::int32_t>();
+        if (index >= Bank::kSlots || count <= 0 || !FindItem(item)) return false;
+        c.bank.SetSlot(index, {std::move(item), count});
     }
 
     const auto skills = r.Get<std::uint8_t>();
@@ -1225,7 +1314,7 @@ bool Decode(std::span<const std::uint8_t> data, GameEvents& m)
         e.position = r.GetVec2();
         e.warning = r.GetBool();
         e.entity = r.Get<std::uint32_t>();
-        if (e.type < game::EventType::Message || e.type > game::EventType::CreatureSays) return false;
+        if (e.type < game::EventType::Message || e.type > game::EventType::BankChanged) return false;
     }
     return Finish(r);
 }
