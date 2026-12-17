@@ -5,6 +5,7 @@
 #include "player/Looks.h"
 
 #include "miravelle/shared/Log.h"
+#include "miravelle/shared/world/TutorialTerrain.h"
 
 #include <SDL3/SDL.h>
 #include <glm/gtc/matrix_transform.hpp>
@@ -71,6 +72,7 @@ int MiravelleClient::PickTree(glm::vec2 pixel) const
 
 void MiravelleClient::GoChop(int tree)
 {
+    StopFishing();
     const bool rock = IsRock(tree);
     if (rock ? !game::HasPickaxe(m_character) : !game::HasAxe(m_character)) {
         ShowMessage(rock ? "You need a pickaxe to mine this rock." : "You need an axe to chop down this tree.", kWarningColor);
@@ -350,6 +352,9 @@ void MiravelleClient::ApplyGameEvents(const game::Events& events)
         case game::EventType::SmeltStopped:
             StopSmelting(false);
             break;
+        case game::EventType::FishStopped:
+            StopFishing(false);
+            break;
         case game::EventType::ChopStopped:
             if (m_choppingTree == static_cast<int>(e.tree)) {
                 StopChopping(false);
@@ -474,6 +479,7 @@ std::uint32_t MiravelleClient::PickGroundItem(glm::vec2 pixel) const
 
 void MiravelleClient::GoPickUp(std::uint32_t id)
 {
+    StopFishing();
     const game::GroundItem* g = m_ground.Find(id);
     if (!g) return;
     m_pickUpTarget = id;
@@ -569,6 +575,7 @@ bool MiravelleClient::PickSmelter(glm::vec2 pixel) const
 
 void MiravelleClient::GoSmelt()
 {
+    StopFishing();
     if (!m_character.bag.Has("stone")) {
         ShowMessage("You have no stone to smelt.", kWarningColor);
         return;
@@ -625,6 +632,91 @@ void MiravelleClient::UpdateSmelting(float deltaSeconds)
     if (PlayingOffline() && m_smelt.active) {
         game::Events events;
         game::UpdateSmelting(m_character, m_smelt, here, deltaSeconds, events);
+        ApplyGameEvents(events);
+    }
+}
+
+// --- Fishing ----------------------------------------------------------------------------------
+
+bool MiravelleClient::PickWater(glm::vec2 pixel) const
+{
+    glm::vec3 origin, direction, hit;
+    PixelRay(pixel, origin, direction);
+    // The water has no collision of its own: find where the ray crosses its surface, unless land is in the way.
+    if (std::abs(direction.y) < 1e-4f) return false;
+    const float level = tutorial::LakeWaterLevel();
+    const float t = (level - origin.y) / direction.y;
+    if (t <= 0.0f) return false;
+    const glm::vec3 onWater = origin + direction * t;
+    if (glm::distance(glm::vec2(onWater.x, onWater.z), tutorial::kLakeCenter) > tutorial::kLakeRadius - 0.6f) return false;
+    if (m_scene->collision->Raycast(origin, direction, 400.0f, hit) && glm::distance(origin, hit) < t - 0.3f) return false;
+    return true;
+}
+
+void MiravelleClient::GoFish()
+{
+    if (!m_character.skills.Find("fishing") || !m_character.skills.Find("fishing")->unlocked) {
+        ShowMessage("You don't know how to fish yet. Tobin at the lake could teach you.", kWarningColor);
+        return;
+    }
+    if (!m_character.bag.Has("fishing_rod")) {
+        ShowMessage("You need a fishing rod.", kWarningColor);
+        return;
+    }
+    StopChopping();
+    StopSmelting();
+    const glm::vec2 here(m_player.position.x, m_player.position.z);
+    if (game::AtFishingWater(here)) {
+        StartFishing();
+        return;
+    }
+    m_fishTarget = true;
+    const glm::vec2 spot = game::FishingSpotNear(here);
+    SetDestination(glm::vec3(spot.x, m_scene->collision->GroundHeight(spot.x, spot.y, m_player.position.y + 2.0f, 0.6f), spot.y), false);
+}
+
+void MiravelleClient::StartFishing()
+{
+    m_fishTarget = false;
+    m_fishing = true;
+    m_destination.reset();
+    m_route.clear();
+    m_holdingMove = false;
+    const glm::vec2 to = tutorial::kLakeCenter - glm::vec2(m_player.position.x, m_player.position.z);
+    if (glm::length(to) > 0.01f) m_playerYaw = std::atan2(to.x, to.y);
+    m_playerModel.SetFishing(true);
+    if (PlayingOffline()) {
+        game::Events events;
+        game::StartFishing(m_character, m_fish, {m_player.position.x, m_player.position.z}, events);
+        ApplyGameEvents(events);
+    } else {
+        m_net.StartFish();
+    }
+}
+
+void MiravelleClient::StopFishing(bool tellServer)
+{
+    const bool was = m_fishing;
+    m_fishTarget = false;
+    m_fishing = false;
+    m_fish = {};
+    m_playerModel.SetFishing(false);
+    if (was && tellServer && !PlayingOffline()) m_net.StopFish();
+}
+
+void MiravelleClient::UpdateFishing(float deltaSeconds)
+{
+    const glm::vec2 here(m_player.position.x, m_player.position.z);
+    if (m_fishTarget) {
+        if (game::AtFishingWater(here) && !m_destination) {
+            StartFishing();
+        } else if (!m_destination) {
+            m_fishTarget = false; // couldn't get there
+        }
+    }
+    if (PlayingOffline() && m_fish.active) {
+        game::Events events;
+        game::UpdateFishing(m_character, m_fish, here, deltaSeconds, m_random, events);
         ApplyGameEvents(events);
     }
 }

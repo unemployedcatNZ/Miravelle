@@ -1,0 +1,44 @@
+{
+    "id": "fresh_from_the_lake",
+    "title": "Fresh from the Lake",
+    "location": "Willowmere",
+    "giver": "tobin",
+    "turnIn": "tobin",
+
+    "requires": { "quests": ["brotherly_love"] },
+
+    "description": "Before Rona teaches me to cook, Tobin wants me to catch something worth cooking. He gave me his spare fishing rod. I'm to catch five Raw Trout from the lake and bring them back to him.",
+    "completedText": "I caught five trout from the lake with Tobin's spare rod. He told me to keep it, and to go and see Rona.",
+
+    "objectives": [
+        { "type": "have_item", "text": "Catch Raw Trout from the lake with your Fishing Rod.", "item": "raw_trout", "count": 5, "area": { "x": -278, "z": 0, "radius": 18 } },
+        { "type": "turn_in", "text": "Bring the trout to Tobin." }
+    ],
+
+    "onAccept": [
+        { "do": "give_item", "item": "fishing_rod", "count": 1, "message": "Tobin hands you a Fishing Rod." },
+        { "do": "unlock_skill", "skill": "fishing" }
+    ],
+
+    "onComplete": [
+        { "do": "take_item", "item": "raw_trout", "count": 5, "message": "You give Tobin the trout.", "messageMany": "You give Tobin {count} trout." }
+    ],
+
+    "rewards": { "xp": 200 },
+
+    "dialogue": {
+        "offer": [
+            "Here. My spare rod. Willow, with a horn reel. Don't lose it in the lake; I've done that once and I'm not proud of it.",
+            "Find yourself a spot on the bank, or come out to the end of the jetty here, and cast your line into the water. Then you wait. Fishing's mostly waiting.",
+            "Bring me five trout and I'll know you've the patience for it. Then we'll see about Rona's lessons."
+        ],
+        "active": [
+            "Patience, friend. Click on the water to cast, and keep still. The trout come to those who wait."
+        ],
+        "turnIn": [
+            "Five fat trout! Not bad at all for a soldier.",
+            "Keep the rod. You'll want it again, I'd wager.",
+            "Now go and see Rona by the fire. She'll show you what to do with these, once she's done telling you how I did it wrong."
+        ]
+    }
+}

@@ -28,6 +28,9 @@ const ItemDef* FindItem(const std::string& id)
         // Ores: for the smith, one day.
         {"copper_ore", "Copper Ore", "A lump of rock veined with green and orange. There's copper in it.", ItemIcon::CopperOre, true},
         {"tin_ore", "Tin Ore", "A dull grey lump, heavier than it looks. Tin, by the shine of it.", ItemIcon::TinOre, true},
+        // Fishing: Tobin's spare rod, and what it brings up out of the lake.
+        {"fishing_rod", "Fishing Rod", "A supple willow rod with a horn reel and a good length of line. Tobin's spare.", ItemIcon::FishingRod, false},
+        {"raw_trout", "Raw Trout", "A speckled trout, fresh from the lake. It wants cooking before anyone eats it.", ItemIcon::RawTrout, true},
     };
     for (const ItemDef& item : items) {
         if (item.id == id) {

@@ -164,9 +164,11 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         }
         b.AddBox(Transform({0, 0.5f, 0.06f}, {0.07f, 0.14f, 0.07f}, 0.7f, 0.0f, 0.0f), look.staffGlow);
         m_staff.emplace(b.Build());
-    } else if (look.fishingRod) {
-        // Out over the water from the hand, its line hanging straight down to a red float. In the arm's frame:
-        // the hand is at (0, -0.62, 0) and the shoulder about 1.45 m above the feet.
+    }
+    // A fishing rod out over the water from the hand, its line hanging straight down to a red float. In the
+    // arm's frame: the hand is at (0, -0.62, 0) and the shoulder about 1.45 m above the feet. Those who fish
+    // for a living always have it out; anyone else holds one only while fishing.
+    {
         MeshBuilder b;
         const glm::vec3 hand(0.0f, -0.62f, 0.05f);
         const glm::vec3 tip = hand + glm::normalize(glm::vec3(0.0f, 0.62f, 1.0f)) * 2.9f;
@@ -175,7 +177,8 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         const glm::vec3 bob(tip.x, -1.45f - look.lineDrop, tip.z);
         b.AddBox(Between(tip, bob + glm::vec3(0, 0.05f, 0), 0.012f, 0.012f), {0.8f, 0.8f, 0.75f, 1.0f});
         b.AddSphere(Transform(bob, {0.1f, 0.12f, 0.1f}), 3, 6, {0.75f, 0.1f, 0.06f, 1.0f});
-        m_staff.emplace(b.Build());
+        m_rod.emplace(b.Build());
+        m_fishing = look.fishingRod;
     }
     // Arm, pivot at the shoulder, hanging down.
     {
@@ -363,6 +366,8 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
         out.push_back({&*m_arm, arm});
         if (side < 0 && m_chopBlend > 0.5f) {
             out.push_back({m_swingPickaxe ? &*m_pickaxe : m_swingSword ? &*m_sword : &*m_axe, arm});
+        } else if (side > 0 && m_fishing && m_rod) {
+            out.push_back({&*m_rod, arm});
         } else if (side > 0 && m_staff) {
             out.push_back({&*m_staff, arm});
         } else if (side < 0 && (m_holdingAxe || m_holdingPickaxe || m_holdingSword)) {

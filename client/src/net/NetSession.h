@@ -79,6 +79,8 @@ public:
     void StopChop();
     void StartSmelt();
     void StopSmelt();
+    void StartFish();
+    void StopFish();
     void UseGate(std::uint8_t gate, bool open);
     void Attack(std::uint32_t creature);
     void StopAttack();

@@ -54,6 +54,8 @@ public:
     // A pickaxe instead: swung while mining (SetChopping with SetSwingingPickaxe), carried when equipped.
     void SetHoldingPickaxe(bool holding) { m_holdingPickaxe = holding; }
     void SetSwingingPickaxe(bool pickaxe) { m_swingPickaxe = pickaxe; }
+    // A fishing rod held out over the water, its line down to a float.
+    void SetFishing(bool fishing) { m_fishing = fishing; }
     // Stone gear: worn over the clothes, and a sword carried (and swung in a fight) instead of the axe.
     void SetWearing(bool helmet, bool platebody, bool platelegs) { m_helmetOn = helmet; m_platebodyOn = platebody; m_platelegsOn = platelegs; }
     void SetHoldingSword(bool holding) { m_holdingSword = holding; }
@@ -79,6 +81,8 @@ private:
     std::optional<Mesh> m_pickaxe;
     std::optional<Mesh> m_sword, m_helmet, m_platebody, m_platelegs;
     std::optional<Mesh> m_staff; // only for those who carry one
+    std::optional<Mesh> m_rod;   // held out while fishing
+    bool m_fishing = false;
     bool m_helmetOn = false, m_platebodyOn = false, m_platelegsOn = false, m_holdingSword = false;
     std::optional<Mesh> m_eyes;  // drawn apart from the head so they can blink
     std::optional<Mesh> m_mouth; // opens and closes when talking

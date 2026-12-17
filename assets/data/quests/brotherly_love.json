@@ -1,0 +1,35 @@
+{
+    "id": "brotherly_love",
+    "title": "Brotherly Love",
+    "location": "Willowmere",
+    "giver": "kylia",
+    "turnIn": "tobin",
+
+    "requires": { "quests": ["slay_the_dark_general"] },
+
+    "description": "Lieutenant Kylia says that if we're to fight a dragon's army, we'll need more than steel: we'll need to eat. Her brother Tobin fishes the lake north of the road to the Wizard's Tower, and his wife Rona can teach me to cook. I'm to go and find them.",
+    "completedText": "I found Tobin fishing from the jetty at the lake. He was glad of news from his sister, if not of the news itself.",
+
+    "objectives": [
+        { "type": "turn_in", "text": "Take the north fork off the road to the Wizard's Tower and find Tobin at the lake." }
+    ],
+
+    "rewards": { "xp": 100 },
+
+    "dialogue": {
+        "offer": [
+            "There's something else, recruit. Something I don't say often. I have a brother.",
+            "Tobin. He fishes the lake out past the village, where the road to the Wizard's Tower forks north. Stubborn as our father was. He wouldn't come inside the walls when the village emptied, and he won't now.",
+            "His wife, Rona, is the best cook this side of the sea. If there's a battle coming, and there is, you'll fight it on a full stomach or you won't fight it for long. She can teach you.",
+            "Go and find them. Tell Tobin his sister sent you. And tell him... tell him to keep his head down."
+        ],
+        "active": [
+            "The lake's north of the road to the Wizard's Tower. Follow the fork and you'll find Tobin on the jetty. He's always on the jetty."
+        ],
+        "turnIn": [
+            "Kylia sent you? Hah. She'll have told you I'm stubborn, then. Pot, meet kettle.",
+            "A dragon's general, on the road to the castle. And she wants me to keep my head down. Well. I'll think about it.",
+            "Cooking lessons, is it? Rona'll be glad of someone to teach. But nobody cooks fish they haven't caught, friend."
+        ]
+    }
+}

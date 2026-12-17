@@ -333,6 +333,16 @@ void NetSession::StopSmelt()
     if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::StopSmelt{}));
 }
 
+void NetSession::StartFish()
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::StartFish{}));
+}
+
+void NetSession::StopFish()
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::StopFish{}));
+}
+
 void NetSession::StopChop()
 {
     if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::StopChop{}));

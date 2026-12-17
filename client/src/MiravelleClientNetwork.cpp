@@ -407,7 +407,8 @@ void MiravelleClient::UpdateRemoteCharacters(float deltaSeconds)
         character.model->SetHoldingSword(gear.hand == game::GearHand::Sword);
         character.model->SetSwingingSword(character.shown.action == net::Action::Fighting && gear.hand == game::GearHand::Sword);
         character.model->SetSwingingPickaxe(character.shown.action == net::Action::Mining);
-        character.model->SetChopping(character.shown.action != net::Action::None);
+        character.model->SetChopping(character.shown.action != net::Action::None && character.shown.action != net::Action::Fishing);
+        character.model->SetFishing(character.shown.action == net::Action::Fishing);
         character.model->Animate(character.shown.speed, character.shown.grounded, deltaSeconds);
     }
 }

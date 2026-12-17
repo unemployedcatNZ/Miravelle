@@ -440,6 +440,7 @@ void MiravelleClient::SelectNpc(int npc)
 
 void MiravelleClient::AttackCreature(std::uint32_t id)
 {
+    StopFishing();
     const auto it = m_creatureViews.find(id);
     if (it == m_creatureViews.end() || (it->second.flags & net::kCreatureDead)) return;
     m_selected = id;

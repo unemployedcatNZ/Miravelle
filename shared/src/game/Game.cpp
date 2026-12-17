@@ -680,6 +680,73 @@ void UpdateSmelting(Character& c, Smelting& smelt, glm::vec2 position, float del
     }
 }
 
+// ---- Fishing ----
+
+namespace {
+float FromJettyLine(glm::vec2 p)
+{
+    const glm::vec2 ab = tutorial::kJettyEnd - tutorial::kJettyStart;
+    const float t = std::clamp(glm::dot(p - tutorial::kJettyStart, ab) / glm::dot(ab, ab), 0.0f, 1.2f);
+    return glm::length(p - (tutorial::kJettyStart + ab * t));
+}
+} // namespace
+
+bool AtFishingWater(glm::vec2 position)
+{
+    const float d = glm::distance(position, tutorial::kLakeCenter);
+    const bool onBank = d > tutorial::kLakeRadius - 2.5f && d < tutorial::kLakeRadius + 3.0f;
+    const bool onJetty = FromJettyLine(position) < 1.6f && d < tutorial::kLakeRadius + 1.0f;
+    return onBank || onJetty;
+}
+
+glm::vec2 FishingSpotNear(glm::vec2 from)
+{
+    glm::vec2 out = from - tutorial::kLakeCenter;
+    out = glm::length(out) > 0.01f ? glm::normalize(out) : glm::vec2(1.0f, 0.0f);
+    const glm::vec2 bank = tutorial::kLakeCenter + out * (tutorial::kLakeRadius - 0.2f);
+    const glm::vec2 jetty = tutorial::kJettyEnd - glm::normalize(tutorial::kJettyEnd - tutorial::kJettyStart) * 1.2f;
+    return glm::distance(from, jetty) < glm::distance(from, bank) ? jetty : bank;
+}
+
+bool StartFishing(const Character& c, Fishing& fish, glm::vec2 position, Events& events)
+{
+    auto refuse = [&](const char* why) {
+        fish = {};
+        events.push_back({.type = EventType::FishStopped});
+        events.push_back({.type = EventType::Message, .text = why, .warning = true});
+        return false;
+    };
+    const Skill* skill = c.skills.Find("fishing");
+    if (!skill || !skill->unlocked) return refuse("You don't know how to fish yet. Tobin at the lake could teach you.");
+    if (!c.bag.Has("fishing_rod")) return refuse("You need a fishing rod.");
+    if (!AtFishingWater(position)) return refuse("You need to be at the water's edge to fish.");
+    fish = {true, 0.0f};
+    events.push_back({.type = EventType::Message, .text = "You cast your line into the lake."});
+    return true;
+}
+
+void UpdateFishing(Character& c, Fishing& fish, glm::vec2 position, float deltaSeconds, std::mt19937& random, Events& events)
+{
+    if (!fish.active) return;
+    if (!AtFishingWater(position) || !c.bag.Has("fishing_rod")) {
+        fish = {};
+        events.push_back({.type = EventType::FishStopped});
+        return;
+    }
+    fish.time += deltaSeconds;
+    if (fish.time < kFishSeconds) return;
+    fish.time -= kFishSeconds;
+    const float chance = std::min(0.7f, 0.3f + 0.02f * static_cast<float>(c.skills.Level("fishing") - 1));
+    if (std::uniform_real_distribution<float>(0.0f, 1.0f)(random) >= chance) return;
+    if (GiveItem(c, "raw_trout", 1, "You catch a Raw Trout.", events) == 0) {
+        fish = {};
+        events.push_back({.type = EventType::FishStopped});
+        events.push_back({.type = EventType::Message, .text = "Your bag is too full to keep another fish.", .warning = true});
+        return;
+    }
+    GainSkillXp(c, "fishing", kXpPerFish, events);
+}
+
 // ---- Developer shortcuts ----
 
 void ApplyDevSetup(Character& c, const DevSetup& setup)

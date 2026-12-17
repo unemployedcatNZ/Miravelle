@@ -187,6 +187,39 @@ void RawPotato(Canvas& c, glm::vec2 p, float s)
     for (const glm::vec2 e : {glm::vec2(-0.2f, 0.1f), glm::vec2(0.18f, -0.14f), glm::vec2(0.26f, -0.04f)}) c.Rect(p + (e - 0.025f) * s, p + (e + 0.025f) * s, eye, 0.02f * s);
 }
 
+void FishingRod(Canvas& c, glm::vec2 p, float s)
+{
+    // A rod rising from the bottom left to the top right (a run of short pieces), a reel near the grip, and the
+    // line hanging from the tip to a red float.
+    const glm::vec4 line{0.9f, 0.9f, 0.85f, 1.0f}, reel{0.36f, 0.34f, 0.34f, 1.0f}, bob{0.85f, 0.16f, 0.1f, 1.0f};
+    for (int i = 0; i < 9; ++i) {
+        const float t = static_cast<float>(i) / 8.0f;
+        const glm::vec2 at = glm::vec2(-0.4f + 0.72f * t, 0.42f - 0.8f * t);
+        const float w = 0.065f - 0.03f * t;
+        c.Rect(p + (at - w) * s, p + (at + w) * s, i < 2 ? kBinding : kWood, w * s, 1.0f, kOutline);
+    }
+    c.Rect(p + glm::vec2(0.31f, -0.38f) * s, p + glm::vec2(0.33f, 0.2f) * s, line, 0.0f);
+    c.Rect(p + glm::vec2(0.24f, 0.16f) * s, p + glm::vec2(0.4f, 0.32f) * s, bob, 0.08f * s, 1.0f, kOutline);
+    c.Rect(p + glm::vec2(0.24f, 0.16f) * s, p + glm::vec2(0.4f, 0.22f) * s, glm::vec4(0.96f, 0.94f, 0.9f, 1.0f), 0.03f * s);
+    c.Rect(p + glm::vec2(-0.32f, 0.14f) * s, p + glm::vec2(-0.16f, 0.3f) * s, reel, 0.08f * s, 1.2f, kOutline);
+}
+
+void RawTrout(Canvas& c, glm::vec2 p, float s)
+{
+    // A speckled silver-green fish lying on its side, head to the left, tail fanned on the right.
+    const glm::vec4 back{0.42f, 0.5f, 0.36f, 1.0f}, belly{0.86f, 0.84f, 0.74f, 1.0f}, blush{0.86f, 0.52f, 0.5f, 1.0f};
+    const glm::vec4 spot{0.2f, 0.22f, 0.18f, 1.0f};
+    c.Rect(p + glm::vec2(0.26f, -0.22f) * s, p + glm::vec2(0.46f, 0.0f) * s, back, 0.06f * s, 1.2f, kOutline); // tail
+    c.Rect(p + glm::vec2(0.26f, 0.0f) * s, p + glm::vec2(0.46f, 0.22f) * s, back, 0.06f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.46f, -0.18f) * s, p + glm::vec2(0.34f, 0.18f) * s, back, 0.18f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.38f, 0.0f) * s, p + glm::vec2(0.26f, 0.14f) * s, belly, 0.07f * s);
+    c.Rect(p + glm::vec2(-0.2f, -0.03f) * s, p + glm::vec2(0.2f, 0.03f) * s, blush, 0.03f * s);
+    c.Rect(p + glm::vec2(-0.36f, -0.08f) * s, p + glm::vec2(-0.3f, -0.02f) * s, kOutline, 0.03f * s); // eye
+    for (const glm::vec2 d : {glm::vec2(-0.12f, -0.1f), glm::vec2(0.02f, -0.12f), glm::vec2(0.14f, -0.08f), glm::vec2(-0.04f, -0.06f)}) {
+        c.Rect(p + (d - 0.018f) * s, p + (d + 0.018f) * s, spot, 0.018f * s);
+    }
+}
+
 void Ore(Canvas& c, glm::vec2 p, float s, glm::vec4 fleck, glm::vec4 fleckLight)
 {
     // A dark lump of rock with bright flecks of metal in it.
@@ -258,6 +291,12 @@ void DrawItemIcon(Canvas& canvas, ItemIcon icon, glm::vec2 center, float size)
     case ItemIcon::TinOre:
         Ore(canvas, center, size, {0.72f, 0.74f, 0.76f, 1.0f}, {0.94f, 0.95f, 0.96f, 1.0f});
         break;
+    case ItemIcon::FishingRod:
+        FishingRod(canvas, center, size);
+        break;
+    case ItemIcon::RawTrout:
+        RawTrout(canvas, center, size);
+        break;
     }
 }
 
@@ -271,6 +310,10 @@ void DrawSkillIcon(Canvas& canvas, const std::string& skill, glm::vec2 center, f
         // A chunk of stone with the pickaxe over it.
         Stone(canvas, center + glm::vec2(0.0f, 0.18f) * size, size * 0.7f);
         StonePickaxe(canvas, center + glm::vec2(0.05f, -0.1f) * size, size * 0.75f);
+    } else if (skill == "fishing") {
+        // A trout with the rod over it.
+        RawTrout(canvas, center + glm::vec2(0.0f, 0.2f) * size, size * 0.7f);
+        FishingRod(canvas, center + glm::vec2(0.0f, -0.1f) * size, size * 0.75f);
     }
 }
 

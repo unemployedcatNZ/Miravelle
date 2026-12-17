@@ -202,6 +202,7 @@ void WorldServer::HandleEvent(const net::NetEvent& event)
         player.action = net::Action::None;
         player.chop = {};
         player.smelt = {};
+        player.fish = {};
         player.lingerUntil = m_time + m_config.resumeGraceSeconds;
         MV_INFO("{} (player {}) lost connection; keeping them for {:.0f}s", player.name, player.id, m_config.resumeGraceSeconds);
         break;
@@ -232,6 +233,7 @@ void WorldServer::HandleEvent(const net::NetEvent& event)
                                  *type == net::MessageType::DropItem || *type == net::MessageType::PickUpItem ||
                                  *type == net::MessageType::StartSmelt || *type == net::MessageType::StopSmelt || *type == net::MessageType::EatItem ||
                                  *type == net::MessageType::OpenLoot || *type == net::MessageType::TakeLoot ||
+                                 *type == net::MessageType::StartFish || *type == net::MessageType::StopFish ||
                                  *type == net::MessageType::UseGate || *type == net::MessageType::Attack ||
                                  *type == net::MessageType::StopAttack || *type == net::MessageType::ChatSay ||
                                  *type == net::MessageType::AbandonQuest)) {
@@ -366,6 +368,7 @@ void WorldServer::Admit(std::uint32_t peer, Player& player, bool resumed)
     player.action = net::Action::None;
     player.chop = {};
     player.smelt = {};
+    player.fish = {};
     player.known.clear(); // a new connection knows nobody yet
     m_peerToPlayer[peer] = player.id;
 
@@ -436,6 +439,7 @@ void WorldServer::HandleGameplay(Player& player, net::MessageType type, const st
     case net::MessageType::StopChop:
         player.chop = {};
         player.smelt = {};
+        player.fish = {};
         return;
     case net::MessageType::UseGate: {
         net::UseGate use;
@@ -457,6 +461,7 @@ void WorldServer::HandleGameplay(Player& player, net::MessageType type, const st
         net::Attack attack;
         if (!net::Decode(data, attack)) return;
         player.chop = {}; // one thing at a time
+        player.fish = {};
         m_creatures.StartAttack(player.fighter, attack.creature, events);
         break;
     }
@@ -529,6 +534,15 @@ void WorldServer::HandleGameplay(Player& player, net::MessageType type, const st
         break;
     case net::MessageType::StopSmelt:
         player.smelt = {};
+        return;
+    case net::MessageType::StartFish:
+        player.chop = {};
+        player.smelt = {};
+        player.fish = {};
+        game::StartFishing(player.character, player.fish, position, events);
+        break;
+    case net::MessageType::StopFish:
+        player.fish = {};
         return;
     case net::MessageType::PickUpItem: {
         net::PickUpItem m;
@@ -732,6 +746,11 @@ void WorldServer::UpdateGameplay(double tickSeconds)
             game::UpdateSmelting(player.character, player.smelt, {player.state.position.x, player.state.position.z}, static_cast<float>(tickSeconds), smeltEvents);
             SendEvents(player, smeltEvents);
         }
+        if (player.fish.active && player.peer != 0) {
+            game::Events fishEvents;
+            game::UpdateFishing(player.character, player.fish, {player.state.position.x, player.state.position.z}, static_cast<float>(tickSeconds), m_gameRandom, fishEvents);
+            SendEvents(player, fishEvents);
+        }
     }
     for (auto& [id, player] : m_players) {
         if (player.peer == 0 || player.chop.tree < 0) {
@@ -777,6 +796,7 @@ void WorldServer::UpdateGameplay(double tickSeconds)
         player.action = mining                  ? net::Action::Mining
                         : player.chop.tree >= 0 ? net::Action::Chopping
                         : player.fighter.swinging ? net::Action::Fighting
+                        : player.fish.active      ? net::Action::Fishing
                                                   : net::Action::None;
     }
     // Trees falling and growing back: everyone hears about it.

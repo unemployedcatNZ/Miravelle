@@ -59,6 +59,7 @@ enum class EventType : std::uint8_t {
     QuestAbandoned,  // id
     SmeltStopped,    // you're no longer smelting
     QuestProgress,   // text: "Killed 3/8 Goblin Raiders" (shown big on screen as well as in the messages)
+    FishStopped,     // you're no longer fishing
     CreatureSays,    // text: what it says, entity: the creature (its last words, say), over its head and in the messages
 };
 
@@ -257,6 +258,26 @@ struct Smelting {
 bool StartSmelting(const Character& c, Smelting& smelt, glm::vec2 position, Events& events);
 // Each kSmeltSeconds turns one Stone into a Stone Bar, until the stone runs out or they walk off.
 void UpdateSmelting(Character& c, Smelting& smelt, glm::vec2 position, float deltaSeconds, Events& events);
+
+// ---- Fishing ----
+
+// Cast from the lake's bank or the end of the jetty, with a fishing rod in the bag. Each kFishSeconds there's a
+// chance of a bite (better at higher Fishing levels), and each fish caught is a Raw Trout and some Fishing XP.
+inline constexpr float kFishSeconds = 3.0f;
+inline constexpr std::int64_t kXpPerFish = 30;
+
+struct Fishing {
+    bool active = false;
+    float time = 0.0f;
+};
+// Whether someone standing here can reach the water with a line.
+bool AtFishingWater(glm::vec2 position);
+// Where to stand to fish, nearest to `from`: the bank opposite, or the jetty's end if that's nearer.
+glm::vec2 FishingSpotNear(glm::vec2 from);
+// Starts fishing, if the character knows how, has a rod and is at the water. Otherwise explains why not.
+bool StartFishing(const Character& c, Fishing& fish, glm::vec2 position, Events& events);
+// Waits for bites; stops when they walk away or the bag is full.
+void UpdateFishing(Character& c, Fishing& fish, glm::vec2 position, float deltaSeconds, std::mt19937& random, Events& events);
 
 // ---- Developer shortcuts (offline, or on a --dev server) ----
 

@@ -92,6 +92,7 @@ private:
         game::Character character = game::NewCharacter();
         game::Chopping chop;
         game::Smelting smelt;
+        game::Fishing fish;
         game::GroundItems ground; // what they've dropped (only they see it; not saved)
         game::Fighter fighter;
         std::int64_t characterId = 0; // 0: a guest, never saved

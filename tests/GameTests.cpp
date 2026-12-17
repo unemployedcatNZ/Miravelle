@@ -7,6 +7,7 @@
 #include "WorldServer.h"
 
 #include "miravelle/shared/game/Game.h"
+#include "miravelle/shared/world/TutorialTerrain.h"
 #include "miravelle/shared/net/Protocol.h"
 #include "miravelle/shared/net/Transport.h"
 
@@ -298,6 +299,39 @@ MV_TEST("Abandoning a quest resets it and hands back what it gave")
     MV_CHECK(c.quests.Stage("logs_for_carla") == QuestStage::Active && c.bag.Count("stone_axe") == 1);
     // Finished quests can't be abandoned.
     MV_CHECK(!game::AbandonQuest(c, "help_carla", events));
+}
+
+MV_TEST("Kylia sends you to Tobin, who gives you a rod and has you catch five trout")
+{
+    game::Character c = game::NewCharacter();
+    game::Events events;
+    c.quests.SetStage("slay_the_dark_general", QuestStage::Complete);
+    game::FinishConversation(c, "kylia", events);
+    MV_CHECK(c.quests.Stage("brotherly_love") == QuestStage::Active && game::QuestMarkerFor(c, "tobin") == "?");
+    const glm::vec2 jetty = game::FishingSpotNear(tutorial::kJettyEnd);
+    game::Fishing fish;
+    MV_CHECK(!game::StartFishing(c, fish, jetty, events)); // can't fish yet
+    game::FinishConversation(c, "tobin", events);
+    MV_CHECK(c.quests.Stage("brotherly_love") == QuestStage::Complete);
+    game::FinishConversation(c, "tobin", events);
+    MV_CHECK(c.quests.Stage("fresh_from_the_lake") == QuestStage::Active && c.bag.Has("fishing_rod"));
+    // Only at the water's edge.
+    MV_CHECK(game::AtFishingWater(jetty) && !game::AtFishingWater(tutorial::kLakeCenter + glm::vec2(30.0f, 0.0f)));
+    MV_CHECK(!game::StartFishing(c, fish, tutorial::kLakeCenter + glm::vec2(30.0f, 0.0f), events));
+    const glm::vec2 bank = game::FishingSpotNear(tutorial::kLakeCenter + glm::vec2(0.0f, 40.0f));
+    MV_CHECK(game::AtFishingWater(bank));
+    MV_CHECK(game::StartFishing(c, fish, jetty, events));
+    std::mt19937 random(7);
+    events.clear();
+    for (int i = 0; i < 400 && c.bag.Count("raw_trout") < 5; ++i) game::UpdateFishing(c, fish, jetty, 0.5f, random, events);
+    MV_CHECK(c.bag.Count("raw_trout") == 5 && Has(events, game::EventType::SkillExperience, "fishing"));
+    MV_CHECK(game::QuestMarkerFor(c, "tobin") == "?");
+    // Walking away reels the line in.
+    game::UpdateFishing(c, fish, tutorial::kLakeCenter + glm::vec2(30.0f, 0.0f), 0.5f, random, events);
+    MV_CHECK(!fish.active && Has(events, game::EventType::FishStopped));
+    events.clear();
+    game::FinishConversation(c, "tobin", events);
+    MV_CHECK(Has(events, game::EventType::QuestCompleted, "fresh_from_the_lake") && !c.bag.Has("raw_trout") && c.bag.Has("fishing_rod"));
 }
 
 MV_TEST("Chat lines are tidied before anyone hears them")
