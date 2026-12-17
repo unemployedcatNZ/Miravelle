@@ -120,7 +120,7 @@ vec3 DrawIcon(vec3 col, vec2 px, vec4 icon)
 
     vec3 symbolColor;
     float sd = Symbol(type, u * 1.25, symbolColor);
-    bool bare = type >= 7; // interface symbols have no badge
+    bool bare = type >= 7 && type <= 10; // interface symbols (7 to 10) have no badge; places do
 
     if (!bare) {
         col = mix(col, vec3(0.25, 0.15, 0.07), (1.0 - smoothstep(0.85, 1.35, r)) * 0.35); // shadow
@@ -150,7 +150,8 @@ void main()
             vec3 symbolColor;
             float sd = Symbol(int(uIcons[i].z + 0.5), u * 1.25, symbolColor);
             float a = 1.0 - smoothstep(0.0, 1.25 / radius, sd);
-            if (int(uIcons[i].z + 0.5) < 7) symbolColor = int(uIcons[i].z + 0.5) == 0 ? vec3(0.55, 0.13, 0.08) : vec3(0.24, 0.15, 0.08);
+            int t = int(uIcons[i].z + 0.5);
+            if (t < 7 || t > 10) symbolColor = int(uIcons[i].z + 0.5) == 0 ? vec3(0.55, 0.13, 0.08) : vec3(0.24, 0.15, 0.08);
             col = mix(col, symbolColor, a);
             alpha = max(alpha, a);
         }
@@ -450,7 +451,7 @@ WorldMap::Layout WorldMap::ComputeLayout(int screenWidth, int screenHeight) cons
     l.recenter = {{topRight.x - b, l.zoomOut.max.y + gap}, {topRight.x, l.zoomOut.max.y + gap + b}};
 
     const float legendWidth = 190.0f * s;
-    l.legend = {{l.map.min.x + pad.x, l.map.max.y - pad.y - (34.0f + 9.0f * 25.0f + 8.0f) * s}, {l.map.min.x + pad.x + legendWidth, l.map.max.y - pad.y}};
+    l.legend = {{l.map.min.x + pad.x, l.map.max.y - pad.y - (34.0f + 10.0f * 25.0f + 8.0f) * s}, {l.map.min.x + pad.x + legendWidth, l.map.max.y - pad.y}};
     return l;
 }
 
@@ -1003,6 +1004,18 @@ void WorldMap::DrawOverlay(Canvas& canvas, std::vector<Icon>& uiIcons)
                 placed.push_back(box);
                 canvas.TextHalo(font, {box.min.x + 3.0f * s, box.min.y}, landmark.name, landmark.major ? kRedInk : kInk, halo, 1.6f * s);
             }
+        }
+        // Quest markers over everything else on the paper: a gold "!" to pick one up, a gold "?" to hand one in,
+        // a grey "?" where one will be handed in once it's done.
+        for (const MapQuestMarker& q : m_questMarkers) {
+            const glm::vec2 p = WorldToScreen(q.position) - glm::vec2(0.0f, 16.0f * s); // above the spot, clear of labels
+            const float r = 13.0f * s;
+            const glm::vec4 fill = q.turnIn && !q.ready ? glm::vec4(0.62f, 0.6f, 0.56f, 1.0f) : glm::vec4(0.98f, 0.78f, 0.2f, 1.0f);
+            canvas.Shadow(p - r, p + r + glm::vec2(0.0f, 2.0f * s), {0.0f, 0.0f, 0.0f, 0.35f}, r, 4.0f * s);
+            canvas.Rect(p - r, p + r, fill, r, 1.5f * s, {0.18f, 0.1f, 0.03f, 1.0f});
+            const std::string mark = q.turnIn ? "?" : "!";
+            const float mw = f.heading->Measure(mark);
+            canvas.Text(*f.heading, {p.x - mw * 0.5f, p.y - f.heading->LineHeight() * 0.5f}, mark, {0.18f, 0.1f, 0.03f, 1.0f});
         }
         canvas.PopClip();
     }

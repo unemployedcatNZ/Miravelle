@@ -42,6 +42,8 @@ public:
     // `height` must be safe to call from another thread.
     void SetTerrain(HeightFunction height, float seaLevel);
     void SetLandmarks(std::vector<MapLandmark> landmarks);
+    // Quest givers ("!") and hand-ins ("?"), as on the minimap.
+    void SetQuestMarkers(std::vector<MapQuestMarker> markers) { m_questMarkers = std::move(markers); }
     void SetTitle(std::string title) { m_title = std::move(title); }
 
     void Open(glm::vec2 playerXZ);
@@ -124,6 +126,7 @@ private:
     float m_seaLevel = 0.0f;
 
     std::vector<MapLandmark> m_landmarks;
+    std::vector<MapQuestMarker> m_questMarkers;
     std::vector<std::string> m_landmarkNames;
     std::string m_title;
 

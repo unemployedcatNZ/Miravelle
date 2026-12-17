@@ -981,10 +981,23 @@ void MiravelleClient::UpdateWaypoint()
     m_minimap->waypoint = m_worldMap->GetWaypoint();
     m_minimap->questMarkers.clear();
     for (const Npc& npc : m_npcs) {
+        const glm::vec2 at(npc.position.x, npc.position.z);
         if (const std::string marker = game::QuestMarkerFor(m_character, npc.id); !marker.empty()) {
-            m_minimap->questMarkers.push_back({{npc.position.x, npc.position.z}, marker == "?"});
+            m_minimap->questMarkers.push_back({at, marker == "?"});
+            continue;
+        }
+        // Whoever a quest under way is handed in to, shown greyed until it's ready.
+        for (const game::QuestDef& q : game::GetContent().quests) {
+            if (q.turnIn == npc.id && m_character.quests.Stage(q.id) == QuestStage::Active) {
+                m_minimap->questMarkers.push_back({at, true, false});
+                break;
+            }
         }
     }
+    // The ready ones first: the minimap shows only so many.
+    std::stable_sort(m_minimap->questMarkers.begin(), m_minimap->questMarkers.end(),
+        [](const MapQuestMarker& a, const MapQuestMarker& b) { return a.ready && !b.ready; });
+    m_worldMap->SetQuestMarkers(m_minimap->questMarkers);
     m_waypointMarker.Set(m_minimap->waypoint ? std::optional<glm::vec2>(m_minimap->waypoint->position) : std::nullopt, *m_scene->collision);
 }
 

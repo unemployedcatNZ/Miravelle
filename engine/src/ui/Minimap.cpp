@@ -40,7 +40,7 @@ uniform vec2 uUp;        // world XZ direction of map up
 uniform int uIconCount;
 uniform vec3 uIcons[32]; // map-space position and icon type
 uniform int uQuestCount;
-uniform vec4 uQuests[8]; // map-space position, z = 1 for "?" (hand in) else "!", w = 1 when pinned to the rim
+uniform vec4 uQuests[8]; // map-space position, z: 0 "!", 1 "?" (hand in), 2 a grey "?" (not ready yet); w = 1 when pinned to the rim
 )";
 
 constexpr const char* kFSMain = R"(
@@ -133,7 +133,7 @@ void main()
         }
         d *= size;
         col = mix(col, vec3(0.02), 1.0 - smoothstep(0.0, pixel, d - 1.8 * pixel));
-        col = mix(col, vec3(1.0, 0.82, 0.2), 1.0 - smoothstep(0.0, pixel, d));
+        col = mix(col, uQuests[i].z > 1.5 ? vec3(0.72, 0.72, 0.7) : vec3(1.0, 0.82, 0.2), 1.0 - smoothstep(0.0, pixel, d));
     }
 
     // Player arrow, with a dark outline.
@@ -299,7 +299,7 @@ void Minimap::Draw(int screenWidth, int screenHeight, glm::vec2 playerXZ, float 
             m = glm::normalize(m) * 0.8f;
         }
         const std::string name = "uQuests[" + std::to_string(questCount++) + "]";
-        m_shader->Set(name.c_str(), glm::vec4(m, marker.turnIn ? 1.0f : 0.0f, pinned ? 1.0f : 0.0f));
+        m_shader->Set(name.c_str(), glm::vec4(m, marker.turnIn ? (marker.ready ? 1.0f : 2.0f) : 0.0f, pinned ? 1.0f : 0.0f));
     }
     m_shader->Set("uQuestCount", questCount);
     m_shader->Set("uUp", up);

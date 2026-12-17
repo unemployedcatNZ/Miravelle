@@ -41,6 +41,7 @@ struct MapLandmark {
 struct MapQuestMarker {
     glm::vec2 position; // world XZ
     bool turnIn = false; // false: a quest to pick up, true: a quest to hand in
+    bool ready = true;   // for a hand-in: false while the quest isn't finished yet (a grey "?")
 };
 
 // A round minimap in the top-right corner of the screen.
