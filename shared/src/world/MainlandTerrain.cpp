@@ -84,13 +84,23 @@ float VillageRoadDistance(float x, float z)
     return best;
 }
 
+float StreetDistance(float x, float z)
+{
+    const glm::vec2 p(x, z);
+    float best = glm::distance(p, kArrival) - kSquareRadius;
+    const float r = glm::distance(p, kCity);
+    best = std::min({best, std::abs(r - kInnerRing), std::abs(r - kOuterRing)});
+    for (const auto& a : kAvenues) best = std::min(best, SegmentDistance(p, a[0], a[1]));
+    return best;
+}
+
 float Height(float x, float z)
 {
     // Rolling meadows.
     float h = 4.0f + (Fbm(x * 0.012f, z * 0.012f, 4) - 0.5f) * 10.0f + (Fbm(x * 0.06f + 3.0f, z * 0.06f, 2) - 0.5f) * 1.2f;
-    // Softer and flatter about the stone circle where you wake.
-    const float meadow = 1.0f - Smoothstep(14.0f, 40.0f, glm::distance(glm::vec2(x, z), kArrival));
-    h = glm::mix(h, 4.2f + (Fbm(x * 0.06f + 3.0f, z * 0.06f, 2) - 0.5f) * 0.4f, meadow);
+    // The city's ground, levelled within its walls.
+    const float city = 1.0f - Smoothstep(kWallRadius + 4.0f, kWallRadius + 30.0f, glm::distance(glm::vec2(x, z), kCity));
+    h = glm::mix(h, kCityLevel + (Fbm(x * 0.06f + 3.0f, z * 0.06f, 2) - 0.5f) * 0.4f, city);
     // The castle hill: slopes swelling up to its flat top.
     const float r = glm::distance(glm::vec2(x, z), kCastleHill);
     const float rise = 1.0f - Smoothstep(kPlateauRadius, kHillRadius, r);
@@ -120,6 +130,9 @@ glm::vec4 Color(const glm::vec3& p, const glm::vec3& normal)
     c *= 0.85f + 0.3f * n2;
     // Clover and flowers dotting it.
     if (n2 > 0.72f) c = glm::mix(c, glm::vec3(0.30f, 0.28f, 0.12f), (n2 - 0.72f) * 2.0f);
+    // The city's streets: worn grey cobbles.
+    const float street = 1.0f - Smoothstep(2.6f, 3.6f, StreetDistance(p.x, p.z));
+    if (glm::distance(glm::vec2(p.x, p.z), kCity) < kWallRadius + 30.0f) c = glm::mix(c, glm::vec3(0.25f, 0.24f, 0.22f) * (0.8f + 0.35f * n2), street);
     // The path: packed earth and pale gravel.
     const float path = 1.0f - Smoothstep(1.6f, 2.8f, std::min(PathDistance(p.x, p.z), VillageRoadDistance(p.x, p.z) - 0.6f));
     c = glm::mix(c, glm::vec3(0.28f, 0.22f, 0.14f) * (0.85f + 0.3f * n2), path);

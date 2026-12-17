@@ -154,6 +154,15 @@ private:
     void SetDestination(const glm::vec3& point, bool showMarker);
     void PlanRoute();
     std::optional<glm::vec3> PickWorld(glm::vec2 pixel) const;
+    // The world's ray cast for the cursor's ray, worked out once a frame however many things ask (hovering asks a lot).
+    bool CursorRaycast(const glm::vec3& origin, const glm::vec3& direction, glm::vec3& hit) const;
+    struct RayMemo {
+        glm::vec3 origin{0.0f}, direction{0.0f}, hit{0.0f};
+        float time = -1.0f;
+        const void* scene = nullptr;
+        bool found = false;
+    };
+    mutable RayMemo m_rayMemo;
     void PixelRay(glm::vec2 pixel, glm::vec3& origin, glm::vec3& direction) const;
 
     // NPCs: clicking one walks over to them, then they talk.
@@ -471,6 +480,7 @@ private:
     FlyCamera m_flyCamera;
     OrbitCamera m_orbitCamera;
     glm::mat4 m_lastViewProj{1.0f};
+    glm::mat4 m_lastView{1.0f}, m_lastProjection{1.0f}; // kept apart too: a ray from their product loses metres far out
 
     CharacterState m_player;
     MotorSettings m_motor;

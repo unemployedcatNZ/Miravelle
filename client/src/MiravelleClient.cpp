@@ -293,20 +293,36 @@ void MiravelleClient::PixelRay(glm::vec2 pixel, glm::vec3& origin, glm::vec3& di
     const float h = static_cast<float>(window.PixelHeight());
     const glm::vec2 ndc(2.0f * pixel.x / w - 1.0f, 1.0f - 2.0f * pixel.y / h);
 
-    const glm::mat4 inv = glm::inverse(m_lastViewProj);
-    glm::vec4 nearPoint = inv * glm::vec4(ndc, -1.0f, 1.0f);
-    glm::vec4 farPoint = inv * glm::vec4(ndc, 1.0f, 1.0f);
+    // The ray's direction in the camera's own space (no big world coordinates in it), then turned into the world's,
+    // starting from the camera itself. In doubles: the mainland is far from the origin.
+    const glm::dmat4 invProjection = glm::inverse(glm::dmat4(m_lastProjection));
+    glm::dvec4 nearPoint = invProjection * glm::dvec4(ndc, -1.0, 1.0);
+    glm::dvec4 farPoint = invProjection * glm::dvec4(ndc, 1.0, 1.0);
     nearPoint /= nearPoint.w;
     farPoint /= farPoint.w;
-    origin = glm::vec3(nearPoint);
-    direction = glm::normalize(glm::vec3(farPoint - nearPoint));
+    const glm::dmat4 invView = glm::inverse(glm::dmat4(m_lastView));
+    const glm::dvec3 n = glm::dvec3(invView * glm::dvec4(glm::dvec3(nearPoint), 1.0));
+    const glm::dvec3 f = glm::dvec3(invView * glm::dvec4(glm::dvec3(farPoint), 1.0));
+    origin = glm::vec3(n);
+    direction = glm::vec3(glm::normalize(f - n));
+}
+
+bool MiravelleClient::CursorRaycast(const glm::vec3& origin, const glm::vec3& direction, glm::vec3& hit) const
+{
+    RayMemo& m = m_rayMemo;
+    if (m.time != m_time || m.scene != m_scene.get() || m.origin != origin || m.direction != direction) {
+        m = {origin, direction, glm::vec3(0.0f), m_time, m_scene.get(), false};
+        m.found = m_scene->collision->Raycast(origin, direction, 400.0f, m.hit);
+    }
+    hit = m.hit;
+    return m.found;
 }
 
 std::optional<glm::vec3> MiravelleClient::PickWorld(glm::vec2 pixel) const
 {
     glm::vec3 origin, direction, hit;
     PixelRay(pixel, origin, direction);
-    if (m_scene->collision->Raycast(origin, direction, 400.0f, hit)) {
+    if (CursorRaycast(origin, direction, hit)) {
         return hit;
     }
     return std::nullopt;
@@ -317,7 +333,7 @@ int MiravelleClient::PickNpc(glm::vec2 pixel) const
     glm::vec3 origin, direction, hit;
     PixelRay(pixel, origin, direction);
     // Something solid in front of them (a wall) blocks the click.
-    const float blocked = m_scene->collision->Raycast(origin, direction, 400.0f, hit) ? glm::distance(origin, hit) + 0.5f : 1e9f;
+    const float blocked = CursorRaycast(origin, direction, hit) ? glm::distance(origin, hit) + 0.5f : 1e9f;
     int best = -1;
     float bestDistance = blocked;
     for (int i = 0; i < static_cast<int>(m_npcs.size()); ++i) {
@@ -1232,6 +1248,11 @@ void MiravelleClient::PlanRoute()
     m_route.assign(result.waypoints.begin(), result.waypoints.end());
     m_routeReachesGoal = result.reachedGoal;
     m_planDistance = glm::distance(glm::vec2(m_player.position.x, m_player.position.z), glm::vec2(m_destination->x, m_destination->z));
+    if (!result.reachedGoal) {
+        MV_DEBUG("Couldn't reach {:.1f}, {:.1f}, {:.1f} from {:.1f}, {:.1f}, {:.1f}; going to {:.1f}, {:.1f} instead", m_destination->x, m_destination->y, m_destination->z,
+            m_player.position.x, m_player.position.y, m_player.position.z,
+            m_route.empty() ? m_player.position.x : m_route.back().x, m_route.empty() ? m_player.position.z : m_route.back().z);
+    }
     MV_DEBUG("Route: {} waypoints{} ({:.1f} ms)", m_route.size(), result.reachedGoal ? "" : ", goal unreachable",
         static_cast<double>(SDL_GetPerformanceCounter() - start) * 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency()));
 }
@@ -1321,6 +1342,10 @@ bool MiravelleClient::MoveToCursor(bool showMarker)
     StopCooking();
     m_examineTarget.clear();
     if (auto hit = PickWorld(pixel)) {
+        if (showMarker) {
+            MV_DEBUG("Clicked at {:.0f}, {:.0f} of {}x{}: the ground at {:.1f}, {:.1f}, {:.1f}; we're at {:.1f}, {:.1f}, {:.1f}", pixel.x, pixel.y, window.PixelWidth(),
+                window.PixelHeight(), hit->x, hit->y, hit->z, m_player.position.x, m_player.position.y, m_player.position.z);
+        }
         m_talkTarget = -1;
         SetDestination(*hit, showMarker);
         return true;
@@ -1905,7 +1930,9 @@ void MiravelleClient::UpdatePlayer(float deltaSeconds)
         }
     }
 
-    // Holding the button steers continuously toward the cursor; refresh the ring now and then.
+    // Holding the button steers continuously toward the cursor; refresh the ring now and then. Only while it really is
+    // held: a release can go unseen (over a window, outside ours), and then we'd chase the cursor wherever it went.
+    if (m_holdingMove && !(SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK)) m_holdingMove = false;
     if (m_holdingMove) {
         m_holdTimer += deltaSeconds;
         if (MoveToCursor(false) && m_holdTimer > 0.35f && glm::distance(*m_destination, m_clickMarker.Position()) > 1.5f) {
@@ -2054,6 +2081,8 @@ void MiravelleClient::OnRender()
         view.cameraPosition = m_orbitCamera.Position();
     }
     m_lastViewProj = view.projection * view.view;
+    m_lastView = view.view;
+    m_lastProjection = view.projection;
 
     // In first person, hide the body so it doesn't block the view (it still casts a shadow).
     const bool firstPerson = m_mode == CameraMode::Player && m_orbitCamera.IsFirstPerson();
@@ -2248,6 +2277,7 @@ void MiravelleClient::UpdateBurned()
     m_worldMap->SetTitle(Shown().mapTitle);
     m_route.clear();
     m_pathfinder = std::make_unique<Pathfinder>(*m_scene->collision, m_motor, mapMin, mapMax);
+    if (m_destination) PlanRoute(); // somewhere to go already (set before the land was ready)
 }
 
 void MiravelleClient::DrawBurnLoading(int width, int height)

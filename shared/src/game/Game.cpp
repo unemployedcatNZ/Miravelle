@@ -158,6 +158,48 @@ const Villager kVillagers[] = {
         {"silas", "Silas the Merchant", {11.0f, 1.0f}, -1.6615f, 9, 1.0f, ""},
 };
 
+// The rest of Kingsreach, King Vedrick's city: the guards at its gates, the folk of the great square about the stones
+// and along its avenues and ring streets. Where they stand is from the middle of the castle hill (mainland::kCity).
+const Villager kCitizens[] = {
+        {"guard_brannoc", "Guard Brannoc", {-3.5f, -184.0f}, 3.1416f, 18, 1.0f, "guard beard"},
+        {"guard_lise", "Guard Lise", {3.5f, -184.0f}, 3.1416f, 18, 1.0f, "female guard"},
+        {"guard_aldric", "Guard Aldric", {184.0f, -3.5f}, 1.5708f, 18, 1.0f, "guard"},
+        {"guard_maren", "Guard Maren", {184.0f, 3.5f}, 1.5708f, 18, 1.0f, "female guard"},
+        {"guard_osric", "Guard Osric", {3.5f, 184.0f}, 0.0000f, 18, 1.0f, "guard beard"},
+        {"guard_rhea", "Guard Rhea", {-3.5f, 184.0f}, 0.0000f, 18, 1.0f, "female guard"},
+        {"guard_thane", "Guard Thane", {-168.3f, -74.3f}, -2.0055f, 18, 1.0f, "guard"},
+        {"guard_wynn", "Guard Wynn", {-165.4f, -80.6f}, -2.0055f, 18, 1.0f, "female guard"},
+        {"ysolde", "Ysolde, Keeper of the Stones", {5.0f, -122.0f}, -0.4636f, 20, 1.0f, "female elder robe"},
+        {"guard_sten", "Guard Sten", {-4.0f, -96.0f}, 3.1416f, 20, 1.0f, "guard beard"},
+        {"guard_ilsa", "Guard Ilsa", {4.0f, -96.0f}, 3.1416f, 20, 1.0f, "female guard"},
+        {"fenwick", "Fenwick the Spicer", {16.5f, -102.5f}, -2.0944f, 6, 1.0f, "beard"},
+        {"marigold", "Marigold the Flower Seller", {-16.5f, -102.5f}, 2.0944f, 6, 1.0f, "female headscarf"},
+        {"gideon", "Gideon the Jeweller", {-16.5f, -121.5f}, 1.0472f, 6, 1.0f, "elder"},
+        {"rosalind", "Rosalind the Fruiterer", {16.5f, -121.5f}, -1.0472f, 6, 1.0f, "female apron"},
+        {"barnaby", "Barnaby the Crier", {-12.0f, -121.0f}, 3.1416f, 5, 1.0f, "beard"},
+        {"ned", "Ned", {-14.0f, -106.0f}, 0.7854f, 1, 0.7f, "child"},
+        {"tamsin", "Tamsin", {-12.0f, -104.0f}, -2.3562f, 1, 0.7f, "female child"},
+        {"aldous", "Aldous", {13.0f, -106.0f}, -2.0032f, 4, 1.0f, "beard"},
+        {"bess", "Bess", {-6.0f, -127.0f}, 0.3805f, 4, 1.0f, "female apron"},
+        {"harlan", "Harlan the Stablemaster", {3.0f, -172.0f}, 1.5708f, 8, 1.0f, "beard"},
+        {"merry", "Merry the Washerwoman", {-3.0f, -138.0f}, -1.5708f, 3, 1.0f, "female headscarf apron"},
+        {"otto", "Otto the Cooper", {3.0f, -158.0f}, 1.5708f, 6, 1.0f, "beard apron"},
+        {"wendel", "Wendel the Tailor", {125.0f, 3.0f}, 0.0000f, 7, 1.0f, ""},
+        {"garrick", "Old Garrick", {160.0f, -3.0f}, 3.1416f, 15, 1.0f, "elder beard"},
+        {"rafe", "Rafe the Armourer", {140.0f, 6.5f}, 0.0000f, 16, 1.0f, "smith beard"},
+        {"magda", "Magda the Herbalist", {-3.0f, 130.0f}, -1.5708f, 9, 1.0f, "female elder headscarf"},
+        {"hob", "Hob the Pieman", {6.0f, 150.0f}, 0.0000f, 5, 1.0f, "beard apron cook"},
+        {"piers", "Piers the Fletcher", {3.0f, 165.0f}, 1.5708f, 8, 1.0f, ""},
+        {"old_ruth", "Old Ruth", {-3.0f, 178.0f}, -1.5708f, 4, 1.0f, "female elder"},
+        {"finn", "Finn the Lamplighter", {81.3f, -81.3f}, 0.7156f, 3, 1.0f, ""},
+        {"hester", "Hester", {57.5f, -99.6f}, 0.9774f, 4, 1.0f, "female headscarf"},
+        {"joan", "Joan", {60.9f, -97.5f}, -2.1118f, 4, 1.0f, "female apron"},
+        {"brother_cuthbert", "Brother Cuthbert", {94.4f, 54.5f}, -0.5934f, 11, 1.0f, "beard robe"},
+        {"tobias", "Tobias the Ratcatcher", {74.5f, 129.0f}, -1.1170f, 3, 1.0f, "beard"},
+        {"wilma", "Wilma", {77.5f, -134.2f}, 0.9774f, 4, 1.0f, "female"},
+        {"eda", "Eda the Candlemaker", {-77.5f, 134.2f}, -2.1642f, 6, 1.0f, "female apron"},
+};
+
 // Beside the fisherman's fire, between it and the water, a little to one side.
 glm::vec2 RonaSpot()
 {
@@ -212,6 +254,7 @@ const std::vector<NpcDef>& TutorialNpcs()
             {"king_vedrick", "King Vedrick", mainland::kCastleHill + glm::vec2(0.0f, -6.5f), kPi, 55},
         };
         for (const Villager& v : kVillagers) list.push_back({v.id, v.name, mainland::kVillage + v.at, v.yaw, v.level, v.scale, "", "", "", v.look});
+        for (const Villager& v : kCitizens) list.push_back({v.id, v.name, mainland::kCity + v.at, v.yaw, v.level, v.scale, "", "", "", v.look});
         // When Velthymyr burns, everyone on it but the king dies where they stood.
         for (NpcDef& npc : list) {
             if (npc.id != "king_joshua" && npc.id != "goblin_general" && npc.id != "father_joshua" && !mainland::Contains(npc.position.x, npc.position.y)) {

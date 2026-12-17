@@ -88,6 +88,26 @@ bool Pathfinder::Visit(int x, int z, float fromHeight)
     return m_height[i] <= fromHeight + m_motor.stepHeight && m_height[i] >= fromHeight - kMaxDrop;
 }
 
+bool Pathfinder::CanWalkCells(const glm::vec3& from, const glm::vec2& to)
+{
+    const glm::vec2 start(from.x, from.z);
+    const float length = glm::distance(start, to);
+    const int samples = std::max(1, static_cast<int>(std::ceil(length / (m_cellSize * 0.5f))));
+    const glm::ivec2 first = CellOf(start);
+    float height = from.y;
+    glm::ivec2 last = first;
+    for (int s = 1; s <= samples; ++s) {
+        const glm::ivec2 cell = CellOf(glm::mix(start, to, static_cast<float>(s) / static_cast<float>(samples)));
+        if (cell == last) continue;
+        // A diagonal step between cells needs both of the cells beside it open too, as in the search.
+        if (cell.x != last.x && cell.y != last.y && (!Visit(cell.x, last.y, height) || !Visit(last.x, cell.y, height))) return false;
+        if (!Visit(cell.x, cell.y, height)) return false;
+        height = m_height[Index(cell.x, cell.y)];
+        last = cell;
+    }
+    return true;
+}
+
 bool Pathfinder::CanWalkStraight(const glm::vec3& from, const glm::vec2& to) const
 {
     const glm::vec2 start(from.x, from.z);
@@ -122,7 +142,7 @@ Pathfinder::Result Pathfinder::FindPath(const glm::vec3& start, const glm::vec3&
     const bool raised = goal.y > terrain + m_motor.stepHeight;
     if (raised || !Standable({goal.x, goal.z}, goal.y, h)) {
         if (raised) {
-            Result onTop = Search(start, goal, std::min(maxExpansions, 40000));
+            Result onTop = Search(start, goal, std::min(maxExpansions, 8000));
             if (onTop.reachedGoal) {
                 return onTop;
             }
@@ -290,7 +310,7 @@ Pathfinder::Result Pathfinder::Search(const glm::vec3& start, const glm::vec3& g
         std::size_t next = current + 1;
         const std::size_t farthest = std::min(cells.size() - 1, current + 80);
         for (std::size_t j = farthest; j > current + 1; --j) {
-            if (CanWalkStraight(cells[current], {cells[j].x, cells[j].z})) {
+            if (CanWalkCells(cells[current], {cells[j].x, cells[j].z})) {
                 next = j;
                 break;
             }

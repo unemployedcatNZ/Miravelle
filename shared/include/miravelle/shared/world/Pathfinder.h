@@ -44,6 +44,8 @@ private:
     glm::vec2 CenterOf(int x, int z) const;
     // Tests a cell reached from a neighbour whose feet were at `fromHeight`. Returns false if blocked.
     bool Visit(int x, int z, float fromHeight);
+    // CanWalkStraight, but through the cell cache: cheap enough to straighten a long route with.
+    bool CanWalkCells(const glm::vec3& from, const glm::vec2& to);
     bool Standable(glm::vec2 p, float fromHeight, float& height) const;
     Result Search(const glm::vec3& start, const glm::vec3& goal, int maxExpansions);
     bool NearestGround(const glm::vec3& goal, glm::vec3& out) const;

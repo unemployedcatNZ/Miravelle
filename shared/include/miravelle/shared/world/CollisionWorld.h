@@ -84,6 +84,11 @@ private:
     mutable std::vector<std::uint32_t> m_scratch;
     mutable std::vector<std::uint32_t> m_stamp;
     mutable std::uint32_t m_query = 0;
+    // Nothing is higher than this (found when first needed): a ray climbing above it has missed everything.
+    mutable float m_terrainCeiling = -1e30f;
+    mutable float m_ceiling = -1e30f;
+    mutable std::size_t m_ceilingShapes = static_cast<std::size_t>(-1);
+    float Ceiling() const;
 };
 
 } // namespace mv

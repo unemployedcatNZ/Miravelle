@@ -404,7 +404,7 @@ std::uint32_t MiravelleClient::PickCreature(glm::vec2 pixel, bool livingOnly) co
     glm::vec3 origin, direction, hit;
     PixelRay(pixel, origin, direction);
     direction = glm::normalize(direction);
-    const float blocked = m_scene->collision->Raycast(origin, direction, 400.0f, hit) ? glm::distance(origin, hit) + 0.8f : 1e9f;
+    const float blocked = CursorRaycast(origin, direction, hit) ? glm::distance(origin, hit) + 0.8f : 1e9f;
     std::uint32_t best = 0;
     float bestT = blocked;
     for (const auto& [id, v] : m_creatureViews) {

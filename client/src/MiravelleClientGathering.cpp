@@ -50,7 +50,7 @@ int MiravelleClient::PickTree(glm::vec2 pixel) const
 {
     glm::vec3 origin, direction, hit;
     PixelRay(pixel, origin, direction);
-    const float blocked = m_scene->collision->Raycast(origin, direction, 400.0f, hit) ? glm::distance(origin, hit) + 1.0f : 1e9f;
+    const float blocked = CursorRaycast(origin, direction, hit) ? glm::distance(origin, hit) + 1.0f : 1e9f;
     int best = -1;
     float bestDistance = blocked;
     // Once the woods have burned, there's nothing left in them worth cutting.
@@ -104,7 +104,7 @@ int MiravelleClient::PickGate(glm::vec2 pixel) const
     // Whatever solid thing the cursor is over: is it one of the gates?
     glm::vec3 origin, direction, hit;
     PixelRay(pixel, origin, direction);
-    if (!m_scene->collision->Raycast(origin, direction, 400.0f, hit)) return -1;
+    if (!CursorRaycast(origin, direction, hit)) return -1;
     const glm::vec2 p(hit.x, hit.z);
     for (std::size_t i = 0; i < m_gates.Count(); ++i) {
         const game::GateDef& def = m_gates.Def(i);
@@ -476,7 +476,7 @@ std::uint32_t MiravelleClient::PickGroundItem(glm::vec2 pixel) const
 {
     glm::vec3 origin, direction, hit;
     PixelRay(pixel, origin, direction);
-    const float blocked = m_scene->collision->Raycast(origin, direction, 400.0f, hit) ? glm::distance(origin, hit) + 0.5f : 1e9f;
+    const float blocked = CursorRaycast(origin, direction, hit) ? glm::distance(origin, hit) + 0.5f : 1e9f;
     std::uint32_t best = 0;
     float bestDistance = blocked;
     for (const game::GroundItem& g : m_ground.items) {
@@ -586,7 +586,7 @@ bool MiravelleClient::PickSmelter(glm::vec2 pixel) const
 {
     glm::vec3 origin, direction, hit;
     PixelRay(pixel, origin, direction);
-    if (!m_scene->collision->Raycast(origin, direction, 400.0f, hit)) return false;
+    if (!CursorRaycast(origin, direction, hit)) return false;
     return glm::distance(glm::vec2(hit.x, hit.z), game::kSmelterPosition) < game::kSmelterRadius + 0.5f && hit.y < 5.0f;
 }
 
@@ -667,7 +667,7 @@ std::optional<glm::vec2> MiravelleClient::PickWater(glm::vec2 pixel) const
     if (t <= 0.0f) return std::nullopt;
     const glm::vec3 onWater = origin + direction * t;
     if (glm::distance(glm::vec2(onWater.x, onWater.z), tutorial::kLakeCenter) > tutorial::kLakeRadius - 0.6f) return std::nullopt;
-    if (m_scene->collision->Raycast(origin, direction, 400.0f, hit) && glm::distance(origin, hit) < t - 0.3f) return std::nullopt;
+    if (CursorRaycast(origin, direction, hit) && glm::distance(origin, hit) < t - 0.3f) return std::nullopt;
     return glm::vec2(onWater.x, onWater.z);
 }
 
@@ -748,7 +748,7 @@ bool MiravelleClient::PickFire(glm::vec2 pixel) const
 {
     glm::vec3 origin, direction, hit;
     PixelRay(pixel, origin, direction);
-    if (!m_scene->collision->Raycast(origin, direction, 400.0f, hit)) return false;
+    if (!CursorRaycast(origin, direction, hit)) return false;
     const glm::vec2 fire = tutorial::FishermansFire();
     return glm::distance(glm::vec2(hit.x, hit.z), fire) < 1.0f && hit.y < m_scene->collision->GroundHeight(fire.x, fire.y, 50.0f, 0.0f) + 1.5f;
 }
@@ -839,7 +839,7 @@ const game::Examinable* MiravelleClient::PickExaminable(glm::vec2 pixel) const
     glm::vec3 origin, direction, hit;
     PixelRay(pixel, origin, direction);
     // Walk the ray up to whatever solid it hits first, looking for one of them (they're taller than their collision).
-    const float blocked = m_scene->collision->Raycast(origin, direction, 400.0f, hit) ? glm::distance(origin, hit) + 0.3f : 400.0f;
+    const float blocked = CursorRaycast(origin, direction, hit) ? glm::distance(origin, hit) + 0.3f : 400.0f;
     for (const game::Examinable& e : game::Examinables()) {
         if (!game::CanExamine(m_character, e)) continue;
         const float ground = m_scene->collision->TerrainHeight(e.position.x, e.position.y);

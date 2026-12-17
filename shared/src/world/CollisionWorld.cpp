@@ -194,9 +194,28 @@ float CollisionWorld::GroundHeight(float x, float z, float feetY, float stepHeig
     return ground;
 }
 
+float CollisionWorld::Ceiling() const
+{
+    if (m_terrainCeiling < -1e29f) {
+        // The ground's highest point, from a coarse look over it (with room for what lies between the samples).
+        float top = -1e30f;
+        for (float z = m_min.y; z <= m_max.y; z += 3.0f) {
+            for (float x = m_min.x; x <= m_max.x; x += 3.0f) top = std::max(top, m_ground(x, z));
+        }
+        m_terrainCeiling = top + 4.0f;
+    }
+    if (m_ceilingShapes != m_shapes.size()) {
+        m_ceiling = m_terrainCeiling;
+        for (const Shape& s : m_shapes) m_ceiling = std::max({m_ceiling, s.top, s.solidTop});
+        m_ceilingShapes = m_shapes.size();
+    }
+    return m_ceiling;
+}
+
 bool CollisionWorld::Raycast(const glm::vec3& origin, const glm::vec3& direction, float maxDistance, glm::vec3& hit, float* distance) const
 {
     const glm::vec3 dir = glm::normalize(direction);
+    const float ceiling = Ceiling();
 
     // Returns the height of whatever is solid at p (terrain or a shape containing p), or nothing.
     auto solidTop = [&](const glm::vec3& p, float& top) {
@@ -218,10 +237,10 @@ bool CollisionWorld::Raycast(const glm::vec3& origin, const glm::vec3& direction
     };
 
     // March in coarse steps, then refine the first hit by bisection.
-    const float step = 0.3f;
+    // Finer close by, where it matters most; coarser far off.
     float prev = 0.0f;
     float top = 0.0f;
-    for (float t = step; t <= maxDistance; t += step) {
+    for (float t = 0.3f; t <= maxDistance; t += std::max(0.3f, t * 0.006f)) {
         if (solidTop(origin + dir * t, top)) {
             float lo = prev, hi = t;
             for (int i = 0; i < 10; ++i) {
@@ -243,6 +262,9 @@ bool CollisionWorld::Raycast(const glm::vec3& origin, const glm::vec3& direction
         const glm::vec3 p = origin + dir * t;
         if (p.x < m_min.x || p.x > m_max.x || p.z < m_min.y || p.z > m_max.y) {
             break;
+        }
+        if (dir.y >= 0.0f && p.y > ceiling) {
+            break; // above everything and still climbing
         }
     }
     return false;
