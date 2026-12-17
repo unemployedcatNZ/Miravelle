@@ -423,6 +423,22 @@ void MiravelleClient::SpawnNpcs()
     abraham.model.emplace(chaplain);
     m_npcs.push_back(std::move(abraham));
 
+    // Sam the miner: broad and bearded, in dusty work clothes with a leather apron.
+    Npc sam;
+    place(sam, "sam");
+    CharacterAppearance miner;
+    miner.travelPack = false;
+    miner.beard = true;
+    miner.apron = true;
+    miner.skin = {0.58f, 0.41f, 0.3f, 1.0f};
+    miner.hair = {0.15f, 0.12f, 0.1f, 1.0f};      // near black, greying with dust
+    miner.tunic = {0.33f, 0.3f, 0.27f, 1.0f};     // dusty grey shirt
+    miner.trousers = {0.22f, 0.19f, 0.16f, 1.0f};
+    miner.leather = {0.24f, 0.16f, 0.1f, 1.0f};
+    miner.cloth = {0.3f, 0.21f, 0.13f, 1.0f};     // the apron, scuffed leather
+    sam.model.emplace(miner);
+    m_npcs.push_back(std::move(sam));
+
     // NPCs are solid: you walk around them, not through them.
     for (const Npc& npc : m_npcs) {
         m_scene->collision->AddCylinder({npc.position.x, npc.position.z}, Npc::kRadius - 0.05f, npc.position.y, npc.position.y + Npc::kHeight);

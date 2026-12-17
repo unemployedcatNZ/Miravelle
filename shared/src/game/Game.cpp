@@ -98,6 +98,8 @@ const std::vector<NpcDef>& TutorialNpcs()
             {"father_joshua", "Father Joshua", tutorial::kHillCenter + glm::vec2(4.2f, 2.0f), kPi * 1.5f, 10},
             // Father Abraham keeps the old village chapel, standing beside its steps and looking out over the village.
             {"father_abraham", "Father Abraham", {-149.4f, -55.6f}, 0.0f, 9},
+            // Sam the miner works the old mine, standing outside his hut's door and looking out toward the fields.
+            {"sam", "Sam", {-118.3f, -138.6f}, kPi * 0.2f, 7},
         };
     }();
     return npcs;

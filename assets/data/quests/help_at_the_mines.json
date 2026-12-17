@@ -1,0 +1,33 @@
+{
+    "id": "help_at_the_mines",
+    "title": "Help at the Mines",
+    "location": "Old Mine",
+    "giver": "father_abraham",
+    "turnIn": "sam",
+
+    "requires": { "quests": ["keeping_the_peace"] },
+
+    "description": "Father Abraham says Sam, who works the old mine south of the village, could use an extra pair of hands. I'm to head down the path past the fields and find him by his hut.",
+    "completedText": "I found Sam at his hut outside the old mine, south of the fields.",
+
+    "objectives": [
+        { "type": "turn_in", "text": "Follow the path south past the fields and find Sam at the old mine." }
+    ],
+
+    "rewards": { "xp": 50 },
+
+    "dialogue": {
+        "offer": [
+            "If you're looking to be useful, there's a man named Sam who still works the old mine, south of here past the fields.",
+            "Everyone else gave the mine up when the village emptied. Sam didn't. Stubborn as the rock he digs, that one.",
+            "Go and see him. He won't ask for help, but he could do with some."
+        ],
+        "active": [
+            "Take the path south, past the fields. Sam's hut is right outside the mine. You'll hear him before you see him."
+        ],
+        "turnIn": [
+            "Abraham sent you, did he? Hah. That man worries more than a mother hen.",
+            "Still, I won't say no to a strong back. There's more work here than one pair of hands can manage."
+        ]
+    }
+}

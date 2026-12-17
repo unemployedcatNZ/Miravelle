@@ -161,6 +161,14 @@ MV_TEST("The tutorial quests play through from Kyron to Carla")
     events.clear();
     game::FinishConversation(c, "father_abraham", events);
     MV_CHECK(Has(events, game::EventType::QuestCompleted, "keeping_the_peace") && c.experience.Total() == 495 && game::CanReport(c));
+    // Father Abraham sends us down to Sam at the old mine.
+    MV_CHECK(game::QuestMarkerFor(c, "father_abraham") == "!");
+    events.clear();
+    game::FinishConversation(c, "father_abraham", events);
+    MV_CHECK(Has(events, game::EventType::QuestStarted, "help_at_the_mines") && game::QuestMarkerFor(c, "sam") == "?");
+    events.clear();
+    game::FinishConversation(c, "sam", events);
+    MV_CHECK(Has(events, game::EventType::QuestCompleted, "help_at_the_mines") && c.experience.Total() == 545);
 }
 
 MV_TEST("Report descriptions are tidied and kept short")
