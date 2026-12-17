@@ -31,8 +31,8 @@ std::string Squashed(std::string_view text)
 }
 
 // Names that belong to people in the story, or that pretend to be staff.
-constexpr std::array<std::string_view, 12> kReserved = {
-    "kyron", "kylia", "carla", "lieutenantkylia", "carlathemaid", "admin", "administrator", "moderator", "gamemaster", "miravelle", "system", "support",
+constexpr std::array<std::string_view, 14> kReserved = {
+    "kyron", "kylia", "carla", "lieutenantkylia", "carlathemaid", "sebridon", "magesebridon", "admin", "administrator", "moderator", "gamemaster", "miravelle", "system", "support",
 };
 
 // Words no name may contain. A short starting list; the live game will want a proper, maintained one.

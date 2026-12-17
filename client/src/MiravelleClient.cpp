@@ -462,6 +462,26 @@ void MiravelleClient::SpawnNpcs()
     jones.model.emplace(smith);
     m_npcs.push_back(std::move(jones));
 
+    // Mage Sebridon: tall and old, in midnight-blue robes and a wide-brimmed pointed hat, a long white beard,
+    // and a staff topped with a violet crystal.
+    Npc sebridon;
+    place(sebridon, "sebridon");
+    CharacterAppearance mage;
+    mage.travelPack = false;
+    mage.robe = true;
+    mage.beard = true;
+    mage.longBeard = true;
+    mage.wizardHat = true;
+    mage.staff = true;
+    mage.skin = {0.62f, 0.47f, 0.38f, 1.0f};
+    mage.hair = {0.78f, 0.77f, 0.74f, 1.0f};      // white
+    mage.tunic = {0.08f, 0.09f, 0.24f, 1.0f};     // midnight-blue robes
+    mage.trousers = mage.tunic;
+    mage.leather = {0.14f, 0.1f, 0.2f, 1.0f};
+    mage.cloth = {0.10f, 0.09f, 0.28f, 1.0f};     // the hat and sash, a shade brighter
+    sebridon.model.emplace(mage);
+    m_npcs.push_back(std::move(sebridon));
+
     // The Goblin General: a huge goblin in blackened plate and a blood-red tabard, one of the Dragon's own.
     Npc general;
     place(general, "goblin_general");

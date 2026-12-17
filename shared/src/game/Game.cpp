@@ -129,6 +129,8 @@ const std::vector<NpcDef>& TutorialNpcs()
             {"sam", "Sam", {-118.3f, -138.6f}, kPi * 0.2f, 7},
             // Jones the smith works the castle smelter, standing in front of it and looking out over the courtyard.
             {"jones", "Jones", kSmelterPosition + glm::vec2(-2.4f, 2.2f), kPi * 1.75f, 11},
+            // Mage Sebridon, the wizard of the east woods, waiting outside his tower's door and looking down the path.
+            {"sebridon", "Mage Sebridon", tutorial::kWizardTower + glm::vec2(7.4f, 2.6f), kPi * 0.5f, 30},
             // The Dark General, one of the Dragon's generals: a huge goblin standing off the road beyond the war band's camp,
             // glaring up at the castle. He's only there once Kyron has sent you out to meet him.
             {"goblin_general", "Goblin General", {tutorial::RoadCenterX(-72.0f) - 9.0f, -72.0f}, 0.0f, 8, 1.8f, "the_dark_general", "slay_the_dark_general"},

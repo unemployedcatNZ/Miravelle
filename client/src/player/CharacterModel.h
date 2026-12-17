@@ -28,6 +28,10 @@ struct CharacterAppearance {
     glm::vec4 cloth{0.86f, 0.82f, 0.72f, 1.0f}; // apron and headscarf colour
     bool robe = false;    // a monk's habit to the ankles (tunic colour), a rope belt (cloth colour) and a hood down the back
     bool tonsure = false; // the crown shaved, a ring of hair left round it
+    bool wizardHat = false; // a tall, pointed, wide-brimmed hat (cloth colour), its tip bent back
+    bool longBeard = false; // a beard down to the chest (with beard)
+    bool staff = false;     // a tall wooden staff in the right hand, a glowing crystal at its head
+    glm::vec4 staffGlow{1.2f, 0.7f, 3.2f, 0.0f}; // the crystal's light
 };
 
 // A simple placeholder character built from boxes, with a procedural walk cycle.
@@ -71,6 +75,7 @@ private:
     std::optional<Mesh> m_axe;
     std::optional<Mesh> m_pickaxe;
     std::optional<Mesh> m_sword, m_helmet, m_platebody, m_platelegs;
+    std::optional<Mesh> m_staff; // only for those who carry one
     bool m_helmetOn = false, m_platebodyOn = false, m_platelegsOn = false, m_holdingSword = false;
     std::optional<Mesh> m_eyes;  // drawn apart from the head so they can blink
     std::optional<Mesh> m_mouth; // opens and closes when talking

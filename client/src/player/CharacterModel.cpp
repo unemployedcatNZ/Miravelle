@@ -107,6 +107,17 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         if (look.beard) {
             b.AddBox({0, 0.08f, 0.1f}, {0.25f, 0.12f, 0.1f}, kHair);
             b.AddBox({0, 0.12f, 0.14f}, {0.12f, 0.04f, 0.02f}, kHair); // moustache
+            if (look.longBeard) {
+                b.AddBox({0, -0.08f, 0.13f}, {0.21f, 0.22f, 0.08f}, kHair);
+                b.AddBox({0, -0.25f, 0.15f}, {0.13f, 0.16f, 0.06f}, kHair);
+                b.AddBox({0, -0.36f, 0.16f}, {0.06f, 0.08f, 0.04f}, kHair); // its point
+            }
+        }
+        if (look.wizardHat) {
+            b.AddBox({0, 0.34f, 0.0f}, {0.5f, 0.035f, 0.5f}, look.cloth);         // brim
+            b.AddBox({0, 0.345f, 0.0f}, {0.3f, 0.05f, 0.31f}, look.cloth * 0.7f); // band
+            b.AddCone(Transform({0, 0.56f, -0.01f}, {0.31f, 0.42f, 0.31f}, 0.0f, -0.12f), 8, look.cloth);
+            b.AddCone(Transform({0, 0.84f, -0.08f}, {0.13f, 0.22f, 0.13f}, 0.0f, -0.6f), 6, look.cloth); // the tip, bent back
         }
         m_head.emplace(b.Build());
     }
@@ -124,6 +135,18 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         const glm::vec4 colour = look.female ? glm::vec4(0.3f, 0.07f, 0.07f, 1.0f) : glm::vec4(0.12f, 0.03f, 0.03f, 1.0f);
         b.AddBox({0.0f, 0.0f, front}, {0.06f, 0.04f, 0.012f}, colour);
         m_mouth.emplace(b.Build());
+    }
+    if (look.staff) {
+        // Held in the hand, standing on the ground: gnarled wood, bound near the top, a crystal in a cage of roots.
+        MeshBuilder b;
+        const glm::vec4 wood{0.20f, 0.13f, 0.07f, 1.0f};
+        b.AddBox({0, -0.55f, 0.06f}, {0.06f, 1.8f, 0.06f}, wood);
+        b.AddBox({0, 0.32f, 0.06f}, {0.08f, 0.08f, 0.08f}, look.cloth);
+        for (const float a : {0.0f, 1.57f, 3.14f, 4.71f}) {
+            b.AddBox(Transform({std::cos(a) * 0.05f, 0.47f, 0.06f + std::sin(a) * 0.05f}, {0.025f, 0.22f, 0.025f}, a, 0.0f, 0.3f), wood);
+        }
+        b.AddBox(Transform({0, 0.5f, 0.06f}, {0.07f, 0.14f, 0.07f}, 0.7f, 0.0f, 0.0f), look.staffGlow);
+        m_staff.emplace(b.Build());
     }
     // Arm, pivot at the shoulder, hanging down.
     {
@@ -311,6 +334,8 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
         out.push_back({&*m_arm, arm});
         if (side < 0 && m_chopBlend > 0.5f) {
             out.push_back({m_swingPickaxe ? &*m_pickaxe : m_swingSword ? &*m_sword : &*m_axe, arm});
+        } else if (side > 0 && m_staff) {
+            out.push_back({&*m_staff, arm});
         } else if (side < 0 && (m_holdingAxe || m_holdingPickaxe || m_holdingSword)) {
             // Turned about the hand so the head hangs down beside the leg.
             const glm::vec3 hand(0.0f, -0.62f, 0.0f);
