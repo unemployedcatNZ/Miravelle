@@ -382,30 +382,38 @@ bool ParseQuest(const std::string& text, const std::string& file, QuestDef& q, s
             const std::string type = r.String(j, p, "type", true);
             obj.text = r.String(j, p, "text", true);
             if (type == "turn_in") {
-                r.Object(j, p, {"type", "text"});
+                r.Object(j, p, {"type", "text", "area"});
                 obj.type = ObjectiveDef::Type::TurnIn;
             } else if (type == "have_item") {
-                r.Object(j, p, {"type", "text", "item", "count"});
+                r.Object(j, p, {"type", "text", "area", "item", "count"});
                 obj.type = ObjectiveDef::Type::HaveItem;
                 obj.item = r.String(j, p, "item", true);
                 obj.count = static_cast<int>(r.Number(j, p, "count", 1, 1, 1000));
             } else if (type == "wear_item") {
-                r.Object(j, p, {"type", "text", "item"});
+                r.Object(j, p, {"type", "text", "area", "item"});
                 obj.type = ObjectiveDef::Type::WearItem;
                 obj.item = r.String(j, p, "item", true);
             } else if (type == "kill") {
-                r.Object(j, p, {"type", "text", "creature", "count"});
+                r.Object(j, p, {"type", "text", "area", "creature", "count"});
                 obj.type = ObjectiveDef::Type::Kill;
                 obj.creature = r.String(j, p, "creature", true);
                 obj.count = static_cast<int>(r.Number(j, p, "count", 1, 1, 1000));
             } else if (type == "chat") {
-                r.Object(j, p, {"type", "text"});
+                r.Object(j, p, {"type", "text", "area"});
                 obj.type = ObjectiveDef::Type::Chat;
             } else if (type == "open_reports") {
-                r.Object(j, p, {"type", "text"});
+                r.Object(j, p, {"type", "text", "area"});
                 obj.type = ObjectiveDef::Type::OpenReports;
             } else if (!type.empty()) {
                 r.Error(p + ".type", "\"" + type + "\" isn't an objective type (use turn_in, have_item, wear_item, kill, chat or open_reports)");
+            }
+            if (j.contains("area")) {
+                const json& a = j["area"];
+                const std::string ap = p + ".area";
+                if (r.Object(a, ap, {"x", "z", "radius"})) {
+                    obj.areaCenter = {static_cast<float>(r.Number(a, ap, "x", 0, -10000, 10000)), static_cast<float>(r.Number(a, ap, "z", 0, -10000, 10000))};
+                    obj.areaRadius = static_cast<float>(r.Number(a, ap, "radius", 10, 1, 1000));
+                }
             }
             q.objectives.push_back(std::move(obj));
         }

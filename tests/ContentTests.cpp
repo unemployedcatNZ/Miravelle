@@ -146,3 +146,12 @@ MV_TEST("A character already past a newly added quest isn't sent back for it")
     MV_CHECK(c.quests.Stage("help_carla") == QuestStage::Complete);
     MV_CHECK(game::QuestMarkerFor(c, "kylia").empty());
 }
+
+MV_TEST("Quest objectives can say where they're done, for the maps")
+{
+    std::vector<std::string> errors;
+    MV_CHECK(game::LoadContent(MV_DATA_DIR, errors));
+    const game::QuestDef* q = game::GetContent().FindQuest("holding_the_gate");
+    MV_CHECK(q && q->objectives[0].areaRadius == 12.0f && q->objectives[0].areaCenter == glm::vec2(-34.0f, -68.0f));
+    MV_CHECK(q->objectives[1].areaRadius == 0.0f); // the hand-in: nowhere in particular
+}

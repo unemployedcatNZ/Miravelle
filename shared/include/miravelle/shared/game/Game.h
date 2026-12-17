@@ -57,6 +57,7 @@ enum class EventType : std::uint8_t {
     AttackStopped,   // entity: you're no longer attacking it (you walked away)
     QuestAbandoned,  // id
     SmeltStopped,    // you're no longer smelting
+    QuestProgress,   // text: "Killed 3/8 Goblin Raiders" (shown big on screen as well as in the messages)
 };
 
 struct Event {

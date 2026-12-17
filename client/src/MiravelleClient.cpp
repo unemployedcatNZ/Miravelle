@@ -550,6 +550,7 @@ void MiravelleClient::UpdateNpcs(float deltaSeconds)
         }
     }
     constexpr float kBannerSeconds = 4.0f;
+    m_progressTime += deltaSeconds;
     if (!m_banners.empty() && (m_bannerTime += deltaSeconds) > kBannerSeconds) {
         m_banners.pop_front();
         m_bannerTime = 0.0f;
@@ -814,6 +815,27 @@ void MiravelleClient::DrawQuestHud(int screenWidth, int screenHeight)
             m_canvas->TextHalo(*m_hudFont, {cx - dw * 0.5f, ruleY + 10.0f}, banner.detail, WithAlpha(kTextDim, a), {0.0f, 0.0f, 0.0f, 0.6f * a}, 1.2f);
         }
     }
+
+    // Quest progress ("Collected 2/4 Stone"), lower than the banners so both can show: pops in, then fades.
+    constexpr float kProgressSeconds = 2.6f;
+    if (!m_progressText.empty() && m_progressTime < kProgressSeconds) {
+        const float a = std::min({1.0f, m_progressTime / 0.12f, (kProgressSeconds - m_progressTime) / 0.7f});
+        const float pop = 1.0f + 0.25f * std::max(0.0f, 1.0f - m_progressTime / 0.2f);
+        const float cx = static_cast<float>(screenWidth) * 0.5f;
+        const float y = static_cast<float>(screenHeight) * 0.34f - 8.0f * std::min(1.0f, m_progressTime / 0.3f);
+        // Done with that objective: in gold; still counting: in white.
+        const auto slash = m_progressText.rfind('/');
+        bool done = false;
+        if (slash != std::string::npos) {
+            const auto start = m_progressText.rfind(' ', slash);
+            const std::string have = m_progressText.substr(start == std::string::npos ? 0 : start + 1, slash - (start == std::string::npos ? 0 : start + 1));
+            const std::string need = m_progressText.substr(slash + 1, m_progressText.find(' ', slash) - slash - 1);
+            done = !have.empty() && have == need;
+        }
+        const float tw = m_bannerTitleFont->Measure(m_progressText) * pop;
+        m_canvas->Shadow({cx - tw * 0.5f - 30.0f, y - 4.0f}, {cx + tw * 0.5f + 30.0f, y + m_bannerTitleFont->LineHeight() + 4.0f}, {0.0f, 0.0f, 0.0f, 0.3f * a}, 24.0f, 40.0f);
+        m_canvas->TextHalo(*m_bannerTitleFont, {cx - tw * 0.5f, y}, m_progressText, WithAlpha(done ? kAccent : kText, a), {0.0f, 0.0f, 0.0f, 0.6f * a}, 2.0f);
+    }
     m_canvas->End();
 }
 
@@ -1021,6 +1043,18 @@ void MiravelleClient::UpdateWaypoint()
     std::stable_sort(m_minimap->questMarkers.begin(), m_minimap->questMarkers.end(),
         [](const MapQuestMarker& a, const MapQuestMarker& b) { return a.ready && !b.ready; });
     m_worldMap->SetQuestMarkers(m_minimap->questMarkers);
+    // Where the objective each quest under way is waiting on is to be done.
+    m_minimap->questAreas.clear();
+    for (const game::QuestDef& q : game::GetContent().quests) {
+        const Quest* quest = m_character.quests.Find(q.id);
+        if (!quest || quest->stage != QuestStage::Active) continue;
+        for (std::size_t i = 0; i < q.objectives.size() && i < quest->objectives.size(); ++i) {
+            if (quest->objectives[i].done || q.objectives[i].type == game::ObjectiveDef::Type::TurnIn) continue;
+            if (q.objectives[i].areaRadius > 0.0f) m_minimap->questAreas.push_back({q.objectives[i].areaCenter, q.objectives[i].areaRadius});
+            break;
+        }
+    }
+    m_worldMap->SetQuestAreas(m_minimap->questAreas);
     m_waypointMarker.Set(m_minimap->waypoint ? std::optional<glm::vec2>(m_minimap->waypoint->position) : std::nullopt, *m_scene->collision);
 }
 

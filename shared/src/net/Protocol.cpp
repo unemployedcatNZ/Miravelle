@@ -1060,7 +1060,7 @@ bool Decode(std::span<const std::uint8_t> data, GameEvents& m)
         e.position = r.GetVec2();
         e.warning = r.GetBool();
         e.entity = r.Get<std::uint32_t>();
-        if (e.type < game::EventType::Message || e.type > game::EventType::SmeltStopped) return false;
+        if (e.type < game::EventType::Message || e.type > game::EventType::QuestProgress) return false;
     }
     return Finish(r);
 }

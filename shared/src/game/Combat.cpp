@@ -81,7 +81,7 @@ void CreditKill(Character& c, const std::string& creature, Events* own)
             if (own && o.count > 1) {
                 const CreatureDef* kind = GetContent().FindCreature(creature);
                 const std::string name = kind ? kind->name : creature;
-                own->push_back({.type = EventType::Message, .text = std::format("Killed {}/{} {}s", std::min(count, o.count), o.count, name)});
+                own->push_back({.type = EventType::QuestProgress, .text = std::format("Killed {}/{} {}s", std::min(count, o.count), o.count, name)});
             }
         }
     }

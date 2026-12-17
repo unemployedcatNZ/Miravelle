@@ -44,6 +44,12 @@ struct MapQuestMarker {
     bool ready = true;   // for a hand-in: false while the quest isn't finished yet (a grey "?")
 };
 
+// Where a quest objective is done: drawn as a shaded patch of ground, as on the world map.
+struct MapQuestArea {
+    glm::vec2 center; // world XZ
+    float radius = 10.0f;
+};
+
 // A round minimap in the top-right corner of the screen.
 //
 // The whole area is photographed from above once (Capture); each frame the part around the
@@ -77,6 +83,8 @@ public:
     std::optional<Waypoint> waypoint;
     std::vector<MapQuestMarker> questMarkers;
     static constexpr int kMaxQuestMarkers = 8;
+    std::vector<MapQuestArea> questAreas;
+    static constexpr int kMaxQuestAreas = 8;
 
     // Where the minimap sits on screen (pixels, top-left origin), for drawing beside it.
     glm::vec2 ScreenMin(int screenWidth) const { return {static_cast<float>(screenWidth - marginPixels - sizePixels), static_cast<float>(marginPixels)}; }

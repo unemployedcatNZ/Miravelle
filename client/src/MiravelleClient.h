@@ -164,6 +164,8 @@ private:
     void DrawQuestHud(int screenWidth, int screenHeight);
     // Big announcements across the upper middle of the screen, one after another.
     void ShowBanner(std::string heading, std::string title, std::string detail = {});
+    // "Killed 3/8 Goblin Raiders", big in the middle of the screen for a moment (and in the messages too).
+    void ShowQuestProgress(std::string text);
     void DrawExperienceBar(int screenWidth, int screenHeight);
     void DrawQuestLogHint(int screenWidth, int screenHeight);
     void ToggleQuestJournal();
@@ -352,6 +354,8 @@ private:
     };
     std::deque<Banner> m_banners; // the first is showing
     float m_bannerTime = 0.0f;    // seconds the first has been showing
+    std::string m_progressText;   // ShowQuestProgress
+    float m_progressTime = 1000.0f;
     float m_xpBarShown = 0.0f;    // the bar's fill, easing toward the real value
     std::unique_ptr<QuestJournal> m_journal;
     std::unique_ptr<ReportWindow> m_reportWindow;

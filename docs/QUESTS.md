@@ -91,6 +91,11 @@ automated tests also load every file.
 | `chat` | you've said something in the chat box while the quest is under way | |
 | `open_reports` | you've opened the report window (the red ! menu button) while the quest is under way | |
 
+Any objective but `turn_in` can also have an `area`, where it's done: `"area": { "x": -34, "z": -68, "radius": 12 }`
+(world metres). While it's the objective the quest is waiting on, the minimap and world map shade that ground.
+Counted objectives (`have_item` and `kill` with a `count` above 1) also flash "Collected 2/4 Stone" or
+"Killed 3/8 Goblin Raiders" in the middle of the screen.
+
 A quest can be handed in once every objective except `turn_in` is done. More types (going somewhere,
 talking to someone on the way) will be added as the game needs them.
 

@@ -68,6 +68,8 @@ uniform vec3 uDestination;  // screen x, y, 1 when there is one
 uniform vec3 uWaypoint;     // screen x, y, 1 when there is one
 uniform vec4 uHighlight;    // screen x, y, radius, strength
 uniform vec2 uCompass;      // screen position of the compass rose
+uniform int uAreaCount;
+uniform vec3 uAreas[8];     // quest objective areas: world XZ and radius
 uniform int uIconCount;
 uniform vec4 uIcons[48];    // screen x, y, symbol, radius (negative radius = hovered)
 )";
@@ -228,6 +230,19 @@ void main()
 
     // A faint survey grid every 100 m.
     col = mix(col, vec3(0.35, 0.22, 0.12), max(Lines(world.x, 100.0, 1.0, dWorld.x), Lines(world.y, 100.0, 1.0, dWorld.y)) * 0.1);
+
+    // Quest areas: an amber wash, hatched like a surveyor's mark, with an inked, slightly ragged edge.
+    float metre = 1.0 / uZoom; // one pixel, in metres
+    for (int i = 0; i < uAreaCount; ++i) {
+        vec2 d = world - uAreas[i].xy;
+        float a = atan(d.y, d.x);
+        float edge = uAreas[i].z * (1.0 + 0.07 * sin(a * 5.0 + uAreas[i].x) + 0.04 * sin(a * 3.0 - uAreas[i].y));
+        float dist = length(d) - edge;
+        float inside = 1.0 - smoothstep(-metre, metre, dist);
+        float hatch = 1.0 - smoothstep(0.0, 1.2, abs(mod(px.x + px.y, 9.0 * uScale) - 4.5 * uScale) - 0.6 * uScale);
+        col = mix(col, vec3(0.95, 0.62, 0.16), inside * (0.28 + 0.22 * hatch));
+        col = mix(col, vec3(0.62, 0.3, 0.06), (1.0 - smoothstep(1.0 * uScale, 2.4 * uScale, abs(dist / metre))) * 0.9);
+    }
 
     // Landmarks, the destination and the player.
     if (uHighlight.w > 0.0) {
@@ -912,6 +927,12 @@ void WorldMap::DrawParchment(int screenWidth, int screenHeight, float playerYaw,
         m_shader->Set("uHighlight", glm::vec4(0.0f));
     }
     m_shader->Set("uCompass", glm::vec2(m_layout.map.max.x - 78.0f * s, m_layout.map.max.y - 92.0f * s));
+    int areaCount = 0;
+    for (const MapQuestArea& area : m_questAreas) {
+        if (areaCount >= Minimap::kMaxQuestAreas) break;
+        m_shader->Set(std::format("uAreas[{}]", areaCount++), glm::vec3(area.center, area.radius));
+    }
+    m_shader->Set("uAreaCount", areaCount);
 
     const int hovered = (m_dragging && m_dragMoved) ? -1 : LandmarkAt(m_mouse);
     int count = 0;

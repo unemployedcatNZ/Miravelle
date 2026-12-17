@@ -10,7 +10,7 @@
     "completedText": "I felled my first tree and brought the logs to Carla. She told me to keep the axe; I'll need it.",
 
     "objectives": [
-        { "type": "have_item", "text": "Cut down a tree with your Stone Axe.", "item": "logs", "count": 1 },
+        { "type": "have_item", "text": "Cut down a tree with your Stone Axe.", "item": "logs", "count": 1, "area": { "x": -80, "z": -48, "radius": 14 } },
         { "type": "turn_in", "text": "Bring the logs to Carla the Maid." }
     ],
 

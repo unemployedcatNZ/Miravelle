@@ -40,6 +40,8 @@ uniform vec2 uUp;        // world XZ direction of map up
 uniform int uIconCount;
 uniform vec3 uIcons[32]; // map-space position and icon type
 uniform int uQuestCount;
+uniform int uAreaCount;
+uniform vec3 uAreas[8];  // quest objective areas: world XZ and radius
 uniform vec4 uQuests[8]; // map-space position, z: 0 "!", 1 "?" (hand in), 2 a grey "?" (not ready yet); w = 1 when pinned to the rim
 )";
 
@@ -64,6 +66,19 @@ void main()
     vec2 uv = clip.xy * 0.5 + 0.5;
     vec3 col = (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) ? vec3(0.02, 0.03, 0.04) : texture(uMap, uv).rgb;
     col *= mix(1.15, 0.75, smoothstep(0.55, 0.92, r)); // brighter middle, darker rim
+
+    // Quest areas: a golden wash with faint stripes and a bright, slightly ragged edge.
+    float metre = pixel * uRadius; // one pixel, in metres
+    for (int i = 0; i < uAreaCount; ++i) {
+        vec2 d = world - uAreas[i].xy;
+        float a = atan(d.y, d.x);
+        float edge = uAreas[i].z * (1.0 + 0.07 * sin(a * 5.0 + uAreas[i].x) + 0.04 * sin(a * 3.0 - uAreas[i].y));
+        float dist = length(d) - edge;
+        float inside = 1.0 - smoothstep(-metre, metre, dist);
+        float stripe = smoothstep(0.35, 0.65, fract((world.x + world.y) * 0.3 + uTime * 0.15));
+        col = mix(col, vec3(1.0, 0.76, 0.2), inside * (0.2 + 0.1 * stripe));
+        col = mix(col, vec3(1.0, 0.84, 0.32), (1.0 - smoothstep(0.6 * metre, 1.8 * metre, abs(dist))) * 0.9);
+    }
 
     // Landmarks: a dark badge with a symbol, kept upright while the map turns.
     const float badge = 0.095;
@@ -302,6 +317,12 @@ void Minimap::Draw(int screenWidth, int screenHeight, glm::vec2 playerXZ, float 
         m_shader->Set(name.c_str(), glm::vec4(m, marker.turnIn ? (marker.ready ? 1.0f : 2.0f) : 0.0f, pinned ? 1.0f : 0.0f));
     }
     m_shader->Set("uQuestCount", questCount);
+    int areaCount = 0;
+    for (const MapQuestArea& area : questAreas) {
+        if (areaCount >= kMaxQuestAreas) break;
+        m_shader->Set(("uAreas[" + std::to_string(areaCount++) + "]").c_str(), glm::vec3(area.center, area.radius));
+    }
+    m_shader->Set("uAreaCount", areaCount);
     m_shader->Set("uUp", up);
     glBindTextureUnit(0, m_texture);
     glBindVertexArray(m_vao);

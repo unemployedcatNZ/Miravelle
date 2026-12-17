@@ -11,7 +11,7 @@
     "completedText": "I killed eight of the goblin raiders camped outside the castle and reported back to Kyron at the gate. My first real fight, and I came through it.",
 
     "objectives": [
-        { "type": "kill", "creature": "goblin", "count": 8, "text": "Kill Goblin Raiders outside the castle." },
+        { "type": "kill", "creature": "goblin", "count": 8, "text": "Kill Goblin Raiders outside the castle.", "area": { "x": -34, "z": -68, "radius": 12 } },
         { "type": "turn_in", "text": "Report back to Kyron at the gate." }
     ],
 

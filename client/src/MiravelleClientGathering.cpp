@@ -262,6 +262,9 @@ void MiravelleClient::ApplyGameEvents(const game::Events& events)
         case game::EventType::Message:
             ShowMessage(e.text, e.warning ? kWarningColor : glm::vec4(0.925f, 0.91f, 0.882f, 1.0f));
             break;
+        case game::EventType::QuestProgress:
+            ShowQuestProgress(e.text);
+            break;
         case game::EventType::QuestStarted:
             if (const Quest* quest = m_character.quests.Find(e.id)) {
                 ShowBanner("Quest started", quest->title, quest->xpReward > 0 ? std::format("Reward: {} XP", quest->xpReward) : std::string());
@@ -593,7 +596,7 @@ void MiravelleClient::ShowQuestCount(const std::string& item)
         if (m_character.quests.Stage(q.id) != QuestStage::Active) continue;
         for (const game::ObjectiveDef& o : q.objectives) {
             if (o.type != game::ObjectiveDef::Type::HaveItem || o.item != item) continue;
-            ShowMessage(std::format("Collected {}/{} {}", std::min(m_character.bag.Count(item), o.count), o.count, def ? def->name : item), kRewardColor);
+            ShowQuestProgress(std::format("Collected {}/{} {}", std::min(m_character.bag.Count(item), o.count), o.count, def ? def->name : item));
             return;
         }
     }
@@ -774,6 +777,13 @@ void MiravelleClient::ShowMessage(std::string text, glm::vec4 color)
     while (m_messages.size() > kMaxMessages) {
         m_messages.pop_front();
     }
+}
+
+void MiravelleClient::ShowQuestProgress(std::string text)
+{
+    ShowMessage(text, kRewardColor);
+    m_progressText = std::move(text);
+    m_progressTime = 0.0f;
 }
 
 void MiravelleClient::DrawMessages(int screenWidth, int screenHeight)

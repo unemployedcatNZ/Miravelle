@@ -44,6 +44,8 @@ public:
     void SetLandmarks(std::vector<MapLandmark> landmarks);
     // Quest givers ("!") and hand-ins ("?"), as on the minimap.
     void SetQuestMarkers(std::vector<MapQuestMarker> markers) { m_questMarkers = std::move(markers); }
+    // Where the quests under way are to be done, shaded on the map.
+    void SetQuestAreas(std::vector<MapQuestArea> areas) { m_questAreas = std::move(areas); }
     void SetTitle(std::string title) { m_title = std::move(title); }
 
     void Open(glm::vec2 playerXZ);
@@ -127,6 +129,7 @@ private:
 
     std::vector<MapLandmark> m_landmarks;
     std::vector<MapQuestMarker> m_questMarkers;
+    std::vector<MapQuestArea> m_questAreas;
     std::vector<std::string> m_landmarkNames;
     std::string m_title;
 

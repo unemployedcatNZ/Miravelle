@@ -12,6 +12,8 @@
 
 #include "miravelle/shared/game/Quest.h"
 
+#include <glm/glm.hpp>
+
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -52,6 +54,9 @@ struct ObjectiveDef {
     std::string item;
     std::string creature;
     int count = 1;
+    // Where it's done, shown on the maps while it's the objective being worked on (radius 0: nowhere in particular).
+    glm::vec2 areaCenter{0.0f};
+    float areaRadius = 0.0f;
 };
 
 struct ItemReward {

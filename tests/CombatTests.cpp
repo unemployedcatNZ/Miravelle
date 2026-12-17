@@ -147,7 +147,7 @@ MV_TEST("Kyron's Holding the Gate counts goblin kills up to eight, and the count
     game::Events own;
     for (int i = 0; i < 3; ++i) game::CreditKill(c, "goblin", &own);
     MV_CHECK(!c.quests.Find("holding_the_gate")->objectives[0].done && c.quests.Find("holding_the_gate")->objectives[0].progress == 3);
-    MV_CHECK(!own.empty() && own.back().text == "Killed 3/8 Goblin Raiders");
+    MV_CHECK(!own.empty() && own.back().text == "Killed 3/8 Goblin Raiders" && own.back().type == game::EventType::QuestProgress);
     MV_CHECK(game::TrackedObjective(c, "holding_the_gate") == "Kill Goblin Raiders outside the castle. (3/8)");
 
     net::Progress got;
