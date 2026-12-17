@@ -940,7 +940,7 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
     const std::uint32_t hoveredItem = hovered < 0 && hoveredCreature == 0 && !overUi ? PickGroundItem(CursorPixels()) : 0;
     const game::GroundItem* hoveredGround = hoveredItem ? m_ground.Find(hoveredItem) : nullptr;
     const bool hoveredSmelter = hovered < 0 && hoveredCreature == 0 && !hoveredGround && !overUi && PickSmelter(CursorPixels());
-    const bool hoveredWater = hovered < 0 && hoveredCreature == 0 && !hoveredGround && !hoveredSmelter && !overUi && PickWater(CursorPixels());
+    const bool hoveredWater = hovered < 0 && hoveredCreature == 0 && !hoveredGround && !hoveredSmelter && !overUi && PickWater(CursorPixels()).has_value();
     m_canvas->Begin(screenWidth, screenHeight);
     for (int i = 0; i < static_cast<int>(m_npcs.size()); ++i) {
         const Npc& n = m_npcs[static_cast<std::size_t>(i)];
@@ -1061,12 +1061,12 @@ bool MiravelleClient::MoveToCursor(bool showMarker)
             GoSmelt();
             return true;
         }
-        if (PickWater(pixel)) {
+        if (const auto water = PickWater(pixel)) {
             m_talkTarget = -1;
             m_gateTarget = -1;
             m_pickUpTarget = 0;
             StopAttacking();
-            GoFish();
+            GoFish(*water);
             return true;
         }
         if (const std::uint32_t item = PickGroundItem(pixel); item != 0) {

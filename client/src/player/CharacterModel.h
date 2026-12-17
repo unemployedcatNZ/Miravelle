@@ -34,7 +34,7 @@ struct CharacterAppearance {
     glm::vec4 staffGlow{1.2f, 0.7f, 3.2f, 0.0f}; // the crystal's light
     // A fishing rod held out in the right hand, its line dropping this far below the feet (to the water) to a float.
     bool fishingRod = false;
-    float lineDrop = 1.0f;
+    float lineDrop = 0.6f;
 };
 
 // A simple placeholder character built from boxes, with a procedural walk cycle.

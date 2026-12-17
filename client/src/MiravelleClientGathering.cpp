@@ -648,22 +648,22 @@ void MiravelleClient::UpdateSmelting(float deltaSeconds)
 
 // --- Fishing ----------------------------------------------------------------------------------
 
-bool MiravelleClient::PickWater(glm::vec2 pixel) const
+std::optional<glm::vec2> MiravelleClient::PickWater(glm::vec2 pixel) const
 {
     glm::vec3 origin, direction, hit;
     PixelRay(pixel, origin, direction);
     // The water has no collision of its own: find where the ray crosses its surface, unless land is in the way.
-    if (std::abs(direction.y) < 1e-4f) return false;
+    if (std::abs(direction.y) < 1e-4f) return std::nullopt;
     const float level = tutorial::LakeWaterLevel();
     const float t = (level - origin.y) / direction.y;
-    if (t <= 0.0f) return false;
+    if (t <= 0.0f) return std::nullopt;
     const glm::vec3 onWater = origin + direction * t;
-    if (glm::distance(glm::vec2(onWater.x, onWater.z), tutorial::kLakeCenter) > tutorial::kLakeRadius - 0.6f) return false;
-    if (m_scene->collision->Raycast(origin, direction, 400.0f, hit) && glm::distance(origin, hit) < t - 0.3f) return false;
-    return true;
+    if (glm::distance(glm::vec2(onWater.x, onWater.z), tutorial::kLakeCenter) > tutorial::kLakeRadius - 0.6f) return std::nullopt;
+    if (m_scene->collision->Raycast(origin, direction, 400.0f, hit) && glm::distance(origin, hit) < t - 0.3f) return std::nullopt;
+    return glm::vec2(onWater.x, onWater.z);
 }
 
-void MiravelleClient::GoFish()
+void MiravelleClient::GoFish(glm::vec2 water)
 {
     if (!m_character.skills.Find("fishing") || !m_character.skills.Find("fishing")->unlocked) {
         ShowMessage("You don't know how to fish yet. Tobin at the lake could teach you.", kWarningColor);
@@ -675,13 +675,14 @@ void MiravelleClient::GoFish()
     }
     StopChopping();
     StopSmelting();
+    // Over to the bank by where they clicked (unless they're already standing there), then cast.
     const glm::vec2 here(m_player.position.x, m_player.position.z);
-    if (game::AtFishingWater(here)) {
+    const glm::vec2 spot = game::FishingSpotNear(water);
+    if (game::AtFishingWater(here) && glm::distance(here, spot) < 2.0f) {
         StartFishing();
         return;
     }
     m_fishTarget = true;
-    const glm::vec2 spot = game::FishingSpotNear(here);
     SetDestination(glm::vec3(spot.x, m_scene->collision->GroundHeight(spot.x, spot.y, m_player.position.y + 2.0f, 0.6f), spot.y), false);
 }
 

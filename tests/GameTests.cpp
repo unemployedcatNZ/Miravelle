@@ -308,7 +308,7 @@ MV_TEST("Kylia sends you to Tobin, who gives you a rod and has you catch five tr
     c.quests.SetStage("slay_the_dark_general", QuestStage::Complete);
     game::FinishConversation(c, "kylia", events);
     MV_CHECK(c.quests.Stage("brotherly_love") == QuestStage::Active && game::QuestMarkerFor(c, "tobin") == "?");
-    const glm::vec2 jetty = game::FishingSpotNear(tutorial::kJettyEnd);
+    const glm::vec2 jetty = game::FishingSpotNear(tutorial::kLakeCenter + glm::vec2(0.0f, 40.0f)); // a spot on the bank
     game::Fishing fish;
     MV_CHECK(!game::StartFishing(c, fish, jetty, events)); // can't fish yet
     game::FinishConversation(c, "tobin", events);
@@ -318,8 +318,10 @@ MV_TEST("Kylia sends you to Tobin, who gives you a rod and has you catch five tr
     // Only at the water's edge.
     MV_CHECK(game::AtFishingWater(jetty) && !game::AtFishingWater(tutorial::kLakeCenter + glm::vec2(30.0f, 0.0f)));
     MV_CHECK(!game::StartFishing(c, fish, tutorial::kLakeCenter + glm::vec2(30.0f, 0.0f), events));
-    const glm::vec2 bank = game::FishingSpotNear(tutorial::kLakeCenter + glm::vec2(0.0f, 40.0f));
-    MV_CHECK(game::AtFishingWater(bank));
+    // Not from the jetty: a click on the water by it sends you along the bank instead.
+    MV_CHECK(!game::AtFishingWater(tutorial::kJettyEnd));
+    const glm::vec2 byJetty = game::FishingSpotNear(tutorial::kJettyEnd);
+    MV_CHECK(game::AtFishingWater(byJetty) && glm::distance(byJetty, tutorial::kJettyEnd) > 2.0f);
     MV_CHECK(game::StartFishing(c, fish, jetty, events));
     std::mt19937 random(7);
     events.clear();

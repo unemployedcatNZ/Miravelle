@@ -271,9 +271,9 @@ struct Fishing {
     bool active = false;
     float time = 0.0f;
 };
-// Whether someone standing here can reach the water with a line.
+// Whether someone standing here is at the water's edge on the open bank (not on or by the jetty).
 bool AtFishingWater(glm::vec2 position);
-// Where to stand to fish, nearest to `from`: the bank opposite, or the jetty's end if that's nearer.
+// Where to stand on the bank to fish toward `from` (a point on the water, or where they are), clear of the jetty.
 glm::vec2 FishingSpotNear(glm::vec2 from);
 // Starts fishing, if the character knows how, has a rod and is at the water. Otherwise explains why not.
 bool StartFishing(const Character& c, Fishing& fish, glm::vec2 position, Events& events);

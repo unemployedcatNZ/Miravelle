@@ -691,21 +691,27 @@ float FromJettyLine(glm::vec2 p)
 }
 } // namespace
 
+// The jetty (and Tobin on it) is his: fishing is from the open bank, clear of the planks.
+constexpr float kJettyClearance = 3.0f;
+
 bool AtFishingWater(glm::vec2 position)
 {
     const float d = glm::distance(position, tutorial::kLakeCenter);
-    const bool onBank = d > tutorial::kLakeRadius - 2.5f && d < tutorial::kLakeRadius + 3.0f;
-    const bool onJetty = FromJettyLine(position) < 1.6f && d < tutorial::kLakeRadius + 1.0f;
-    return onBank || onJetty;
+    return d > tutorial::kLakeRadius - 1.6f && d < tutorial::kLakeRadius + 0.9f && FromJettyLine(position) >= kJettyClearance - 0.5f;
 }
 
 glm::vec2 FishingSpotNear(glm::vec2 from)
 {
+    // On the bank, at the water's edge, toward `from` (where they clicked on the water, or where they are)...
     glm::vec2 out = from - tutorial::kLakeCenter;
-    out = glm::length(out) > 0.01f ? glm::normalize(out) : glm::vec2(1.0f, 0.0f);
-    const glm::vec2 bank = tutorial::kLakeCenter + out * (tutorial::kLakeRadius - 0.2f);
-    const glm::vec2 jetty = tutorial::kJettyEnd - glm::normalize(tutorial::kJettyEnd - tutorial::kJettyStart) * 1.2f;
-    return glm::distance(from, jetty) < glm::distance(from, bank) ? jetty : bank;
+    float angle = glm::length(out) > 0.01f ? std::atan2(out.y, out.x) : 0.0f;
+    auto at = [](float a) { return tutorial::kLakeCenter + glm::vec2(std::cos(a), std::sin(a)) * (tutorial::kLakeRadius - 0.6f); };
+    // ...moved along the bank, whichever way is nearer, until it's clear of the jetty.
+    for (int step = 0; step < 60; ++step) {
+        const float a = angle + 0.04f * static_cast<float>((step + 1) / 2) * (step % 2 ? 1.0f : -1.0f);
+        if (FromJettyLine(at(a)) >= kJettyClearance) return at(a);
+    }
+    return at(angle);
 }
 
 bool StartFishing(const Character& c, Fishing& fish, glm::vec2 position, Events& events)

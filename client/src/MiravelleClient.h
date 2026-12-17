@@ -227,8 +227,8 @@ private:
     void StartSmelting();
     void StopSmelting(bool tellServer = true); // false: the rules already stopped us
     void UpdateSmelting(float deltaSeconds);
-    bool PickWater(glm::vec2 pixel) const;
-    void GoFish();
+    std::optional<glm::vec2> PickWater(glm::vec2 pixel) const; // where on the lake's surface
+    void GoFish(glm::vec2 water);
     void StartFishing();
     void StopFishing(bool tellServer = true); // false: the rules already stopped us
     void UpdateFishing(float deltaSeconds);
