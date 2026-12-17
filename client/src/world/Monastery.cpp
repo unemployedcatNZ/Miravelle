@@ -51,6 +51,11 @@ void PropBuilder::Candle(const glm::vec3& base, float height, float radius)
 void PropBuilder::WarmLight(const glm::vec3& at, float strength, float radius)
 {
     const glm::vec3 color = glm::vec3(2.4f, 1.35f, 0.55f) * strength;
+    // Burnt down with whatever held it up: no light (the random number is still drawn, so the rest comes out the same).
+    if (const MeshBuilder::Ruin* ruin = m_mb.GetRuin(); ruin && ruin->top && ruin->top(at.x, at.z) < at.y) {
+        R(0.0f, 100.0f);
+        return;
+    }
     m_lighting.pointLights.push_back(PointLight{at, color, radius});
     m_fires.push_back(FireLight{m_lighting.pointLights.size() - 1, color, R(0.0f, 100.0f)});
 }

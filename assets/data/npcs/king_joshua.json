@@ -2,10 +2,28 @@
     "id": "king_joshua",
     "lines": [
         {
+            "when": [
+                {
+                    "quest": "the_hero_returns",
+                    "is": "not_started"
+                }
+            ],
             "pages": [
                 "This was a great hall once. Heroes came from every corner of the island to train here, and we'd fill this courtyard on feast days until there was no room to stand.",
                 "Look at it now. I let it fall. Every cracked stone is a year I spent pretending to be someone else.",
                 "Well. We'll make it stand again, you and I. But first, there's a dragon to deal with."
+            ]
+        },
+        {
+            "when": [
+                {
+                    "quest": "the_hero_returns",
+                    "is": "complete"
+                }
+            ],
+            "pages": [
+                "I keep thinking I can hear the bell on the hill. There's no bell any more. There's no hill worth the name.",
+                "Grieve if you need to. I'll grieve when he's dead."
             ]
         }
     ]

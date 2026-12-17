@@ -112,6 +112,11 @@ float ChoppableTree::RayHit(const glm::vec3& origin, const glm::vec3& direction)
 void ChoppableTree::AppendDrawItems(std::vector<DrawItem>& out) const
 {
     const glm::mat4 at = glm::translate(glm::mat4(1.0f), m_base);
+    // Burnt trees aren't cut down (or grown back): they stand whatever happens to the living woods others see.
+    if (m_showBurned) {
+        out.push_back({&*m_burned, at});
+        return;
+    }
     switch (m_state) {
     case State::Standing: {
         // Growing back: rises from a sapling, easing out.
@@ -120,7 +125,7 @@ void ChoppableTree::AppendDrawItems(std::vector<DrawItem>& out) const
         if (m_grow < 1.0f) {
             out.push_back({&*m_stump, at});
         }
-        out.push_back({&*m_tree, glm::scale(at, glm::vec3(scale))});
+        out.push_back({&Shape(), glm::scale(at, glm::vec3(scale))});
         break;
     }
     case State::Falling: {
@@ -133,7 +138,7 @@ void ChoppableTree::AppendDrawItems(std::vector<DrawItem>& out) const
         const glm::vec3 axis = glm::normalize(glm::vec3(m_fallDirection.y, 0.0f, -m_fallDirection.x));
         const float alpha = m_timer > 1.9f ? std::max(0.0f, 1.0f - (m_timer - 1.9f) / 0.7f) : 1.0f;
         out.push_back({&*m_stump, at});
-        DrawItem tree{&*m_tree, glm::rotate(at, angle, axis)};
+        DrawItem tree{&Shape(), glm::rotate(at, angle, axis)};
         tree.alpha = alpha;
         out.push_back(tree);
         break;

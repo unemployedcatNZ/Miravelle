@@ -1,0 +1,37 @@
+{
+    "id": "the_hero_returns",
+    "title": "The Hero Returns",
+    "location": "Velthymyr",
+    "giver": "king_joshua",
+    "turnIn": "king_joshua",
+
+    "requires": { "quests": ["the_undying_king"] },
+
+    "description": "King Joshua is ready to fight. He sent me back to the castle to tell Lieutenant Kylia that the King of Velthymyr has returned, and that when the dragon comes, he will stand with her.",
+    "completedText": "I went back to the castle with the king's word and found Velthymyr burning. Tobin and Rona, the monks' hill, the village, the castle: everyone I had met on the island was dead. Kylia had fallen in the courtyard she held. I carried the news back to King Joshua at the guild.",
+
+    "objectives": [
+        { "type": "examine", "thing": "kylia_body", "text": "Go back to the castle and tell Lieutenant Kylia that King Joshua is ready to fight.", "area": { "x": 3, "z": -12, "radius": 6 } },
+        { "type": "turn_in", "text": "Velthymyr has burned and Kylia is dead. Go back to the Heroes' Guild and tell King Joshua.", "area": { "x": -350, "z": -150, "radius": 6 } }
+    ],
+
+    "rewards": { "xp": 500 },
+
+    "dialogue": {
+        "offer": [
+            "Kylia has held that castle for me all these years, without ever knowing who she held it for. She deserves to hear it from someone she trusts.",
+            "Go back to her. Tell her the king has come home, and that when Chalzron's shadow falls on her walls, I will be standing on them beside her.",
+            "I'll follow when I've found the rest of my kit. Go quickly. I don't like how quiet the woods have gone."
+        ],
+        "active": [
+            "Go to Kylia. Tell her I'm ready. I'll not be far behind."
+        ],
+        "turnIn": [
+            "You're back too soon. What is it? Your face...",
+            "All of them? Tobin. Rona. The village. Kylia...",
+            "I smelled the smoke from here and told myself it was the old woods' bonfires. I stayed polishing my armour while my island burned.",
+            "He knew. Chalzron knew I'd come out of hiding, and this is his answer. He didn't come for me. He came for everyone I might have stood in front of.",
+            "No more waiting for him to come to us. Whatever is left of the Heroes' Guild, you and I, we go after him."
+        ]
+    }
+}

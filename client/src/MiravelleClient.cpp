@@ -634,6 +634,14 @@ void MiravelleClient::UpdateNpcs(float deltaSeconds)
         }
         n.yaw += AngleDelta(n.yaw, target) * std::min(1.0f, deltaSeconds * 6.0f);
         n.model->SetTalking(i == m_talkingTo && m_dialogue->Speaking());
+        // Fallen, or (if the story is undone) back at what they were doing.
+        if (const bool dead = game::NpcDead(m_character, n.id); dead != n.dead) {
+            n.dead = dead;
+            n.model->SetCooking(!dead && n.id == "rona");
+            n.model->SetFishing(!dead && n.id == "tobin");
+            n.yaw = n.restingYaw;
+            if (dead && m_selectedNpc == i) m_selectedNpc = -1;
+        }
         n.model->Animate(0.0f, true, deltaSeconds);
     }
     m_dialogue->Update(deltaSeconds);
@@ -1656,7 +1664,7 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
         UpdateAccountScreens(deltaSeconds);
         UpdateNpcs(deltaSeconds);
         GetWindow().SetTextInput(m_accountScreen->WantsTextInput());
-        UpdateFireLights(*m_scene, m_time);
+        UpdateFireLights(Shown(), m_time);
         UpdateTitle(deltaSeconds);
         return;
     }
@@ -1689,7 +1697,7 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
     }
     GetWindow().SetTextInput(m_worldMap->WantsTextInput() || m_chat->IsTyping() || m_reportWindow->IsOpen() || m_staffWindow->IsOpen());
 
-    UpdateFireLights(*m_scene, m_time);
+    UpdateFireLights(Shown(), m_time);
     UpdateTitle(deltaSeconds);
 }
 
@@ -1812,7 +1820,7 @@ void MiravelleClient::UpdatePlayer(float deltaSeconds)
     const glm::vec3 lookAt = PlayerDrawPosition() + glm::vec3(0.0f, 1.62f, 0.0f);
     m_orbitCamera.Update(lookAt, deltaSeconds, &tutorial::TerrainHeight);
     // Under a low roof (the mine) the camera stays inside: brought in to just short of the first wall or roof behind us.
-    for (const auto& room : m_scene->indoors) {
+    for (const auto& room : Shown().indoors) {
         const glm::vec2 d = glm::abs(glm::vec2(lookAt.x, lookAt.z) - room.center);
         if (!room.lowCeiling || d.x >= room.halfSize.x + 2.0f || d.y >= room.halfSize.y + 2.0f) continue;
         const glm::vec3 back = m_orbitCamera.Position() - lookAt;
@@ -1849,8 +1857,21 @@ void MiravelleClient::OnRender()
     view.bloom = m_settings.bloom;
     view.outlines = m_settings.outlines;
 
+    // The first time this character sees Velthymyr burned, it has to be built: a few seconds behind a loading screen.
+    if (!m_inAccountScreens && game::WorldBurned(m_character) && !m_burnedScene) {
+        if (++m_burnLoadingFrames > 2) {
+            UpdateBurned(); // once the loading screen is up
+            m_burnLoadingFrames = 0;
+        }
+        DrawBurnLoading(view.width, view.height);
+        SaveShotIfDue(view.width, view.height);
+        return;
+    }
+    UpdateBurned();
+    m_music.SetDark(m_showingBurned);
+    TutorialCastleScene& scene = Shown();
     std::vector<DrawItem> items;
-    items.push_back({&m_scene->mesh, glm::mat4(1.0f)});
+    items.push_back({&scene.mesh, glm::mat4(1.0f)});
 
     if (m_mode == CameraMode::Fly) {
         view.view = m_flyCamera.View();
@@ -1875,6 +1896,15 @@ void MiravelleClient::OnRender()
     m_clickMarker.AppendDrawItems(items);
     m_waypointMarker.AppendDrawItems(items, m_player.position);
     for (const Npc& npc : m_npcs) {
+        if (npc.dead) {
+            // Lying on their back where they stood.
+            const std::size_t first = items.size();
+            npc.model->AppendDrawItems(glm::vec3(0.0f), npc.restingYaw, items);
+            const glm::vec3 right(std::cos(npc.restingYaw), 0.0f, -std::sin(npc.restingYaw));
+            const glm::mat4 place = glm::rotate(glm::translate(glm::mat4(1.0f), npc.position + glm::vec3(0.0f, 0.14f, 0.0f)), -1.52f, right);
+            for (std::size_t i = first; i < items.size(); ++i) items[i].transform = place * items[i].transform;
+            continue;
+        }
         if (!game::NpcPresent(m_character, npc.id)) continue;
         if (npc.scale == 1.0f) {
             npc.model->AppendDrawItems(npc.position, npc.yaw, items);
@@ -1895,19 +1925,20 @@ void MiravelleClient::OnRender()
         rock.AppendDrawItems(items);
     }
     AppendGroundDrawItems(items);
+    AppendSmokeDrawItems(items);
 
     // Shadows follow whatever we're looking at.
-    m_scene->lighting.shadowCenter = m_mode == CameraMode::Fly ? m_flyCamera.Position() + m_flyCamera.Forward() * 40.0f : m_player.position;
+    scene.lighting.shadowCenter = m_mode == CameraMode::Fly ? m_flyCamera.Position() + m_flyCamera.Forward() * 40.0f : m_player.position;
 
     // Under a roof the sky's light fades, so the candles carry the room.
     const glm::vec3 eye = m_mode == CameraMode::Fly ? m_flyCamera.Position() : m_player.position;
     bool inside = false;
-    for (const auto& room : m_scene->indoors) {
+    for (const auto& room : scene.indoors) {
         const glm::vec2 d = glm::abs(glm::vec2(eye.x, eye.z) - room.center);
         inside = inside || (d.x < room.halfSize.x && d.y < room.halfSize.y);
     }
     m_indoors += ((inside ? 1.0f : 0.0f) - m_indoors) * 0.06f;
-    SceneLighting lighting = m_scene->lighting;
+    SceneLighting lighting = scene.lighting;
     const float dim = 1.0f - 0.65f * m_indoors;
     lighting.skyAmbient *= dim;
     lighting.groundAmbient *= dim;
@@ -1964,6 +1995,14 @@ void MiravelleClient::OnRender()
         m_reportWindow->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_time);
         m_staffWindow->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_time);
     }
+    SaveShotIfDue(view.width, view.height);
+}
+
+void MiravelleClient::SaveShotIfDue(int width, int height)
+{
+    RenderView view;
+    view.width = width;
+    view.height = height;
     // --shot: the finished frame, read straight back, then quit.
     if (!m_options.shotPath.empty() && m_time >= m_options.shotSeconds) {
         std::vector<std::uint8_t> pixels(static_cast<std::size_t>(view.width) * static_cast<std::size_t>(view.height) * 4);
@@ -1983,6 +2022,77 @@ void MiravelleClient::OnRender()
     }
 }
 
+void MiravelleClient::UpdateBurned()
+{
+    const bool burned = !m_inAccountScreens && game::WorldBurned(m_character);
+    if (burned == m_showingBurned) return;
+    if (burned && !m_burnedScene) {
+        const Uint64 start = SDL_GetTicks();
+        m_burnedScene = std::make_unique<TutorialCastleScene>(BuildTutorialCastle(true));
+        // Its trees come out in the same order as the living ones: each gets its burnt shape.
+        for (std::size_t i = 0; i < m_trees.size() && i < m_burnedScene->trees.size(); ++i) m_trees[i].SetBurnedShape(m_burnedScene->trees[i].mesh);
+        m_burnedScene->trees.clear();
+        MeshBuilder puff;
+        puff.AddSphere(glm::mat4(1.0f), 5, 8, {0.06f, 0.05f, 0.05f, 1.0f});
+        m_smokePuff.emplace(puff.Build());
+        MV_INFO("Velthymyr burned, in {} ms", SDL_GetTicks() - start);
+    }
+    m_showingBurned = burned;
+    for (ChoppableTree& tree : m_trees) tree.ShowBurned(burned);
+    // The map shows it as it is now.
+    std::vector<DrawItem> mapItems{{&Shown().mesh, glm::mat4(1.0f)}};
+    for (const ChoppableTree& tree : m_trees) tree.AppendDrawItems(mapItems);
+    for (const MineableRock& rock : m_rocks) rock.AppendDrawItems(mapItems);
+    m_minimap->Capture(*m_renderer, Shown().lighting, mapItems, glm::vec2(-tutorial::kWorldHalfSize), glm::vec2(tutorial::kWorldHalfSize));
+}
+
+void MiravelleClient::DrawBurnLoading(int width, int height)
+{
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, width, height);
+    glClearColor(0.02f, 0.01f, 0.01f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    const glm::vec2 size(static_cast<float>(width), static_cast<float>(height));
+    m_canvas->Begin(width, height);
+    // Embers glowing up from the bottom of the dark.
+    m_canvas->Rect({0.0f, 0.0f}, size, {0.025f, 0.012f, 0.01f, 1.0f});
+    for (int i = 0; i < 14; ++i) {
+        const float k = static_cast<float>(i) / 14.0f;
+        m_canvas->Rect({0.0f, size.y * (0.55f + 0.45f * k)}, size, {0.32f, 0.07f, 0.02f, 0.06f});
+    }
+    if (m_bannerTitleFont && m_hudFont) {
+        const std::string title = "Velthymyr Burns";
+        const std::string line = "Smoke hangs over the island. The woods are still burning.";
+        const float tw = m_bannerTitleFont->Measure(title), lw = m_hudFont->Measure(line);
+        const float y = size.y * 0.42f;
+        m_canvas->TextHalo(*m_bannerTitleFont, {(size.x - tw) * 0.5f, y}, title, {0.93f, 0.55f, 0.3f, 1.0f}, {0.0f, 0.0f, 0.0f, 0.6f}, 2.0f);
+        m_canvas->Text(*m_hudFont, {(size.x - lw) * 0.5f, y + m_bannerTitleFont->LineHeight() + 12.0f}, line, {0.75f, 0.6f, 0.52f, 1.0f});
+        const std::string wait = "Loading\xE2\x80\xA6";
+        const float ww = m_hudFont->Measure(wait);
+        m_canvas->Text(*m_hudFont, {(size.x - ww) * 0.5f, size.y * 0.8f}, wait, {0.6f, 0.45f, 0.38f, 1.0f});
+    }
+    m_canvas->End();
+}
+
+void MiravelleClient::AppendSmokeDrawItems(std::vector<DrawItem>& items) const
+{
+    if (!m_showingBurned || !m_smokePuff) return;
+    // Columns of smoke: puffs rising, swelling and thinning, leaning away on the wind.
+    constexpr int kPuffs = 9;
+    for (std::size_t s = 0; s < Shown().smoke.size(); ++s) {
+        const glm::vec3 base = Shown().smoke[s];
+        for (int k = 0; k < kPuffs; ++k) {
+            const float t = std::fmod(m_time * 0.045f + static_cast<float>(k) / kPuffs + static_cast<float>(s) * 0.37f, 1.0f);
+            const glm::vec3 at = base + glm::vec3(t * t * 14.0f, 1.5f + t * 34.0f, t * t * 5.0f) +
+                                 glm::vec3(std::sin(static_cast<float>(k) * 2.1f + m_time * 0.3f), 0.0f, std::cos(static_cast<float>(k) * 1.7f)) * 1.2f;
+            DrawItem puff{&*m_smokePuff, glm::scale(glm::translate(glm::mat4(1.0f), at), glm::vec3(2.5f + t * 9.0f))};
+            puff.castsShadow = false;
+            puff.alpha = 0.42f * (1.0f - t) * std::min(1.0f, t * 8.0f);
+            items.push_back(puff);
+        }
+    }
+}
+
 void MiravelleClient::OnShutdown()
 {
     MV_INFO("Client shutting down");
@@ -1990,6 +2100,7 @@ void MiravelleClient::OnShutdown()
     m_login.Close();
     m_minimap.reset();
     m_scene.reset();
+    m_burnedScene.reset();
     m_renderer.reset();
 }
 

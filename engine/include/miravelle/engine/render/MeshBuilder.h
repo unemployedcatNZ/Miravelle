@@ -43,6 +43,19 @@ public:
     // Adds a raw triangle with a computed flat normal.
     void AddTriangle(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, const glm::vec4& color);
 
+    // Wreckage: a way to burn or break down everything built while it's set (the same area, after a disaster).
+    struct Ruin {
+        // How high anything still stands at (x, z): shapes wholly above are gone, upright ones reaching past are cut
+        // down to it. Leave empty (or return a huge number) where nothing has fallen.
+        std::function<float(float x, float z)> top;
+        // Recolours a shape (or, for terrain, a point of it) at `at`; false leaves the shape out (leaves, grass).
+        // `ground` is true for the terrain, which is never left out.
+        std::function<bool(glm::vec4& color, const glm::vec3& at, bool ground)> recolor;
+    };
+    // `offset` is added to positions before asking the ruin about them (for things built around the origin).
+    void SetRuin(const Ruin* ruin, glm::vec3 offset = glm::vec3(0.0f)) { m_ruin = ruin; m_ruinOffset = offset; }
+    const Ruin* GetRuin() const { return m_ruin; }
+
     Mesh Build() const;
     void Clear();
 
@@ -51,6 +64,13 @@ public:
 
 private:
     std::uint32_t Push(const glm::vec3& position, const glm::vec3& normal, const glm::vec4& color);
+    // Applies the ruin to a unit shape about to be added: false if it's gone.
+    bool Wreck(glm::mat4& transform, glm::vec4& color) const;
+    void AddBoxShape(const glm::mat4& transform, const glm::vec4& color);
+    void AddCylinderShape(const glm::mat4& transform, int segments, const glm::vec4& color);
+
+    const Ruin* m_ruin = nullptr;
+    glm::vec3 m_ruinOffset{0.0f};
 
     std::vector<Vertex> m_vertices;
     std::vector<std::uint32_t> m_indices;

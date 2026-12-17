@@ -827,6 +827,7 @@ bool PropBuilder::CaptureTree(const glm::vec3& base, float trunkRadius, bool dea
     m_capturingTree = true;
     MeshBuilder combined = std::move(m_mb);
     m_mb = MeshBuilder{};
+    m_mb.SetRuin(combined.GetRuin(), base);
     build(); // the same tree, at the origin
     m_treeSink->push_back({base, m_lastTreeHeight, trunkRadius, dead, std::move(m_mb)});
     m_mb = std::move(combined);

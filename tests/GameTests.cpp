@@ -381,6 +381,22 @@ MV_TEST("Kylia sends you to Tobin, who gives you a rod and has you catch five tr
     MV_CHECK(!game::NpcPresent(c, "father_joshua") && game::NpcPresent(c, "king_joshua") && game::QuestMarkerFor(c, "king_joshua") == "?");
     game::FinishConversation(c, "king_joshua", events);
     MV_CHECK(c.quests.Stage("the_undying_king") == QuestStage::Complete && game::NpcPresent(c, "king_joshua"));
+
+    // He sends you back to Kylia: and Velthymyr has burned, everyone on it dead, seen only by those who've got this far.
+    const game::Character before = c;
+    MV_CHECK(game::QuestMarkerFor(c, "king_joshua") == "!" && !game::WorldBurned(c));
+    game::FinishConversation(c, "king_joshua", events);
+    MV_CHECK(c.quests.Stage("the_hero_returns") == QuestStage::Active && game::WorldBurned(c));
+    MV_CHECK(!game::NpcPresent(c, "kylia") && game::NpcDead(c, "kylia") && game::NpcDead(c, "tobin") && game::NpcDead(c, "rona"));
+    MV_CHECK(game::NpcPresent(c, "king_joshua") && !game::NpcDead(c, "king_joshua"));
+    MV_CHECK(!game::SamePhase(c, {0.0f, -40.0f}, before, {-100.0f, -40.0f}) && game::SamePhase(c, {0.0f, -40.0f}, c, {-100.0f, -40.0f}));
+    const game::Examinable* body = game::FindExaminable("kylia_body");
+    MV_CHECK(body && game::CanExamine(c, *body) && !game::CanExamine(before, *body));
+    game::Character early = before;
+    MV_CHECK(!game::Examine(early, "kylia_body", body->standAt, events)); // nobody has died yet
+    MV_CHECK(game::Examine(c, "kylia_body", body->standAt, events) && game::QuestMarkerFor(c, "king_joshua") == "?");
+    game::FinishConversation(c, "king_joshua", events);
+    MV_CHECK(c.quests.Stage("the_hero_returns") == QuestStage::Complete && game::WorldBurned(c));
 }
 
 MV_TEST("Chat lines are tidied before anyone hears them")

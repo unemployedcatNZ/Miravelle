@@ -53,7 +53,8 @@ int MiravelleClient::PickTree(glm::vec2 pixel) const
     const float blocked = m_scene->collision->Raycast(origin, direction, 400.0f, hit) ? glm::distance(origin, hit) + 1.0f : 1e9f;
     int best = -1;
     float bestDistance = blocked;
-    for (int i = 0; i < static_cast<int>(m_trees.size()); ++i) {
+    // Once the woods have burned, there's nothing left in them worth cutting.
+    for (int i = 0; i < (m_showingBurned ? 0 : static_cast<int>(m_trees.size())); ++i) {
         const float t = m_trees[static_cast<std::size_t>(i)].RayHit(origin, direction);
         if (t > 0.0f && t < bestDistance) {
             best = i;
@@ -840,6 +841,7 @@ const game::Examinable* MiravelleClient::PickExaminable(glm::vec2 pixel) const
     // Walk the ray up to whatever solid it hits first, looking for one of them (they're taller than their collision).
     const float blocked = m_scene->collision->Raycast(origin, direction, 400.0f, hit) ? glm::distance(origin, hit) + 0.3f : 400.0f;
     for (const game::Examinable& e : game::Examinables()) {
+        if (!game::CanExamine(m_character, e)) continue;
         const float ground = m_scene->collision->TerrainHeight(e.position.x, e.position.y);
         for (float t = 0.0f; t < blocked; t += 0.2f) {
             const glm::vec3 p = origin + direction * t;

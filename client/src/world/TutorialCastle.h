@@ -49,9 +49,13 @@ struct TutorialCastleScene {
         float size;
     };
     std::vector<RockSpec> rocks;
+    // Where smoke rises (only once it has burned).
+    std::vector<glm::vec3> smoke;
 };
 
-TutorialCastleScene BuildTutorialCastle();
+// burned: Velthymyr after the dragon's servants have been through it (The Hero Returns). The same shapes and trees,
+// in the same order, burnt and thrown down, with fires still going: only the guild's headland is spared.
+TutorialCastleScene BuildTutorialCastle(bool burned = false);
 
 // Animates fire flicker. Call once per frame.
 void UpdateFireLights(TutorialCastleScene& scene, float timeSeconds);

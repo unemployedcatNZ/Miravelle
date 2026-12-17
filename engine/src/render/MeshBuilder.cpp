@@ -38,7 +38,35 @@ std::uint32_t MeshBuilder::Push(const glm::vec3& position, const glm::vec3& norm
     return static_cast<std::uint32_t>(m_vertices.size() - 1);
 }
 
+bool MeshBuilder::Wreck(glm::mat4& t, glm::vec4& color) const
+{
+    if (!m_ruin) return true;
+    const glm::vec3 c = glm::vec3(t[3]) + m_ruinOffset;
+    if (m_ruin->recolor && !m_ruin->recolor(color, c, false)) return false;
+    if (!m_ruin->top) return true;
+    const float top = m_ruin->top(c.x, c.z);
+    const float half = 0.5f * (std::abs(t[0].y) + std::abs(t[1].y) + std::abs(t[2].y));
+    if (c.y + half <= top) return true;
+    if (c.y - half >= top - 0.05f) return false;
+    // Reaching past it: cut down along the shape's own up axis, if it stands upright; otherwise it stays if mostly below.
+    const float up = glm::length(glm::vec3(t[1]));
+    if (up < 1e-5f || std::abs(t[1].y) < 0.8f * up) return c.y < top;
+    float lo = -0.5f, hi = 0.5f;
+    const float cut = std::clamp((top - c.y) / t[1].y, -0.5f, 0.5f);
+    if (t[1].y > 0.0f) hi = cut; else lo = cut;
+    if (hi - lo < 0.02f) return false;
+    t = t * glm::scale(glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, (lo + hi) * 0.5f, 0.0f)), glm::vec3(1.0f, hi - lo, 1.0f));
+    return true;
+}
+
 void MeshBuilder::AddBox(const glm::mat4& transform, const glm::vec4& color)
+{
+    glm::mat4 t = transform;
+    glm::vec4 c = color;
+    if (Wreck(t, c)) AddBoxShape(t, c);
+}
+
+void MeshBuilder::AddBoxShape(const glm::mat4& transform, const glm::vec4& color)
 {
     struct Face {
         glm::vec3 normal;
@@ -75,6 +103,13 @@ void MeshBuilder::AddBox(const glm::vec3& center, const glm::vec3& size, const g
 }
 
 void MeshBuilder::AddCylinder(const glm::mat4& transform, int segments, const glm::vec4& color)
+{
+    glm::mat4 t = transform;
+    glm::vec4 c = color;
+    if (Wreck(t, c)) AddCylinderShape(t, segments, c);
+}
+
+void MeshBuilder::AddCylinderShape(const glm::mat4& transform, int segments, const glm::vec4& color)
 {
     const glm::mat3 nm = NormalMatrix(transform);
     const float step = glm::two_pi<float>() / static_cast<float>(segments);
@@ -114,8 +149,11 @@ void MeshBuilder::AddCylinder(const glm::mat4& transform, int segments, const gl
     }
 }
 
-void MeshBuilder::AddCone(const glm::mat4& transform, int segments, const glm::vec4& color)
+void MeshBuilder::AddCone(const glm::mat4& coneTransform, int segments, const glm::vec4& coneColor)
 {
+    glm::mat4 transform = coneTransform;
+    glm::vec4 color = coneColor;
+    if (!Wreck(transform, color)) return;
     const glm::mat3 nm = NormalMatrix(transform);
     const float step = glm::two_pi<float>() / static_cast<float>(segments);
     const glm::vec3 tip(0, 0.5f, 0);
@@ -142,8 +180,11 @@ void MeshBuilder::AddCone(const glm::mat4& transform, int segments, const glm::v
     }
 }
 
-void MeshBuilder::AddSphere(const glm::mat4& transform, int rings, int segments, const glm::vec4& color)
+void MeshBuilder::AddSphere(const glm::mat4& sphereTransform, int rings, int segments, const glm::vec4& sphereColor)
 {
+    glm::mat4 transform = sphereTransform;
+    glm::vec4 color = sphereColor;
+    if (!Wreck(transform, color)) return;
     const glm::mat3 nm = NormalMatrix(transform);
     auto point = [&](int ring, int seg) {
         const float theta = glm::pi<float>() * static_cast<float>(ring) / static_cast<float>(rings); // 0 = top
@@ -169,8 +210,10 @@ void MeshBuilder::AddSphere(const glm::mat4& transform, int rings, int segments,
     }
 }
 
-void MeshBuilder::AddDisc(const glm::vec3& center, float radius, int segments, const glm::vec4& color)
+void MeshBuilder::AddDisc(const glm::vec3& center, float radius, int segments, const glm::vec4& discColor)
 {
+    glm::vec4 color = discColor;
+    if (m_ruin && m_ruin->recolor && !m_ruin->recolor(color, center + m_ruinOffset, false)) return;
     const glm::vec3 up(0, 1, 0);
     const float step = glm::two_pi<float>() / static_cast<float>(segments);
     const std::uint32_t c = Push(center, up, color);
@@ -212,7 +255,9 @@ void MeshBuilder::AddHeightGrid(const glm::vec2& minXZ, const glm::vec2& maxXZ, 
             const float slopeZ = (at(ix, u) - at(ix, d)) / (cell.y * static_cast<float>(u - d));
             const glm::vec3 normal = glm::normalize(glm::vec3(-slopeX, 1.0f, -slopeZ));
             const glm::vec3 position(minXZ.x + cell.x * static_cast<float>(ix), at(ix, iz), minXZ.y + cell.y * static_cast<float>(iz));
-            Push(position, normal, color(position, normal));
+            glm::vec4 shade = color(position, normal);
+            if (m_ruin && m_ruin->recolor) m_ruin->recolor(shade, position + m_ruinOffset, true);
+            Push(position, normal, shade);
         }
     }
 
@@ -228,8 +273,14 @@ void MeshBuilder::AddHeightGrid(const glm::vec2& minXZ, const glm::vec2& maxXZ, 
     }
 }
 
-void MeshBuilder::AddTriangle(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, const glm::vec4& color)
+void MeshBuilder::AddTriangle(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, const glm::vec4& triangleColor)
 {
+    glm::vec4 color = triangleColor;
+    if (m_ruin) {
+        const glm::vec3 mid = (a + b + c) / 3.0f + m_ruinOffset;
+        if (m_ruin->recolor && !m_ruin->recolor(color, mid, false)) return;
+        if (m_ruin->top && mid.y > m_ruin->top(mid.x, mid.z)) return;
+    }
     const glm::vec3 n = glm::normalize(glm::cross(b - a, c - a));
     const std::uint32_t i0 = Push(a, n, color);
     const std::uint32_t i1 = Push(b, n, color);

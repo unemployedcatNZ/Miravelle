@@ -13,6 +13,9 @@ namespace mv {
 //
 // The piece is in D minor (dorian colour) in a slow three, about a minute and a half before it comes round again:
 // a harp alone over the strings, then the flute's tune, a second tune climbing higher, and the harp up high to close.
+//
+// A second, darker piece plays over the burned island: slow, low strings in D phrygian, a tolling bell, and the flute
+// lamenting. The two cross-fade; the dark one starts from its beginning each time it comes in.
 class Music {
 public:
     Music();
@@ -23,9 +26,11 @@ public:
     // Starts playing (does nothing if there's no sound device). Volume 0 to 1.
     void Start(float volume);
     void SetVolume(float volume) { m_volume.store(volume); }
+    // The darker piece instead (Velthymyr burned).
+    void SetDark(bool dark) { m_dark.store(dark); }
 
 private:
-    enum class Instrument : std::uint8_t { Harp, Flute, Pad, Bass };
+    enum class Instrument : std::uint8_t { Harp, Flute, Pad, Bass, Bell };
     struct Note {
         double start = 0.0;  // seconds into the piece
         double length = 0.0; // how long it's held
@@ -38,7 +43,21 @@ private:
         double start = 0.0; // seconds since the music began (the piece comes round again and again)
     };
 
+    // One piece, and where it's got to.
+    struct Piece {
+        std::vector<Note> score; // in order of starting
+        double loopSeconds = 0.0;
+        std::uint64_t frame = 0; // samples played
+        std::size_t next = 0;    // the next note in score to start
+        int pass = 0;            // how many times it has come round
+        std::vector<Voice> voices;
+        float fade = 0.0f;       // how loud it is in the mix, 0 to 1
+    };
+
     void Compose();
+    void ComposeDark();
+    // Adds the next sample of a piece (scaled by its fade) to left and right.
+    void Play(Piece& piece, float& left, float& right);
     static void SDLCALL Feed(void* self, SDL_AudioStream* stream, int additional, int total);
     void Render(float* out, int frames);
     static double Tail(Instrument instrument); // how long it rings on after it's let go
@@ -49,12 +68,9 @@ private:
     std::atomic<float> m_volume{0.5f};
     float m_gain = 0.0f; // follows m_volume smoothly, so moving the slider doesn't click
 
-    std::vector<Note> m_score; // in order of starting
-    double m_loopSeconds = 0.0;
+    std::atomic<bool> m_dark{false};
+    Piece m_pieces[2]; // the usual one, and the dark one
     std::uint64_t m_frame = 0;
-    std::size_t m_next = 0; // the next note in m_score to start
-    int m_pass = 0;         // how many times the piece has come round
-    std::vector<Voice> m_voices;
 
     // A small reverb (four combs and two all-passes a side).
     struct Comb {

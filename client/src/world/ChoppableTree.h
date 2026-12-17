@@ -40,11 +40,17 @@ public:
 
     void AppendDrawItems(std::vector<DrawItem>& out) const;
 
+    // How it looks once the woods have burned (built the same way as its usual shape), and whether to show that.
+    void SetBurnedShape(const MeshBuilder& shape) { m_burned.emplace(shape.Build()); }
+    void ShowBurned(bool burned) { m_showBurned = burned && m_burned.has_value(); }
+
 private:
     glm::vec3 m_base;
     float m_height;
     float m_trunkRadius;
-    std::optional<Mesh> m_tree, m_stump;
+    std::optional<Mesh> m_tree, m_stump, m_burned;
+    bool m_showBurned = false;
+    const Mesh& Shape() const { return m_showBurned ? *m_burned : *m_tree; }
     State m_state = State::Standing;
     float m_timer = 0.0f;
     float m_grow = 1.0f; // 0..1 while growing back

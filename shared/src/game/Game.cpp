@@ -124,7 +124,7 @@ const std::vector<NpcDef>& TutorialNpcs()
     static const std::vector<NpcDef> npcs = [] {
         constexpr float kPi = std::numbers::pi_v<float>;
         const float kyronZ = -47.0f;
-        return std::vector<NpcDef>{
+        std::vector<NpcDef> list{
             // Kyron stands on the road just outside the castle gate, facing the way travellers arrive.
             {"kyron", "Kyron", {tutorial::RoadCenterX(kyronZ) + 3.0f, kyronZ}, kPi, 8},
             // Lieutenant Kylia holds the courtyard inside the gate, watching the way in.
@@ -159,6 +159,11 @@ const std::vector<NpcDef>& TutorialNpcs()
             {"king_joshua", "King Joshua the Undying", tutorial::kHeroesGuild + glm::vec2(0.0f, 13.0f), 0.0f, 60, 1.0f, "the_undying_king"},
             {"goblin_general", "Goblin General", {tutorial::RoadCenterX(-72.0f) - 9.0f, -72.0f}, 0.0f, 8, 1.8f, "the_dark_general", "slay_the_dark_general"},
         };
+        // When Velthymyr burns, everyone on it but the king dies where they stood.
+        for (NpcDef& npc : list) {
+            if (npc.id != "king_joshua" && npc.id != "goblin_general" && npc.id != "father_joshua") npc.diesWith = kBurnedQuest;
+        }
+        return list;
     }();
     return npcs;
 }
@@ -177,8 +182,17 @@ bool NpcPresent(const Character& c, const std::string& id)
 {
     const NpcDef* npc = FindNpc(id);
     return npc && (npc->appearsWith.empty() || c.quests.Stage(npc->appearsWith) != QuestStage::NotStarted) &&
-           (npc->goneWith.empty() || c.quests.Stage(npc->goneWith) == QuestStage::NotStarted);
+           (npc->goneWith.empty() || c.quests.Stage(npc->goneWith) == QuestStage::NotStarted) &&
+           (npc->diesWith.empty() || c.quests.Stage(npc->diesWith) == QuestStage::NotStarted);
 }
+
+bool NpcDead(const Character& c, const std::string& id)
+{
+    const NpcDef* npc = FindNpc(id);
+    return npc && !npc->diesWith.empty() && c.quests.Stage(npc->diesWith) != QuestStage::NotStarted;
+}
+
+bool WorldBurned(const Character& c) { return c.quests.Stage(kBurnedQuest) != QuestStage::NotStarted; }
 
 const std::vector<PhasedArea>& PhasedAreas()
 {
@@ -191,6 +205,8 @@ const std::vector<PhasedArea>& PhasedAreas()
         {FindNpc("goblin_general")->position, 10.0f, "slay_the_dark_general", false, true},
         // The guild's courtyard, where King Joshua waits once you've been sent to meet him.
         {FindNpc("king_joshua")->position, 9.0f, "the_undying_king", false},
+        // The whole island, once it has burned.
+        {tutorial::kIslandCenter, 2000.0f, kBurnedQuest, false},
     };
     return areas;
 }
@@ -844,6 +860,12 @@ const std::vector<Examinable>& Examinables()
         {"hero_statue", "Statue", tutorial::kHeroesGuild + glm::vec2(0.0f, 17.5f), 1.8f, 11.0f, tutorial::kHeroesGuild + glm::vec2(0.0f, 21.0f),
             "Most of the words carved into the plinth have worn away, but the name is cut deep, and it is still clear: "
             "\"KING JOSHUA, THE UNDYING.\""},
+        // Lieutenant Kylia, fallen where she held the courtyard.
+        {"kylia_body", "Lieutenant Kylia", FindNpc("kylia")->position - glm::vec2(std::sin(FindNpc("kylia")->restingYaw), std::cos(FindNpc("kylia")->restingYaw)) * 0.8f,
+            1.0f, 0.7f, FindNpc("kylia")->position + glm::vec2(std::sin(FindNpc("kylia")->restingYaw), std::cos(FindNpc("kylia")->restingYaw)) * 1.4f,
+            "Lieutenant Kylia lies on her back in the ash of the courtyard, her sword still in her hand. Her armour has run "
+            "and blackened from the heat, and the stones around her are scored with great claw marks. She held the gate to the last.",
+            "kylia"},
     };
     return things;
 }
@@ -856,10 +878,12 @@ const Examinable* FindExaminable(const std::string& id)
     return nullptr;
 }
 
+bool CanExamine(const Character& c, const Examinable& e) { return e.bodyOf.empty() || NpcDead(c, e.bodyOf); }
+
 bool Examine(Character& c, const std::string& id, glm::vec2 position, Events& events)
 {
     const Examinable* thing = FindExaminable(id);
-    if (!thing) return false;
+    if (!thing || !CanExamine(c, *thing)) return false;
     if (glm::distance(position, thing->position) > kExamineReach + 0.75f) { // slack for lag
         events.push_back({.type = EventType::Message, .text = "You need to be closer to see it properly.", .warning = true});
         return false;

@@ -285,6 +285,19 @@ private:
     ClientOptions m_options;
     std::unique_ptr<Renderer> m_renderer;
     std::unique_ptr<TutorialCastleScene> m_scene;
+    // Velthymyr burned (The Hero Returns), built the first time this character needs it. Collision stays m_scene's:
+    // the ruins stand where the buildings did.
+    std::unique_ptr<TutorialCastleScene> m_burnedScene;
+    bool m_showingBurned = false;
+    std::optional<Mesh> m_smokePuff;
+    TutorialCastleScene& Shown() { return m_showingBurned ? *m_burnedScene : *m_scene; }
+    const TutorialCastleScene& Shown() const { return m_showingBurned ? *m_burnedScene : *m_scene; }
+    // Switches to the burned island (or back), as the character's story goes.
+    void UpdateBurned();
+    void AppendSmokeDrawItems(std::vector<DrawItem>& items) const;
+    void DrawBurnLoading(int width, int height);
+    void SaveShotIfDue(int width, int height); // --shot
+    int m_burnLoadingFrames = 0;
     std::unique_ptr<Minimap> m_minimap;
     std::unique_ptr<Canvas> m_canvas;
     std::unique_ptr<WorldMap> m_worldMap;

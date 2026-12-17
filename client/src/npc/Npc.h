@@ -21,6 +21,7 @@ struct Npc {
     int level = 1;
     float scale = 1.0f; // the Goblin General towers over everyone
     std::optional<CharacterModel> model;
+    bool dead = false; // only their body is left (Velthymyr burned)
 
     static constexpr float kRadius = 0.45f;
     static constexpr float kHeight = 1.9f;

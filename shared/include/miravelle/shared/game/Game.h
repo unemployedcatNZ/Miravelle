@@ -147,11 +147,19 @@ struct NpcDef {
     float scale = 1.0f; // how big they're drawn (and how far round their body reaches)
     std::string appearsWith; // a quest: they're only there once it's been taken (empty: always there)
     std::string goneWith;    // a quest: they're gone once it's been taken (the Goblin General, who you then fight)
+    std::string diesWith;    // a quest: once it's been taken, only their body is left where they stood
 };
 const std::vector<NpcDef>& TutorialNpcs();
 const NpcDef* FindNpc(const std::string& id);
 // Whether this character can see (and talk to) them now.
 bool NpcPresent(const Character& c, const std::string& id);
+// Whether only their body is left, for this character (see NpcDef::diesWith).
+bool NpcDead(const Character& c, const std::string& id);
+
+// The Hero Returns: from the moment King Joshua sends you back to the castle, Velthymyr has been burned, and
+// everyone you knew on it is dead. Whoever has seen that only sees others who have, anywhere on the island.
+inline constexpr const char* kBurnedQuest = "the_hero_returns";
+bool WorldBurned(const Character& c);
 
 // Phasing: places that look different depending on how far along the story you are (the goblin camp is empty until
 // you're ready to fight; the Goblin General is only on the road once Kyron has sent you to him). Everyone shares
@@ -311,9 +319,12 @@ struct Examinable {
     float height;         // how tall it stands, from the ground
     glm::vec2 standAt;    // where to walk to, to look at it
     std::string text;     // what you see
+    std::string bodyOf;   // an NPC: it's their body, only there once they've died (empty: always there)
 };
 const std::vector<Examinable>& Examinables();
 const Examinable* FindExaminable(const std::string& id);
+// Whether it's there to be examined, for this character.
+bool CanExamine(const Character& c, const Examinable& e);
 inline constexpr float kExamineReach = 4.5f; // from its middle
 // Looks at it, if close enough: says what you see, and ticks off any quest objective to examine it.
 // Returns true if a quest objective was done by it.

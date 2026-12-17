@@ -22,6 +22,7 @@ enum : int {
     D2 = 38, F2 = 41, G2 = 43, A2 = 45, Bb2 = 46, C3 = 48, D3 = 50,
     G4 = 67, A4 = 69, Bb4 = 70, C5 = 72, Cs5 = 73, D5 = 74, E5 = 76, F5 = 77,
     E4 = 64, F4 = 65, Rest = 0,
+    Eb2 = 39, D4 = 62, Eb4 = 63,
 };
 
 struct Chord {
@@ -37,7 +38,12 @@ struct Step {
 
 } // namespace
 
-Music::Music() { Compose(); }
+Music::Music()
+{
+    Compose();
+    ComposeDark();
+    m_pieces[0].fade = 1.0f;
+}
 
 Music::~Music()
 {
@@ -61,8 +67,9 @@ void Music::Compose()
         {Bb4, 1.5}, {A4, 0.5}, {G4, 1}, {F4, 1}, {G4, 1}, {Bb4, 1}, {C5, 1.5}, {D5, 0.5}, {E5, 1}, {A4, 3},
     };
 
+    std::vector<Note>& score = m_pieces[0].score;
     auto add = [&](double start, double length, Instrument instrument, int midi, float velocity) {
-        m_score.push_back({start, length, instrument, Frequency(midi), velocity});
+        score.push_back({start, length, instrument, Frequency(midi), velocity});
     };
 
     for (int s = 0; s < 4; ++s) {
@@ -93,8 +100,8 @@ void Music::Compose()
             }
         }
     }
-    std::stable_sort(m_score.begin(), m_score.end(), [](const Note& a, const Note& b) { return a.start < b.start; });
-    m_loopSeconds = 32 * kBar;
+    std::stable_sort(score.begin(), score.end(), [](const Note& a, const Note& b) { return a.start < b.start; });
+    m_pieces[0].loopSeconds = 32 * kBar;
 
     // The reverb's delay lengths (in samples), a little different each side so it sounds wide.
     const int combs[4] = {1557, 1617, 1491, 1422};
@@ -103,6 +110,58 @@ void Music::Compose()
         for (int i = 0; i < 4; ++i) m_combs[side][i].buffer.assign(static_cast<std::size_t>(combs[i] + side * 23), 0.0f);
         for (int i = 0; i < 2; ++i) m_allPasses[side][i].buffer.assign(static_cast<std::size_t>(allPasses[i] + side * 23), 0.0f);
     }
+}
+
+void Music::ComposeDark()
+{
+    // Slow, in four: 46 beats a minute. Four sections of eight bars: the strings and bell alone, then the lament,
+    // a second lament higher and harder, and the first again, quieter.
+    constexpr double beat = 60.0 / 46.0;
+    constexpr double bar = 4.0 * beat;
+    const Chord Eb{Eb2, 4, 7};
+    const Chord a[8] = {Dm, Dm, Eb, Dm, Gm, Gm, A, Dm};
+    const Chord b[8] = {Bb, A, Gm, Eb, Dm, Eb, A, Dm};
+    const Chord* sections[4] = {a, a, b, a};
+    const std::vector<Step> lament = {
+        {A4, 3}, {Bb4, 1}, {A4, 2}, {G4, 2}, {F4, 3}, {E4, 1}, {D4, 4}, {Rest, 2}, {F4, 1}, {G4, 1},
+        {A4, 3}, {Bb4, 1}, {A4, 4}, {G4, 2}, {E4, 2},
+    };
+    const std::vector<Step> cry = {
+        {D5, 3}, {C5, 1}, {Bb4, 2}, {A4, 2}, {Bb4, 3}, {A4, 1}, {G4, 4}, {Rest, 2}, {Eb4, 2}, {D4, 2},
+        {E4, 2}, {F4, 2}, {E4, 2}, {D4, 4},
+    };
+    std::vector<Note>& score = m_pieces[1].score;
+    auto add = [&](double start, double length, Instrument instrument, int midi, float velocity) {
+        score.push_back({start, length, instrument, Frequency(midi), velocity});
+    };
+    for (int s = 0; s < 4; ++s) {
+        const double sectionStart = s * 8 * bar;
+        for (int i = 0; i < 8; ++i) {
+            const Chord& chord = sections[s][i];
+            const double at = sectionStart + i * bar;
+            const int r = chord.root + 12;
+            // Low, close strings, and the bass held under them.
+            for (const int n : {r - 12, r, r + chord.fifth, r + 12 + chord.third}) add(at, bar, Instrument::Pad, n, s == 3 ? 0.16f : 0.21f);
+            add(at, bar * 0.98, Instrument::Bass, chord.root, 0.7f);
+            // The bell, tolling every other bar.
+            if (i % 2 == 0) add(at, beat, Instrument::Bell, D3, 0.45f);
+            // A few low harp notes falling away on the third beat.
+            if (s != 2 && i % 2 == 1) {
+                add(at + 2.0 * beat, beat, Instrument::Harp, r + 12 + chord.fifth, 0.28f);
+                add(at + 2.5 * beat, beat, Instrument::Harp, r + 12 + chord.third, 0.24f);
+                add(at + 3.0 * beat, beat * 2.0, Instrument::Harp, r + 12, 0.22f);
+            }
+        }
+        if (s == 1 || s == 2) {
+            double at = sectionStart;
+            for (const Step& step : s == 1 ? lament : cry) {
+                if (step.note != Rest) add(at, step.beats * beat * 0.95, Instrument::Flute, step.note - (s == 1 ? 12 : 0), s == 1 ? 0.55f : 0.5f);
+                at += step.beats * beat;
+            }
+        }
+    }
+    std::stable_sort(score.begin(), score.end(), [](const Note& x, const Note& y) { return x.start < y.start; });
+    m_pieces[1].loopSeconds = 32 * bar;
 }
 
 void Music::Start(float volume)
@@ -120,7 +179,7 @@ void Music::Start(float volume)
         return;
     }
     SDL_ResumeAudioStreamDevice(m_stream);
-    MV_INFO("Music playing ({:.0f} s, then it comes round again)", m_loopSeconds);
+    MV_INFO("Music playing ({:.0f} s, then it comes round again)", m_pieces[0].loopSeconds);
 }
 
 void SDLCALL Music::Feed(void* self, SDL_AudioStream* stream, int additional, int /*total*/)
@@ -143,6 +202,7 @@ double Music::Tail(Instrument instrument)
     case Instrument::Flute: return 0.25;
     case Instrument::Pad: return 1.6;
     case Instrument::Bass: return 1.0;
+    case Instrument::Bell: return 7.0;
     }
     return 1.0;
 }
@@ -189,6 +249,17 @@ float Music::Sound(const Voice& v, double t, float& pan) const
         }
         return static_cast<float>(s / 3.0 * swell * release * n.velocity);
     }
+    case Instrument::Bell: {
+        // A big, distant bell: struck, then its out-of-tune partials humming away at their own rates.
+        pan = 0.1f;
+        const double attack = std::min(1.0, age / 0.003);
+        static constexpr double kPartials[6][3] = {
+            {0.5, 0.5, 0.25}, {1.0, 1.0, 0.45}, {1.19, 0.55, 0.7}, {1.5, 0.4, 0.9}, {2.0, 0.35, 1.2}, {2.74, 0.2, 1.8},
+        }; // ratio, loudness, how fast it dies
+        double s = 0.0;
+        for (const auto& p : kPartials) s += std::sin(kTwoPi * f * p[0] * age) * p[1] * std::exp(-age * p[2]);
+        return static_cast<float>(s * attack * n.velocity * 0.45);
+    }
     case Instrument::Bass: {
         pan = 0.0f;
         const double attack = std::min(1.0, age / 0.05);
@@ -223,25 +294,50 @@ void Music::Reverb(float& left, float& right)
     }
 }
 
+void Music::Play(Piece& p, float& left, float& right)
+{
+    const double t = static_cast<double>(p.frame) / kSampleRate;
+    // Notes coming in.
+    while (!p.score.empty() && p.pass * p.loopSeconds + p.score[p.next].start <= t) {
+        p.voices.push_back({p.score[p.next], p.pass * p.loopSeconds + p.score[p.next].start});
+        if (++p.next == p.score.size()) {
+            p.next = 0;
+            ++p.pass;
+        }
+    }
+    for (const Voice& v : p.voices) {
+        float pan = 0.0f;
+        const float s = Sound(v, t, pan) * p.fade;
+        left += s * (1.0f - pan) * 0.5f;
+        right += s * (1.0f + pan) * 0.5f;
+    }
+    // Notes that have died away.
+    if ((p.frame & 255) == 0) {
+        std::erase_if(p.voices, [&](const Voice& v) { return t > v.start + v.note.length + Tail(v.note.instrument); });
+    }
+    ++p.frame;
+}
+
 void Music::Render(float* out, int frames)
 {
     const float target = std::clamp(m_volume.load(), 0.0f, 1.0f);
+    const int playing = m_dark.load() ? 1 : 0;
     for (int i = 0; i < frames; ++i, ++m_frame) {
         const double t = static_cast<double>(m_frame) / kSampleRate;
-        // Notes coming in.
-        while (!m_score.empty() && m_pass * m_loopSeconds + m_score[m_next].start <= t) {
-            m_voices.push_back({m_score[m_next], m_pass * m_loopSeconds + m_score[m_next].start});
-            if (++m_next == m_score.size()) {
-                m_next = 0;
-                ++m_pass;
-            }
-        }
         float left = 0.0f, right = 0.0f;
-        for (const Voice& v : m_voices) {
-            float pan = 0.0f;
-            const float s = Sound(v, t, pan);
-            left += s * (1.0f - pan) * 0.5f;
-            right += s * (1.0f + pan) * 0.5f;
+        for (int k = 0; k < 2; ++k) {
+            Piece& p = m_pieces[k];
+            // Cross-fading over a few seconds. A piece faded right out stops, to start from the top next time.
+            p.fade += ((k == playing ? 1.0f : 0.0f) - p.fade) * 0.00002f;
+            if (k != playing && p.fade < 0.002f) {
+                p.fade = 0.0f;
+                p.frame = 0;
+                p.next = 0;
+                p.pass = 0;
+                p.voices.clear();
+                continue;
+            }
+            Play(p, left, right);
         }
         Reverb(left, right);
         // Fade in at the very start; follow the volume slider smoothly.
@@ -250,10 +346,6 @@ void Music::Render(float* out, int frames)
         const float gain = m_gain * m_gain * fadeIn * 0.5f; // the slider feels more even squared
         out[2 * i] = std::tanh(left * gain);
         out[2 * i + 1] = std::tanh(right * gain);
-        // Notes that have died away.
-        if ((m_frame & 255) == 0) {
-            std::erase_if(m_voices, [&](const Voice& v) { return t > v.start + v.note.length + Tail(v.note.instrument); });
-        }
     }
 }
 
