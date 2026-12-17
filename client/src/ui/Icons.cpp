@@ -123,6 +123,82 @@ void StoneSword(Canvas& c, glm::vec2 p, float s)
     c.Rect(p + glm::vec2(-0.08f, 0.39f) * s, p + glm::vec2(0.08f, 0.47f) * s, kPlateDark, 0.04f * s, 1.0f, kOutline);
 }
 
+void Coins(Canvas& c, glm::vec2 p, float s)
+{
+    // A little stack of copper coins, and one leaning against it.
+    const glm::vec4 copper{0.82f, 0.52f, 0.22f, 1.0f}, light{0.97f, 0.76f, 0.42f, 1.0f}, dark{0.56f, 0.32f, 0.12f, 1.0f};
+    for (int i = 0; i < 4; ++i) {
+        const glm::vec2 at = p + glm::vec2(-0.1f, 0.26f - 0.13f * static_cast<float>(i)) * s;
+        c.Rect(at - glm::vec2(0.26f, 0.08f) * s, at + glm::vec2(0.26f, 0.08f) * s, i == 3 ? copper : dark, 0.08f * s, 1.2f, kOutline);
+    }
+    c.Rect(p + glm::vec2(-0.3f, -0.2f) * s, p + glm::vec2(0.08f, -0.06f) * s, light, 0.07f * s);
+    c.Rect(p + glm::vec2(0.06f, -0.12f) * s, p + glm::vec2(0.42f, 0.24f) * s, copper, 0.18f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(0.15f, -0.03f) * s, p + glm::vec2(0.33f, 0.15f) * s, light, 0.09f * s);
+}
+
+void Bread(Canvas& c, glm::vec2 p, float s)
+{
+    // A round brown loaf with scored lines across the top.
+    const glm::vec4 crust{0.66f, 0.42f, 0.2f, 1.0f}, top{0.8f, 0.56f, 0.3f, 1.0f};
+    c.Rect(p + glm::vec2(-0.42f, -0.24f) * s, p + glm::vec2(0.42f, 0.28f) * s, crust, 0.24f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.34f, -0.18f) * s, p + glm::vec2(0.34f, 0.04f) * s, top, 0.12f * s);
+    for (const float x : {-0.18f, 0.0f, 0.18f}) c.Rect(p + glm::vec2(x - 0.03f, -0.16f) * s, p + glm::vec2(x + 0.03f, 0.02f) * s, crust, 0.02f * s);
+}
+
+void Cheese(Canvas& c, glm::vec2 p, float s)
+{
+    // A wedge: pale yellow with a darker rind and a few holes.
+    const glm::vec4 cheese{0.96f, 0.82f, 0.38f, 1.0f}, rind{0.82f, 0.6f, 0.2f, 1.0f}, hole{0.78f, 0.62f, 0.24f, 1.0f};
+    c.Rect(p + glm::vec2(-0.4f, -0.2f) * s, p + glm::vec2(0.4f, 0.26f) * s, cheese, 0.06f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.4f, -0.26f) * s, p + glm::vec2(0.4f, -0.14f) * s, rind, 0.05f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.22f, -0.02f) * s, p + glm::vec2(-0.1f, 0.1f) * s, hole, 0.06f * s);
+    c.Rect(p + glm::vec2(0.08f, 0.04f) * s, p + glm::vec2(0.24f, 0.2f) * s, hole, 0.08f * s);
+    c.Rect(p + glm::vec2(0.16f, -0.1f) * s, p + glm::vec2(0.24f, -0.02f) * s, hole, 0.04f * s);
+}
+
+void Carrot(Canvas& c, glm::vec2 p, float s)
+{
+    // Tapering orange root, leafy green top.
+    const glm::vec4 orange{0.93f, 0.5f, 0.14f, 1.0f}, light{1.0f, 0.68f, 0.32f, 1.0f}, leaf{0.33f, 0.62f, 0.2f, 1.0f};
+    c.Rect(p + glm::vec2(-0.2f, -0.46f) * s, p + glm::vec2(-0.06f, -0.2f) * s, leaf, 0.05f * s, 1.0f, kOutline);
+    c.Rect(p + glm::vec2(0.02f, -0.48f) * s, p + glm::vec2(0.16f, -0.2f) * s, leaf, 0.05f * s, 1.0f, kOutline);
+    c.Rect(p + glm::vec2(-0.18f, -0.24f) * s, p + glm::vec2(0.18f, 0.06f) * s, orange, 0.12f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.12f, 0.0f) * s, p + glm::vec2(0.12f, 0.3f) * s, orange, 0.1f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.06f, 0.24f) * s, p + glm::vec2(0.06f, 0.46f) * s, orange, 0.05f * s, 1.0f, kOutline);
+    c.Rect(p + glm::vec2(-0.12f, -0.18f) * s, p + glm::vec2(-0.04f, 0.12f) * s, light, 0.03f * s);
+}
+
+void Cabbage(Canvas& c, glm::vec2 p, float s)
+{
+    // A round green head with paler leaves folded over it.
+    const glm::vec4 green{0.38f, 0.64f, 0.3f, 1.0f}, pale{0.6f, 0.8f, 0.46f, 1.0f}, vein{0.82f, 0.92f, 0.7f, 1.0f};
+    c.Rect(p + glm::vec2(-0.4f, -0.36f) * s, p + glm::vec2(0.4f, 0.38f) * s, green, 0.38f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.26f, -0.3f) * s, p + glm::vec2(0.26f, 0.22f) * s, pale, 0.26f * s, 1.0f, kOutline);
+    c.Rect(p + glm::vec2(-0.02f, -0.24f) * s, p + glm::vec2(0.02f, 0.18f) * s, vein, 0.0f);
+}
+
+void RawPotato(Canvas& c, glm::vec2 p, float s)
+{
+    // Two lumpy brown potatoes with dark eyes.
+    const glm::vec4 skin{0.66f, 0.5f, 0.3f, 1.0f}, light{0.8f, 0.66f, 0.44f, 1.0f}, eye{0.38f, 0.26f, 0.14f, 1.0f};
+    c.Rect(p + glm::vec2(-0.42f, -0.18f) * s, p + glm::vec2(0.12f, 0.24f) * s, skin, 0.2f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.02f, -0.3f) * s, p + glm::vec2(0.4f, 0.06f) * s, skin, 0.17f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.32f, -0.1f) * s, p + glm::vec2(-0.14f, -0.02f) * s, light, 0.04f * s);
+    for (const glm::vec2 e : {glm::vec2(-0.2f, 0.1f), glm::vec2(0.18f, -0.14f), glm::vec2(0.26f, -0.04f)}) c.Rect(p + (e - 0.025f) * s, p + (e + 0.025f) * s, eye, 0.02f * s);
+}
+
+void Ore(Canvas& c, glm::vec2 p, float s, glm::vec4 fleck, glm::vec4 fleckLight)
+{
+    // A dark lump of rock with bright flecks of metal in it.
+    const glm::vec4 rock{0.36f, 0.33f, 0.32f, 1.0f}, rockLight{0.5f, 0.47f, 0.45f, 1.0f};
+    c.Rect(p + glm::vec2(-0.4f, -0.28f) * s, p + glm::vec2(0.4f, 0.3f) * s, rock, 0.16f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.32f, -0.22f) * s, p + glm::vec2(-0.06f, -0.1f) * s, rockLight, 0.05f * s);
+    for (const glm::vec4 f : {glm::vec4(-0.22f, 0.02f, 0.1f, 0.08f), glm::vec4(0.1f, -0.16f, 0.12f, 0.09f), glm::vec4(0.16f, 0.1f, 0.09f, 0.08f)}) {
+        c.Rect(p + glm::vec2(f.x, f.y) * s, p + glm::vec2(f.x + f.z, f.y + f.w) * s, fleck, 0.03f * s);
+        c.Rect(p + glm::vec2(f.x, f.y) * s, p + glm::vec2(f.x + f.z * 0.5f, f.y + f.w * 0.5f) * s, fleckLight, 0.02f * s);
+    }
+}
+
 } // namespace
 
 void DrawItemIcon(Canvas& canvas, ItemIcon icon, glm::vec2 center, float size)
@@ -157,6 +233,30 @@ void DrawItemIcon(Canvas& canvas, ItemIcon icon, glm::vec2 center, float size)
         break;
     case ItemIcon::StoneSword:
         StoneSword(canvas, center, size);
+        break;
+    case ItemIcon::Coins:
+        Coins(canvas, center, size);
+        break;
+    case ItemIcon::Bread:
+        Bread(canvas, center, size);
+        break;
+    case ItemIcon::Cheese:
+        Cheese(canvas, center, size);
+        break;
+    case ItemIcon::Carrot:
+        Carrot(canvas, center, size);
+        break;
+    case ItemIcon::Cabbage:
+        Cabbage(canvas, center, size);
+        break;
+    case ItemIcon::RawPotato:
+        RawPotato(canvas, center, size);
+        break;
+    case ItemIcon::CopperOre:
+        Ore(canvas, center, size, {0.86f, 0.5f, 0.24f, 1.0f}, {0.4f, 0.78f, 0.6f, 1.0f});
+        break;
+    case ItemIcon::TinOre:
+        Ore(canvas, center, size, {0.72f, 0.74f, 0.76f, 1.0f}, {0.94f, 0.95f, 0.96f, 1.0f});
         break;
     }
 }

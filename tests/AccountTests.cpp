@@ -227,6 +227,7 @@ MV_TEST("Accounts and characters are kept in the database")
     saved->yaw = 1.5f;
     saved->character.quests.SetStage("holding_the_gate", QuestStage::Active);
     for (int i = 0; i < 5; ++i) game::CreditKill(saved->character, "goblin");
+    saved->character.coins = 1234;
     MV_CHECK(store::SaveCharacter(db, *saved));
     MV_CHECK(store::SaveCharacter(db, *saved)); // and again (replacing, not adding)
 
@@ -242,6 +243,7 @@ MV_TEST("Accounts and characters are kept in the database")
     const auto loaded = store::RedeemTicket(db, ticket);
     MV_CHECK(loaded && loaded->name == "Aldric" && loaded->position && loaded->position->z == 3.0f && loaded->yaw == 1.5f);
     MV_CHECK(loaded->character.quests.Find("holding_the_gate")->objectives[0].progress == 5);
+    MV_CHECK(loaded->character.coins == 1234);
     MV_CHECK(loaded && loaded->character.experience.Total() == saved->character.experience.Total());
     MV_CHECK(loaded && loaded->character.bag.Count("logs") == 3);
     MV_CHECK(loaded && game::HoldingAxe(loaded->character) && !loaded->character.bag.Has("stone_axe"));

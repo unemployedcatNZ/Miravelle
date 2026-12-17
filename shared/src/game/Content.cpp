@@ -322,10 +322,12 @@ bool ParseCreature(const std::string& text, const std::string& file, CreatureDef
             for (std::size_t i = 0; i < o["loot"].size(); ++i) {
                 const std::string p = "loot[" + std::to_string(i) + "]";
                 const json& j = o["loot"][i];
-                if (!r.Object(j, p, {"item", "count", "chance"})) continue;
+                if (!r.Object(j, p, {"item", "count", "countMax", "chance"})) continue;
                 LootDrop drop;
                 drop.item = r.String(j, p, "item", true);
                 drop.count = static_cast<int>(r.Number(j, p, "count", 1, 1, 1000));
+                drop.countMax = static_cast<int>(r.Number(j, p, "countMax", 0, 0, 100000));
+                if (drop.countMax != 0 && drop.countMax < drop.count) r.Error(p + ".countMax", "should be at least count");
                 drop.chance = static_cast<int>(r.Number(j, p, "chance", 100, 1, 100));
                 c.loot.push_back(std::move(drop));
             }

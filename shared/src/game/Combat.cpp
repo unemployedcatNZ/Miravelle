@@ -87,6 +87,33 @@ void CreditKill(Character& c, const std::string& creature, Events* own)
     }
 }
 
+bool Eat(Character& c, Fighter& f, int bagSlot, Events& events)
+{
+    if (bagSlot < 0 || bagSlot >= Inventory::kSlots) return false;
+    const std::string item = c.bag.Slots()[static_cast<std::size_t>(bagSlot)].item;
+    const ItemDef* def = FindItem(item);
+    if (!def) return false;
+    if (def->Raw()) {
+        events.push_back({.type = EventType::Message, .text = "You can't eat that raw. It'll need cooking first.", .warning = true});
+        return false;
+    }
+    if (!def->Edible()) {
+        events.push_back({.type = EventType::Message, .text = "You can't eat that.", .warning = true});
+        return false;
+    }
+    CreatureWorld::Prepare(c, f);
+    if (f.health >= f.maxHealth) {
+        events.push_back({.type = EventType::Message, .text = "You're not hungry: your health is already full.", .warning = true});
+        return false;
+    }
+    if (c.bag.Remove(item, 1) != 1) return false;
+    const int before = f.health;
+    f.health = std::min(f.maxHealth, f.health + def->heals);
+    events.push_back({.type = EventType::Message, .text = std::format("You eat the {}. (+{} health)", def->name, f.health - before)});
+    UpdateObjectives(c);
+    return true;
+}
+
 void CreatureWorld::Populate(const std::vector<CreatureSpawn>& spawns, std::mt19937& random)
 {
     m_spawns = spawns;
@@ -224,7 +251,12 @@ void CreatureWorld::Kill(Creature& c, const CreatureDef& def, Combatant& killer,
     for (const LootDrop& drop : def.loot) {
         if (percent(random) <= drop.chance) {
             const ItemDef* item = FindItem(drop.item);
-            GiveItem(ch, drop.item, drop.count, "You get " + (item ? item->name : drop.item) + ".", own);
+            const int count = drop.countMax > drop.count ? std::uniform_int_distribution<int>(drop.count, drop.countMax)(random) : drop.count;
+            const std::string name = item ? item->name : drop.item;
+            const std::string text = item && item->currency ? std::format("You find {} coin{}.", count, count == 1 ? "" : "s")
+                                     : count > 1                ? std::format("You get {} {}.", count, name)
+                                                                : "You get " + name + ".";
+            GiveItem(ch, drop.item, count, text, own);
         }
     }
     CreditKill(ch, def.id, &own);

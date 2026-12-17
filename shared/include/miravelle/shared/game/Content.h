@@ -106,6 +106,7 @@ struct NpcDialogue {
 struct LootDrop {
     std::string item;
     int count = 1;
+    int countMax = 0; // above count: a random number from count to this
     int chance = 100; // percent
 };
 

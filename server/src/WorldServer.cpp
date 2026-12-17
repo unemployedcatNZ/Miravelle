@@ -230,7 +230,7 @@ void WorldServer::HandleEvent(const net::NetEvent& event)
                                  *type == net::MessageType::StopChop || *type == net::MessageType::DevSetup ||
                                  *type == net::MessageType::EquipItem || *type == net::MessageType::UnequipItem ||
                                  *type == net::MessageType::DropItem || *type == net::MessageType::PickUpItem ||
-                                 *type == net::MessageType::StartSmelt || *type == net::MessageType::StopSmelt ||
+                                 *type == net::MessageType::StartSmelt || *type == net::MessageType::StopSmelt || *type == net::MessageType::EatItem ||
                                  *type == net::MessageType::UseGate || *type == net::MessageType::Attack ||
                                  *type == net::MessageType::StopAttack || *type == net::MessageType::ChatSay ||
                                  *type == net::MessageType::AbandonQuest)) {
@@ -488,6 +488,12 @@ void WorldServer::HandleGameplay(Player& player, net::MessageType type, const st
                 player.ground, events)) {
             m_net.Send(player.peer, net::Channel::Reliable, net::Encode(net::GroundState{player.ground.items}));
         }
+        break;
+    }
+    case net::MessageType::EatItem: {
+        net::EatItem m;
+        if (!net::Decode(data, m)) return;
+        game::Eat(player.character, player.fighter, m.bagSlot, events);
         break;
     }
     case net::MessageType::StartSmelt:

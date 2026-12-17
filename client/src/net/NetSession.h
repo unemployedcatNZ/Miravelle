@@ -90,6 +90,7 @@ public:
     void Equip(int bagSlot);
     void Unequip(EquipSlot slot);
     void Drop(int bagSlot);
+    void Eat(int bagSlot);
     void PickUp(std::uint32_t id);
     void SendDevSetup(const game::DevSetup& setup);
 

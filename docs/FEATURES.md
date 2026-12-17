@@ -33,6 +33,7 @@ What a player can do today, on the island of Velthymyr:
 - Talk to three NPCs (Kyron, Lieutenant Kylia and Carla the Maid) and complete two quests.
 - Earn experience and level up (to a maximum of 100).
 - Cut down any tree with a Stone Axe, train the Lumbering skill, and collect Logs in a 28-slot bag.
+- Coins go into a coin pouch shown at the bottom of the bag, never into a slot. Food (bread, cheese, carrots, cabbage) is eaten from the bag for health; raw food (pork, potatoes) waits for cooking.
 - Mine rocks by the old mine with a Stone Pickaxe, train the Mining skill, and collect Stone.
 - Smelt Stone into Stone Bars at Jones's smelter in the castle, and wear a full set of stone gear (helmet, platebody, platelegs, sword). Weapons set your damage; armour softens every blow.
 - Change settings (display, camera and interface), which are saved between sessions.
@@ -92,7 +93,7 @@ The rules live in shared code (`shared/game/Game.h`). The server runs them for e
 |---|---|---|---|
 | Account creation and login | ✅ Done | — | Email and password; passwords hashed with Argon2id. Five wrong passwords lock that email out for 30 seconds. |
 | Login server separate from world servers | ✅ Done | — | `MiravelleLogin.exe` checks who you are and hands you a one-time ticket (valid two minutes) for the world server. |
-| Database for characters | ✅ Done | — | PostgreSQL: experience, skills, bag, quest progress and position. Reputation will join it when it exists. The servers update the tables themselves. |
+| Database for characters | ✅ Done | — | PostgreSQL: experience, skills, bag, coins, quest progress and position. Reputation will join it when it exists. The servers update the tables themselves. |
 | Autosave and save on logout | ✅ Done | — | On leaving, every minute, and on shutdown. A server crash loses at most a minute. |
 | Character creation | ✅ Done | — | Name, build, skin tone and hair colour, with a preview. |
 | Character selection and deletion | ✅ Done | — | Up to four characters per account. |

@@ -113,6 +113,10 @@ const char* const kMigrations[] = {
     CREATE INDEX reports_by_status ON reports(status, created_at);
     CREATE INDEX reports_by_reported ON reports(reported_id);
     )sql",
+    // 6: the coin pouch.
+    R"sql(
+    ALTER TABLE characters ADD COLUMN coins BIGINT NOT NULL DEFAULT 0;
+    )sql",
 };
 
 std::string Lower(const std::string& s)
@@ -271,7 +275,7 @@ std::optional<SavedCharacter> RedeemTicket(Database& db, const std::string& tick
 std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t characterId)
 {
     const std::string id = Str(characterId);
-    const Database::Result r = db.Exec("SELECT account_id, name, appearance, xp, pos_x, pos_y, pos_z, yaw, role FROM characters WHERE id = $1", {id});
+    const Database::Result r = db.Exec("SELECT account_id, name, appearance, xp, pos_x, pos_y, pos_z, yaw, role, coins FROM characters WHERE id = $1", {id});
     if (r.Rows() != 1) return std::nullopt;
     SavedCharacter s;
     s.id = characterId;
@@ -284,6 +288,7 @@ std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t character
     }
     s.yaw = static_cast<float>(r.Real(0, 7));
     s.role = static_cast<game::Role>(std::clamp<std::int64_t>(r.Int(0, 8), 0, game::kHighestRole));
+    s.character.coins = std::max<std::int64_t>(0, r.Int(0, 9));
 
     const Database::Result items = db.Exec("SELECT slot, item, count FROM character_items WHERE character_id = $1", {id});
     for (int i = 0; i < items.Rows(); ++i) {
@@ -411,13 +416,14 @@ bool SaveCharacter(Database& db, const SavedCharacter& s)
 {
     const std::string id = Str(s.id);
     return db.Transaction([&](Database& d) {
-        std::vector<std::optional<std::string>> params{id, Str(s.character.experience.Total()), std::nullopt, std::nullopt, std::nullopt, Str(double{s.yaw})};
+        std::vector<std::optional<std::string>> params{id, Str(s.character.experience.Total()), std::nullopt, std::nullopt, std::nullopt, Str(double{s.yaw}),
+            Str(s.character.coins)};
         if (s.position) {
             params[2] = Str(double{s.position->x});
             params[3] = Str(double{s.position->y});
             params[4] = Str(double{s.position->z});
         }
-        if (!d.Exec("UPDATE characters SET xp = $2, pos_x = $3, pos_y = $4, pos_z = $5, yaw = $6, last_played = now() WHERE id = $1", params).Ok()) {
+        if (!d.Exec("UPDATE characters SET xp = $2, pos_x = $3, pos_y = $4, pos_z = $5, yaw = $6, coins = $7, last_played = now() WHERE id = $1", params).Ok()) {
             return false;
         }
         // What they carry is small: replace it all.

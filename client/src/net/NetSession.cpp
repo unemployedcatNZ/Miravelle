@@ -369,6 +369,13 @@ void NetSession::Drop(int bagSlot)
     }
 }
 
+void NetSession::Eat(int bagSlot)
+{
+    if (Joined() && bagSlot >= 0 && bagSlot < Inventory::kSlots) {
+        m_client.Send(net::Channel::Reliable, net::Encode(net::EatItem{static_cast<std::uint8_t>(bagSlot)}));
+    }
+}
+
 void NetSession::PickUp(std::uint32_t id)
 {
     if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::PickUpItem{id}));

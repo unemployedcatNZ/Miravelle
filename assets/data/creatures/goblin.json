@@ -11,5 +11,14 @@
     "runSpeed": 3.0,
     "xp": 45,
     "respawnSeconds": 40,
-    "loot": []
+    "loot": [
+        { "item": "coins", "count": 2, "countMax": 9, "chance": 45 },
+        { "item": "bread", "count": 1, "chance": 15 },
+        { "item": "cheese", "count": 1, "chance": 10 },
+        { "item": "carrot", "count": 1, "countMax": 2, "chance": 15 },
+        { "item": "cabbage", "count": 1, "chance": 10 },
+        { "item": "raw_potato", "count": 1, "countMax": 2, "chance": 12 },
+        { "item": "copper_ore", "count": 1, "chance": 10 },
+        { "item": "tin_ore", "count": 1, "chance": 8 }
+    ]
 }

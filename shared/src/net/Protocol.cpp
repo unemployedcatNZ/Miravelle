@@ -83,7 +83,7 @@ bool GetEntity(ByteReader& r, EntityState& e)
 
 std::optional<MessageType> PeekType(std::span<const std::uint8_t> data)
 {
-    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::StopSmelt)) {
+    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::EatItem)) {
         return std::nullopt;
     }
     return static_cast<MessageType>(data[0]);
@@ -467,6 +467,21 @@ bool Decode(std::span<const std::uint8_t> data, DropItem& m)
 {
     ByteReader r(data);
     if (!Open(data, MessageType::DropItem, r)) return false;
+    m.bagSlot = r.Get<std::uint8_t>();
+    return Finish(r) && m.bagSlot < Inventory::kSlots;
+}
+
+std::vector<std::uint8_t> Encode(const EatItem& m)
+{
+    ByteWriter w = Begin(MessageType::EatItem);
+    w.Put(m.bagSlot);
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, EatItem& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::EatItem, r)) return false;
     m.bagSlot = r.Get<std::uint8_t>();
     return Finish(r) && m.bagSlot < Inventory::kSlots;
 }
@@ -925,6 +940,7 @@ std::vector<std::uint8_t> Encode(const Progress& m)
     const game::Character& c = m.character;
     ByteWriter w = Begin(MessageType::Progress);
     w.Put(c.experience.Total());
+    w.Put(c.coins);
 
     std::uint8_t used = 0;
     for (const Inventory::Slot& slot : c.bag.Slots()) used += slot.item.empty() ? 0 : 1;
@@ -975,6 +991,8 @@ bool Decode(std::span<const std::uint8_t> data, Progress& m)
     const auto xp = r.Get<std::int64_t>();
     if (xp < 0) return false;
     c.experience = Experience(xp);
+    c.coins = r.Get<std::int64_t>();
+    if (c.coins < 0) return false;
 
     const auto used = r.Get<std::uint8_t>();
     for (int i = 0; i < used && r.Ok(); ++i) {

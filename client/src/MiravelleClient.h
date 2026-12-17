@@ -206,6 +206,7 @@ private:
     void EquipFromBag(int bagSlot);
     void UnequipSlot(EquipSlot slot);
     void DropFromBag(int bagSlot); // puts the whole stack on the ground
+    void EatFromBag(int bagSlot);
     // Dropped items: clicking one walks over and picks it up.
     std::uint32_t PickGroundItem(glm::vec2 pixel) const; // its id, or 0
     void GoPickUp(std::uint32_t id);

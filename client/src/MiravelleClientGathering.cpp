@@ -295,6 +295,11 @@ void MiravelleClient::ApplyGameEvents(const game::Events& events)
                 ShowMessage(e.text);
             }
             m_bagWindow->Flash(e.id, m_time);
+            if (e.id == "coins") {
+                // Straight into the pouch: a little gold "+5" over our head so it's seen.
+                AddFloater(m_player.position + glm::vec3(0.0f, Npc::kHeight + 0.5f, 0.0f), std::format("+{} coins", e.count), {1.0f, 0.82f, 0.3f, 1.0f});
+                break;
+            }
             ShowQuestCount(e.id);
             if (const ItemDef* def = FindItem(e.id)) {
                 MV_INFO("Received {} x{}", def->name, e.count);
@@ -412,6 +417,18 @@ void MiravelleClient::EquipFromBag(int bagSlot)
     }
 }
 
+void MiravelleClient::EatFromBag(int bagSlot)
+{
+    if (PlayingOffline()) {
+        game::Events events;
+        game::Eat(m_character, m_fighter, bagSlot, events);
+        m_health = m_fighter.health;
+        ApplyGameEvents(events);
+    } else {
+        m_net.Eat(bagSlot);
+    }
+}
+
 void MiravelleClient::DropFromBag(int bagSlot)
 {
     if (PlayingOffline()) {
@@ -504,6 +521,22 @@ void MiravelleClient::AppendGroundDrawItems(std::vector<DrawItem>& out)
             } else if (g.item == "stone_axe" || g.item == "stone_pickaxe") {
                 b.AddBox({0.0f, 0.03f, 0.0f}, {0.7f, 0.05f, 0.05f}, wood, 0.0f);
                 b.AddBox({0.3f, 0.05f, 0.0f}, g.item == "stone_axe" ? glm::vec3(0.17f, 0.08f, 0.22f) : glm::vec3(0.09f, 0.07f, 0.5f), stone, 0.0f);
+            } else if (g.item == "coins") {
+                for (int i = 0; i < 4; ++i) b.AddBox({0.05f * static_cast<float>(i % 2), 0.015f + 0.03f * static_cast<float>(i), 0.0f}, {0.12f, 0.025f, 0.12f}, {0.82f, 0.52f, 0.22f, 1.0f}, 0.0f);
+            } else if (g.item == "bread") {
+                b.AddBox({0.0f, 0.07f, 0.0f}, {0.3f, 0.14f, 0.2f}, {0.66f, 0.42f, 0.2f, 1.0f}, 0.4f);
+            } else if (g.item == "cheese") {
+                b.AddBox({0.0f, 0.06f, 0.0f}, {0.24f, 0.12f, 0.16f}, {0.96f, 0.82f, 0.38f, 1.0f}, 0.0f);
+            } else if (g.item == "carrot") {
+                b.AddBox({0.0f, 0.04f, 0.0f}, {0.3f, 0.07f, 0.07f}, {0.93f, 0.5f, 0.14f, 1.0f}, 0.0f);
+                b.AddBox({0.18f, 0.05f, 0.0f}, {0.08f, 0.05f, 0.1f}, {0.33f, 0.62f, 0.2f, 1.0f}, 0.0f);
+            } else if (g.item == "cabbage") {
+                b.AddBox({0.0f, 0.1f, 0.0f}, {0.22f, 0.2f, 0.22f}, {0.38f, 0.64f, 0.3f, 1.0f}, 0.8f);
+            } else if (g.item == "raw_potato") {
+                b.AddBox({0.0f, 0.06f, 0.0f}, {0.18f, 0.12f, 0.14f}, {0.66f, 0.5f, 0.3f, 1.0f}, 0.5f);
+            } else if (g.item == "copper_ore" || g.item == "tin_ore") {
+                b.AddBox({0.0f, 0.09f, 0.0f}, {0.24f, 0.18f, 0.2f}, {0.36f, 0.33f, 0.32f, 1.0f}, 0.4f);
+                b.AddBox({0.06f, 0.15f, 0.06f}, {0.08f, 0.08f, 0.08f}, g.item == "copper_ore" ? glm::vec4(0.86f, 0.5f, 0.24f, 1.0f) : glm::vec4(0.78f, 0.8f, 0.82f, 1.0f), 0.0f);
             } else if (g.item == "raw_pork") {
                 b.AddBox({0.0f, 0.08f, 0.0f}, {0.3f, 0.16f, 0.24f}, {0.86f, 0.45f, 0.44f, 1.0f}, 0.3f);
             } else {
@@ -628,6 +661,7 @@ bool MiravelleClient::HandleSidePanelEvent(const SDL_Event& event)
         const bool overMenu = m_bagWindow->MenuContains(mouse);
         m_bagWindow->CloseMenu();
         if (choice == BagWindow::Choice::Equip) EquipFromBag(slot);
+        if (choice == BagWindow::Choice::Eat) EatFromBag(slot);
         if (choice == BagWindow::Choice::Drop) DropFromBag(slot);
         if (choice || overMenu) return true;
         if (!rightClick || !m_bagWindow->Contains(mouse)) return m_bagWindow->Contains(mouse);
@@ -649,10 +683,11 @@ bool MiravelleClient::HandleSidePanelEvent(const SDL_Event& event)
             if (panel->CloseButtonContains(mouse)) {
                 panel->Close();
             } else if (panel == m_bagWindow.get()) {
-                // Clicking gear in the bag puts it on.
+                // Clicking gear in the bag puts it on; clicking food eats it.
                 if (const auto slot = m_bagWindow->SlotAt(mouse, m_character.bag)) {
                     const ItemDef* def = FindItem(m_character.bag.Slots()[static_cast<std::size_t>(*slot)].item);
                     if (def && def->Equippable()) EquipFromBag(*slot);
+                    else if (def && (def->Edible() || def->Raw())) EatFromBag(*slot); // raw: told it needs cooking
                 }
             } else if (panel == m_characterWindow.get()) {
                 if (const auto slot = m_characterWindow->GearAt(mouse)) UnequipSlot(*slot);
@@ -684,7 +719,7 @@ void MiravelleClient::DrawSidePanels(int screenWidth, int screenHeight)
     RenderPortrait();
     m_characterWindow->Draw(*m_canvas, screenWidth, screenHeight, characterAnchor, CursorPixels(),
         m_characterName.empty() ? "Traveller" : m_characterName, m_character, m_portrait.Texture(), m_characterRole);
-    m_bagWindow->Draw(*m_canvas, screenWidth, screenHeight, anchor, CursorPixels(), m_character.bag, m_time);
+    m_bagWindow->Draw(*m_canvas, screenWidth, screenHeight, anchor, CursorPixels(), m_character.bag, m_character.coins, m_time);
     m_skillsWindow->Draw(*m_canvas, screenWidth, screenHeight, anchor, CursorPixels(), m_character.skills);
 }
 

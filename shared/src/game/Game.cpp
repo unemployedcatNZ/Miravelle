@@ -27,6 +27,12 @@ Character NewCharacter()
 
 int GiveItem(Character& c, const std::string& item, int count, const std::string& message, Events& events)
 {
+    if (const ItemDef* def = FindItem(item); def && def->currency) {
+        if (count <= 0) return 0;
+        c.coins += count;
+        events.push_back({.type = EventType::ItemReceived, .id = item, .text = message, .count = count});
+        return count;
+    }
     const int added = c.bag.Add(item, count);
     if (added == 0) {
         events.push_back({.type = EventType::Message, .text = "Your bag is too full to hold any more.", .warning = true});
@@ -642,6 +648,10 @@ void ApplyDevSetup(Character& c, const DevSetup& setup)
         }
     }
     for (const auto& [item, count] : setup.items) {
+        if (const ItemDef* def = FindItem(item); def && def->currency) {
+            c.coins += count; // into the pouch, like every coin
+            continue;
+        }
         c.bag.Add(item, count);
         if (item == "stone_axe") {
             if (Skill* s = c.skills.Find("lumbering")) s->unlocked = true;

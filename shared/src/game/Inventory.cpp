@@ -18,6 +18,16 @@ const ItemDef* FindItem(const std::string& id)
         {"stone_platelegs", "Stone Platelegs", "Stone plates strapped over the thighs and shins.", ItemIcon::StoneLegs, false, EquipSlot::Legs, 0, 0, 1},
         {"stone_sword", "Stone Sword", "A broad blade of smelted stone with a leather grip. Made for fighting, not for felling trees.", ItemIcon::StoneSword, false, EquipSlot::MainHand, 3, 6},
         {"raw_pork", "Raw Pork", "A cut of fresh pork. It wants cooking before anyone eats it.", ItemIcon::RawPork, true},
+        {"coins", "Coins", "Small copper coins, stamped with a crown worn almost smooth.", ItemIcon::Coins, true, EquipSlot::Count, 0, 0, 0, 0, true},
+        // Food and vegetables: eaten from the bag to get health back.
+        {"bread", "Bread", "A heel of dark, chewy bread. Filling, if a little stale.", ItemIcon::Bread, true, EquipSlot::Count, 0, 0, 0, 6},
+        {"cheese", "Cheese", "A wedge of hard, crumbly cheese wrapped in a scrap of cloth.", ItemIcon::Cheese, true, EquipSlot::Count, 0, 0, 0, 4},
+        {"carrot", "Carrot", "A knobbly carrot with the soil still on it. Crunchy.", ItemIcon::Carrot, true, EquipSlot::Count, 0, 0, 0, 2},
+        {"cabbage", "Cabbage", "A small, tight cabbage. Not exciting, but it'll keep you going.", ItemIcon::Cabbage, true, EquipSlot::Count, 0, 0, 0, 3},
+        {"raw_potato", "Raw Potato", "A lumpy potato. Hard as a stone until it's been cooked.", ItemIcon::RawPotato, true},
+        // Ores: for the smith, one day.
+        {"copper_ore", "Copper Ore", "A lump of rock veined with green and orange. There's copper in it.", ItemIcon::CopperOre, true},
+        {"tin_ore", "Tin Ore", "A dull grey lump, heavier than it looks. Tin, by the shine of it.", ItemIcon::TinOre, true},
     };
     for (const ItemDef& item : items) {
         if (item.id == id) {
@@ -50,8 +60,8 @@ bool Equipment::Wearing(const std::string& item) const
 int Inventory::Add(const std::string& item, int count)
 {
     const ItemDef* def = FindItem(item);
-    if (!def || count <= 0) {
-        return 0;
+    if (!def || def->currency || count <= 0) {
+        return 0; // coins go in the coin pouch, not the bag
     }
     int added = 0;
     if (def->stackable) {

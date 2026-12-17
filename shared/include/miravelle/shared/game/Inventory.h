@@ -7,7 +7,10 @@
 namespace mv {
 
 // How an item's picture is drawn in the bag (see ui/Icons).
-enum class ItemIcon { StoneAxe, Logs, RawPork, StonePickaxe, Stone, StoneBar, StoneHelmet, StoneChest, StoneLegs, StoneSword };
+enum class ItemIcon {
+    StoneAxe, Logs, RawPork, StonePickaxe, Stone, StoneBar, StoneHelmet, StoneChest, StoneLegs, StoneSword,
+    Coins, Bread, Cheese, Carrot, Cabbage, RawPotato, CopperOre, TinOre
+};
 
 // Where on the body a piece of gear goes. Count means "not something you wear or hold".
 enum class EquipSlot : std::uint8_t { Head, Chest, Hands, Legs, Feet, MainHand, OffHand, Count };
@@ -23,7 +26,12 @@ struct ItemDef {
     EquipSlot slot = EquipSlot::Count;
     int damageMin = 0, damageMax = 0; // a weapon in hand (0: not a weapon)
     int armour = 0;                   // worn: softens every blow taken (see game::Armour)
+    int heals = 0;                    // food: eating one gives back this much health (0: not something you can eat)
+    bool currency = false;            // coins: kept in the coin pouch, never in the bag
     bool Equippable() const { return slot != EquipSlot::Count; }
+    bool Edible() const { return heals > 0; }
+    // Raw food (raw_pork, raw_potato): it wants cooking before it can be eaten.
+    bool Raw() const { return id.starts_with("raw_"); }
 };
 
 // Every item in the game, by id. Returns nullptr for an unknown id.

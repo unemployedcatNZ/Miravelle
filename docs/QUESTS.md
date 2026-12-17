@@ -167,7 +167,7 @@ Each kind of creature you can fight has a file in `assets/data/creatures/`. For 
 | `walkSpeed`, `runSpeed` | metres a second, pottering about and chasing or fleeing |
 | `xp` | given to whoever kills it |
 | `respawnSeconds` | how long until a new one turns up |
-| `loot` | items the killer gets; `chance` is a percentage (100 = always) |
+| `loot` | items the killer gets; `chance` is a percentage (100 = always), and `countMax` (optional) makes the count a random number from `count` to it. `"item": "coins"` goes into the coin pouch, not the bag |
 
 Where creatures live, and how many, is still set in code (the four pigs in Chum's pen).
 

@@ -30,6 +30,7 @@ struct Character {
     Equipment gear; // worn and held, not in the bag
     SkillBook skills;
     QuestLog quests;
+    std::int64_t coins = 0; // the coin pouch: every coin goes here, never in the bag
 };
 
 // A new character: level 1, empty bag, and the tutorial's quests not yet started.

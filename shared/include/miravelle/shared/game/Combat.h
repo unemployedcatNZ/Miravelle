@@ -116,6 +116,10 @@ private:
     std::uint32_t m_nextId = 1;
 };
 
+// Eats one of the food in a bag slot, giving back health. Raw food can't be eaten (it wants cooking), nor can
+// anything at full health. Explains why not otherwise.
+bool Eat(Character& c, Fighter& f, int bagSlot, Events& events);
+
 // Counts the kill toward "kill" objectives for this kind of creature, ticking them off once there are enough.
 // With `own`, says how many so far ("Killed 3/8 Goblin Raiders").
 void CreditKill(Character& c, const std::string& creature, Events* own = nullptr);

@@ -20,7 +20,7 @@
 
 namespace mv::net {
 
-inline constexpr std::uint32_t kProtocolVersion = 18;
+inline constexpr std::uint32_t kProtocolVersion = 19;
 inline constexpr std::uint16_t kDefaultPort = 27500;      // world server
 inline constexpr std::uint16_t kDefaultLoginPort = 27400; // login server
 inline constexpr int kTickRate = 20; // server simulation and update rate (per second)
@@ -80,6 +80,7 @@ enum class MessageType : std::uint8_t {
     GroundState,    // server -> client, the items you've dropped that are still lying about
     StartSmelt,     // client -> server, start feeding stone into the castle smelter
     StopSmelt,      // client -> server, stop
+    EatItem,        // client -> server, eat the food in this bag slot
 };
 
 enum class RejectReason : std::uint8_t { VersionMismatch = 1, ServerFull, BadRequest, LoginRequired };
@@ -370,6 +371,12 @@ std::vector<std::uint8_t> Encode(const StartSmelt& m);
 std::vector<std::uint8_t> Encode(const StopSmelt& m);
 bool Decode(std::span<const std::uint8_t> data, StartSmelt& m);
 bool Decode(std::span<const std::uint8_t> data, StopSmelt& m);
+
+struct EatItem {
+    std::uint8_t bagSlot = 0;
+};
+std::vector<std::uint8_t> Encode(const EatItem& m);
+bool Decode(std::span<const std::uint8_t> data, EatItem& m);
 struct DevSetupMessage {
     game::DevSetup setup;
 };

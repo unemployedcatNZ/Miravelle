@@ -10,19 +10,21 @@
 namespace mv {
 
 // The Bag (B): the player's 28 slots, four across, with each item's picture and stack count.
-// Hovering an item shows its name and description; right-clicking one opens a little menu (Equip, Drop).
+// Hovering an item shows its name and description; right-clicking one opens a little menu (Equip, Eat, Drop).
+// Coins aren't kept in the bag: the coin pouch along the bottom holds them all.
 class BagWindow : public SidePanel {
 public:
     explicit BagWindow(const std::string& assetsDirectory);
 
-    void Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 anchor, glm::vec2 mouse, const Inventory& bag, float time);
+    // `coins`: what's in the coin pouch, shown along the bottom.
+    void Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 anchor, glm::vec2 mouse, const Inventory& bag, std::int64_t coins, float time);
     // Briefly highlights a slot holding this item (something was just added).
     void Flash(const std::string& item, float time);
     // The bag slot under the mouse (as last drawn), if it holds something.
     std::optional<int> SlotAt(glm::vec2 mouse, const Inventory& bag) const;
 
     // The right-click menu for one slot.
-    enum class Choice { Equip, Drop };
+    enum class Choice { Equip, Eat, Drop };
     void OpenMenu(int slot, glm::vec2 at) { m_menuSlot = slot; m_menuAt = at; }
     void CloseMenu() { m_menuSlot = -1; }
     bool MenuOpen() const { return m_open && m_menuSlot >= 0; }

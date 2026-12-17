@@ -159,6 +159,53 @@ MV_TEST("Kyron's Holding the Gate counts goblin kills up to eight, and the count
     MV_CHECK(game::QuestMarkerFor(c, "kyron") == "?");
 }
 
+MV_TEST("Goblins drop coins into the pouch and food into the bag; cooked food is eaten for health, raw food isn't")
+{
+    std::vector<std::string> errors;
+    MV_CHECK(game::LoadContent(MV_DATA_DIR, errors));
+    // Coins never take a bag slot.
+    game::Character c = game::NewCharacter();
+    game::Events events;
+    MV_CHECK(game::GiveItem(c, "coins", 7, "", events) == 7 && c.coins == 7 && c.bag.FreeSlots() == Inventory::kSlots);
+    MV_CHECK(c.bag.Add("coins", 3) == 0);
+    net::Progress got;
+    MV_CHECK(net::Decode(net::Encode(net::Progress{c}), got) && got.character.coins == 7);
+
+    // Kill enough goblins and the loot table turns up a bit of everything.
+    Fight f;
+    f.character.quests.SetStage("dressed_for_battle", QuestStage::Complete);
+    f.character.gear.Set(EquipSlot::MainHand, "stone_sword");
+    f.character.experience = Experience(100000); // strong enough not to die doing it
+    std::uint32_t goblin = 0;
+    for (const game::Creature& g : f.world.All()) {
+        if (g.kind == "goblin") goblin = g.id;
+    }
+    for (int kills = 0; kills < 60; ++kills) {
+        for (int i = 0; i < 400 && f.world.Find(goblin)->state == game::Creature::State::Dead; ++i) f.Step({0.0f, 0.0f}, 0.5f); // back again
+        f.world.StartAttack(f.fighter, goblin, f.own);
+        for (int i = 0; i < 2000 && f.world.Find(goblin)->state != game::Creature::State::Dead; ++i) {
+            f.Step(f.world.Find(goblin)->position + glm::vec2(1.0f, 0.0f));
+            f.fighter.health = f.fighter.maxHealth;
+        }
+    }
+    MV_CHECK(f.character.coins > 0 && !f.character.bag.Has("coins"));
+    MV_CHECK(f.character.bag.Has("bread") && f.character.bag.Has("raw_potato") && f.character.bag.Has("copper_ore"));
+
+    // Eating: health back, one fewer in the bag; not at full health, and never raw.
+    game::Character eater = game::NewCharacter();
+    game::Fighter fighter;
+    game::CreatureWorld::Prepare(eater, fighter);
+    eater.bag.Add("bread", 2);
+    eater.bag.Add("raw_potato", 1);
+    MV_CHECK(!game::Eat(eater, fighter, 0, events) && eater.bag.Count("bread") == 2); // full health
+    fighter.health = 5;
+    MV_CHECK(game::Eat(eater, fighter, 0, events) && fighter.health == 11 && eater.bag.Count("bread") == 1);
+    MV_CHECK(!game::Eat(eater, fighter, 1, events) && eater.bag.Has("raw_potato") && fighter.health == 11);
+    MV_CHECK(events.back().text == "You can't eat that raw. It'll need cooking first.");
+    net::EatItem eat;
+    MV_CHECK(net::Decode(net::Encode(net::EatItem{3}), eat) && eat.bagSlot == 3);
+}
+
 MV_TEST("Creature files: mistakes are reported with the file and field")
 {
     std::vector<std::string> errors;

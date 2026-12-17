@@ -18,13 +18,14 @@ constexpr float kGap = 6.0f;
 constexpr float kPad = 12.0f;
 constexpr float kMenuRow = 30.0f;
 constexpr float kMenuWidth = 150.0f;
+constexpr float kPouch = 40.0f; // the coin pouch row
 
 } // namespace
 
 BagWindow::BagWindow(const std::string& assetsDirectory)
     : SidePanel(assetsDirectory, "Bag",
           {kColumns * kSlot + (kColumns - 1) * kGap + 2.0f * kPad + 16.0f,
-              (Inventory::kSlots / kColumns) * kSlot + (Inventory::kSlots / kColumns - 1) * kGap + 2.0f * kPad + 46.0f + 26.0f})
+              (Inventory::kSlots / kColumns) * kSlot + (Inventory::kSlots / kColumns - 1) * kGap + 2.0f * kPad + 46.0f + 26.0f + kPouch})
 {
 }
 
@@ -53,6 +54,7 @@ std::vector<BagWindow::MenuRow> BagWindow::MenuRows(const Inventory& bag) const
     const ItemDef* def = FindItem(slot.item);
     if (!def) return rows;
     if (def->Equippable()) rows.push_back({Choice::Equip, "Equip"});
+    if (def->Edible()) rows.push_back({Choice::Eat, "Eat"});
     rows.push_back({Choice::Drop, def->stackable && slot.count > 1 ? "Drop all " + std::to_string(slot.count) : std::string("Drop")});
     return rows;
 }
@@ -83,7 +85,7 @@ std::optional<BagWindow::Choice> BagWindow::MenuChoiceAt(glm::vec2 mouse, const 
     return std::nullopt;
 }
 
-void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 anchor, glm::vec2 mouse, const Inventory& bag, float time)
+void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 anchor, glm::vec2 mouse, const Inventory& bag, std::int64_t coins, float time)
 {
     if (!m_open || !m_bodyFont || !m_smallFont) {
         return;
@@ -123,6 +125,21 @@ void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec
             hoveredCount = slot.count;
             hoveredAt = min;
         }
+    }
+
+    // The coin pouch, under the slots: every coin goes in here.
+    {
+        const float top = pageMin.y + kPad + static_cast<float>(Inventory::kSlots / kColumns) * (kSlot + kGap) + 2.0f;
+        const glm::vec2 min(pageMin.x + kPad, top), max(pageMax.x - kPad, top + kPouch - 6.0f);
+        const float flash = m_flashItem == "coins" ? std::max(0.0f, 1.0f - (time - m_flashTime) / 1.5f) : 0.0f;
+        canvas.Rect(min, max, kCard, 8.0f, 1.0f + flash, flash > 0.0f ? WithAlpha(kAccent, 0.4f + 0.6f * flash) : kBorder);
+        if (const ItemDef* def = FindItem("coins")) DrawItemIcon(canvas, def->icon, {min.x + 18.0f, (min.y + max.y) * 0.5f}, 26.0f);
+        const float ty = (min.y + max.y - m_bodyFont->LineHeight()) * 0.5f;
+        canvas.Text(*m_bodyFont, {min.x + 36.0f, ty}, "Coin pouch", kTextDim);
+        std::string amount = std::to_string(coins);
+        for (int at = static_cast<int>(amount.size()) - 3; at > 0; at -= 3) amount.insert(static_cast<std::size_t>(at), ","); // 12,450
+        const float aw = m_headingFont->Measure(amount);
+        canvas.Text(*m_headingFont, {max.x - 10.0f - aw, (min.y + max.y - m_headingFont->LineHeight()) * 0.5f}, amount, coins > 0 ? kAccent : kTextFaint);
     }
 
     // Free space along the bottom.
@@ -178,8 +195,14 @@ void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec
             lines.push_back(line);
         }
         const bool equippable = hovered->Equippable();
+        // What it's good for, on a line of its own: "Click to equip", "Click to eat (+6 health)" or "Needs cooking".
+        std::string use;
+        glm::vec4 useColor = kAccent;
+        if (equippable) use = std::string("Click to equip (") + EquipSlotName(hovered->slot) + ")";
+        else if (hovered->Edible()) use = "Click to eat (+" + std::to_string(hovered->heals) + " health)";
+        else if (hovered->Raw()) { use = "Raw: it needs cooking before you can eat it"; useColor = kTextFaint; }
         const std::string title = hovered->stackable && hoveredCount > 1 ? hovered->name + " (" + std::to_string(hoveredCount) + ")" : hovered->name;
-        const float h = m_headingFont->LineHeight() + 6.0f + static_cast<float>(lines.size() + (equippable ? 2 : 1)) * m_smallFont->LineHeight() + 6.0f;
+        const float h = m_headingFont->LineHeight() + 6.0f + static_cast<float>(lines.size() + (use.empty() ? 1 : 2)) * m_smallFont->LineHeight() + 6.0f;
         const glm::vec2 tmax(m_min.x - 10.0f, std::min(hoveredAt.y + h + 20.0f, static_cast<float>(screenHeight) - 10.0f));
         const glm::vec2 tmin = tmax - glm::vec2(width + 24.0f, h + 20.0f);
         canvas.Shadow(tmin, tmax, kShadow, 10.0f, 12.0f);
@@ -192,8 +215,8 @@ void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec
             y += m_smallFont->LineHeight();
         }
         y += 6.0f;
-        if (equippable) {
-            canvas.Text(*m_smallFont, {tmin.x + 12.0f, y}, std::string("Click to equip (") + EquipSlotName(hovered->slot) + ")", kAccent);
+        if (!use.empty()) {
+            canvas.Text(*m_smallFont, {tmin.x + 12.0f, y}, use, useColor);
             y += m_smallFont->LineHeight();
         }
         canvas.Text(*m_smallFont, {tmin.x + 12.0f, y}, "Right-click for more", kTextFaint);
