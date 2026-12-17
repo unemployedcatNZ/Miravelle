@@ -352,6 +352,15 @@ MV_TEST("Kylia sends you to Tobin, who gives you a rod and has you catch five tr
     events.clear();
     game::FinishConversation(c, "rona", events);
     MV_CHECK(Has(events, game::EventType::QuestCompleted, "supper_by_the_fire") && c.bag.Count("cooked_trout") == 5);
+    // Tobin sends you up the hill to Father Joshua, who sends you on to the mage.
+    game::FinishConversation(c, "tobin", events);
+    MV_CHECK(c.quests.Stage("words_from_the_hill") == QuestStage::Active);
+    game::FinishConversation(c, "father_joshua", events);
+    MV_CHECK(c.quests.Stage("words_from_the_hill") == QuestStage::Complete);
+    game::FinishConversation(c, "father_joshua", events);
+    MV_CHECK(c.quests.Stage("the_mage_in_the_woods") == QuestStage::Active && game::QuestMarkerFor(c, "sebridon") == "?");
+    game::FinishConversation(c, "sebridon", events);
+    MV_CHECK(c.quests.Stage("the_mage_in_the_woods") == QuestStage::Complete);
 }
 
 MV_TEST("Chat lines are tidied before anyone hears them")

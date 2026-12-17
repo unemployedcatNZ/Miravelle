@@ -6,6 +6,23 @@
                 "Ah. A visitor. It has been a long while since anyone found the path through my woods, and longer still since anyone was brave enough to follow it.",
                 "I am Sebridon. Mage Sebridon, if you'd rather be formal, and most who come this far would rather.",
                 "No, you may not come in. The tower is not fond of strangers, and I am not yet sure what you are. Come back when the island has a little more need of you, and we shall see."
+            ],
+            "when": [
+                {
+                    "quest": "the_mage_in_the_woods",
+                    "is": "not_complete"
+                }
+            ]
+        },
+        {
+            "when": [
+                {
+                    "quest": "the_mage_in_the_woods",
+                    "is": "complete"
+                }
+            ],
+            "pages": [
+                "Patience. I have not shown anyone the inside of that tower in a very long time, and I mean to be sure of you first. When I am ready, you will know."
             ]
         }
     ]

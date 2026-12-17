@@ -1,0 +1,37 @@
+{
+    "id": "the_mage_in_the_woods",
+    "title": "The Mage in the Woods",
+    "location": "Wizard's Tower",
+    "giver": "father_joshua",
+    "turnIn": "sebridon",
+
+    "requires": { "quests": ["words_from_the_hill"] },
+
+    "description": "Father Joshua told me about Mage Sebridon, the wizard whose tower stands in the woods past the village. The old books say a mage of the tower stood against Chalzron once before, and Joshua believes Sebridon may know how it was done. He's sent me down the forest road to find him.",
+    "completedText": "I followed the forest road to the Wizard's Tower and told Mage Sebridon that Father Joshua had sent me.",
+
+    "objectives": [
+        { "type": "turn_in", "text": "Follow the forest road east past the village to the Wizard's Tower and speak to Mage Sebridon." }
+    ],
+
+    "rewards": { "xp": 150 },
+
+    "dialogue": {
+        "offer": [
+            "You've heard the name Chalzron by now. Everyone on this island has. But very few remember that he has been beaten before.",
+            "The oldest books in our library speak of a war, long before the castle was built, when the dragon first came over the sea. They say he was driven back by soldiers, yes, but not by soldiers alone. A mage of the tower in the woods stood with them.",
+            "That tower still stands, east past the village where the forest road runs. And there is still a mage in it. Sebridon, he calls himself. He keeps to himself, and the village was always a little afraid of him.",
+            "I don't know if he is the same mage, or a pupil, or a pupil's pupil. But if anyone alive knows how Chalzron was turned back, it is him.",
+            "Go to him. Tell him I sent you, and that the dragon's servants are already at our gate. He may not welcome you. But I think he will listen."
+        ],
+        "active": [
+            "The tower is east, past the village. Follow the forest road through the trees. You'll see the light at the top long before you reach it."
+        ],
+        "turnIn": [
+            "Joshua sent you. Of course he did. That man has read every book on that hill twice and still thinks he hasn't read enough.",
+            "So. The dragon's generals walk the island again, and the monks have remembered the tower. I wondered how long it would take.",
+            "Yes, I know how he was turned back. I was there, though I was very young, and I have spent a long time trying to forget it.",
+            "Very well. You've come this far. The island has need of you now, it seems, and so I suppose it has need of me."
+        ]
+    }
+}

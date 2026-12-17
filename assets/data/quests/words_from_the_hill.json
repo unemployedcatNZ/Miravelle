@@ -1,0 +1,34 @@
+{
+    "id": "words_from_the_hill",
+    "title": "Words from the Hill",
+    "location": "Willowmere",
+    "giver": "tobin",
+    "turnIn": "father_joshua",
+
+    "requires": { "quests": ["supper_by_the_fire"] },
+
+    "description": "Tobin says a full stomach will only carry me so far against a dragon's army. Father Joshua, at the monastery on the hill behind the pig pen, has been reading old things about Chalzron, and Tobin thinks what he knows could help me in the fights ahead.",
+    "completedText": "I climbed back up to the monastery and told Father Joshua that Tobin had sent me, and why.",
+
+    "objectives": [
+        { "type": "turn_in", "text": "Go back to the monastery on the hill and speak to Father Joshua." }
+    ],
+
+    "rewards": { "xp": 100 },
+
+    "dialogue": {
+        "offer": [
+            "Rona tells me you cook a fair trout now. Good. But a full belly won't stop a dragon, friend, and I'd not have Kylia's recruit walk into the fire knowing nothing.",
+            "Father Joshua, up at the monastery on the hill. He rows out here sometimes, when the bells can spare him, and we talk while the fish don't bite.",
+            "He's been reading. Old books, older than the castle, about the dragon and the war that came before. I don't follow half of it, but he says there are things in them a fighter should know.",
+            "Go and see him. Tell him Tobin sent you. He'll know what it means."
+        ],
+        "active": [
+            "Father Joshua, up on the hill behind the pig pen. Go on, the fish'll still be here when you get back."
+        ],
+        "turnIn": [
+            "Tobin sent you? Then he's told you I've been reading, and he's made it sound far more mysterious than it is.",
+            "Still, he's not wrong. Sit a moment. There's something you ought to hear."
+        ]
+    }
+}
