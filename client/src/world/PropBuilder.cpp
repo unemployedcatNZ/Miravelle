@@ -778,7 +778,7 @@ void PropBuilder::Gravestone(const glm::vec3& base, float yaw)
 {
     const glm::vec4 stone = StoneColor(0.0f);
     m_mb.AddBox(Transform(base + glm::vec3(0, 0.4f, 0), {0.6f, 1.0f, 0.15f}, yaw, R(-0.12f, 0.12f), R(-0.1f, 0.1f)), stone);
-    m_mb.AddBox(Transform(base + glm::vec3(0, 0.05f, 0.9f), {0.8f, 0.2f, 1.6f}, yaw), Lit(glm::vec3(0.09f, 0.08f, 0.06f))); // grave mound
+    m_mb.AddBox(Transform(base + glm::vec3(std::sin(yaw) * 0.9f, 0.05f, std::cos(yaw) * 0.9f), {0.8f, 0.2f, 1.6f}, yaw), Lit(glm::vec3(0.09f, 0.08f, 0.06f))); // grave mound
     m_collision.AddBox(base + glm::vec3(0, 0.4f, 0), {0.6f, 1.0f, 0.3f}, yaw);
 }
 

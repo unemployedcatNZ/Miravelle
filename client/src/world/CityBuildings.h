@@ -20,7 +20,7 @@ void Mansion(PropBuilder& b, const glm::vec3& g, float yaw, float w, float d);
 // clutter (timber, barrels, a kiln or an anvil, a drying rack).
 void Workshop(PropBuilder& b, const glm::vec3& g, float yaw);
 // Kingsreach Cathedral: a long nave with aisles and flying buttresses, a transept, a round apse, two west towers
-// with a tall spire between them, a rose window and stained glass; a churchyard of graves along one side.
+// with a tall spire between them, a rose window and stained glass.
 void Cathedral(PropBuilder& b, const glm::vec3& g, float yaw);
 // A fountain: a round basin, a column with two tiers spilling into it, a gilded top.
 void Fountain(PropBuilder& b, const glm::vec3& g, float radius);

@@ -339,15 +339,6 @@ void Cathedral(PropBuilder& b, const glm::vec3& g, float yaw)
         b.WarmLight(f.P(-L - 1.5f, 3.0f, side * 2.6f), 0.8f, 9.0f);
         f.Box(-L - 0.45f, 3.0f, side * 3.0f, {0.3f, 0.45f, 0.3f}, Glow(kLamp));
     }
-    // The churchyard along the north side: graves, a yew or two, a low wall.
-    const float yz = -(W + A + 4.5f);
-    for (int i = 0; i < 18; ++i) {
-        const float x = -L + 3.0f + static_cast<float>(i % 9) * 4.2f + b.R(-0.4f, 0.4f);
-        const float z = yz - static_cast<float>(i / 9) * 2.6f + b.R(-0.3f, 0.3f);
-        b.Gravestone(f.P(x, 0.0f, z), yaw + kPi * 0.5f + b.R(-0.15f, 0.15f));
-    }
-    for (const float x : {-L + 1.0f, L - 4.0f}) b.PineTree(f.P(x, 0.0f, yz - 1.2f), b.R(6.0f, 8.0f));
-    b.Fence(f.P(-L - 1.0f, 0.0f, yz - 4.4f), f.P(L, 0.0f, yz - 4.4f), 0.0f, 0.8f);
 }
 
 void Fountain(PropBuilder& b, const glm::vec3& g, float radius)
