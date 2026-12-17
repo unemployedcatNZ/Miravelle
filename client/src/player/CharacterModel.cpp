@@ -12,6 +12,23 @@ namespace mv {
 
 namespace {
 
+// A box stretched from a to b (sx by sz across).
+glm::mat4 Between(const glm::vec3& a, const glm::vec3& b, float sx, float sz)
+{
+    glm::vec3 y = b - a;
+    const float len = glm::length(y);
+    y /= len;
+    const glm::vec3 ref = std::abs(y.y) < 0.95f ? glm::vec3(0, 1, 0) : glm::vec3(1, 0, 0);
+    const glm::vec3 x = glm::normalize(glm::cross(ref, y));
+    const glm::vec3 z = glm::cross(x, y);
+    glm::mat4 m(1.0f);
+    m[0] = glm::vec4(x * sx, 0.0f);
+    m[1] = glm::vec4(y * len, 0.0f);
+    m[2] = glm::vec4(z * sz, 0.0f);
+    m[3] = glm::vec4((a + b) * 0.5f, 1.0f);
+    return m;
+}
+
 // Joint heights (m above the feet).
 constexpr float kHipY = 0.95f;
 constexpr float kShoulderY = 1.47f;
@@ -146,6 +163,18 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
             b.AddBox(Transform({std::cos(a) * 0.05f, 0.47f, 0.06f + std::sin(a) * 0.05f}, {0.025f, 0.22f, 0.025f}, a, 0.0f, 0.3f), wood);
         }
         b.AddBox(Transform({0, 0.5f, 0.06f}, {0.07f, 0.14f, 0.07f}, 0.7f, 0.0f, 0.0f), look.staffGlow);
+        m_staff.emplace(b.Build());
+    } else if (look.fishingRod) {
+        // Out over the water from the hand, its line hanging straight down to a red float. In the arm's frame:
+        // the hand is at (0, -0.62, 0) and the shoulder about 1.45 m above the feet.
+        MeshBuilder b;
+        const glm::vec3 hand(0.0f, -0.62f, 0.05f);
+        const glm::vec3 tip = hand + glm::normalize(glm::vec3(0.0f, 0.62f, 1.0f)) * 2.9f;
+        b.AddBox(Between(hand - glm::vec3(0, 0.1f, 0.12f), tip, 0.045f, 0.045f), {0.36f, 0.26f, 0.13f, 1.0f});
+        b.AddBox(Transform(hand + glm::vec3(0.07f, 0.02f, 0.12f), {0.06f, 0.09f, 0.09f}), {0.2f, 0.2f, 0.22f, 1.0f}); // reel
+        const glm::vec3 bob(tip.x, -1.45f - look.lineDrop, tip.z);
+        b.AddBox(Between(tip, bob + glm::vec3(0, 0.05f, 0), 0.012f, 0.012f), {0.8f, 0.8f, 0.75f, 1.0f});
+        b.AddSphere(Transform(bob, {0.1f, 0.12f, 0.1f}), 3, 6, {0.75f, 0.1f, 0.06f, 1.0f});
         m_staff.emplace(b.Build());
     }
     // Arm, pivot at the shoulder, hanging down.

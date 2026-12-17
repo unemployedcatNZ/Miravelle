@@ -158,7 +158,7 @@ float CliffDistance(float x, float z)
 float ForestPathDistance(float x, float z)
 {
     const float wobble = (Fbm(x * 0.05f + 9.0f, z * 0.05f, 2) - 0.5f) * 3.0f;
-    return PolylineDistance(glm::vec2(x, z), kForestPath) + wobble;
+    return std::min(PolylineDistance(glm::vec2(x, z), kForestPath), PolylineDistance(glm::vec2(x, z), kLakePath)) + wobble;
 }
 
 namespace {
@@ -224,8 +224,43 @@ float LandHeight(float x, float z)
             h += 1.2f * (1.0f - Smoothstep(6.0f, 13.0f, d));
         }
     }
+    // The lake: a bowl, shallow at the edges and deepening toward the middle, inside a low bank that keeps the
+    // water in, easing back into the woods around it.
+    {
+        const float d = glm::length(glm::vec2(x, z) - kLakeCenter);
+        if (d < kLakeRadius + 18.0f) {
+            const float level = LakeWaterLevel();
+            const float t = d / kLakeRadius;
+            const float bank = d < kLakeRadius ? level - 0.05f - 3.5f * (1.0f - t * t) : level + 0.45f * Smoothstep(kLakeRadius, kLakeRadius + 3.0f, d);
+            const float around = std::max(glm::mix(level + 0.45f, h, Smoothstep(kLakeRadius + 3.0f, kLakeRadius + 18.0f, d)), level + 0.3f);
+            h = d < kLakeRadius + 3.0f ? bank : around;
+        }
+    }
     return h;
 }
+
+} // namespace
+
+glm::vec2 FishermansHut()
+{
+    const float angle = std::atan2(kJettyStart.y - kLakeCenter.y, kJettyStart.x - kLakeCenter.x) - 0.75f;
+    return kLakeCenter + glm::vec2(std::cos(angle), std::sin(angle)) * (kLakeRadius + 10.5f);
+}
+
+glm::vec2 FishermansFire()
+{
+    const glm::vec2 hut = FishermansHut();
+    const glm::vec2 toLake = glm::normalize(kLakeCenter - hut);
+    return hut + toLake * 4.6f + glm::vec2(toLake.y, -toLake.x) * 1.5f;
+}
+
+float LakeWaterLevel()
+{
+    static const float level = NaturalHeight(kLakeCenter.x, kLakeCenter.y) - 0.6f;
+    return level;
+}
+
+namespace {
 
 } // namespace
 

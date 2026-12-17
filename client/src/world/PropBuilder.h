@@ -106,6 +106,8 @@ public:
     void Monastery(glm::vec2 centerXZ, float groundY);
     // The Wizard's Tower (WizardTower.cpp). doorAngle: the way its door faces, in the ground plane from +X toward +Z.
     void WizardTower(glm::vec2 centerXZ, float groundY, float doorAngle);
+    // The lake in the east woods, its jetty and the fisherman's hut (Lake.cpp).
+    void Lake();
     void Candle(const glm::vec3& base, float height, float radius);
     void Lantern(const glm::vec3& base, float postHeight, bool light);
     void Statue(const glm::vec3& base, float yaw, float height);

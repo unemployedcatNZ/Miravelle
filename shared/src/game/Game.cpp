@@ -107,6 +107,18 @@ std::string TrackedObjective(const Character& c, const std::string& quest)
 
 // ---- NPCs and quests ----
 
+namespace {
+
+// Beside the fisherman's fire, between it and the water, a little to one side.
+glm::vec2 RonaSpot()
+{
+    const glm::vec2 fire = tutorial::FishermansFire();
+    const glm::vec2 toLake = glm::normalize(tutorial::kLakeCenter - tutorial::FishermansHut());
+    return fire + toLake * 1.15f + glm::vec2(toLake.y, -toLake.x) * 0.9f;
+}
+
+} // namespace
+
 const std::vector<NpcDef>& TutorialNpcs()
 {
     static const std::vector<NpcDef> npcs = [] {
@@ -129,6 +141,14 @@ const std::vector<NpcDef>& TutorialNpcs()
             {"sam", "Sam", {-118.3f, -138.6f}, kPi * 0.2f, 7},
             // Jones the smith works the castle smelter, standing in front of it and looking out over the courtyard.
             {"jones", "Jones", kSmelterPosition + glm::vec2(-2.4f, 2.2f), kPi * 1.75f, 11},
+            // Tobin the fisherman, at the end of his jetty on the lake in the east woods, rod out over the water.
+            {"tobin", "Tobin the Fisherman", tutorial::kJettyEnd + glm::normalize(tutorial::kJettyEnd - tutorial::kJettyStart) * 0.2f,
+                std::atan2(tutorial::kLakeCenter.x - tutorial::kJettyEnd.x, tutorial::kLakeCenter.y - tutorial::kJettyEnd.y), 6},
+            // Rona, Tobin's wife, warming her hands at the fire outside their hut, on its lake side.
+            {"rona", "Rona", RonaSpot(), [] {
+                const glm::vec2 toFire = tutorial::FishermansFire() - RonaSpot();
+                return std::atan2(toFire.x, toFire.y);
+            }(), 4},
             // Mage Sebridon, the wizard of the east woods, waiting outside his tower's door and looking down the path.
             {"sebridon", "Mage Sebridon", tutorial::kWizardTower + glm::vec2(7.4f, 2.6f), kPi * 0.5f, 30},
             // The Dark General, one of the Dragon's generals: a huge goblin standing off the road beyond the war band's camp,

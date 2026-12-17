@@ -551,7 +551,8 @@ void BuildEastWoods(PropBuilder& b)
     // Only on the new land (the island as it was already has its own scenery).
     auto newLand = [](float x, float z, float margin) { return CliffDistance(x, z) > 7.0f + margin && IslandCliffDistance(x, z) < 6.0f; };
     auto open = [](float x, float z, float margin) {
-        return ForestPathDistance(x, z) > 3.2f + margin && glm::length(glm::vec2(x, z) - kWizardTower) > kWizardTowerClearing + margin;
+        return ForestPathDistance(x, z) > 3.2f + margin && glm::length(glm::vec2(x, z) - kWizardTower) > kWizardTowerClearing + margin &&
+               glm::length(glm::vec2(x, z) - kLakeCenter) > kLakeRadius + 15.0f + margin;
     };
 
     // The forest: thick and old, pines and broadleaves mixed, with a few dead trees.
@@ -580,7 +581,9 @@ void BuildEastWoods(PropBuilder& b)
     }
     for (int i = 0; i < 6000; ++i) {
         const float x = b.R(-400.0f, -200.0f), z = b.R(-140.0f, 50.0f);
-        if (newLand(x, z, -2.0f) && ForestPathDistance(x, z) > 1.8f) b.GrassTuft({x, Ground(x, z), z});
+        if (newLand(x, z, -2.0f) && ForestPathDistance(x, z) > 1.8f && glm::length(glm::vec2(x, z) - kLakeCenter) > kLakeRadius + 2.0f) {
+            b.GrassTuft({x, Ground(x, z), z});
+        }
     }
     for (int i = 0; i < 70; ++i) {
         const float x = b.R(-400.0f, -200.0f), z = b.R(-140.0f, 50.0f);
@@ -604,6 +607,17 @@ void BuildEastWoods(PropBuilder& b)
         b.Mesh().AddBox(Transform(base + glm::vec3(-0.6f, 1.8f, 0.0f), {1.3f, 0.3f, 0.08f}, 0.2f), b.WoodColor());
         b.Collision().AddCylinder(s, 0.15f, base.y - 0.3f, base.y + 2.2f);
     }
+
+    // Willows and alders leaning over the lake, round the open bank.
+    for (int i = 0, placed = 0; i < 200 && placed < 14; ++i) {
+        const float a = b.R(0.0f, 2.0f * kPi), r = b.R(kLakeRadius + 6.0f, kLakeRadius + 14.0f);
+        const float x = kLakeCenter.x + std::cos(a) * r, z = kLakeCenter.y + std::sin(a) * r;
+        const glm::vec2 hut = kLakeCenter + glm::vec2(std::cos(-1.44f), std::sin(-1.44f)) * (kLakeRadius + 10.5f);
+        if (ForestPathDistance(x, z) < 4.0f || glm::distance(glm::vec2(x, z), hut) < 9.0f || glm::distance(glm::vec2(x, z), kJettyStart) < 5.0f) continue;
+        b.BroadleafTree({x, Ground(x, z), z}, b.R(6.0f, 9.0f));
+        ++placed;
+    }
+    b.Lake();
 
     // The tower, its door looking back down the path.
     const glm::vec2 toPath = glm::normalize(kForestPath[5] - kWizardTower);
@@ -932,6 +946,7 @@ TutorialCastleScene BuildTutorialCastle()
         {{RoadCenterX(-120.0f), -120.0f}, MapIcon::Camp, "Siege Camp"},
         {MineWorld(0.0f, -4.0f), MapIcon::Mine, "Old Mine"},
         {kWizardTower, MapIcon::Tower, "Wizard's Tower", true},
+        {kLakeCenter + glm::vec2(0.0f, 4.0f), MapIcon::Well, "Willowmere"},
     };
     return scene;
 }

@@ -39,6 +39,7 @@ add_executable(miravelle_client
     src/world/PropBuilder.cpp
     src/world/TutorialCastle.cpp
     src/world/WizardTower.cpp
+    src/world/Lake.cpp
 )
 # The logo, as the program's icon (drawn by scripts/make_logo.py).
 if(WIN32)

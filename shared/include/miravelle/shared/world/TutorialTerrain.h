@@ -21,6 +21,17 @@ constexpr float kEastWoodsRadius = 88.0f;
 const glm::vec2 kWizardTower{-340.0f, -52.0f};
 constexpr float kWizardTowerClearing = 18.0f; // open ground around it, out to here
 inline constexpr glm::vec2 kForestPath[] = {{-215.0f, -18.0f}, {-238.0f, -23.0f}, {-262.0f, -35.0f}, {-288.0f, -44.0f}, {-312.0f, -50.0f}, {-328.0f, -52.0f}};
+// A little way into the woods the path forks: left (north) a branch leads down to a lake in a hollow, and a jetty
+// running out into it where the fisherman keeps his lines.
+const glm::vec2 kLakeCenter{-278.0f, 0.0f};
+constexpr float kLakeRadius = 17.0f;
+inline constexpr glm::vec2 kLakePath[] = {{-246.0f, -27.0f}, {-252.0f, -20.0f}, {-258.0f, -15.0f}, {-262.5f, -12.5f}};
+const glm::vec2 kJettyStart{-263.6f, -11.8f}; // on the shore
+const glm::vec2 kJettyEnd{-272.6f, -4.4f};    // out over the water
+float LakeWaterLevel();
+// The fisherman's hut on the bank, and its campfire between the hut and the water.
+glm::vec2 FishermansHut();
+glm::vec2 FishermansFire();
 
 // The abandoned village.
 const glm::vec2 kVillageCenter{-118.0f, -42.0f};
@@ -64,7 +75,7 @@ float CliffDistance(float x, float z);
 // The same for the island as it was before the east woods were added: the scenery laid out then is placed by it,
 // so it stays exactly where it was.
 float IslandCliffDistance(float x, float z);
-// Distance (m) to the path through the east woods.
+// Distance (m) to the path through the east woods (and its branch to the lake).
 float ForestPathDistance(float x, float z);
 
 // X position of the main road (it runs north-south up to the castle gate).

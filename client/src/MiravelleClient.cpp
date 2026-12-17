@@ -462,6 +462,40 @@ void MiravelleClient::SpawnNpcs()
     jones.model.emplace(smith);
     m_npcs.push_back(std::move(jones));
 
+    // Tobin the fisherman: weathered and bearded, in an oilskin-green smock and a knitted cap, rod out over the lake.
+    Npc tobin;
+    place(tobin, "tobin");
+    CharacterAppearance fisher;
+    fisher.travelPack = false;
+    fisher.beard = true;
+    fisher.headscarf = true;                       // his knitted cap
+    fisher.fishingRod = true;
+    fisher.lineDrop = 0.55f;                       // from the planks to the water
+    fisher.skin = {0.6f, 0.42f, 0.3f, 1.0f};
+    fisher.hair = {0.5f, 0.46f, 0.4f, 1.0f};       // salt and pepper
+    fisher.tunic = {0.16f, 0.22f, 0.15f, 1.0f};    // oilskin green
+    fisher.trousers = {0.16f, 0.14f, 0.12f, 1.0f};
+    fisher.leather = {0.12f, 0.09f, 0.06f, 1.0f};  // tall waders
+    fisher.cloth = {0.42f, 0.16f, 0.1f, 1.0f};     // the cap, rust red
+    tobin.model.emplace(fisher);
+    m_npcs.push_back(std::move(tobin));
+
+    // Rona, Tobin's wife: grey-haired and sturdy, in a russet dress and a shawl, an apron for the day's gutting.
+    Npc rona;
+    place(rona, "rona");
+    CharacterAppearance wife;
+    wife.travelPack = false;
+    wife.female = true;
+    wife.apron = true;
+    wife.skin = {0.64f, 0.46f, 0.35f, 1.0f};
+    wife.hair = {0.55f, 0.52f, 0.48f, 1.0f};      // greying
+    wife.tunic = {0.36f, 0.18f, 0.1f, 1.0f};      // russet dress
+    wife.trousers = {0.3f, 0.15f, 0.09f, 1.0f};
+    wife.leather = {0.16f, 0.11f, 0.07f, 1.0f};
+    wife.cloth = {0.62f, 0.58f, 0.48f, 1.0f};     // the apron, well scrubbed
+    rona.model.emplace(wife);
+    m_npcs.push_back(std::move(rona));
+
     // Mage Sebridon: tall and old, in midnight-blue robes and a wide-brimmed pointed hat, a long white beard,
     // and a staff topped with a violet crystal.
     Npc sebridon;
