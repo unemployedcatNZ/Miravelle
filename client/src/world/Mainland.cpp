@@ -79,6 +79,204 @@ void StoneCircle(PropBuilder& b, glm::vec2 center)
     b.Mesh().AddDisc({center.x, y + 0.05f, center.y}, 1.4f, 16, Glow(glm::vec3(0.06f, 0.14f, 0.24f)));
 }
 
+// The Gilded Flagon: a great two-storey tavern, stone below and timber-framed above under a steep tiled roof, with
+// dormers, two chimneys, lit windows all along, a porch over its double doors and a sign hanging from a bracket.
+// Centred on `c`, its front facing south (-Z).
+void Tavern(PropBuilder& b, glm::vec2 c, float g)
+{
+    auto P = [&](float x, float y, float z) { return glm::vec3(c.x + x, g + y, c.y + z); };
+    constexpr float W = 15.0f, D = 9.0f; // half width (x) and half depth (z)
+    constexpr float kStone = 5.0f, kUpper = 9.6f, kRidge = 16.6f;
+    const glm::vec4 stone = Lit(glm::vec3(0.34f, 0.31f, 0.27f));
+    const glm::vec4 plaster = Lit(glm::vec3(0.62f, 0.55f, 0.42f));
+    const glm::vec4 timber = Lit(glm::vec3(0.12f, 0.075f, 0.045f));
+    const glm::vec4 tiles = Lit(glm::vec3(0.34f, 0.13f, 0.08f));
+    const glm::vec4 window = Glow(kWindow * 0.75f);
+
+    // The ground floor in stone, the upper storey jutting out a little over it in plaster and black timbers.
+    b.SolidBox(P(0.0f, kStone * 0.5f - 0.3f, 0.0f), {W * 2.0f, kStone + 0.6f, D * 2.0f}, stone);
+    b.SolidBox(P(0.0f, (kStone + kUpper) * 0.5f, 0.0f), {W * 2.0f + 1.0f, kUpper - kStone, D * 2.0f + 1.0f}, plaster);
+    for (const float z : {-D - 0.52f, D + 0.52f}) {
+        for (float x = -W - 0.5f; x <= W + 0.6f; x += 2.5f) b.Mesh().AddBox(P(x, (kStone + kUpper) * 0.5f, z), {0.3f, kUpper - kStone, 0.1f}, timber);
+        for (const float y : {kStone + 0.1f, kUpper - 0.1f}) b.Mesh().AddBox(P(0.0f, y, z), {W * 2.0f + 1.1f, 0.3f, 0.12f}, timber);
+        for (float x = -W + 0.75f; x < W; x += 5.0f) {
+            b.Mesh().AddBox(Transform(P(x, (kStone + kUpper) * 0.5f, z), {0.2f, 5.3f, 0.1f}, 0.0f, 0.0f, 0.6f), timber); // braces
+        }
+    }
+    for (const float x : {-W - 0.52f, W + 0.52f}) {
+        for (float z = -D - 0.5f; z <= D + 0.6f; z += 2.5f) b.Mesh().AddBox(P(x, (kStone + kUpper) * 0.5f, z), {0.1f, kUpper - kStone, 0.3f}, timber);
+    }
+    // The roof: two steep slopes meeting at a ridge, with the gable ends filled in.
+    {
+        const float rise = kRidge - kUpper, run = D + 1.4f;
+        const float slope = std::sqrt(rise * rise + run * run), angle = std::atan2(rise, run);
+        for (const float side : {-1.0f, 1.0f}) {
+            b.Mesh().AddBox(Transform(P(0.0f, kUpper + rise * 0.5f, side * run * 0.5f), {W * 2.0f + 2.4f, 0.45f, slope}, 0.0f, side * angle, 0.0f), tiles);
+        }
+        b.Mesh().AddBox(P(0.0f, kRidge + 0.1f, 0.0f), {W * 2.0f + 2.6f, 0.4f, 0.6f}, Lit(glm::vec3(0.2f, 0.08f, 0.05f)));
+        for (const float x : {-W - 0.45f, W + 0.45f}) {
+            for (const float face : {-1.0f, 1.0f}) {
+                const glm::vec3 a = P(x + face * 0.02f, kUpper, -D - 0.5f), bb = P(x + face * 0.02f, kUpper, D + 0.5f), top = P(x + face * 0.02f, kRidge, 0.0f);
+                if (face * x > 0.0f) b.Mesh().AddTriangle(a, top, bb, plaster);
+                else b.Mesh().AddTriangle(a, bb, top, plaster);
+            }
+            b.Mesh().AddBox(P(x, kUpper + 2.6f, 0.0f), {0.2f, 1.6f, 1.2f}, window); // a little window high in the gable
+        }
+        // Dormers on the front slope.
+        for (const float x : {-9.0f, 0.0f, 9.0f}) {
+            const glm::vec3 d = P(x, kUpper + 2.0f, -D + 0.6f);
+            b.Mesh().AddBox(d, {2.4f, 2.4f, 2.4f}, plaster);
+            b.Mesh().AddBox(d + glm::vec3(0.0f, 0.1f, -1.22f), {1.1f, 1.3f, 0.08f}, window);
+            b.Mesh().AddCone(Transform(d + glm::vec3(0.0f, 1.9f, 0.0f), {3.6f, 1.6f, 3.6f}, kPi * 0.25f), 4, tiles);
+        }
+    }
+    // Chimneys, tall and stone, at either end.
+    for (const float x : {-W + 3.0f, W - 3.0f}) {
+        b.Mesh().AddBox(P(x, kRidge, 2.5f), {1.6f, 7.0f, 1.6f}, stone);
+        b.Mesh().AddBox(P(x, kRidge + 3.6f, 2.5f), {1.9f, 0.4f, 1.9f}, stone);
+    }
+    // Windows: a row of warm ones on each floor, front and back, and down the ends.
+    for (const float side : {-1.0f, 1.0f}) {
+        const float z = side * (D + 0.02f);
+        for (float x = -W + 2.5f; x < W - 1.0f; x += 4.0f) {
+            if (side < 0.0f && std::abs(x) < 3.0f) continue; // the door
+            b.Mesh().AddBox(P(x, 2.2f, z), {1.6f, 1.8f, 0.12f}, window);
+            b.Mesh().AddBox(P(x, 1.2f, z + side * 0.08f), {1.9f, 0.18f, 0.2f}, stone);
+        }
+        for (float x = -W + 1.25f; x < W; x += 5.0f) b.Mesh().AddBox(P(x, 7.3f, side * (D + 0.54f)), {1.2f, 1.5f, 0.1f}, window);
+        for (float zz = -D + 3.0f; zz < D - 1.0f; zz += 4.5f) {
+            b.Mesh().AddBox(P(side * (W + 0.02f), 2.2f, zz), {0.12f, 1.8f, 1.6f}, window);
+            b.Mesh().AddBox(P(side * (W + 0.54f), 7.3f, zz), {0.1f, 1.5f, 1.2f}, window);
+        }
+    }
+    for (const float x : {-8.0f, 0.0f, 8.0f}) b.WarmLight(P(x, 3.0f, -D - 2.0f), 0.9f, 12.0f);
+    // The double doors under a little porch roof on two posts, a step up to them.
+    b.Mesh().AddBox(P(0.0f, 1.9f, -D - 0.06f), {3.4f, 3.8f, 0.12f}, Lit(glm::vec3(0.2f, 0.11f, 0.05f)));
+    b.Mesh().AddBox(P(0.0f, 1.9f, -D - 0.1f), {0.12f, 3.8f, 0.1f}, timber);
+    for (const float x : {-0.7f, 0.7f}) b.Mesh().AddBox(P(x, 1.9f, -D - 0.14f), {0.14f, 0.14f, 0.1f}, Lit(kGold));
+    for (const float x : {-2.4f, 2.4f}) b.SolidBox(P(x, 2.0f, -D - 2.4f), {0.3f, 4.0f, 0.3f}, timber);
+    b.Mesh().AddBox(Transform(P(0.0f, 4.25f, -D - 1.3f), {5.6f, 0.3f, 3.0f}, 0.0f, -0.25f, 0.0f), tiles);
+    // The sign: a gilded flagon on a board, swinging from an iron bracket at the corner.
+    {
+        const glm::vec3 at = P(W - 1.0f, 5.6f, -D - 0.6f);
+        b.Beam(at, at + glm::vec3(0.0f, 0.0f, -2.2f), 0.1f, Lit(glm::vec3(0.1f, 0.1f, 0.11f)));
+        const glm::vec3 board = at + glm::vec3(0.0f, -1.1f, -1.6f);
+        b.Mesh().AddBox(board, {0.12f, 1.6f, 1.8f}, Lit(glm::vec3(0.18f, 0.1f, 0.05f)));
+        b.Mesh().AddBox(board + glm::vec3(0.0f, -0.1f, 0.0f), {0.18f, 0.8f, 0.6f}, Lit(kGold));
+        b.Mesh().AddBox(board + glm::vec3(0.0f, 0.4f, 0.0f), {0.2f, 0.18f, 0.7f}, Lit(glm::vec3(0.8f, 0.75f, 0.6f)));
+        b.Mesh().AddBox(board + glm::vec3(0.0f, -0.05f, 0.45f), {0.16f, 0.45f, 0.14f}, Lit(kGold));
+    }
+    // Barrels stacked by the door, and a cart with its shafts down.
+    for (int i = 0; i < 5; ++i) b.Barrel(P(-W + 1.0f + (i % 3) * 1.0f, 0.0f, -D - 1.0f - (i / 3) * 1.0f), false);
+    b.Cart(P(W + 3.5f, 0.0f, -D + 2.0f), kPi * 0.5f, 0.0f, false);
+}
+
+void Table(PropBuilder& b, glm::vec3 at, float yaw)
+{
+    const glm::vec4 wood = Lit(glm::vec3(0.26f, 0.16f, 0.08f));
+    b.Mesh().AddBox(Transform(at + glm::vec3(0.0f, 0.78f, 0.0f), {2.2f, 0.1f, 0.9f}, yaw), wood);
+    for (const float sx : {-0.9f, 0.9f}) {
+        const glm::vec3 leg = at + glm::vec3(std::cos(yaw) * sx, 0.38f, -std::sin(yaw) * sx);
+        b.Mesh().AddBox(Transform(leg, {0.12f, 0.76f, 0.7f}, yaw), wood);
+    }
+    for (const float side : {-0.85f, 0.85f}) {
+        const glm::vec3 bench = at + glm::vec3(std::sin(yaw) * side, 0.45f, std::cos(yaw) * side);
+        b.Mesh().AddBox(Transform(bench, {2.0f, 0.08f, 0.32f}, yaw), wood);
+        b.Mesh().AddBox(Transform(bench - glm::vec3(0.0f, 0.22f, 0.0f), {1.7f, 0.44f, 0.08f}, yaw), wood);
+    }
+    b.Collision().AddBox(at + glm::vec3(0.0f, 0.4f, 0.0f), {2.2f, 0.8f, 2.4f}, yaw);
+    // Tankards and a candle.
+    b.Mesh().AddCylinder(Transform(at + glm::vec3(0.4f, 0.93f, 0.1f), {0.16f, 0.2f, 0.16f}), 6, Lit(glm::vec3(0.4f, 0.32f, 0.22f)));
+    b.Mesh().AddCylinder(Transform(at + glm::vec3(-0.5f, 0.93f, -0.15f), {0.16f, 0.2f, 0.16f}), 6, Lit(glm::vec3(0.4f, 0.32f, 0.22f)));
+    b.Mesh().AddBox(at + glm::vec3(0.0f, 0.92f, 0.0f), {0.07f, 0.2f, 0.07f}, Glow(glm::vec3(2.6f, 1.6f, 0.6f)));
+}
+
+// Brightwater: the square and its market, the tavern, houses down the streets, the forge, the chapel and the fields.
+void BuildVillage(PropBuilder& b)
+{
+    using namespace mainland;
+    auto at = [&](float x, float z) { return glm::vec3(kVillage.x + x, Ground(kVillage.x + x, kVillage.y + z), kVillage.y + z); };
+    auto facing = [](glm::vec2 from, glm::vec2 to) { return std::atan2(to.x - from.x, to.y - from.y); };
+
+    // The square: cobbles about the well, market stalls on its south side.
+    b.Mesh().AddDisc(at(0.0f, 0.0f) + glm::vec3(0.0f, 0.03f, 0.0f), 13.5f, 28, Lit(glm::vec3(0.24f, 0.22f, 0.19f)));
+    for (int i = 0; i < 140; ++i) {
+        const float a = b.R(0.0f, 2.0f * kPi), d = std::sqrt(b.R(0.0f, 1.0f)) * 13.0f;
+        b.Mesh().AddBox(at(std::cos(a) * d, std::sin(a) * d) + glm::vec3(0.0f, 0.05f, 0.0f), {b.R(0.5f, 0.9f), 0.05f, b.R(0.5f, 0.9f)},
+            Lit(glm::vec3(0.3f, 0.28f, 0.24f) * b.R(0.8f, 1.15f)), b.R(0.0f, kPi));
+    }
+    b.Well(at(0.0f, 0.0f));
+    for (const glm::vec2 s : {glm::vec2(-9.0f, -4.0f), glm::vec2(-5.0f, -9.0f), glm::vec2(5.0f, -9.0f), glm::vec2(9.0f, -4.0f)}) {
+        b.MarketStall(at(s.x, s.y), facing(s, {0.0f, 0.0f}), false);
+        b.Crate(at(s.x * 1.2f + 1.0f, s.y * 1.2f), 0.6f);
+    }
+
+    // The Gilded Flagon on the north side, tables out in front, Bram's cooking fire.
+    Tavern(b, kVillage + glm::vec2(0.0f, 27.0f), Ground(kVillage.x, kVillage.y + 27.0f));
+    for (const glm::vec2 t : {glm::vec2(7.0f, 10.0f), glm::vec2(12.0f, 8.0f), glm::vec2(-6.0f, 10.0f), glm::vec2(9.5f, 14.0f)}) {
+        Table(b, at(t.x, t.y), b.R(-0.3f, 0.3f));
+    }
+    b.Fire(at(-12.0f, 11.4f), 0.8f, 10.0f);
+    b.Beam(at(-13.0f, 11.4f), at(-13.0f, 11.4f) + glm::vec3(0.0f, 1.2f, 0.0f), 0.07f, b.WoodColor());
+    b.Beam(at(-11.0f, 11.4f), at(-11.0f, 11.4f) + glm::vec3(0.0f, 1.2f, 0.0f), 0.07f, b.WoodColor());
+    b.Mesh().AddBox(at(-12.0f, 11.4f) + glm::vec3(0.0f, 0.75f, 0.0f), {0.5f, 0.55f, 0.5f}, Lit(glm::vec3(0.1f, 0.1f, 0.1f))); // the pot
+    b.Beam(at(-13.0f, 11.4f) + glm::vec3(0.0f, 1.2f, 0.0f), at(-11.0f, 11.4f) + glm::vec3(0.0f, 1.2f, 0.0f), 0.06f, b.WoodColor());
+
+    // Houses down both sides of the streets, doors to the street, and a few more about the tavern and the road in.
+    auto house = [&](glm::vec2 p, glm::vec2 street) {
+        b.House(at(p.x, p.y), facing(p, street), b.R(5.5f, 7.0f), b.R(4.8f, 5.6f), PropBuilder::HouseState::Intact);
+    };
+    for (const float z : {-24.0f, -38.0f, -52.0f}) {
+        house({-10.0f, z}, {0.0f, z});
+        house({10.0f, z}, {0.0f, z});
+    }
+    for (const float x : {-26.0f, -40.0f, -54.0f}) {
+        house({x, -10.0f}, {x, 0.0f});
+        house({x, 10.0f}, {x, 0.0f});
+    }
+    house({-26.0f, 28.0f}, {-14.0f, 20.0f});
+    house({28.0f, 31.0f}, {14.0f, 22.0f});
+    house({24.0f, -28.0f}, {12.0f, -22.0f});
+    house({30.0f, 2.0f}, {20.0f, 0.0f});
+    // And the cottages out round the edges: behind the tavern, and beyond the streets.
+    for (const glm::vec4 h : {glm::vec4(-12.0f, 47.0f, -12.0f, 38.0f), glm::vec4(12.0f, 47.0f, 12.0f, 38.0f), glm::vec4(-30.0f, 44.0f, -20.0f, 38.0f),
+             glm::vec4(31.0f, 45.0f, 20.0f, 38.0f), glm::vec4(-24.0f, -26.0f, -24.0f, -12.0f), glm::vec4(-26.0f, -40.0f, -10.0f, -40.0f),
+             glm::vec4(24.0f, -42.0f, 10.0f, -42.0f), glm::vec4(40.0f, -14.0f, 26.0f, -14.0f), glm::vec4(-68.0f, -10.0f, -60.0f, 0.0f),
+             glm::vec4(-12.0f, -64.0f, 0.0f, -64.0f)}) {
+        house({h.x, h.y}, {h.z, h.w});
+    }
+
+    // The forge, beside the tavern: the furnace, an anvil, the smith's woodpile.
+    b.Smelter(at(26.0f, 19.0f), facing({26.0f, 19.0f}, {20.0f, 12.0f}));
+    b.SolidBox(at(24.6f, 16.6f) + glm::vec3(0.0f, 0.4f, 0.0f), {0.9f, 0.8f, 0.5f}, Lit(glm::vec3(0.12f, 0.12f, 0.13f)), 0.6f);
+    b.Woodpile(at(29.5f, 16.0f), 0.3f);
+
+    // The chapel at the end of the east street, facing back down it.
+    b.Chapel(at(-60.0f, 30.0f), kPi);
+    for (int i = 0; i < 6; ++i) b.Gravestone(at(-66.0f + (i % 3) * 2.0f, 39.0f + (i / 3) * 2.2f), kPi + b.R(-0.15f, 0.15f));
+
+    // Fields to the south-east, a scarecrow and haystacks; the woodcutter's yard on the road in.
+    b.CropRows(at(-58.0f, -52.0f), 0.0f, 14.0f, 12.0f);
+    b.Scarecrow(at(-51.0f, -46.0f));
+    b.Haystack(at(-38.0f, -50.0f));
+    b.Haystack(at(-36.0f, -46.5f));
+    b.Fence(at(-59.0f, -53.0f), at(-43.0f, -53.0f), 0.0f);
+    b.Fence(at(-59.0f, -53.0f), at(-59.0f, -39.0f), 0.0f);
+    b.Woodpile(at(39.0f, -43.0f), 1.1f);
+    b.Mesh().AddCylinder(Transform(at(37.0f, -41.5f) + glm::vec3(0.0f, 0.3f, 0.0f), {0.9f, 0.6f, 0.9f}), 8, b.WoodColor());
+
+    // Lanterns along the streets and round the square, lit.
+    for (int i = 0; i < 8; ++i) {
+        const float a = 2.0f * kPi * static_cast<float>(i) / 8.0f + 0.4f;
+        if (std::sin(a) > 0.6f) continue; // not in front of the tavern
+        b.Lantern(at(std::cos(a) * 14.5f, std::sin(a) * 14.5f), 2.6f, true);
+    }
+    for (float d = 20.0f; d < 64.0f; d += 14.0f) {
+        b.Lantern(at(3.2f, -d), 2.6f, true);
+        b.Lantern(at(-d, -3.2f), 2.6f, true);
+    }
+}
+
 } // namespace
 
 // =============================================================================================
@@ -238,6 +436,7 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
     b.Mesh().AddBox(glm::vec3(kCenter.x, tutorial::kSeaLevel - 1.0f, kCenter.y), glm::vec3(2400.0f, 2.0f, 2400.0f), glm::vec4(0.025f, 0.07f, 0.1f, 1.0f));
 
     StoneCircle(b, kArrival);
+    BuildVillage(b);
     b.RoyalCastle(kCastleHill, kHillTop);
 
     // Lanterns along the path up the hill, on alternate sides.
@@ -260,7 +459,8 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
     // Trees: broadleaf groves in the meadows, pines up the far side of the hill and along the cliffs.
     auto open = [&](glm::vec2 p, float margin) {
         return PathDistance(p.x, p.y) > 4.0f + margin && glm::distance(p, kArrival) > 18.0f + margin &&
-               glm::distance(p, kCastleHill) > kPlateauRadius + 4.0f + margin && CoastDistance(p.x, p.y) > 8.0f;
+               glm::distance(p, kCastleHill) > kPlateauRadius + 4.0f + margin && CoastDistance(p.x, p.y) > 8.0f &&
+               glm::distance(p, kVillage) > kVillageRadius + 16.0f + margin && VillageRoadDistance(p.x, p.y) > 4.0f + margin;
     };
     for (int i = 0; i < 1400; ++i) {
         const float a = b.R(0.0f, 2.0f * kPi), d = std::sqrt(b.R(0.0f, 1.0f)) * kLandRadius;
@@ -289,6 +489,7 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         const glm::vec2 p = (near ? kArrival : kCenter) + glm::vec2(std::cos(a), std::sin(a)) * d;
         if (PathDistance(p.x, p.y) < 2.2f || CoastDistance(p.x, p.y) < 4.0f || glm::distance(p, kCastleHill) < kPlateauRadius) continue;
         if (glm::distance(p, kArrival) < 3.5f) continue;
+        if (glm::distance(p, kVillage) < kVillageRadius + 4.0f || VillageRoadDistance(p.x, p.y) < 2.4f) continue;
         const glm::vec3 base(p.x, Ground(p.x, p.y), p.y);
         if (b.Chance(0.4f)) {
             Flower(b, base);
@@ -306,6 +507,9 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
     scene.landmarks = {
         {kCastleHill, MapIcon::Castle, "King Vedrick's Castle", true},
         {kArrival + glm::vec2(0.0f, -12.0f), MapIcon::Graveyard, "The Waking Stones"},
+        {kVillage + glm::vec2(0.0f, -6.0f), MapIcon::Village, "Brightwater", true},
+        {kVillage + glm::vec2(0.0f, 27.0f), MapIcon::Tavern, "The Gilded Flagon"},
+        {kVillage + glm::vec2(-60.0f, 30.0f), MapIcon::Chapel, "Brightwater Chapel"},
     };
     return scene;
 }

@@ -27,6 +27,17 @@ constexpr float kCastleHalfSize = 24.0f;
 inline constexpr glm::vec2 kPath[] = {{1150.0f, -142.0f}, {1139.0f, -120.0f}, {1133.0f, -94.0f}, {1145.0f, -70.0f}, {1164.0f, -52.0f},
                                       {1170.0f, -31.0f}, {1162.0f, -11.0f}, {1153.0f, 4.0f}, {1150.0f, 15.0f}};
 
+// The village of Brightwater, east of the castle hill (east is -X), on levelled ground: a market square with the
+// Gilded Flagon, a great tavern, on its north side, streets running south and east, and a road from the castle path.
+const glm::vec2 kVillage{1060.0f, -40.0f};
+constexpr float kVillageRadius = 62.0f; // houses and fields reach out to about here
+constexpr float kVillageLevel = 5.0f;   // the height of its levelled ground
+inline constexpr glm::vec2 kVillageRoad[] = {{1133.0f, -94.0f}, {1112.0f, -80.0f}, {1090.0f, -64.0f}, {1076.0f, -52.0f}, {1066.0f, -45.0f}};
+// Its streets, in the village's own frame (offsets from kVillage): south, and east (-X).
+inline constexpr glm::vec2 kVillageStreets[][2] = {{{0.0f, -12.0f}, {0.0f, -66.0f}}, {{-12.0f, 0.0f}, {-68.0f, 0.0f}}};
+// Distance (m) to the road to the village, its streets, or the square.
+float VillageRoadDistance(float x, float z);
+
 inline bool Contains(float x, float /*z*/) { return x > kBorderX; }
 float Height(float x, float z);
 glm::vec4 Color(const glm::vec3& position, const glm::vec3& normal);

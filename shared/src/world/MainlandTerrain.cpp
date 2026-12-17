@@ -75,6 +75,15 @@ float PathDistance(float x, float z)
     return best;
 }
 
+float VillageRoadDistance(float x, float z)
+{
+    const glm::vec2 p(x, z);
+    float best = glm::distance(p, kVillage) - 13.0f; // the square
+    for (std::size_t i = 0; i + 1 < std::size(kVillageRoad); ++i) best = std::min(best, SegmentDistance(p, kVillageRoad[i], kVillageRoad[i + 1]));
+    for (const auto& s : kVillageStreets) best = std::min(best, SegmentDistance(p, kVillage + s[0], kVillage + s[1]));
+    return best;
+}
+
 float Height(float x, float z)
 {
     // Rolling meadows.
@@ -90,6 +99,10 @@ float Height(float x, float z)
     // The path, smoothed out (worn level across) where it runs.
     const float path = 1.0f - Smoothstep(1.5f, 4.0f, PathDistance(x, z));
     h -= lumps * path * 0.8f;
+    // The village's ground, levelled, and the road to it.
+    const float village = 1.0f - Smoothstep(kVillageRadius - 2.0f, kVillageRadius + 22.0f, glm::distance(glm::vec2(x, z), kVillage));
+    h = glm::mix(h, kVillageLevel + (Fbm(x * 0.05f + 7.0f, z * 0.05f, 2) - 0.5f) * 0.25f, village);
+    h = glm::mix(h, h * 0.7f + kVillageLevel * 0.3f, (1.0f - Smoothstep(2.0f, 5.0f, VillageRoadDistance(x, z))) * (1.0f - village) * 0.5f);
     // Cliffs down to the sea.
     const float coast = CoastDistance(x, z);
     h = glm::mix(h, tutorial::kSeaLevel - 10.0f, Smoothstep(-2.0f, 12.0f, -coast));
@@ -108,7 +121,7 @@ glm::vec4 Color(const glm::vec3& p, const glm::vec3& normal)
     // Clover and flowers dotting it.
     if (n2 > 0.72f) c = glm::mix(c, glm::vec3(0.30f, 0.28f, 0.12f), (n2 - 0.72f) * 2.0f);
     // The path: packed earth and pale gravel.
-    const float path = 1.0f - Smoothstep(1.6f, 2.8f, PathDistance(p.x, p.z));
+    const float path = 1.0f - Smoothstep(1.6f, 2.8f, std::min(PathDistance(p.x, p.z), VillageRoadDistance(p.x, p.z) - 0.6f));
     c = glm::mix(c, glm::vec3(0.28f, 0.22f, 0.14f) * (0.85f + 0.3f * n2), path);
     // Bare rock where it's steep: the sea cliffs.
     c = glm::mix(c, glm::vec3(0.30f, 0.28f, 0.25f) * (0.8f + 0.3f * n1), Smoothstep(0.35f, 0.6f, slope));

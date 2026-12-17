@@ -88,6 +88,14 @@ float Symbol(int type, vec2 u, out vec3 color)
         shield = min(shield, Triangle(u, vec2(-0.36, -0.3), vec2(0.36, -0.3), vec2(0.0, -0.62)));
         return min(min(blade, guard), shield);
     }
+    if (type == 14) { // tavern: a foaming tankard
+        color = vec3(0.85, 0.6, 0.3);
+        float mug = Box(u - vec2(-0.08, -0.1), vec2(0.3, 0.38));
+        float handle = max(abs(length(u - vec2(0.28, -0.08)) - 0.2) - 0.07, -(u.x - 0.24));
+        float foam = length(u - vec2(-0.2, 0.32)) - 0.17;
+        foam = min(foam, length(u - vec2(0.05, 0.34)) - 0.15);
+        return min(min(mug, handle), foam);
+    }
     // Interface symbols (world map only).
     if (type == 7) { // search: a magnifying glass
         color = vec3(0.3, 0.2, 0.1);

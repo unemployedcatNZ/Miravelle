@@ -110,6 +110,54 @@ std::string TrackedObjective(const Character& c, const std::string& quest)
 
 namespace {
 
+// The folk of Brightwater, the village east of King Vedrick's castle: where they stand (from the middle of its square),
+// which way they face, and how they look. What they say is in their files (assets/data/npcs).
+struct Villager {
+    const char* id;
+    const char* name;
+    glm::vec2 at;
+    float yaw;
+    int level;
+    float scale;
+    const char* look;
+};
+const Villager kVillagers[] = {
+        {"marta", "Marta the Innkeeper", {3.0f, 16.0f}, 3.1416f, 9, 1.0f, "female apron"},
+        {"bram", "Bram the Cook", {-12.0f, 9.8f}, 0.0000f, 6, 1.0f, "beard apron cook"},
+        {"lysander", "Lysander the Bard", {8.0f, 13.5f}, -2.4417f, 7, 1.0f, "bard"},
+        {"old_fen", "Old Fen", {11.0f, 9.0f}, -2.3562f, 3, 1.0f, "elder beard"},
+        {"della", "Della the Barmaid", {-4.0f, 15.5f}, 2.9694f, 4, 1.0f, "female apron headscarf"},
+        {"rowan", "Rowan", {13.0f, 6.5f}, -0.8761f, 5, 1.0f, "beard"},
+        {"greta", "Greta the Baker", {-11.7f, -5.2f}, 1.1526f, 5, 1.0f, "female apron"},
+        {"oswin", "Oswin the Fishmonger", {-6.5f, -11.7f}, 0.5071f, 5, 1.0f, "beard apron"},
+        {"tilda", "Tilda the Weaver", {6.5f, -11.7f}, -0.5071f, 5, 1.0f, "female headscarf"},
+        {"hamish", "Hamish the Butcher", {11.7f, -5.2f}, -1.1526f, 6, 1.0f, "beard apron"},
+        {"elder_maud", "Elder Maud", {2.2f, 1.6f}, 2.3387f, 12, 1.0f, "female elder robe"},
+        {"pip", "Pip", {-4.0f, 4.0f}, -2.3562f, 1, 0.7f, "child"},
+        {"wren", "Wren", {-6.0f, 2.0f}, 0.7854f, 1, 0.7f, "female child"},
+        {"captain_holt", "Captain Holt", {19.0f, -9.0f}, 2.2035f, 25, 1.0f, "guard beard"},
+        {"guard_anya", "Guard Anya", {19.0f, -15.0f}, 2.1112f, 18, 1.0f, "female guard"},
+        {"guard_pell", "Guard Pell", {-3.0f, -66.0f}, 3.1416f, 16, 1.0f, "guard"},
+        {"guard_corin", "Guard Corin", {3.0f, -66.0f}, 3.1416f, 16, 1.0f, "guard beard"},
+        {"dorran", "Dorran the Smith", {23.2f, 15.4f}, 0.7854f, 14, 1.0f, "smith beard"},
+        {"edric", "Edric the Woodcutter", {36.0f, -40.0f}, 2.5536f, 7, 1.0f, "chop beard"},
+        {"farmer_giles", "Farmer Giles", {-42.0f, -38.0f}, -2.3562f, 6, 1.0f, "beard"},
+        {"hilda", "Hilda", {-46.0f, -35.5f}, 2.1294f, 5, 1.0f, "female headscarf apron"},
+        {"sister_agnes", "Sister Agnes", {-60.0f, 20.0f}, 3.1416f, 10, 1.0f, "female robe"},
+        {"quill", "Quill the Scribe", {-20.0f, 4.5f}, 3.1416f, 8, 1.0f, "elder robe"},
+        {"nell", "Nell", {-24.0f, -5.5f}, 0.0000f, 3, 1.0f, "female"},
+        {"cobb", "Cobb", {-33.0f, 5.0f}, 3.1416f, 4, 1.0f, "beard"},
+        {"hugo", "Hugo", {5.0f, -26.0f}, -1.5708f, 4, 1.0f, ""},
+        {"ivy", "Ivy", {-6.0f, -34.0f}, 1.5708f, 4, 1.0f, "female"},
+        {"jory", "Jory", {5.0f, -44.0f}, -1.5708f, 3, 1.0f, ""},
+        {"katrin", "Katrin", {-40.0f, -5.5f}, 0.0000f, 5, 1.0f, "female headscarf"},
+        {"lem", "Lem the Carter", {15.0f, -4.0f}, -1.2925f, 6, 1.0f, "beard"},
+        {"mags", "Mags", {-14.0f, -20.0f}, 0.7854f, 4, 1.0f, "female apron"},
+        {"orla", "Orla", {20.0f, 4.0f}, 0.3805f, 4, 1.0f, "female"},
+        {"percy", "Percy", {-54.0f, 4.5f}, 3.1416f, 3, 1.0f, "elder"},
+        {"silas", "Silas the Merchant", {11.0f, 1.0f}, -1.6615f, 9, 1.0f, ""},
+};
+
 // Beside the fisherman's fire, between it and the water, a little to one side.
 glm::vec2 RonaSpot()
 {
@@ -163,6 +211,7 @@ const std::vector<NpcDef>& TutorialNpcs()
             // the gate (Mainland.cpp builds the castle around him).
             {"king_vedrick", "King Vedrick", mainland::kCastleHill + glm::vec2(0.0f, -6.5f), kPi, 55},
         };
+        for (const Villager& v : kVillagers) list.push_back({v.id, v.name, mainland::kVillage + v.at, v.yaw, v.level, v.scale, "", "", "", v.look});
         // When Velthymyr burns, everyone on it but the king dies where they stood.
         for (NpcDef& npc : list) {
             if (npc.id != "king_joshua" && npc.id != "goblin_general" && npc.id != "father_joshua" && !mainland::Contains(npc.position.x, npc.position.y)) {

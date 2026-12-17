@@ -18,6 +18,8 @@
 #include <SDL3/SDL.h>
 
 #include <cctype>
+#include <cstring>
+#include <random>
 #include <cmath>
 #include <filesystem>
 #include <format>
@@ -574,6 +576,69 @@ void MiravelleClient::SpawnNpcs()
     warlord.tabard = {0.32f, 0.04f, 0.03f, 1.0f};   // the Dragon's red
     general.model.emplace(warlord);
     m_npcs.push_back(std::move(general));
+
+    // Everyone else (the folk of Brightwater) is drawn from a few words about them, the rest of their look picked
+    // from their name so it's always the same.
+    for (const game::NpcDef& def : game::TutorialNpcs()) {
+        if (std::any_of(m_npcs.begin(), m_npcs.end(), [&](const Npc& n) { return n.id == def.id; })) continue;
+        const std::string& words = def.look;
+        auto is = [&](const char* word) {
+            for (std::size_t at = words.find(word); at != std::string::npos; at = words.find(word, at + 1)) {
+                const std::size_t end = at + std::strlen(word);
+                if ((at == 0 || words[at - 1] == ' ') && (end == words.size() || words[end] == ' ')) return true;
+            }
+            return false;
+        };
+        std::mt19937 random(static_cast<unsigned>(std::hash<std::string>{}(def.id)));
+        auto pick = [&](float a, float b) { return std::uniform_real_distribution<float>(a, b)(random); };
+        auto shade = [&](glm::vec3 c) { return glm::vec4(c * pick(0.8f, 1.2f), 1.0f); };
+        static const glm::vec3 kSkins[] = {{0.52f, 0.36f, 0.26f}, {0.44f, 0.29f, 0.2f}, {0.32f, 0.2f, 0.13f}, {0.2f, 0.12f, 0.08f}, {0.56f, 0.42f, 0.32f}};
+        static const glm::vec3 kHair[] = {{0.07f, 0.045f, 0.03f}, {0.2f, 0.12f, 0.05f}, {0.32f, 0.18f, 0.07f}, {0.4f, 0.32f, 0.16f}, {0.03f, 0.03f, 0.03f}};
+        static const glm::vec3 kCloth[] = {{0.14f, 0.2f, 0.1f}, {0.28f, 0.12f, 0.08f}, {0.12f, 0.14f, 0.26f}, {0.3f, 0.24f, 0.12f},
+            {0.22f, 0.1f, 0.18f}, {0.18f, 0.16f, 0.14f}, {0.32f, 0.28f, 0.2f}, {0.1f, 0.18f, 0.2f}};
+        auto any = [&](const auto& list) { return list[static_cast<std::size_t>(pick(0.0f, static_cast<float>(std::size(list)) - 0.001f))]; };
+        CharacterAppearance v;
+        v.travelPack = false;
+        v.female = is("female");
+        v.skin = glm::vec4(any(kSkins), 1.0f);
+        v.hair = is("elder") ? glm::vec4(glm::vec3(0.55f, 0.53f, 0.5f) * pick(0.8f, 1.1f), 1.0f) : glm::vec4(any(kHair), 1.0f);
+        v.tunic = shade(any(kCloth));
+        v.trousers = shade(any(kCloth) * 0.7f);
+        v.leather = shade({0.17f, 0.1f, 0.06f});
+        v.beard = is("beard");
+        v.longBeard = v.beard && is("elder");
+        v.apron = is("apron") || is("smith");
+        v.headscarf = is("headscarf");
+        v.robe = is("robe");
+        v.cooking = is("cook");
+        v.cloth = is("smith") ? glm::vec4(0.2f, 0.13f, 0.08f, 1.0f) : glm::vec4(glm::vec3(0.82f, 0.78f, 0.68f) * pick(0.85f, 1.05f), 1.0f);
+        if (is("bard")) { // bright motley and a feathered hat's worth of colour
+            v.tunic = {0.5f, 0.12f, 0.1f, 1.0f};
+            v.trousers = {0.4f, 0.32f, 0.08f, 1.0f};
+        }
+        if (is("guard")) { // the king's guard: plate, and the royal blue
+            v.armour = true;
+            v.tabard = {0.05f, 0.09f, 0.34f, 1.0f};
+            v.metal = {0.42f, 0.42f, 0.45f, 1.0f};
+        }
+        Npc n;
+        place(n, def.id.c_str());
+        n.model.emplace(v);
+        if (is("guard")) {
+            n.model->SetWearing(true, true, true);
+            n.model->SetHoldingSword(true);
+        }
+        if (is("chop")) {
+            n.model->SetHoldingAxe(true);
+            n.model->SetChopping(true);
+        }
+        if (is("smith")) {
+            n.model->SetHoldingPickaxe(true);
+            n.model->SetSwingingPickaxe(true);
+            n.model->SetChopping(true);
+        }
+        m_npcs.push_back(std::move(n));
+    }
 
     // NPCs are solid: you walk around them, not through them.
     for (const Npc& npc : m_npcs) {
