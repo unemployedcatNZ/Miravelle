@@ -156,6 +156,16 @@ const Villager kVillagers[] = {
         {"orla", "Orla", {20.0f, 4.0f}, 0.3805f, 4, 1.0f, "female"},
         {"percy", "Percy", {-54.0f, 4.5f}, 3.1416f, 3, 1.0f, "elder"},
         {"silas", "Silas the Merchant", {11.0f, 1.0f}, -1.6615f, 9, 1.0f, ""},
+        // In the Bank of Brightwater, on the square's west side (Mainland.cpp builds it about them).
+        {"teller_osgood", "Osgood the Teller", {45.1f, 0.0f}, -1.5708f, 8, 1.0f, "clerk beard"},
+        {"teller_mirabel", "Mirabel the Teller", {45.1f, 3.0f}, -1.5708f, 8, 1.0f, "clerk female"},
+        {"teller_hollis", "Hollis the Teller", {45.1f, 6.0f}, -1.5708f, 8, 1.0f, "clerk"},
+        {"master_penhallow", "Master Penhallow, the Banker", {49.0f, 3.5f}, -1.5708f, 22, 1.0f, "clerk elder beard robe"},
+        {"guard_brock", "Guard Brock", {30.0f, 1.4f}, 1.5708f, 20, 1.0f, "guard beard"},
+        {"guard_odile", "Guard Odile", {30.0f, 6.6f}, 1.5708f, 20, 1.0f, "female guard"},
+        {"widow_crane", "Widow Crane", {36.5f, -1.0f}, 1.5708f, 3, 1.0f, "female elder headscarf"},
+        {"barty", "Barty the Farmer", {38.0f, 7.0f}, 1.5708f, 5, 1.0f, "beard"},
+        {"lady_vespera", "Lady Vespera", {34.0f, 10.0f}, 3.1416f, 18, 1.0f, "female robe"},
 };
 
 // The rest of Kingsreach, King Vedrick's city: the guards at its gates, the folk of the great square about the stones

@@ -96,6 +96,14 @@ float Symbol(int type, vec2 u, out vec3 color)
         foam = min(foam, length(u - vec2(0.05, 0.34)) - 0.15);
         return min(min(mug, handle), foam);
     }
+    if (type == 15) { // bank: a pillared front under a pediment
+        color = vec3(0.95, 0.78, 0.3);
+        float pediment = Triangle(u, vec2(0.0, 0.6), vec2(-0.55, 0.28), vec2(0.55, 0.28));
+        float base = Box(u - vec2(0.0, -0.5), vec2(0.55, 0.08));
+        float pillars = min(Box(u - vec2(-0.36, -0.1), vec2(0.08, 0.32)), Box(u - vec2(0.0, -0.1), vec2(0.08, 0.32)));
+        pillars = min(pillars, Box(u - vec2(0.36, -0.1), vec2(0.08, 0.32)));
+        return min(min(pediment, base), pillars);
+    }
     // Interface symbols (world map only).
     if (type == 7) { // search: a magnifying glass
         color = vec3(0.3, 0.2, 0.1);

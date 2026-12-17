@@ -25,6 +25,7 @@ enum class MapIcon : int {
     Tower = 12,
     Guild = 13,
     Tavern = 14,
+    Bank = 15,
 };
 
 // A place the player has marked to head for. Shown on the world map and the minimap.
