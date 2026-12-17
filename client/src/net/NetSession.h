@@ -57,6 +57,7 @@ public:
         std::optional<std::vector<std::uint32_t>> openGates;   // which gates are open (on joining, and when one moves)
         std::vector<net::ChatLine> chat;                       // lines for the chat box, oldest first
         std::optional<net::ReportList> reports;                // staff: the newest reports
+        std::optional<std::vector<game::GroundItem>> ground;   // what we've dropped that's still lying about
     };
 
     ~NetSession();
@@ -86,6 +87,8 @@ public:
     void UpdateReport(const net::UpdateReport& update);
     void Equip(int bagSlot);
     void Unequip(EquipSlot slot);
+    void Drop(int bagSlot);
+    void PickUp(std::uint32_t id);
     void SendDevSetup(const game::DevSetup& setup);
 
     Status GetStatus() const { return m_status; }

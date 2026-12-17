@@ -4,11 +4,13 @@
 #include "miravelle/shared/game/Inventory.h"
 
 #include <optional>
+#include <string>
+#include <vector>
 
 namespace mv {
 
 // The Bag (B): the player's 28 slots, four across, with each item's picture and stack count.
-// Hovering an item shows its name and description.
+// Hovering an item shows its name and description; right-clicking one opens a little menu (Equip, Drop).
 class BagWindow : public SidePanel {
 public:
     explicit BagWindow(const std::string& assetsDirectory);
@@ -19,10 +21,28 @@ public:
     // The bag slot under the mouse (as last drawn), if it holds something.
     std::optional<int> SlotAt(glm::vec2 mouse, const Inventory& bag) const;
 
+    // The right-click menu for one slot.
+    enum class Choice { Equip, Drop };
+    void OpenMenu(int slot, glm::vec2 at) { m_menuSlot = slot; m_menuAt = at; }
+    void CloseMenu() { m_menuSlot = -1; }
+    bool MenuOpen() const { return m_open && m_menuSlot >= 0; }
+    int MenuSlot() const { return m_menuSlot; }
+    bool MenuContains(glm::vec2 mouse) const;
+    // The choice under the mouse in the open menu, if any.
+    std::optional<Choice> MenuChoiceAt(glm::vec2 mouse, const Inventory& bag) const;
+
 private:
     std::string m_flashItem;
     float m_flashTime = -100.0f;
     glm::vec2 m_pageMin{0.0f};
+    int m_menuSlot = -1;
+    glm::vec2 m_menuAt{0.0f};
+    struct MenuRow {
+        Choice choice;
+        std::string label;
+    };
+    std::vector<MenuRow> MenuRows(const Inventory& bag) const;
+    void MenuBox(const Inventory& bag, glm::vec2& min, glm::vec2& max) const;
 };
 
 } // namespace mv

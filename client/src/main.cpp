@@ -76,6 +76,10 @@ mv::ClientOptions ParseOptions(int argc, char* argv[])
             options.chop = true;
         } else if (arg == "--bag") {
             options.openBag = true;
+        } else if (arg == "--drop-first") {
+            options.dropFirst = true;
+        } else if (arg == "--bag-menu") {
+            options.openBag = options.bagMenu = true;
         } else if (arg == "--character") {
             options.openCharacter = true;
         } else if (arg == "--skills") {

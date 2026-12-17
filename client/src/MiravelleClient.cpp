@@ -199,6 +199,9 @@ void MiravelleClient::OnStart()
     if (m_options.openBag) {
         ToggleBag();
     }
+    if (m_options.dropFirst) {
+        DropFromBag(0);
+    }
     if (m_options.openSkills) {
         ToggleSkills();
     }
@@ -819,6 +822,8 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
     UpdateCursor(overUi, hovered >= 0);
     const std::uint32_t hoveredCreature = hovered < 0 ? m_hoveredCreature : 0;
     const int hoveredGate = hovered < 0 && hoveredTree < 0 && hoveredCreature == 0 && !overUi ? PickGate(CursorPixels()) : -1;
+    const std::uint32_t hoveredItem = hovered < 0 && hoveredCreature == 0 && !overUi ? PickGroundItem(CursorPixels()) : 0;
+    const game::GroundItem* hoveredGround = hoveredItem ? m_ground.Find(hoveredItem) : nullptr;
     m_canvas->Begin(screenWidth, screenHeight);
     for (int i = 0; i < static_cast<int>(m_npcs.size()); ++i) {
         const Npc& n = m_npcs[static_cast<std::size_t>(i)];
@@ -851,9 +856,16 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
         const game::CreatureDef* def = game::GetContent().FindCreature(m_creatureViews.at(hoveredCreature).kind);
         creatureName = def ? def->name : "creature";
     }
-    if (hovered >= 0 || hoveredTree >= 0 || hoveredGate >= 0 || hoveredCreature != 0) {
+    std::string groundName;
+    if (hoveredGround) {
+        const ItemDef* def = FindItem(hoveredGround->item);
+        groundName = def ? def->name : hoveredGround->item;
+        if (hoveredGround->count > 1) groundName = std::to_string(hoveredGround->count) + " " + groundName;
+    }
+    if (hovered >= 0 || hoveredTree >= 0 || hoveredGate >= 0 || hoveredCreature != 0 || hoveredGround) {
         const std::string text = hovered >= 0       ? "Talk to " + m_npcs[static_cast<std::size_t>(hovered)].name
                                  : hoveredCreature != 0 ? "Attack " + creatureName
+                                 : hoveredGround ? "Pick up " + groundName
                                  : hoveredTree >= 0 ? std::string(IsRock(hoveredTree) ? "Mine Rock" : "Chop down Tree")
                                  : m_gates.IsOpen(static_cast<std::size_t>(hoveredGate)) ? std::string("Close Gate")
                                                                                           : std::string("Open Gate");
@@ -921,6 +933,14 @@ bool MiravelleClient::MoveToCursor(bool showMarker)
             SelectNpc(npc); // just looking: right click talks
             return true;
         }
+        if (const std::uint32_t item = PickGroundItem(pixel); item != 0) {
+            m_talkTarget = -1;
+            m_gateTarget = -1;
+            StopChopping();
+            StopAttacking();
+            GoPickUp(item);
+            return true;
+        }
         if (const int tree = PickTree(pixel); tree >= 0) {
             m_talkTarget = -1;
             m_gateTarget = -1;
@@ -937,6 +957,7 @@ bool MiravelleClient::MoveToCursor(bool showMarker)
         }
     }
     m_gateTarget = -1;
+    m_pickUpTarget = 0;
     StopAttacking();
     StopChopping(); // walking off somewhere else
     if (auto hit = PickWorld(pixel)) {
@@ -1144,7 +1165,7 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             // Clicking a person or creature only selects them: it shouldn't then steer us toward the cursor while held.
             const bool selecting = !onMinimap && (PickCreature(pixel, false) != 0 || PickNpc(pixel) >= 0);
             if (MoveToCursor(true)) {
-                m_holdingMove = !onMinimap && !selecting && m_talkTarget < 0 && m_talkingTo < 0 && m_chopTarget < 0 && m_choppingTree < 0 && m_gateTarget < 0 && m_attackTarget == 0;
+                m_holdingMove = !onMinimap && !selecting && m_talkTarget < 0 && m_talkingTo < 0 && m_chopTarget < 0 && m_choppingTree < 0 && m_gateTarget < 0 && m_pickUpTarget == 0 && m_attackTarget == 0;
                 // Clicking away from the person you're talking to ends the conversation.
                 if (m_talkingTo >= 0 && m_destination) {
                     m_dialogue->Close();
@@ -1406,6 +1427,7 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
     ReloadContentIfChanged();
     UpdateCreatures(deltaSeconds);
     UpdateGates(deltaSeconds);
+    UpdateGroundItems(deltaSeconds);
 
     if (m_inAccountScreens) {
         UpdateAccountScreens(deltaSeconds);
@@ -1632,6 +1654,7 @@ void MiravelleClient::OnRender()
     for (const MineableRock& rock : m_rocks) {
         rock.AppendDrawItems(items);
     }
+    AppendGroundDrawItems(items);
 
     // Shadows follow whatever we're looking at.
     m_scene->lighting.shadowCenter = m_mode == CameraMode::Fly ? m_flyCamera.Position() + m_flyCamera.Forward() * 40.0f : m_player.position;

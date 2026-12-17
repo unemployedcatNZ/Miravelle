@@ -42,6 +42,7 @@
 #include "miravelle/shared/world/CharacterMotor.h"
 #include "miravelle/shared/world/Pathfinder.h"
 
+#include <unordered_map>
 #include <deque>
 #include <map>
 #include <memory>
@@ -79,6 +80,8 @@ struct ClientOptions {
     // Developer options: --item <id> <count> (puts items in the bag), --bag, --skills (open those panels on start)
     std::vector<std::pair<std::string, int>> items;
     bool openBag = false;
+    bool bagMenu = false; // and right-click the first item (to see the menu)
+    bool dropFirst = false; // drop whatever's in the first bag slot
     bool openSkills = false;
     bool openCharacter = false; // --character
     // Developer option: --chop (walks to the nearest tree in the grove and starts chopping)
@@ -200,6 +203,14 @@ private:
     // Equipping: run here offline, asked of the server online.
     void EquipFromBag(int bagSlot);
     void UnequipSlot(EquipSlot slot);
+    void DropFromBag(int bagSlot); // puts the whole stack on the ground
+    // Dropped items: clicking one walks over and picks it up.
+    std::uint32_t PickGroundItem(glm::vec2 pixel) const; // its id, or 0
+    void GoPickUp(std::uint32_t id);
+    void UpdateGroundItems(float deltaSeconds);
+    void AppendGroundDrawItems(std::vector<DrawItem>& out);
+    // "Collected 2/4 Stone" when something a quest wants arrives.
+    void ShowQuestCount(const std::string& item);
     bool HandleSidePanelEvent(const SDL_Event& event); // true if the Bag or Skills used it
     void DrawSidePanels(int screenWidth, int screenHeight);
     // Draws the character, turned as the player wants, into m_portrait for the Character window.
@@ -356,6 +367,9 @@ private:
     game::Role m_characterRole = game::Role::Player;
     std::vector<ChoppableTree> m_trees;
     std::vector<MineableRock> m_rocks;
+    game::GroundItems m_ground;              // offline: the real thing; online: the server's word
+    std::uint32_t m_pickUpTarget = 0;        // walking over to pick this up
+    std::unordered_map<std::string, Mesh> m_groundMeshes; // what each kind of item looks like on the ground
     int m_chopTarget = -1;   // walking over to chop this tree
     int m_choppingTree = -1; // chopping this tree now
     game::TreeField m_treeField; // which trees are standing (the server's word when online)

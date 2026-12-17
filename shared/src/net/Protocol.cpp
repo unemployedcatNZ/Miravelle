@@ -81,7 +81,7 @@ bool GetEntity(ByteReader& r, EntityState& e)
 
 std::optional<MessageType> PeekType(std::span<const std::uint8_t> data)
 {
-    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::ListCharacters)) {
+    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::GroundState)) {
         return std::nullopt;
     }
     return static_cast<MessageType>(data[0]);
@@ -452,6 +452,65 @@ bool Decode(std::span<const std::uint8_t> data, EquipItem& m)
     if (!Open(data, MessageType::EquipItem, r)) return false;
     m.bagSlot = r.Get<std::uint8_t>();
     return Finish(r) && m.bagSlot < Inventory::kSlots;
+}
+
+std::vector<std::uint8_t> Encode(const DropItem& m)
+{
+    ByteWriter w = Begin(MessageType::DropItem);
+    w.Put(m.bagSlot);
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, DropItem& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::DropItem, r)) return false;
+    m.bagSlot = r.Get<std::uint8_t>();
+    return Finish(r) && m.bagSlot < Inventory::kSlots;
+}
+
+std::vector<std::uint8_t> Encode(const PickUpItem& m)
+{
+    ByteWriter w = Begin(MessageType::PickUpItem);
+    w.Put(m.id);
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, PickUpItem& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::PickUpItem, r)) return false;
+    m.id = r.Get<std::uint32_t>();
+    return Finish(r);
+}
+
+std::vector<std::uint8_t> Encode(const GroundState& m)
+{
+    ByteWriter w = Begin(MessageType::GroundState);
+    w.Put(static_cast<std::uint16_t>(m.items.size()));
+    for (const game::GroundItem& g : m.items) {
+        w.Put(g.id);
+        w.PutString(g.item);
+        w.Put(static_cast<std::uint16_t>(g.count));
+        w.PutVec3(g.position);
+    }
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, GroundState& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::GroundState, r)) return false;
+    const auto count = r.Get<std::uint16_t>();
+    if (count > 200) return false;
+    m.items.resize(count);
+    for (game::GroundItem& g : m.items) {
+        g.id = r.Get<std::uint32_t>();
+        g.item = r.GetString(64);
+        g.count = r.Get<std::uint16_t>();
+        g.position = r.GetVec3();
+    }
+    return Finish(r);
 }
 
 std::vector<std::uint8_t> Encode(const UnequipItem& m)

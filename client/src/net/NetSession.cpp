@@ -215,6 +215,11 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
         }
         break;
     }
+    case net::MessageType::GroundState: {
+        net::GroundState ground;
+        if (net::Decode(data, ground)) events.ground = std::move(ground.items);
+        break;
+    }
     case net::MessageType::GateStates: {
         net::GateStates gates;
         if (net::Decode(data, gates)) {
@@ -345,6 +350,18 @@ void NetSession::Equip(int bagSlot)
     if (Joined() && bagSlot >= 0 && bagSlot < Inventory::kSlots) {
         m_client.Send(net::Channel::Reliable, net::Encode(net::EquipItem{static_cast<std::uint8_t>(bagSlot)}));
     }
+}
+
+void NetSession::Drop(int bagSlot)
+{
+    if (Joined() && bagSlot >= 0 && bagSlot < Inventory::kSlots) {
+        m_client.Send(net::Channel::Reliable, net::Encode(net::DropItem{static_cast<std::uint8_t>(bagSlot)}));
+    }
+}
+
+void NetSession::PickUp(std::uint32_t id)
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::PickUpItem{id}));
 }
 
 void NetSession::Unequip(EquipSlot slot)

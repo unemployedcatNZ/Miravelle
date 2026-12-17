@@ -20,7 +20,7 @@
 
 namespace mv::net {
 
-inline constexpr std::uint32_t kProtocolVersion = 12;
+inline constexpr std::uint32_t kProtocolVersion = 14;
 inline constexpr std::uint16_t kDefaultPort = 27500;      // world server
 inline constexpr std::uint16_t kDefaultLoginPort = 27400; // login server
 inline constexpr int kTickRate = 20; // server simulation and update rate (per second)
@@ -75,6 +75,9 @@ enum class MessageType : std::uint8_t {
     ReportList,    // server -> client, staff only: the newest reports
     UpdateReport,  // client -> server, staff only: change a report's status and note
     ListCharacters, // client -> login, your characters again (after logging out of the world)
+    DropItem,       // client -> server, put what's in this bag slot on the ground
+    PickUpItem,     // client -> server, pick a dropped item back up
+    GroundState,    // server -> client, the items you've dropped that are still lying about
 };
 
 enum class RejectReason : std::uint8_t { VersionMismatch = 1, ServerFull, BadRequest, LoginRequired };
@@ -228,6 +231,21 @@ struct EquipItem {
 struct UnequipItem {
     EquipSlot slot = EquipSlot::MainHand;
 };
+struct DropItem {
+    std::uint8_t bagSlot = 0;
+};
+struct PickUpItem {
+    std::uint32_t id = 0;
+};
+struct GroundState {
+    std::vector<game::GroundItem> items;
+};
+std::vector<std::uint8_t> Encode(const DropItem& m);
+bool Decode(std::span<const std::uint8_t> data, DropItem& m);
+std::vector<std::uint8_t> Encode(const PickUpItem& m);
+bool Decode(std::span<const std::uint8_t> data, PickUpItem& m);
+std::vector<std::uint8_t> Encode(const GroundState& m);
+bool Decode(std::span<const std::uint8_t> data, GroundState& m);
 std::vector<std::uint8_t> Encode(const EquipItem& m);
 std::vector<std::uint8_t> Encode(const UnequipItem& m);
 bool Decode(std::span<const std::uint8_t> data, EquipItem& m);

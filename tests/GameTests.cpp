@@ -192,6 +192,24 @@ MV_TEST("The tutorial quests play through from Kyron to Carla")
     MV_CHECK(Has(events, game::EventType::QuestCompleted, "goblin_rumours") && c.bag.Count("stone") == 4);
 }
 
+MV_TEST("Dropped items lie on the ground to be picked up again, until they vanish")
+{
+    game::Character c = game::NewCharacter();
+    c.bag.Add("stone", 3);
+    c.bag.Add("stone_axe");
+    game::Events events;
+    game::GroundItems ground;
+    MV_CHECK(game::DropItem(c, 0, {1, 0, 1}, ground, events) && !c.bag.Has("stone") && c.bag.Has("stone_axe") && ground.items.size() == 1);
+    MV_CHECK(!events.empty() && events.back().text == "You drop 3 Stone.");
+    MV_CHECK(!game::DropItem(c, 0, {}, ground, events) && !game::DropItem(c, 99, {}, ground, events));
+    MV_CHECK(!game::PickUp(c, ground, ground.items[0].id, {9, 9}, events));
+    MV_CHECK(game::PickUp(c, ground, ground.items[0].id, {1, 1.5f}, events) && c.bag.Count("stone") == 3 && ground.items.empty());
+    game::DropItem(c, 0, {}, ground, events);
+    MV_CHECK(!ground.Update(10.0f) && ground.Update(game::GroundItems::kLifetime));
+    net::DropItem decoded;
+    MV_CHECK(net::Decode(net::Encode(net::DropItem{1}), decoded) && decoded.bagSlot == 1);
+}
+
 MV_TEST("Rocks need a pickaxe, not an axe")
 {
     game::Character c = game::NewCharacter();

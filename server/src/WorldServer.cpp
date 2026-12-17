@@ -228,6 +228,7 @@ void WorldServer::HandleEvent(const net::NetEvent& event)
         } else if (player && (*type == net::MessageType::FinishTalk || *type == net::MessageType::StartChop ||
                                  *type == net::MessageType::StopChop || *type == net::MessageType::DevSetup ||
                                  *type == net::MessageType::EquipItem || *type == net::MessageType::UnequipItem ||
+                                 *type == net::MessageType::DropItem || *type == net::MessageType::PickUpItem ||
                                  *type == net::MessageType::UseGate || *type == net::MessageType::Attack ||
                                  *type == net::MessageType::StopAttack || *type == net::MessageType::ChatSay ||
                                  *type == net::MessageType::AbandonQuest)) {
@@ -380,6 +381,7 @@ void WorldServer::Admit(std::uint32_t peer, Player& player, bool resumed)
     m_net.Send(peer, net::Channel::Reliable, net::Encode(net::Progress{player.character}));
     m_net.Send(peer, net::Channel::Reliable, net::Encode(net::TreeStates{m_trees.Felled()}));
     m_net.Send(peer, net::Channel::Reliable, net::Encode(net::GateStates{m_gates.OpenGates()}));
+    m_net.Send(peer, net::Channel::Reliable, net::Encode(net::GroundState{player.ground.items}));
 }
 
 void WorldServer::Save(const Player& player)
@@ -472,6 +474,24 @@ void WorldServer::HandleGameplay(Player& player, net::MessageType type, const st
         net::EquipItem m;
         if (!net::Decode(data, m)) return;
         game::Equip(player.character, m.bagSlot, events);
+        break;
+    }
+    case net::MessageType::DropItem: {
+        net::DropItem m;
+        if (!net::Decode(data, m)) return;
+        const glm::vec3 at = player.state.position + glm::vec3(-std::cos(player.yaw), 0.0f, std::sin(player.yaw)) * 0.7f;
+        if (game::DropItem(player.character, m.bagSlot, {at.x, m_world->GroundHeight(at.x, at.z, player.state.position.y + 1.0f, 0.0f), at.z},
+                player.ground, events)) {
+            m_net.Send(player.peer, net::Channel::Reliable, net::Encode(net::GroundState{player.ground.items}));
+        }
+        break;
+    }
+    case net::MessageType::PickUpItem: {
+        net::PickUpItem m;
+        if (!net::Decode(data, m)) return;
+        if (game::PickUp(player.character, player.ground, m.id, position, events)) {
+            m_net.Send(player.peer, net::Channel::Reliable, net::Encode(net::GroundState{player.ground.items}));
+        }
         break;
     }
     case net::MessageType::UnequipItem: {
@@ -659,6 +679,11 @@ void WorldServer::UpdateGameplay(double tickSeconds)
 {
     game::Events world;
     m_trees.Update(static_cast<float>(tickSeconds), world);
+    for (auto& [id, player] : m_players) {
+        if (player.ground.Update(static_cast<float>(tickSeconds)) && player.peer != 0) {
+            m_net.Send(player.peer, net::Channel::Reliable, net::Encode(net::GroundState{player.ground.items}));
+        }
+    }
     for (auto& [id, player] : m_players) {
         if (player.peer == 0 || player.chop.tree < 0) {
             continue;

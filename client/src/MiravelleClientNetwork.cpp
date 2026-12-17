@@ -297,6 +297,9 @@ void MiravelleClient::UpdateNetwork(float deltaSeconds)
     if (events.creatures && m_net.Joined()) {
         ApplyCreatures(*events.creatures);
     }
+    if (events.ground) {
+        m_ground.items = std::move(*events.ground);
+    }
     if (events.openGates) {
         SetGates(*events.openGates, !m_gatesSynced);
         m_gatesSynced = true;
