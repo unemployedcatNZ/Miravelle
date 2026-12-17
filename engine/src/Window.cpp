@@ -43,6 +43,15 @@ Window::Window(const WindowConfig& config)
         throw std::runtime_error("SDL_CreateWindow failed: " + error);
     }
 
+    if (!config.iconPath.empty()) {
+        if (SDL_Surface* icon = SDL_LoadBMP(config.iconPath.c_str())) {
+            SDL_SetWindowIcon(m_window, icon);
+            SDL_DestroySurface(icon);
+        } else {
+            MV_WARN("Couldn't load the window icon {}: {}", config.iconPath, SDL_GetError());
+        }
+    }
+
     m_glContext = SDL_GL_CreateContext(m_window);
     if (!m_glContext) {
         const std::string error = SDL_GetError();

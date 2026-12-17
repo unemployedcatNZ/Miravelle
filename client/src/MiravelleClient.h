@@ -23,6 +23,7 @@
 #include "world/GateModel.h"
 #include "world/Pigs.h"
 #include "miravelle/shared/game/Combat.h"
+#include "audio/Music.h"
 #include "settings/GameSettings.h"
 #include "miravelle/shared/progression/Experience.h"
 #include "world/TutorialCastle.h"
@@ -384,6 +385,7 @@ private:
     std::unique_ptr<MenuBar> m_menuBar;
     std::unique_ptr<SettingsWindow> m_settingsWindow;
     GameSettings m_settings;
+    Music m_music;
     std::string m_settingsPath;
     float m_questLogHintTime = -1.0f; // "Use [Q] to open the Quest Log", shown once after the first quest; negative when hidden
     bool m_questLogHintShown = false;

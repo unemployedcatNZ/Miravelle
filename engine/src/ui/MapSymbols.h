@@ -74,6 +74,12 @@ float Symbol(int type, vec2 u, out vec3 color)
         head = max(head, abs(r.x) - 0.55);
         return min(d, head);
     }
+    if (type == 12) { // tower: a slim tower under a pointed, leaning hat of a roof
+        color = vec3(0.3, 0.25, 0.5);
+        float shaft = Box(u - vec2(0.0, -0.28), vec2(0.2, 0.42));
+        float roof = Triangle(u, vec2(0.1, 0.72), vec2(-0.36, 0.12), vec2(0.36, 0.12));
+        return min(shaft, roof);
+    }
     // Interface symbols (world map only).
     if (type == 7) { // search: a magnifying glass
         color = vec3(0.3, 0.2, 0.1);

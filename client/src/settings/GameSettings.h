@@ -26,6 +26,9 @@ struct GameSettings {
     bool showNames = true;     // names above characters
     bool showQuestTracker = true;
 
+    // Sound
+    float musicVolume = 0.5f; // 0 (off) to 1
+
     // Gameplay
     bool autoLoot = false; // looting a corpse takes everything on it, without opening the loot window
 

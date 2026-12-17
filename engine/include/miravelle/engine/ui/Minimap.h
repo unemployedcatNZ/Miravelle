@@ -22,6 +22,7 @@ enum class MapIcon : int {
     Camp = 5,
     Market = 6,
     Mine = 11, // 7 to 10 are the world map's own symbols
+    Tower = 12,
 };
 
 // A place the player has marked to head for. Shown on the world map and the minimap.

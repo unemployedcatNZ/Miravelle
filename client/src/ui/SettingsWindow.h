@@ -40,7 +40,7 @@ private:
         bool GameSettings::* toggle = nullptr;
         float GameSettings::* value = nullptr;
         float min = 0.0f, max = 1.0f, step = 0.0f;
-        enum class Format { Degrees, Multiplier } format = Format::Multiplier;
+        enum class Format { Degrees, Multiplier, Percent } format = Format::Multiplier;
         glm::vec2 controlMin{0.0f}, controlMax{0.0f}; // where its switch or slider was drawn
     };
 

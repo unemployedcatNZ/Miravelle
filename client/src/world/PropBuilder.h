@@ -104,6 +104,8 @@ public:
     // The church (open to walk into), bell tower, cloister and walled grounds, on flat ground at this height.
     // The great door faces west (-X).
     void Monastery(glm::vec2 centerXZ, float groundY);
+    // The Wizard's Tower (WizardTower.cpp). doorAngle: the way its door faces, in the ground plane from +X toward +Z.
+    void WizardTower(glm::vec2 centerXZ, float groundY, float doorAngle);
     void Candle(const glm::vec3& base, float height, float radius);
     void Lantern(const glm::vec3& base, float postHeight, bool light);
     void Statue(const glm::vec3& base, float yaw, float height);

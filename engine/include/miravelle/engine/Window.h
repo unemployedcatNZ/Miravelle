@@ -14,6 +14,7 @@ struct WindowConfig {
     int height = 720;
     bool vsync = true;
     int msaaSamples = 4; // anti-aliasing; 0 to disable
+    std::string iconPath;  // a BMP for the window's icon (empty: none)
 };
 
 // An OS window with an OpenGL 4.6 core context.

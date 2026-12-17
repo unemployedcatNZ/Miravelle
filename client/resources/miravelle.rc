@@ -1,0 +1,2 @@
+// The icon built into Miravelle.exe (Explorer, the taskbar and the window all use it). Drawn by scripts/make_logo.py.
+1 ICON "miravelle.ico"

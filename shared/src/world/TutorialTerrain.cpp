@@ -136,12 +136,29 @@ glm::vec3 SpawnPoint()
     return {RoadCenterX(z), TerrainHeight(RoadCenterX(z), z), z};
 }
 
-float CliffDistance(float x, float z)
+float IslandCliffDistance(float x, float z)
 {
     // A circle, with a little roughness so the coastline looks natural rather than drawn.
     float e = kIslandRadius - glm::length(glm::vec2(x, z) - kIslandCenter);
     e += (Fbm(x * 0.025f + 5.0f, z * 0.025f, 3) - 0.5f) * 14.0f;
     return e;
+}
+
+float CliffDistance(float x, float z)
+{
+    const float island = IslandCliffDistance(x, z);
+    // The east woods: a second, smaller round of land, blended into the first so they meet in a broad neck.
+    float woods = kEastWoodsRadius - glm::length(glm::vec2(x, z) - kEastWoodsCenter);
+    woods += (Fbm(x * 0.025f - 21.0f, z * 0.025f + 7.0f, 3) - 0.5f) * 14.0f;
+    constexpr float k = 30.0f;
+    const float blend = std::max(k - std::abs(island - woods), 0.0f) / k;
+    return std::max(island, woods) + blend * blend * k * 0.25f;
+}
+
+float ForestPathDistance(float x, float z)
+{
+    const float wobble = (Fbm(x * 0.05f + 9.0f, z * 0.05f, 2) - 0.5f) * 3.0f;
+    return PolylineDistance(glm::vec2(x, z), kForestPath) + wobble;
 }
 
 namespace {
@@ -164,7 +181,7 @@ float MineFloorMask(glm::vec2 m)
 namespace {
 
 // The lie of the land before anything is cut into it (the mine) or worn into it (roads, craters, the coast).
-float LandHeight(float x, float z)
+float NaturalHeight(float x, float z)
 {
     const float r = std::max(std::abs(x), std::abs(z));
     float h = (Fbm(x * 0.012f, z * 0.012f, 4) - 0.5f) * 7.0f + (Fbm(x * 0.06f, z * 0.06f, 2) - 0.5f) * 1.2f;
@@ -195,6 +212,21 @@ float LandHeight(float x, float z)
     return h;
 }
 
+float LandHeight(float x, float z)
+{
+    float h = NaturalHeight(x, z);
+    // The Wizard's Tower stands on a low, round rise in its clearing.
+    {
+        const float d = glm::length(glm::vec2(x, z) - kWizardTower);
+        if (d < kWizardTowerClearing + 20.0f) {
+            static const float level = NaturalHeight(kWizardTower.x, kWizardTower.y) + 1.5f;
+            h = glm::mix(h, level, 1.0f - Smoothstep(kWizardTowerClearing - 4.0f, kWizardTowerClearing + 14.0f, d));
+            h += 1.2f * (1.0f - Smoothstep(6.0f, 13.0f, d));
+        }
+    }
+    return h;
+}
+
 } // namespace
 
 float MineFloorHeight()
@@ -220,7 +252,7 @@ float TerrainHeight(float x, float z)
     }
 
     // Roads are worn slightly into the ground.
-    const float road = RoadDistance(x, z);
+    const float road = std::min(RoadDistance(x, z), ForestPathDistance(x, z));
     h -= 0.3f * (1.0f - Smoothstep(2.0f, 4.5f, road)) * Smoothstep(36.0f, 42.0f, r);
 
     // Siege craters.
@@ -271,6 +303,11 @@ glm::vec4 TerrainColor(const glm::vec3& p, const glm::vec3& normal)
 
     const float road = RoadDistance(x, z);
     c = glm::mix(c, glm::mix(dirt * 1.1f, mud, n2 * 0.6f), 1.0f - Smoothstep(2.5f, 4.0f, road));
+    // The forest path: narrower, leaf-strewn earth; and soft moss in the tower's clearing.
+    const float forestPath = ForestPathDistance(x, z);
+    c = glm::mix(c, glm::mix(dirt, mud * 1.2f, n2 * 0.7f), (1.0f - Smoothstep(1.6f, 3.0f, forestPath)) * 0.85f);
+    const float clearing = glm::length(glm::vec2(x, z) - kWizardTower);
+    c = glm::mix(c, glm::mix(lushGrass, glm::vec3(0.05f, 0.09f, 0.06f), n2), (1.0f - Smoothstep(8.0f, kWizardTowerClearing, clearing)) * 0.7f);
 
     // Burnt ground, heavier near the castle (and a few raided spots in the village).
     const float burnNoise = Smoothstep(0.55f, 0.75f, Fbm(x * 0.04f + 3.0f, z * 0.04f + 8.0f, 3));

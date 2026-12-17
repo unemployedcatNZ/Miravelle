@@ -14,6 +14,14 @@ constexpr float kWorldHalfSize = 420.0f;
 const glm::vec2 kIslandCenter{-75.0f, -70.0f};
 constexpr float kIslandRadius = 158.0f;
 
+// The east woods: land reaching out past the village (east, -X), joined to the island by a wooded neck. A path
+// runs on from the end of the village's main lane, through the forest, to the Wizard's Tower in a clearing.
+const glm::vec2 kEastWoodsCenter{-300.0f, -45.0f};
+constexpr float kEastWoodsRadius = 88.0f;
+const glm::vec2 kWizardTower{-340.0f, -52.0f};
+constexpr float kWizardTowerClearing = 18.0f; // open ground around it, out to here
+inline constexpr glm::vec2 kForestPath[] = {{-215.0f, -18.0f}, {-238.0f, -23.0f}, {-262.0f, -35.0f}, {-288.0f, -44.0f}, {-312.0f, -50.0f}, {-328.0f, -52.0f}};
+
 // The abandoned village.
 const glm::vec2 kVillageCenter{-118.0f, -42.0f};
 constexpr float kVillageRadius = 48.0f;
@@ -53,6 +61,11 @@ glm::vec4 TerrainColor(const glm::vec3& position, const glm::vec3& normal);
 
 // Distance (m) to the cliff edge; negative beyond it (over the sea).
 float CliffDistance(float x, float z);
+// The same for the island as it was before the east woods were added: the scenery laid out then is placed by it,
+// so it stays exactly where it was.
+float IslandCliffDistance(float x, float z);
+// Distance (m) to the path through the east woods.
+float ForestPathDistance(float x, float z);
 
 // X position of the main road (it runs north-south up to the castle gate).
 float RoadCenterX(float z);

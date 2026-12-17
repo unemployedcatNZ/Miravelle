@@ -55,7 +55,10 @@ void BuildTerrainAndSea(PropBuilder& b)
         const float angle = kPi * 2.0f * (static_cast<float>(i) + b.R(-0.3f, 0.3f)) / 11.0f;
         stacks.push_back(kIslandCenter + glm::vec2(std::cos(angle), std::sin(angle)) * (kIslandRadius + b.R(16.0f, 32.0f)));
     }
-    for (const glm::vec2& s : stacks) {
+    for (glm::vec2 s : stacks) {
+        // Any that the east woods now stand on are sent far out to sea, out of sight (rather than left out, so the
+        // random numbers, and with them the rest of the island, come out as before).
+        if (CliffDistance(s.x, s.y) > -12.0f) s = {5000.0f, 5000.0f};
         const float h = b.R(25.0f, 45.0f);
         const float w = b.R(6.0f, 12.0f);
         b.Mesh().AddBox(Transform(glm::vec3(s.x, kSeaLevel + h * 0.5f - 4.0f, s.y), glm::vec3(w, h, w * b.R(0.7f, 1.2f)), b.R(0, kPi)),
@@ -290,7 +293,7 @@ void BuildBattlefield(PropBuilder& b)
     for (int i = 0; i < 40; ++i) {
         const float x = b.R(-90.0f, 90.0f);
         const float z = b.R(-150.0f, 40.0f);
-        if (std::max(std::abs(x), std::abs(z)) < 48.0f || RoadDistance(x, z) < 7.0f || CliffDistance(x, z) < 8.0f) {
+        if (std::max(std::abs(x), std::abs(z)) < 48.0f || RoadDistance(x, z) < 7.0f || IslandCliffDistance(x, z) < 8.0f) {
             continue;
         }
         b.DeadTree({x, Ground(x, z), z});
@@ -300,7 +303,7 @@ void BuildBattlefield(PropBuilder& b)
     for (int i = 0; i < 120; ++i) {
         const float x = b.R(-150.0f, 140.0f);
         const float z = b.R(-150.0f, 90.0f);
-        const float e = CliffDistance(x, z);
+        const float e = IslandCliffDistance(x, z);
         if (e > 1.0f && e < 7.0f) {
             const float size = b.R(0.5f, 2.0f);
             b.Rock({x, Ground(x, z) + 0.2f, z}, size, 0.0f, size > 1.2f);
@@ -346,7 +349,7 @@ std::vector<glm::vec4> PlanGrove(std::vector<Clearing>& clearings)
         const float a = R(0.0f, 2.0f * kPi);
         const float r = R(0.0f, 11.0f);
         const float x = center.x + std::cos(a) * r, z = center.y + std::sin(a) * r;
-        if (RoadDistance(x, z) < 6.0f || CliffDistance(x, z) < 8.0f || !IsClear(clearings, x, z, 3.0f)) {
+        if (RoadDistance(x, z) < 6.0f || IslandCliffDistance(x, z) < 8.0f || !IsClear(clearings, x, z, 3.0f)) {
             continue;
         }
         trees.emplace_back(x, Ground(x, z), z, R(6.5f, 8.5f));
@@ -473,7 +476,7 @@ void BuildVillage(PropBuilder& b, std::vector<Clearing>& clearings)
 void BuildNature(PropBuilder& b, const std::vector<Clearing>& clearings)
 {
     auto blocked = [&](float x, float z, float margin) {
-        return std::max(std::abs(x), std::abs(z)) < 58.0f || RoadDistance(x, z) < 4.5f + margin || CliffDistance(x, z) < 7.0f ||
+        return std::max(std::abs(x), std::abs(z)) < 58.0f || RoadDistance(x, z) < 4.5f + margin || IslandCliffDistance(x, z) < 7.0f ||
                !IsClear(clearings, x, z, margin);
     };
 
@@ -522,7 +525,7 @@ void BuildNature(PropBuilder& b, const std::vector<Clearing>& clearings)
     for (int i = 0; i < 9000; ++i) {
         const float x = b.R(-260.0f, 60.0f), z = b.R(-260.0f, 40.0f);
         const float dist = glm::length(glm::vec2(x, z));
-        if (dist < 80.0f || RoadDistance(x, z) < 2.5f || CliffDistance(x, z) < 5.0f || !IsClear(clearings, x, z, -1.0f)) {
+        if (dist < 80.0f || RoadDistance(x, z) < 2.5f || IslandCliffDistance(x, z) < 5.0f || !IsClear(clearings, x, z, -1.0f)) {
             continue;
         }
         if (b.R(0.0f, 1.0f) < glm::smoothstep(80.0f, 140.0f, dist) * (0.4f + 0.6f * Fbm(x * 0.05f, z * 0.05f, 2))) {
@@ -536,6 +539,75 @@ void BuildNature(PropBuilder& b, const std::vector<Clearing>& clearings)
             b.Rock({x, Ground(x, z) + size * 0.15f, z}, size, 0.0f, size > 1.2f);
         }
     }
+}
+
+// =============================================================================================
+// The east woods, past the village: a deep forest, the path through it, and the Wizard's Tower
+// =============================================================================================
+
+// Built after everything else, so the rest of the island comes out exactly as it was.
+void BuildEastWoods(PropBuilder& b)
+{
+    // Only on the new land (the island as it was already has its own scenery).
+    auto newLand = [](float x, float z, float margin) { return CliffDistance(x, z) > 7.0f + margin && IslandCliffDistance(x, z) < 6.0f; };
+    auto open = [](float x, float z, float margin) {
+        return ForestPathDistance(x, z) > 3.2f + margin && glm::length(glm::vec2(x, z) - kWizardTower) > kWizardTowerClearing + margin;
+    };
+
+    // The forest: thick and old, pines and broadleaves mixed, with a few dead trees.
+    int trees = 0;
+    for (int i = 0; i < 12000 && trees < 1100; ++i) {
+        const float x = b.R(-400.0f, -200.0f), z = b.R(-140.0f, 50.0f);
+        if (!newLand(x, z, 0.0f) || !open(x, z, 1.0f)) continue;
+        const float patches = 0.55f + 0.45f * glm::smoothstep(0.3f, 0.6f, Fbm(x * 0.02f - 7.0f, z * 0.02f + 3.0f, 3));
+        if (b.R(0.0f, 1.0f) > patches) continue;
+        const glm::vec3 p(x, Ground(x, z), z);
+        const float kind = Fbm(x * 0.015f + 70.0f, z * 0.015f, 2);
+        if (b.Chance(0.03f)) {
+            b.DeadTree(p);
+        } else if (kind > 0.5f) {
+            b.PineTree(p, b.R(9.0f, 17.0f));
+        } else {
+            b.BroadleafTree(p, b.R(7.0f, 13.0f));
+        }
+        ++trees;
+    }
+
+    // Undergrowth: bushes, long grass and mossy boulders, thinner on the path.
+    for (int i = 0; i < 700; ++i) {
+        const float x = b.R(-400.0f, -200.0f), z = b.R(-140.0f, 50.0f);
+        if (newLand(x, z, 0.0f) && open(x, z, -0.5f)) b.Bush({x, Ground(x, z), z}, b.R(0.6f, 1.8f));
+    }
+    for (int i = 0; i < 6000; ++i) {
+        const float x = b.R(-400.0f, -200.0f), z = b.R(-140.0f, 50.0f);
+        if (newLand(x, z, -2.0f) && ForestPathDistance(x, z) > 1.8f) b.GrassTuft({x, Ground(x, z), z});
+    }
+    for (int i = 0; i < 70; ++i) {
+        const float x = b.R(-400.0f, -200.0f), z = b.R(-140.0f, 50.0f);
+        if (newLand(x, z, 0.0f) && open(x, z, 1.0f)) {
+            const float size = b.R(0.8f, 3.0f);
+            b.Rock({x, Ground(x, z) + size * 0.15f, z}, size, 0.0f, size > 1.2f);
+        }
+    }
+
+    // Lanterns along the last stretch of the path, lit by the wizard for whoever finds the way.
+    for (const float t : {0.35f, 0.62f, 0.86f}) {
+        const glm::vec2 a = kForestPath[3], c = kForestPath[5];
+        const glm::vec2 p = glm::mix(a, c, t) + glm::vec2(0.0f, 2.6f);
+        b.Lantern({p.x, Ground(p.x, p.y), p.y}, 2.2f, true);
+    }
+    // A signpost where the path leaves the village lane.
+    {
+        const glm::vec2 s = kForestPath[0] + glm::vec2(-3.0f, 3.5f);
+        const glm::vec3 base(s.x, Ground(s.x, s.y), s.y);
+        b.Beam(base - glm::vec3(0, 0.3f, 0), base + glm::vec3(0, 2.2f, 0), 0.14f, b.WoodColor());
+        b.Mesh().AddBox(Transform(base + glm::vec3(-0.6f, 1.8f, 0.0f), {1.3f, 0.3f, 0.08f}, 0.2f), b.WoodColor());
+        b.Collision().AddCylinder(s, 0.15f, base.y - 0.3f, base.y + 2.2f);
+    }
+
+    // The tower, its door looking back down the path.
+    const glm::vec2 toPath = glm::normalize(kForestPath[5] - kWizardTower);
+    b.WizardTower(kWizardTower, Ground(kWizardTower.x, kWizardTower.y), std::atan2(toPath.y, toPath.x));
 }
 
 // =============================================================================================
@@ -686,7 +758,7 @@ void BuildHill(PropBuilder& b)
     // The hillside: pines and broadleaf trees, bushes, ferns, outcrops of rock, wildflowers and long grass.
     auto onHill = [&](float x, float z) {
         const float hd = glm::length(glm::vec2(x, z) - kHillCenter);
-        return hd > kHillPlateauRadius + 1.5f && hd < kHillRadius + 12.0f && CliffDistance(x, z) > 6.0f &&
+        return hd > kHillPlateauRadius + 1.5f && hd < kHillRadius + 12.0f && IslandCliffDistance(x, z) > 6.0f &&
                glm::length(glm::vec2(x, z) - kPigPenCenter) > 11.0f;
     };
     int trees = 0;
@@ -814,6 +886,7 @@ TutorialCastleScene BuildTutorialCastle()
     builder.PigPen(kPigPenCenter, kPigPenHalfSize);
     BuildHill(builder);
     builder.Mine();
+    BuildEastWoods(builder);
     std::vector<TutorialCastleScene::RockSpec> rocks;
     for (const glm::vec3 r : {glm::vec3(-4.5f, -3.5f, 1.3f), glm::vec3(-1.0f, -5.0f, 1.0f), glm::vec3(2.5f, -3.0f, 1.4f), glm::vec3(5.0f, 0.5f, 1.1f),
              glm::vec3(1.0f, 1.0f, 1.6f), glm::vec3(-3.0f, 2.0f, 1.2f), glm::vec3(-6.0f, -0.5f, 0.9f), glm::vec3(3.5f, 4.0f, 1.0f),
@@ -858,6 +931,7 @@ TutorialCastleScene BuildTutorialCastle()
         {kHillCenter, MapIcon::Chapel, "Monastery"},
         {{RoadCenterX(-120.0f), -120.0f}, MapIcon::Camp, "Siege Camp"},
         {MineWorld(0.0f, -4.0f), MapIcon::Mine, "Old Mine"},
+        {kWizardTower, MapIcon::Tower, "Wizard's Tower", true},
     };
     return scene;
 }

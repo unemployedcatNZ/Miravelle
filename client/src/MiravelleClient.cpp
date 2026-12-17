@@ -45,6 +45,7 @@ WindowConfig MakeWindowConfig()
     config.title = BaseTitle();
     config.width = 1280;
     config.height = 720;
+    config.iconPath = AssetsDirectory() + "icon/miravelle.bmp";
     return config;
 }
 
@@ -643,6 +644,7 @@ void MiravelleClient::ApplySettings()
     Window& window = GetWindow();
     window.SetFullscreen(m_settings.fullscreen);
     window.SetVSync(m_settings.vsync);
+    m_music.Start(m_settings.musicVolume); // the first time, it starts; after that, just the volume
     m_orbitCamera.fovDegrees = m_settings.fieldOfView;
     m_orbitCamera.mouseSensitivity = 0.15f * m_settings.mouseSensitivity;
     if (!m_settings.rotateMinimap) {

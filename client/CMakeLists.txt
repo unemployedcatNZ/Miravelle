@@ -16,6 +16,7 @@ add_executable(miravelle_client
     src/ui/SidePanel.cpp
     src/ui/BagWindow.cpp
     src/ui/LootWindow.cpp
+    src/audio/Music.cpp
     src/ui/SkillsWindow.cpp
     src/ui/CharacterWindow.cpp
     src/ui/Icons.cpp
@@ -37,7 +38,12 @@ add_executable(miravelle_client
     src/settings/GameSettings.cpp
     src/world/PropBuilder.cpp
     src/world/TutorialCastle.cpp
+    src/world/WizardTower.cpp
 )
+# The logo, as the program's icon (drawn by scripts/make_logo.py).
+if(WIN32)
+    target_sources(miravelle_client PRIVATE resources/miravelle.rc)
+endif()
 
 target_include_directories(miravelle_client PRIVATE src)
 find_package(Stb REQUIRED)

@@ -48,6 +48,7 @@ SettingsWindow::SettingsWindow(const std::string& assetsDirectory)
         toggle("Interface", "Minimap turns with the camera", &GameSettings::rotateMinimap),
         toggle("Interface", "Names above characters", &GameSettings::showNames),
         toggle("Interface", "Quest tracker", &GameSettings::showQuestTracker),
+        slider("Sound", "Music volume", &GameSettings::musicVolume, 0.0f, 1.0f, 0.05f, F::Percent),
         toggle("Gameplay", "Auto loot (take everything from a corpse)", &GameSettings::autoLoot),
     };
 }
@@ -84,6 +85,9 @@ std::string SettingsWindow::FormatValue(const Item& item, float v)
 {
     if (item.format == Item::Format::Degrees) {
         return std::format("{:.0f}\xC2\xB0", v);
+    }
+    if (item.format == Item::Format::Percent) {
+        return v <= 0.0f ? std::string("Off") : std::format("{:.0f}%", v * 100.0f);
     }
     return std::format("{:.2f}\xC3\x97", v);
 }
@@ -173,8 +177,8 @@ void SettingsWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm
     }
 
     // Size the window to its contents.
-    const float rowHeight = 34.0f * s;
-    const float sectionHeight = 30.0f * s;
+    const float rowHeight = 31.0f * s;
+    const float sectionHeight = 26.0f * s;
     int sections = 0;
     for (std::size_t i = 0; i < m_items.size(); ++i) {
         if (i == 0 || m_items[i].section != m_items[i - 1].section) {
