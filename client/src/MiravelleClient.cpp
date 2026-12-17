@@ -1890,7 +1890,7 @@ void MiravelleClient::OnRender()
         return;
     }
     UpdateBurned();
-    m_music.SetDark(m_land == Land::Burned);
+    m_music.SetPiece(m_land == Land::Burned ? Music::Piece::Burned : m_land == Land::Mainland ? Music::Piece::Mainland : Music::Piece::Velthymyr);
     TutorialCastleScene& scene = Shown();
     std::vector<DrawItem> items;
     items.push_back({&scene.mesh, glm::mat4(1.0f)});

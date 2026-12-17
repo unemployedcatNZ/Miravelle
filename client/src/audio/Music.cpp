@@ -42,6 +42,7 @@ Music::Music()
 {
     Compose();
     ComposeDark();
+    ComposeMainland();
     m_pieces[0].fade = 1.0f;
 }
 
@@ -162,6 +163,56 @@ void Music::ComposeDark()
     }
     std::stable_sort(score.begin(), score.end(), [](const Note& x, const Note& y) { return x.start < y.start; });
     m_pieces[1].loopSeconds = 32 * bar;
+}
+
+void Music::ComposeMainland()
+{
+    // G major, in four at 84 a minute: hopeful, walking. Strings and harp, then the flute's tune, a second tune that
+    // reaches higher over the bridge, and the first again with the harp up high.
+    constexpr double beat = 60.0 / 84.0;
+    constexpr double bar = 4.0 * beat;
+    enum : int { E2 = 40, B4 = 71, Fs5 = 78, G5 = 79, Cs5m = 73, A5 = 81 };
+    const Chord G{G2, 4, 7}, D{D2, 4, 7}, Em{E2, 3, 7}, Cmaj{C3 - 12, 4, 7}, Amaj{A2, 4, 7};
+    const Chord verse[8] = {G, D, Em, Cmaj, G, Cmaj, D, G};
+    const Chord bridge[8] = {Em, Cmaj, G, D, Em, Cmaj, Amaj, D};
+    const Chord* sections[4] = {verse, verse, bridge, verse};
+    const std::vector<Step> tune = {
+        {B4, 1}, {D5, 1}, {G5, 2}, {Fs5, 1}, {D5, 1}, {A4, 2}, {B4, 1}, {G4, 1}, {E5, 2}, {C5, 1}, {E5, 1}, {G5, 2},
+        {B4, 1.5}, {C5, 0.5}, {D5, 2}, {E5, 1}, {C5, 1}, {A4, 2}, {B4, 1}, {A4, 1}, {G4, 1}, {A4, 1}, {G4, 4},
+    };
+    const std::vector<Step> reach = {
+        {G5, 2}, {E5, 1}, {G5, 1}, {E5, 2}, {C5, 2}, {D5, 1}, {B4, 1}, {G4, 1}, {B4, 1}, {A4, 4},
+        {E5, 1.5}, {Fs5, 0.5}, {G5, 1}, {E5, 1}, {C5, 2}, {E5, 2}, {Cs5m, 1}, {E5, 1}, {A5, 2}, {Fs5, 4},
+    };
+    std::vector<Note>& score = m_pieces[2].score;
+    auto add = [&](double start, double length, Instrument instrument, int midi, float velocity) {
+        score.push_back({start, length, instrument, Frequency(midi), velocity});
+    };
+    for (int s = 0; s < 4; ++s) {
+        const double sectionStart = s * 8 * bar;
+        for (int i = 0; i < 8; ++i) {
+            const Chord& chord = sections[s][i];
+            const double at = sectionStart + i * bar;
+            const int r = chord.root + 12;
+            for (const int n : {r, r + chord.third, r + chord.fifth, r + 12}) add(at, bar, Instrument::Pad, n, 0.17f);
+            // The bass walks: root, then fifth halfway through the bar.
+            add(at, bar * 0.48, Instrument::Bass, chord.root, 0.75f);
+            add(at + bar * 0.5, bar * 0.48, Instrument::Bass, chord.root + 7, 0.6f);
+            // The harp running in quavers, up and back down the chord (an octave higher in the last section).
+            const int lift = s == 3 ? 12 : 0;
+            const int run[8] = {r, r + chord.fifth, r + 12, r + 12 + chord.third, r + 12 + chord.fifth, r + 12 + chord.third, r + 12, r + chord.fifth};
+            for (int k = 0; k < 8; ++k) add(at + k * beat * 0.5, beat * 0.5, Instrument::Harp, run[k] + 12 + lift, k == 0 ? 0.5f : 0.36f);
+        }
+        if (s >= 1) {
+            double at = sectionStart;
+            for (const Step& step : s == 2 ? reach : tune) {
+                if (step.note != Rest) add(at, step.beats * beat * 0.92, Instrument::Flute, step.note, s == 3 ? 0.42f : 0.5f);
+                at += step.beats * beat;
+            }
+        }
+    }
+    std::stable_sort(score.begin(), score.end(), [](const Note& x, const Note& y) { return x.start < y.start; });
+    m_pieces[2].loopSeconds = 32 * bar;
 }
 
 void Music::Start(float volume)
@@ -294,7 +345,7 @@ void Music::Reverb(float& left, float& right)
     }
 }
 
-void Music::Play(Piece& p, float& left, float& right)
+void Music::Play(Score& p, float& left, float& right)
 {
     const double t = static_cast<double>(p.frame) / kSampleRate;
     // Notes coming in.
@@ -321,12 +372,12 @@ void Music::Play(Piece& p, float& left, float& right)
 void Music::Render(float* out, int frames)
 {
     const float target = std::clamp(m_volume.load(), 0.0f, 1.0f);
-    const int playing = m_dark.load() ? 1 : 0;
+    const int playing = std::clamp(m_playing.load(), 0, kPieces - 1);
     for (int i = 0; i < frames; ++i, ++m_frame) {
         const double t = static_cast<double>(m_frame) / kSampleRate;
         float left = 0.0f, right = 0.0f;
-        for (int k = 0; k < 2; ++k) {
-            Piece& p = m_pieces[k];
+        for (int k = 0; k < kPieces; ++k) {
+            Score& p = m_pieces[k];
             // Cross-fading over a few seconds. A piece faded right out stops, to start from the top next time.
             p.fade += ((k == playing ? 1.0f : 0.0f) - p.fade) * 0.00002f;
             if (k != playing && p.fade < 0.002f) {

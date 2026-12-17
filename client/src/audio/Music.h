@@ -15,7 +15,8 @@ namespace mv {
 // a harp alone over the strings, then the flute's tune, a second tune climbing higher, and the harp up high to close.
 //
 // A second, darker piece plays over the burned island: slow, low strings in D phrygian, a tolling bell, and the flute
-// lamenting. The two cross-fade; the dark one starts from its beginning each time it comes in.
+// lamenting. A third, bright one plays on the mainland: G major, walking along in four, harp running under a
+// flute's tune. They cross-fade; each starts from its beginning when it comes in (after the first).
 class Music {
 public:
     Music();
@@ -26,8 +27,9 @@ public:
     // Starts playing (does nothing if there's no sound device). Volume 0 to 1.
     void Start(float volume);
     void SetVolume(float volume) { m_volume.store(volume); }
-    // The darker piece instead (Velthymyr burned).
-    void SetDark(bool dark) { m_dark.store(dark); }
+    enum class Piece : int { Velthymyr = 0, Burned = 1, Mainland = 2 };
+    // Which piece to play (cross-fading to it).
+    void SetPiece(Piece piece) { m_playing.store(static_cast<int>(piece)); }
 
 private:
     enum class Instrument : std::uint8_t { Harp, Flute, Pad, Bass, Bell };
@@ -44,7 +46,7 @@ private:
     };
 
     // One piece, and where it's got to.
-    struct Piece {
+    struct Score {
         std::vector<Note> score; // in order of starting
         double loopSeconds = 0.0;
         std::uint64_t frame = 0; // samples played
@@ -56,8 +58,9 @@ private:
 
     void Compose();
     void ComposeDark();
+    void ComposeMainland();
     // Adds the next sample of a piece (scaled by its fade) to left and right.
-    void Play(Piece& piece, float& left, float& right);
+    void Play(Score& piece, float& left, float& right);
     static void SDLCALL Feed(void* self, SDL_AudioStream* stream, int additional, int total);
     void Render(float* out, int frames);
     static double Tail(Instrument instrument); // how long it rings on after it's let go
@@ -68,8 +71,9 @@ private:
     std::atomic<float> m_volume{0.5f};
     float m_gain = 0.0f; // follows m_volume smoothly, so moving the slider doesn't click
 
-    std::atomic<bool> m_dark{false};
-    Piece m_pieces[2]; // the usual one, and the dark one
+    std::atomic<int> m_playing{0};
+    static constexpr int kPieces = 3;
+    Score m_pieces[kPieces]; // by Piece
     std::uint64_t m_frame = 0;
 
     // A small reverb (four combs and two all-passes a side).
