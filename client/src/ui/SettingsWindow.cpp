@@ -49,6 +49,7 @@ SettingsWindow::SettingsWindow(const std::string& assetsDirectory)
         toggle("Interface", "Names above characters", &GameSettings::showNames),
         toggle("Interface", "Quest tracker", &GameSettings::showQuestTracker),
         slider("Sound", "Music volume", &GameSettings::musicVolume, 0.0f, 1.0f, 0.05f, F::Percent),
+        slider("Sound", "Sound effects volume", &GameSettings::soundVolume, 0.0f, 1.0f, 0.05f, F::Percent),
         toggle("Gameplay", "Auto loot (take everything from a corpse)", &GameSettings::autoLoot),
     };
 }

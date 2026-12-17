@@ -1,0 +1,61 @@
+#pragma once
+
+#include <SDL3/SDL.h>
+
+#include <array>
+#include <atomic>
+#include <cstdint>
+#include <mutex>
+#include <random>
+#include <vector>
+
+namespace mv {
+
+// The game's sound effects, made by a little synthesiser at startup (noise, filters and decaying tones), so there
+// are no recordings to ship. Each play is pitched a touch differently, so repeated blows don't sound identical.
+enum class Sound : std::uint8_t {
+    Chop,       // an axe biting into wood
+    Mine,       // a pickaxe striking stone
+    Smelt,      // the smelter's fire roaring as a bar comes out
+    HitStone,   // a stone weapon landing a blow
+    HitUnarmed, // a fist landing
+    Hurt,       // being struck yourself
+    Eat,        // a few bites
+    Cast,       // a fishing line whipped out and its float plopping in
+    Catch,      // a fish pulled splashing from the water
+    Count
+};
+
+class SoundEffects {
+public:
+    SoundEffects();
+    ~SoundEffects();
+    SoundEffects(const SoundEffects&) = delete;
+    SoundEffects& operator=(const SoundEffects&) = delete;
+
+    // Opens the sound device (does nothing if there isn't one). Volume 0 to 1.
+    void Start(float volume);
+    void SetVolume(float volume) { m_volume.store(volume); }
+    // loudness 0 to 1 on top of the volume (quieter for things further away).
+    void Play(Sound sound, float loudness = 1.0f);
+
+private:
+    struct Playing {
+        const std::vector<float>* samples;
+        double at = 0.0;   // in samples, fractional (played back a little fast or slow)
+        double rate = 1.0;
+        float gain = 1.0f;
+    };
+    void Make();
+    static void SDLCALL Feed(void* self, SDL_AudioStream* stream, int additional, int total);
+    void Render(float* out, int frames);
+
+    SDL_AudioStream* m_stream = nullptr;
+    std::atomic<float> m_volume{0.7f};
+    std::array<std::vector<float>, static_cast<std::size_t>(Sound::Count)> m_sounds;
+    std::mutex m_mutex; // guards m_playing between the game and the sound device
+    std::vector<Playing> m_playing;
+    std::mt19937 m_random{std::random_device{}()};
+};
+
+} // namespace mv

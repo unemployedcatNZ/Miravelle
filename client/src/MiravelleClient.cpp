@@ -699,6 +699,7 @@ void MiravelleClient::ApplySettings()
     window.SetFullscreen(m_settings.fullscreen);
     window.SetVSync(m_settings.vsync);
     m_music.Start(m_settings.musicVolume); // the first time, it starts; after that, just the volume
+    m_sounds.Start(m_settings.soundVolume);
     m_orbitCamera.fovDegrees = m_settings.fieldOfView;
     m_orbitCamera.mouseSensitivity = 0.15f * m_settings.mouseSensitivity;
     if (!m_settings.rotateMinimap) {
@@ -1750,6 +1751,11 @@ void MiravelleClient::UpdatePlayer(float deltaSeconds)
     m_playerModel.SetWearing(!m_character.gear.In(EquipSlot::Head).empty(), !m_character.gear.In(EquipSlot::Chest).empty(),
         !m_character.gear.In(EquipSlot::Legs).empty());
     m_playerModel.Animate(speed, m_player.grounded, deltaSeconds);
+    // Each axe or pickaxe blow as it lands.
+    if (m_playerModel.ChopsLanded() != m_chopsHeard) {
+        if (m_choppingTree >= 0) m_sounds.Play(IsRock(m_choppingTree) ? Sound::Mine : Sound::Chop);
+        m_chopsHeard = m_playerModel.ChopsLanded();
+    }
 
     const glm::vec3 lookAt = PlayerDrawPosition() + glm::vec3(0.0f, 1.62f, 0.0f);
     m_orbitCamera.Update(lookAt, deltaSeconds, &tutorial::TerrainHeight);

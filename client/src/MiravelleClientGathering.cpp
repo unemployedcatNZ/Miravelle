@@ -304,6 +304,8 @@ void MiravelleClient::ApplyGameEvents(const game::Events& events)
                 ShowMessage(e.text);
             }
             m_bagWindow->Flash(e.id, m_time);
+            if (e.id == "raw_trout" && m_fishing) m_sounds.Play(Sound::Catch);
+            if (e.id == "stone_bar" && m_smelting) m_sounds.Play(Sound::Smelt);
             if (e.id == "coins") {
                 // Straight into the pouch: a little gold "+5" over our head so it's seen.
                 AddFloater(m_player.position + glm::vec3(0.0f, Npc::kHeight + 0.5f, 0.0f), std::format("+{} coins", e.count), {1.0f, 0.82f, 0.3f, 1.0f});
@@ -334,12 +336,17 @@ void MiravelleClient::ApplyGameEvents(const game::Events& events)
             }
             break;
         case game::EventType::CreatureHit:
+            // Our own blows (everyone hears of every hit, but it's ours if it's what we're fighting).
+            if (e.entity != 0 && (e.entity == m_attacking || e.entity == m_attackTarget)) {
+                m_sounds.Play(m_character.gear.In(EquipSlot::MainHand) == "stone_sword" ? Sound::HitStone : Sound::HitUnarmed);
+            }
             ShowCreatureHit(e);
             break;
         case game::EventType::CreatureDied:
             break; // the frame and the pig show it; the killer hears "You killed..."
         case game::EventType::PlayerHurt:
             AddFloater(PlayerDrawPosition() + glm::vec3(0.0f, 1.75f, 0.0f), "-" + std::to_string(e.amount), {0.98f, 0.38f, 0.32f, 1.0f});
+            m_sounds.Play(Sound::Hurt);
             break;
         case game::EventType::PlayerDied:
             StopAttacking(false);
@@ -354,6 +361,9 @@ void MiravelleClient::ApplyGameEvents(const game::Events& events)
             break;
         case game::EventType::FishStopped:
             StopFishing(false);
+            break;
+        case game::EventType::Ate:
+            m_sounds.Play(Sound::Eat);
             break;
         case game::EventType::ChopStopped:
             if (m_choppingTree == static_cast<int>(e.tree)) {
@@ -685,6 +695,7 @@ void MiravelleClient::StartFishing()
     const glm::vec2 to = tutorial::kLakeCenter - glm::vec2(m_player.position.x, m_player.position.z);
     if (glm::length(to) > 0.01f) m_playerYaw = std::atan2(to.x, to.y);
     m_playerModel.SetFishing(true);
+    m_sounds.Play(Sound::Cast);
     if (PlayingOffline()) {
         game::Events events;
         game::StartFishing(m_character, m_fish, {m_player.position.x, m_player.position.z}, events);

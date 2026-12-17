@@ -77,6 +77,7 @@ void GameSettings::Load(const std::string& path)
         else if (key == "show_quest_tracker") Read(value, showQuestTracker);
         else if (key == "auto_loot") Read(value, autoLoot);
         else if (key == "music_volume") Read(value, musicVolume, 0.0f, 1.0f);
+        else if (key == "sound_volume") Read(value, soundVolume, 0.0f, 1.0f);
     }
     MV_INFO("Settings loaded from {}", path);
 }
@@ -108,7 +109,8 @@ void GameSettings::Save(const std::string& path) const
          << "show_quest_tracker = " << b(showQuestTracker) << "\n"
          << "[gameplay]\n"
          << "auto_loot = " << b(autoLoot) << "\n"
-         << "music_volume = " << musicVolume << "\n";
+         << "music_volume = " << musicVolume << "\n"
+         << "sound_volume = " << soundVolume << "\n";
 }
 
 } // namespace mv

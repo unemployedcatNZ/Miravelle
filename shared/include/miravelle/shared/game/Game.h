@@ -60,6 +60,7 @@ enum class EventType : std::uint8_t {
     SmeltStopped,    // you're no longer smelting
     QuestProgress,   // text: "Killed 3/8 Goblin Raiders" (shown big on screen as well as in the messages)
     FishStopped,     // you're no longer fishing
+    Ate,             // id: the food you ate
     CreatureSays,    // text: what it says, entity: the creature (its last words, say), over its head and in the messages
 };
 

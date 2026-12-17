@@ -149,6 +149,7 @@ bool Eat(Character& c, Fighter& f, int bagSlot, Events& events)
     if (c.bag.Remove(item, 1) != 1) return false;
     const int before = f.health;
     f.health = std::min(f.maxHealth, f.health + def->heals);
+    events.push_back({.type = EventType::Ate, .id = item});
     events.push_back({.type = EventType::Message, .text = std::format("You eat the {}. (+{} health)", def->name, f.health - before)});
     UpdateObjectives(c);
     return true;
