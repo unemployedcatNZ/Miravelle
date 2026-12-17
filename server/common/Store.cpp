@@ -122,6 +122,15 @@ const char* const kMigrations[] = {
     R"sql(
     ALTER TABLE character_quests ADD COLUMN completed_order INTEGER NOT NULL DEFAULT 0;
     )sql",
+    // 8: the toolbelt: one tool of each kind (game::ToolKind), carried outside the bag.
+    R"sql(
+    CREATE TABLE character_toolbelt (
+        character_id BIGINT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+        kind         SMALLINT NOT NULL,
+        item         TEXT NOT NULL,
+        PRIMARY KEY (character_id, kind)
+    );
+    )sql",
 };
 
 std::string Lower(const std::string& s)
@@ -313,6 +322,11 @@ std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t character
             s.character.bag.SetSlot(slot, {items.Text(i, 1), static_cast<int>(items.Int(i, 2))});
         }
     }
+    const Database::Result belt = db.Exec("SELECT kind, item FROM character_toolbelt WHERE character_id = $1", {id});
+    for (int i = 0; i < belt.Rows(); ++i) {
+        const ItemDef* def = FindItem(belt.Text(i, 1));
+        if (def && def->Tool() && static_cast<int>(def->tool) == belt.Int(i, 0)) s.character.belt.Set(def->tool, def->id);
+    }
     const Database::Result gear = db.Exec("SELECT slot, item FROM character_equipment WHERE character_id = $1", {id});
     for (int i = 0; i < gear.Rows(); ++i) {
         const auto slot = static_cast<int>(gear.Int(i, 0));
@@ -456,6 +470,12 @@ bool SaveCharacter(Database& db, const SavedCharacter& s)
             const std::string& item = s.character.gear.All()[static_cast<std::size_t>(slot)];
             if (item.empty()) continue;
             if (!d.Exec("INSERT INTO character_equipment VALUES ($1, $2, $3)", {id, Str(std::int64_t{slot}), item}).Ok()) return false;
+        }
+        if (!d.Exec("DELETE FROM character_toolbelt WHERE character_id = $1", {id}).Ok()) return false;
+        for (int kind = 0; kind < kToolKinds; ++kind) {
+            const std::string& item = s.character.belt.All()[static_cast<std::size_t>(kind)];
+            if (item.empty()) continue;
+            if (!d.Exec("INSERT INTO character_toolbelt VALUES ($1, $2, $3)", {id, Str(std::int64_t{kind}), item}).Ok()) return false;
         }
         for (const Skill& skill : s.character.skills.All()) {
             if (!d.Exec("INSERT INTO character_skills VALUES ($1, $2, $3, $4) ON CONFLICT (character_id, skill) DO UPDATE SET unlocked = $3, xp = $4",

@@ -219,6 +219,7 @@ private:
     // Equipping: run here offline, asked of the server online.
     void EquipFromBag(int bagSlot);
     void UnequipSlot(EquipSlot slot);
+    void TakeToolFromBelt(ToolKind kind);
     void DropFromBag(int bagSlot); // puts the whole stack on the ground
     void EatFromBag(int bagSlot);
     // Looting (MiravelleClientCombat.cpp): walk to a corpse, then take everything (auto loot) or open the loot window.

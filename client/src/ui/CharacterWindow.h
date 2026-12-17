@@ -27,10 +27,14 @@ public:
     float PortraitYaw() const { return m_yaw; }
     // The equipment slot under the mouse, if it holds something (as last drawn).
     std::optional<EquipSlot> GearAt(glm::vec2 mouse) const;
+    // The toolbelt slot under the mouse, if it holds a tool (as last drawn).
+    std::optional<ToolKind> ToolAt(glm::vec2 mouse) const;
 
 private:
     std::array<glm::vec4, kEquipSlots> m_slotRects{}; // min.xy, max.xy
     std::array<bool, kEquipSlots> m_filled{};
+    std::array<glm::vec4, kToolKinds> m_toolRects{};
+    std::array<bool, kToolKinds> m_toolFilled{};
     glm::vec2 m_portraitMin{0.0f}, m_portraitMax{0.0f};
     glm::ivec2 m_portraitSize{0};
     float m_yaw = 0.0f; // radians; 0 faces the viewer

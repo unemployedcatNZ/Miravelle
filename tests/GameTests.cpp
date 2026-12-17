@@ -664,3 +664,57 @@ MV_TEST("A live server ignores developer shortcuts")
     Pump(server, {&client}, [] { return false; }, 40);
     MV_CHECK(!client.Character().has_value()); // nothing changed, so nothing was sent
 }
+
+MV_TEST("Ysolde's toolbelt carries one tool of each kind, outside the bag")
+{
+    game::Character c = game::NewCharacter();
+    game::Events events;
+    // Without the belt, tools stay in the bag.
+    game::GiveItem(c, "stone_axe", 1, "", events);
+    MV_CHECK(c.bag.Has("stone_axe") && c.belt.In(ToolKind::Axe).empty());
+    MV_CHECK(!game::BeltTools(c, events));
+
+    // Finishing The Keeper of the Stones puts everything you have on the belt.
+    c.bag.Add("fishing_rod", 1);
+    c.quests.SetStage(game::kToolbeltQuest, QuestStage::Complete);
+    MV_CHECK(game::HasToolbelt(c));
+    MV_CHECK(game::BeltTools(c, events));
+    MV_CHECK(c.belt.In(ToolKind::Axe) == "stone_axe" && c.belt.In(ToolKind::FishingRod) == "fishing_rod");
+    MV_CHECK(!c.bag.Has("stone_axe") && !c.bag.Has("fishing_rod"));
+    MV_CHECK(game::HasAxe(c) && game::HasFishingRod(c));
+
+    // New tools go straight on; a second one of a kind no better than the first stays in the bag.
+    game::GiveItem(c, "stone_pickaxe", 1, "", events);
+    MV_CHECK(c.belt.In(ToolKind::Pickaxe) == "stone_pickaxe" && !c.bag.Has("stone_pickaxe"));
+    game::GiveItem(c, "stone_axe", 1, "", events);
+    MV_CHECK(c.belt.In(ToolKind::Axe) == "stone_axe" && c.bag.Count("stone_axe") == 1);
+
+    // Taking one off puts it in the bag.
+    c.bag.Remove("stone_axe", 1);
+    MV_CHECK(game::TakeFromBelt(c, ToolKind::Axe, events));
+    MV_CHECK(c.belt.In(ToolKind::Axe).empty() && c.bag.Has("stone_axe"));
+
+    // And the belt goes over the wire with the rest of the character.
+    net::Progress got;
+    MV_CHECK(net::Decode(net::Encode(net::Progress{c}), got));
+    MV_CHECK(got.character.belt.In(ToolKind::Pickaxe) == "stone_pickaxe" && got.character.belt.In(ToolKind::FishingRod) == "fishing_rod");
+}
+
+MV_TEST("King Vedrick sends you to Ysolde, and she puts your tools on a toolbelt")
+{
+    game::Character c = game::NewCharacter();
+    game::DevSetup setup;
+    setup.quests.push_back({game::kMainlandQuest, QuestStage::Complete});
+    game::ApplyDevSetup(c, setup);
+    c.bag.Add("stone_axe", 1);
+    c.bag.Add("stone_pickaxe", 1);
+    game::Events events;
+    MV_CHECK(game::QuestMarkerFor(c, "king_vedrick") == "!");
+    game::FinishConversation(c, "king_vedrick", events);
+    MV_CHECK(c.quests.Stage(game::kToolbeltQuest) == QuestStage::Active);
+    MV_CHECK(game::QuestMarkerFor(c, "ysolde") == "?");
+    game::FinishConversation(c, "ysolde", events);
+    MV_CHECK(c.quests.Stage(game::kToolbeltQuest) == QuestStage::Complete);
+    MV_CHECK(c.belt.In(ToolKind::Axe) == "stone_axe" && c.belt.In(ToolKind::Pickaxe) == "stone_pickaxe");
+    MV_CHECK(!c.bag.Has("stone_axe") && !c.bag.Has("stone_pickaxe"));
+}

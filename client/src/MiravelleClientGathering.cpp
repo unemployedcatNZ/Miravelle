@@ -678,7 +678,7 @@ void MiravelleClient::GoFish(glm::vec2 water)
         ShowMessage("You don't know how to fish yet. Tobin at the lake could teach you.", kWarningColor);
         return;
     }
-    if (!m_character.bag.Has("fishing_rod")) {
+    if (!game::HasFishingRod(m_character)) {
         ShowMessage("You need a fishing rod.", kWarningColor);
         return;
     }
@@ -923,6 +923,17 @@ void MiravelleClient::UnequipSlot(EquipSlot slot)
     }
 }
 
+void MiravelleClient::TakeToolFromBelt(ToolKind kind)
+{
+    if (PlayingOffline()) {
+        game::Events events;
+        game::TakeFromBelt(m_character, kind, events);
+        ApplyGameEvents(events);
+    } else {
+        m_net.TakeTool(kind);
+    }
+}
+
 bool MiravelleClient::HandleSidePanelEvent(const SDL_Event& event)
 {
     const glm::vec2 mouse = CursorPixels();
@@ -980,6 +991,7 @@ bool MiravelleClient::HandleSidePanelEvent(const SDL_Event& event)
                 }
             } else if (panel == m_characterWindow.get()) {
                 if (const auto slot = m_characterWindow->GearAt(mouse)) UnequipSlot(*slot);
+                else if (const auto tool = m_characterWindow->ToolAt(mouse)) TakeToolFromBelt(*tool);
             }
             return true;
         }

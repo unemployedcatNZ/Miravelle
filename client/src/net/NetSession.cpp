@@ -426,4 +426,9 @@ void NetSession::Unequip(EquipSlot slot)
     if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::UnequipItem{slot}));
 }
 
+void NetSession::TakeTool(ToolKind kind)
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::TakeTool{kind}));
+}
+
 } // namespace mv

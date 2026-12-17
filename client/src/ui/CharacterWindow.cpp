@@ -34,7 +34,7 @@ glm::vec2 SlotPlace(EquipSlot slot)
 } // namespace
 
 CharacterWindow::CharacterWindow(const std::string& assetsDirectory)
-    : SidePanel(assetsDirectory, "Character", {330.0f, 610.0f})
+    : SidePanel(assetsDirectory, "Character", {330.0f, 700.0f})
 {
 }
 
@@ -76,6 +76,16 @@ std::optional<EquipSlot> CharacterWindow::GearAt(glm::vec2 mouse) const
     for (int i = 0; i < kEquipSlots; ++i) {
         const glm::vec4& r = m_slotRects[static_cast<std::size_t>(i)];
         if (m_filled[static_cast<std::size_t>(i)] && Inside(mouse, {r.x, r.y}, {r.z, r.w})) return static_cast<EquipSlot>(i);
+    }
+    return std::nullopt;
+}
+
+std::optional<ToolKind> CharacterWindow::ToolAt(glm::vec2 mouse) const
+{
+    if (!m_open) return std::nullopt;
+    for (int i = 0; i < kToolKinds; ++i) {
+        const glm::vec4& r = m_toolRects[static_cast<std::size_t>(i)];
+        if (m_toolFilled[static_cast<std::size_t>(i)] && Inside(mouse, {r.x, r.y}, {r.z, r.w})) return static_cast<ToolKind>(i);
     }
     return std::nullopt;
 }
@@ -176,6 +186,35 @@ void CharacterWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, gl
     }
     y += 4.0f * rowStep + 4.0f;
 
+    // The toolbelt, once Ysolde has shown you how: a slot for each kind of tool, across the panel.
+    m_toolFilled.fill(false);
+    std::string action = "Click to take it off";
+    if (game::HasToolbelt(c)) {
+        section("TOOLBELT");
+        const float gap = (right - left - kToolKinds * kSlot) / static_cast<float>(kToolKinds - 1);
+        for (int i = 0; i < kToolKinds; ++i) {
+            const auto kind = static_cast<ToolKind>(i);
+            const glm::vec2 min(left + static_cast<float>(i) * (kSlot + gap), y);
+            const glm::vec2 max = min + kSlot;
+            const std::string& id = c.belt.In(kind);
+            const ItemDef* item = id.empty() ? nullptr : FindItem(id);
+            const bool hover = item && Inside(mouse, min, max);
+            canvas.Rect(min, max, hover ? kCardHover : kCard, 8.0f, 1.0f, item ? (hover ? kBorderStrong : WithAlpha(kAccent, 0.45f)) : kBorder);
+            if (item) DrawItemIcon(canvas, item->icon, (min + max) * 0.5f + glm::vec2(0.0f, 2.0f), kSlot * 1.05f);
+            const std::string label = ToolKindName(kind);
+            const float labelW = m_smallFont->Measure(label);
+            canvas.Text(*m_smallFont, {(min.x + max.x - labelW) * 0.5f, max.y + 2.0f}, label, item ? kTextDim : kTextFaint);
+            m_toolRects[static_cast<std::size_t>(i)] = {min.x, min.y, max.x, max.y};
+            m_toolFilled[static_cast<std::size_t>(i)] = item != nullptr;
+            if (hover) {
+                hovered = item;
+                hoveredAt = min;
+                action = "Click to put it in your Bag";
+            }
+        }
+        y += rowStep + 4.0f;
+    }
+
     // Skills, briefly (the Skills window has the detail).
     section("SKILLS");
     int shown = 0;
@@ -197,7 +236,6 @@ void CharacterWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, gl
 
     // Tooltip to the left of the panel.
     if (hovered) {
-        const std::string action = "Click to take it off";
         const float w = std::max({m_smallFont->Measure(hovered->description), m_headingFont->Measure(hovered->name), m_smallFont->Measure(action)});
         const float width = std::min(w, 260.0f);
         // Wrap the description.

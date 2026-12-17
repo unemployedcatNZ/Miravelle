@@ -230,7 +230,7 @@ void WorldServer::HandleEvent(const net::NetEvent& event)
             }
         } else if (player && (*type == net::MessageType::FinishTalk || *type == net::MessageType::StartChop ||
                                  *type == net::MessageType::StopChop || *type == net::MessageType::DevSetup ||
-                                 *type == net::MessageType::EquipItem || *type == net::MessageType::UnequipItem ||
+                                 *type == net::MessageType::EquipItem || *type == net::MessageType::UnequipItem || *type == net::MessageType::TakeTool ||
                                  *type == net::MessageType::DropItem || *type == net::MessageType::PickUpItem ||
                                  *type == net::MessageType::StartSmelt || *type == net::MessageType::StopSmelt || *type == net::MessageType::EatItem ||
                                  *type == net::MessageType::OpenLoot || *type == net::MessageType::TakeLoot ||
@@ -581,6 +581,12 @@ void WorldServer::HandleGameplay(Player& player, net::MessageType type, const st
         net::UnequipItem m;
         if (!net::Decode(data, m)) return;
         game::Unequip(player.character, m.slot, events);
+        break;
+    }
+    case net::MessageType::TakeTool: {
+        net::TakeTool m;
+        if (!net::Decode(data, m)) return;
+        game::TakeFromBelt(player.character, m.kind, events);
         break;
     }
     case net::MessageType::DevSetup: {

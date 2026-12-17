@@ -177,6 +177,9 @@ void Tavern(PropBuilder& b, glm::vec2 c, float g)
 // the vault door in the back wall, chandeliers and benches. Centred on `c`; kBankHalf is its half size (x, z).
 const glm::vec2 kBankHalf{12.0f, 9.0f};
 const glm::vec2 kBankAt{40.0f, 4.0f}; // from the middle of Brightwater's square
+// The tellers' places along the counter (z across the hall); Game.cpp stands one at each.
+constexpr int kTellers = 6;
+float TellerZ(int i) { return -6.25f + 2.5f * static_cast<float>(i); }
 void Bank(PropBuilder& b, glm::vec2 c, float g)
 {
     auto P = [&](float x, float y, float z) { return glm::vec3(c.x + x, g + y, c.y + z); };
@@ -264,14 +267,17 @@ void Bank(PropBuilder& b, glm::vec2 c, float g)
     }
     const glm::vec4 wood = Lit(glm::vec3(0.24f, 0.13f, 0.07f));
     const float cx = 3.5f;
-    b.SolidBox(P(cx, 0.6f, -1.25f), {1.2f, 1.2f, (Z - T) * 2.0f - 2.5f}, wood); // across the hall but for the staff's way round at one end
-    b.Mesh().AddBox(P(cx, 1.25f, -1.25f), {1.5f, 0.1f, (Z - T) * 2.0f - 2.5f}, Lit(glm::vec3(0.4f, 0.36f, 0.3f)));
-    for (float z = -Z + 2.5f; z < Z - 4.0f; z += 2.2f) { // brass grilles between the tellers, coins and ledgers on the top
-        b.Mesh().AddBox(P(cx - 0.2f, 1.9f, z), {0.06f, 1.2f, 0.06f}, gold);
-        b.Mesh().AddCylinder(Transform(P(cx + 0.2f, 1.33f, z + 0.9f), {0.35f, 0.06f, 0.35f}), 8, gold);
-        b.Mesh().AddBox(P(cx + 0.3f, 1.34f, z + 0.4f), {0.4f, 0.08f, 0.3f}, Lit(glm::vec3(0.4f, 0.12f, 0.08f)));
+    // Wall to wall: the tellers' side is theirs alone, and you talk to them across it.
+    b.SolidBox(P(cx, 0.6f, 0.0f), {1.2f, 1.2f, (Z - T) * 2.0f}, wood);
+    b.Mesh().AddBox(P(cx, 1.25f, 0.0f), {1.5f, 0.1f, (Z - T) * 2.0f}, Lit(glm::vec3(0.4f, 0.36f, 0.3f)));
+    for (int i = 0; i < kTellers; ++i) { // a till for each teller, brass grilles between them
+        const float z = TellerZ(i);
+        if (i > 0) b.Mesh().AddBox(P(cx - 0.2f, 1.9f, z - 1.25f), {0.06f, 1.2f, 0.06f}, gold);
+        b.Mesh().AddCylinder(Transform(P(cx + 0.2f, 1.33f, z + 0.6f), {0.35f, 0.06f, 0.35f}), 8, gold);
+        b.Mesh().AddBox(P(cx + 0.3f, 1.34f, z - 0.5f), {0.4f, 0.08f, 0.3f}, Lit(glm::vec3(0.4f, 0.12f, 0.08f)));
+        b.Mesh().AddBox(P(cx + 0.25f, 1.45f, z + 0.1f), {0.5f, 0.3f, 0.6f}, Lit(glm::vec3(0.3f, 0.18f, 0.09f))); // the till
     }
-    b.Mesh().AddBox(P(cx - 0.2f, 2.5f, -1.25f), {0.08f, 0.08f, (Z - T) * 2.0f - 2.5f}, gold);
+    b.Mesh().AddBox(P(cx - 0.2f, 2.5f, 0.0f), {0.08f, 0.08f, (Z - T) * 2.0f}, gold);
     {
         // The vault door: a great round of iron and brass set in the back wall, with its wheel.
         const glm::vec3 v = P(X - T - 0.05f, 2.6f, -3.0f);

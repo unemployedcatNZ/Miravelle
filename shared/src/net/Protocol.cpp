@@ -594,6 +594,22 @@ bool Decode(std::span<const std::uint8_t> data, GroundState& m)
     return Finish(r);
 }
 
+std::vector<std::uint8_t> Encode(const TakeTool& m)
+{
+    ByteWriter w = Begin(MessageType::TakeTool);
+    w.Put(static_cast<std::uint8_t>(m.kind));
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, TakeTool& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::TakeTool, r)) return false;
+    const auto kind = r.Get<std::uint8_t>();
+    m.kind = static_cast<ToolKind>(kind);
+    return Finish(r) && kind < kToolKinds;
+}
+
 std::vector<std::uint8_t> Encode(const UnequipItem& m)
 {
     ByteWriter w = Begin(MessageType::UnequipItem);
@@ -1073,6 +1089,16 @@ std::vector<std::uint8_t> Encode(const Progress& m)
         w.PutString(item);
     }
 
+    std::uint8_t tools = 0;
+    for (const std::string& item : c.belt.All()) tools += item.empty() ? 0 : 1;
+    w.Put(tools);
+    for (int i = 0; i < kToolKinds; ++i) {
+        const std::string& item = c.belt.All()[static_cast<std::size_t>(i)];
+        if (item.empty()) continue;
+        w.Put(static_cast<std::uint8_t>(i));
+        w.PutString(item);
+    }
+
     w.Put(static_cast<std::uint8_t>(c.skills.All().size()));
     for (const Skill& skill : c.skills.All()) {
         w.PutString(skill.id);
@@ -1121,6 +1147,15 @@ bool Decode(std::span<const std::uint8_t> data, Progress& m)
         const ItemDef* def = FindItem(item);
         if (slot >= kEquipSlots || !def || static_cast<int>(def->slot) != slot) return false;
         c.gear.Set(static_cast<EquipSlot>(slot), std::move(item));
+    }
+
+    const auto tools = r.Get<std::uint8_t>();
+    for (int i = 0; i < tools && r.Ok(); ++i) {
+        const auto kind = r.Get<std::uint8_t>();
+        std::string item = r.GetString(kMaxIdLength);
+        const ItemDef* def = FindItem(item);
+        if (kind >= kToolKinds || !def || static_cast<int>(def->tool) != kind) return false;
+        c.belt.Set(static_cast<ToolKind>(kind), std::move(item));
     }
 
     const auto skills = r.Get<std::uint8_t>();

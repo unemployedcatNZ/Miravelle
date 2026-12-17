@@ -1,0 +1,38 @@
+{
+    "id": "the_keeper_of_the_stones",
+    "title": "The Keeper of the Stones",
+    "location": "Kingsreach",
+    "giver": "king_vedrick",
+    "turnIn": "ysolde",
+
+    "requires": { "quests": ["the_king_across_the_sea"] },
+
+    "description": "King Vedrick noticed how much I'm carrying. He sent me down to the great square to see Ysolde, Keeper of the Stones, about an old magic that might save me some time.",
+    "completedText": "Ysolde showed me how to bind my tools to a toolbelt. They hang there now, out of the way, and leave my bag free for everything else.",
+
+    "objectives": [
+        { "type": "turn_in", "text": "Go down to the great square and speak to Ysolde, Keeper of the Stones.", "area": { "x": 1155, "z": -82, "radius": 6 } }
+    ],
+
+    "rewards": { "xp": 150 },
+
+    "dialogue": {
+        "offer": [
+            "Before you go anywhere, friend: you're carrying half of Velthymyr on your back. Axes, rods, picks, all rattling about in one bag.",
+            "We'll need you working for us, and soon. There's no time to be wasted digging through a sack for the right tool.",
+            "Go down to the great square and find Ysolde, the Keeper of the Stones. She knows the old magics, the small, useful ones as well as the great.",
+            "Ask her about a toolbelt. She'll know what I mean."
+        ],
+        "active": [
+            "Ysolde keeps the stones in the great square, at the foot of the hill. You came through them yourself."
+        ],
+        "turnIn": [
+            "The king sent you? About your tools? Ha. He's been watching his own guards stagger about with their kit for years, and never once asked me.",
+            "It's an old binding. Older than the castle. The stone-wrights used it when they built this city: every tool a craftsman owns, bound to his belt, there when he reaches for it and weightless when he doesn't.",
+            "Hold still. There. Feel that? A little tug at your waist.",
+            "From now on, every tool you carry goes on your belt: your axe, your pick, your rod, whatever else you pick up. One of each kind.",
+            "Find a better one and it takes the old one's place, and the old one comes back to your bag. Want one in your hand? Take it off the belt.",
+            "Now, everything you have on you. Watch."
+        ]
+    }
+}

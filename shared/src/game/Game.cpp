@@ -40,8 +40,54 @@ int GiveItem(Character& c, const std::string& item, int count, const std::string
         return 0;
     }
     events.push_back({.type = EventType::ItemReceived, .id = item, .text = message, .count = added});
+    if (const ItemDef* def = FindItem(item); def && def->Tool()) BeltTools(c, events); // straight onto the belt
     UpdateObjectives(c);
     return added;
+}
+
+// ---- The toolbelt ----
+
+bool HasToolbelt(const Character& c) { return c.quests.Stage(kToolbeltQuest) == QuestStage::Complete; }
+
+bool HasFishingRod(const Character& c) { return c.bag.Has("fishing_rod") || c.belt.Has("fishing_rod"); }
+
+bool BeltTools(Character& c, Events& events)
+{
+    if (!HasToolbelt(c)) return false;
+    bool moved = false;
+    for (int i = 0; i < Inventory::kSlots; ++i) {
+        const Inventory::Slot slot = c.bag.Slots()[static_cast<std::size_t>(i)];
+        const ItemDef* def = slot.item.empty() ? nullptr : FindItem(slot.item);
+        if (!def || !def->Tool()) continue;
+        const std::string old = c.belt.In(def->tool);
+        const ItemDef* oldDef = old.empty() ? nullptr : FindItem(old);
+        if (oldDef && oldDef->toolTier >= def->toolTier) continue; // as good already: this one stays in the bag
+        // On the belt; whatever was there goes back in the bag, in this one's place.
+        c.belt.Set(def->tool, def->id);
+        c.bag.SetSlot(i, oldDef ? Inventory::Slot{oldDef->id, 1} : Inventory::Slot{});
+        events.push_back({.type = EventType::Message,
+            .text = oldDef ? std::format("You put the {} on your toolbelt, and your old {} back in your bag.", def->name, oldDef->name)
+                           : std::format("You put the {} on your toolbelt.", def->name)});
+        moved = true;
+    }
+    return moved;
+}
+
+bool TakeFromBelt(Character& c, ToolKind kind, Events& events)
+{
+    if (kind >= ToolKind::Count) return false;
+    const std::string item = c.belt.In(kind);
+    if (item.empty()) return false;
+    if (c.bag.FreeSlots() == 0) {
+        events.push_back({.type = EventType::Message, .text = "Your bag is full.", .warning = true});
+        return false;
+    }
+    c.bag.Add(item, 1);
+    c.belt.Set(kind, {});
+    const ItemDef* def = FindItem(item);
+    events.push_back({.type = EventType::Message, .text = std::format("You take the {} off your toolbelt.", def ? def->name : item)});
+    UpdateObjectives(c);
+    return true;
 }
 
 void GainExperience(Character& c, std::int64_t amount, const std::string& reason, Events& events)
@@ -157,9 +203,13 @@ const Villager kVillagers[] = {
         {"percy", "Percy", {-54.0f, 4.5f}, 3.1416f, 3, 1.0f, "elder"},
         {"silas", "Silas the Merchant", {11.0f, 1.0f}, -1.6615f, 9, 1.0f, ""},
         // In the Bank of Brightwater, on the square's west side (Mainland.cpp builds it about them).
-        {"teller_osgood", "Osgood the Teller", {45.1f, 0.0f}, -1.5708f, 8, 1.0f, "clerk beard"},
-        {"teller_mirabel", "Mirabel the Teller", {45.1f, 3.0f}, -1.5708f, 8, 1.0f, "clerk female"},
-        {"teller_hollis", "Hollis the Teller", {45.1f, 6.0f}, -1.5708f, 8, 1.0f, "clerk"},
+        // Six tellers behind the counter, one at each till, close to it so you can talk to them across it.
+        {"teller_agatha", "Agatha the Teller", {44.7f, -2.25f}, -1.5708f, 8, 1.0f, "clerk female elder"},
+        {"teller_osgood", "Osgood the Teller", {44.7f, 0.25f}, -1.5708f, 8, 1.0f, "clerk beard"},
+        {"teller_mirabel", "Mirabel the Teller", {44.7f, 2.75f}, -1.5708f, 8, 1.0f, "clerk female"},
+        {"teller_wim", "Wim the Teller", {44.7f, 5.25f}, -1.5708f, 8, 1.0f, "clerk beard"},
+        {"teller_hollis", "Hollis the Teller", {44.7f, 7.75f}, -1.5708f, 8, 1.0f, "clerk"},
+        {"teller_rosamund", "Rosamund the Teller", {44.7f, 10.25f}, -1.5708f, 8, 1.0f, "clerk female headscarf"},
         {"master_penhallow", "Master Penhallow, the Banker", {49.0f, 3.5f}, -1.5708f, 22, 1.0f, "clerk elder beard robe"},
         {"guard_brock", "Guard Brock", {30.0f, 1.4f}, 1.5708f, 20, 1.0f, "guard beard"},
         {"guard_odile", "Guard Odile", {30.0f, 6.6f}, 1.5708f, 20, 1.0f, "female guard"},
@@ -482,6 +532,7 @@ bool Equip(Character& c, int bagSlot, Events& events)
         events.push_back({.type = EventType::Unequipped, .id = previous, .count = static_cast<std::int32_t>(def->slot)});
     }
     events.push_back({.type = EventType::Equipped, .id = def->id, .count = static_cast<std::int32_t>(def->slot)});
+    BeltTools(c, events); // a tool swapped out of your hand goes back on the belt
     UpdateObjectives(c);
     return true;
 }
@@ -498,6 +549,7 @@ bool Unequip(Character& c, EquipSlot slot, Events& events)
     c.bag.Add(item, 1);
     c.gear.Set(slot, {});
     events.push_back({.type = EventType::Unequipped, .id = item, .count = static_cast<std::int32_t>(slot)});
+    BeltTools(c, events); // a tool taken out of your hand goes back on the belt
     UpdateObjectives(c);
     return true;
 }
@@ -556,7 +608,7 @@ bool PickUp(Character& c, GroundItems& ground, std::uint32_t id, glm::vec2 posit
 
 bool HoldingAxe(const Character& c) { return c.gear.In(EquipSlot::MainHand) == "stone_axe"; }
 
-bool HasAxe(const Character& c) { return HoldingAxe(c) || c.bag.Has("stone_axe"); }
+bool HasAxe(const Character& c) { return HoldingAxe(c) || c.bag.Has("stone_axe") || c.belt.Has("stone_axe"); }
 
 std::uint8_t PackGear(const Character& c)
 {
@@ -574,7 +626,7 @@ ShownGear UnpackGear(std::uint8_t bits)
 
 bool HoldingPickaxe(const Character& c) { return c.gear.In(EquipSlot::MainHand) == "stone_pickaxe"; }
 
-bool HasPickaxe(const Character& c) { return HoldingPickaxe(c) || c.bag.Has("stone_pickaxe"); }
+bool HasPickaxe(const Character& c) { return HoldingPickaxe(c) || c.bag.Has("stone_pickaxe") || c.belt.Has("stone_pickaxe"); }
 
 bool AbandonQuest(Character& c, const std::string& quest, Events& events)
 {
@@ -587,6 +639,10 @@ bool AbandonQuest(Character& c, const std::string& quest, Events& events)
     for (const Action& a : def->onAccept) {
         if (a.what != Action::Do::GiveItem) continue;
         int left = a.count - c.bag.Remove(a.item, a.count);
+        if (const ItemDef* tool = FindItem(a.item); left > 0 && tool && tool->Tool() && c.belt.In(tool->tool) == a.item) { // on the belt
+            c.belt.Set(tool->tool, {});
+            --left;
+        }
         // What's still owed may be in hand or worn.
         for (int s = 0; s < kEquipSlots && left > 0; ++s) {
             const auto slot = static_cast<EquipSlot>(s);
@@ -618,6 +674,10 @@ void FinishConversation(Character& c, const std::string& npc, Events& events)
         if (c.quests.SetStage(talk.quest->id, QuestStage::Complete)) {
             events.push_back({.type = EventType::QuestCompleted, .id = talk.quest->id});
             GainExperience(c, talk.quest->xpReward, talk.quest->title, events);
+            if (talk.quest->id == kToolbeltQuest) {
+                events.push_back({.type = EventType::Message, .text = "You can now carry your tools on your toolbelt. See it in your Character window."});
+                BeltTools(c, events); // every tool you have, straight on
+            }
             for (const ItemReward& r : talk.quest->itemRewards) {
                 const ItemDef* item = FindItem(r.item);
                 GiveItem(c, r.item, r.count, item ? "Reward: " + item->name + (r.count > 1 ? std::format(" \xC3\x97{}", r.count) : "") : "", events);
@@ -870,7 +930,7 @@ bool StartFishing(const Character& c, Fishing& fish, glm::vec2 position, Events&
     };
     const Skill* skill = c.skills.Find("fishing");
     if (!skill || !skill->unlocked) return refuse("You don't know how to fish yet. Tobin at the lake could teach you.");
-    if (!c.bag.Has("fishing_rod")) return refuse("You need a fishing rod.");
+    if (!HasFishingRod(c)) return refuse("You need a fishing rod.");
     if (!AtFishingWater(position)) return refuse("You need to be at the water's edge to fish.");
     fish = {true, 0.0f};
     events.push_back({.type = EventType::Message, .text = "You cast your line into the lake."});
@@ -880,7 +940,7 @@ bool StartFishing(const Character& c, Fishing& fish, glm::vec2 position, Events&
 void UpdateFishing(Character& c, Fishing& fish, glm::vec2 position, float deltaSeconds, std::mt19937& random, Events& events)
 {
     if (!fish.active) return;
-    if (!AtFishingWater(position) || !c.bag.Has("fishing_rod")) {
+    if (!AtFishingWater(position) || !HasFishingRod(c)) {
         fish = {};
         events.push_back({.type = EventType::FishStopped});
         return;
@@ -1092,6 +1152,8 @@ void ApplyDevSetup(Character& c, const DevSetup& setup)
             }
         }
     }
+    Events ignored;
+    BeltTools(c, ignored); // tools straight onto the belt, if they have one
     UpdateObjectives(c);
 }
 

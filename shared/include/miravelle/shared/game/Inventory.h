@@ -17,6 +17,11 @@ enum class EquipSlot : std::uint8_t { Head, Chest, Hands, Legs, Feet, MainHand, 
 inline constexpr int kEquipSlots = static_cast<int>(EquipSlot::Count);
 const char* EquipSlotName(EquipSlot slot); // "Main hand"
 
+// The kinds of tool a toolbelt holds, one of each.
+enum class ToolKind : std::uint8_t { Axe, Pickaxe, FishingRod, Count };
+inline constexpr int kToolKinds = static_cast<int>(ToolKind::Count);
+const char* ToolKindName(ToolKind kind); // "Axe"
+
 struct ItemDef {
     std::string id;
     std::string name;
@@ -28,6 +33,9 @@ struct ItemDef {
     int armour = 0;                   // worn: softens every blow taken (see game::Armour)
     int heals = 0;                    // food: eating one gives back this much health (0: not something you can eat)
     bool currency = false;            // coins: kept in the coin pouch, never in the bag
+    ToolKind tool = ToolKind::Count;  // a tool: goes on the toolbelt (Count: not a tool)
+    int toolTier = 0;                 // better tools have higher tiers, and replace worse ones on the belt
+    bool Tool() const { return tool != ToolKind::Count; }
     bool Equippable() const { return slot != EquipSlot::Count; }
     bool Edible() const { return heals > 0; }
     // Raw food (raw_pork, raw_potato): it wants cooking before it can be eaten.
@@ -73,6 +81,18 @@ public:
 
 private:
     std::array<std::string, kEquipSlots> m_items{};
+};
+
+// The toolbelt: one tool of each kind, carried without taking up room in the bag.
+class Toolbelt {
+public:
+    const std::string& In(ToolKind kind) const { return m_tools[static_cast<std::size_t>(kind)]; }
+    void Set(ToolKind kind, std::string item) { m_tools[static_cast<std::size_t>(kind)] = std::move(item); }
+    bool Has(const std::string& item) const;
+    const std::array<std::string, kToolKinds>& All() const { return m_tools; }
+
+private:
+    std::array<std::string, kToolKinds> m_tools{};
 };
 
 } // namespace mv

@@ -713,8 +713,11 @@ void MiravelleClient::UpdateNpcs(float deltaSeconds)
     // Arrived next to the NPC we were walking to.
     if (m_talkTarget >= 0) {
         const Npc& n = m_npcs[static_cast<std::size_t>(m_talkTarget)];
-        if (glm::distance(here, glm::vec2(n.position.x, n.position.z)) <= Npc::kTalkDistance) {
+        const float apart = glm::distance(here, glm::vec2(n.position.x, n.position.z));
+        if (apart <= Npc::kTalkDistance) {
             StartConversation(m_talkTarget);
+        } else if (!m_destination && apart <= Npc::kTalkDistance + 1.2f) {
+            StartConversation(m_talkTarget); // as near as we can get: across a counter, say
         } else if (!m_destination) {
             m_talkTarget = -1; // couldn't get there
         }

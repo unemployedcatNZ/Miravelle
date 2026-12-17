@@ -29,6 +29,7 @@ struct Character {
     Experience experience;
     Inventory bag;
     Equipment gear; // worn and held, not in the bag
+    Toolbelt belt;  // tools carried on the belt (once Ysolde has shown you how), not in the bag
     SkillBook skills;
     QuestLog quests;
     std::int64_t coins = 0; // the coin pouch: every coin goes here, never in the bag
@@ -168,6 +169,19 @@ bool WorldBurned(const Character& c);
 // The King Across the Sea: once Joshua has sent you over, you're on the mainland (Miravelle) for good.
 inline constexpr const char* kMainlandQuest = "the_king_across_the_sea";
 bool OnMainland(const Character& c);
+
+// The Keeper of the Stones: Ysolde shows you how to bind your tools to a toolbelt, so they take no room in the bag.
+// From then on every tool you carry goes on it; a better one of a kind takes the old one's place, which goes back
+// in the bag.
+inline constexpr const char* kToolbeltQuest = "the_keeper_of_the_stones";
+bool HasToolbelt(const Character& c);
+// Moves the tools in the bag onto the toolbelt (where the belt is empty for that kind, or they're better). Does
+// nothing without a toolbelt. Returns true if anything moved.
+bool BeltTools(Character& c, Events& events);
+// Takes a tool off the belt and puts it in the bag (to hold it, say). False if there's none, or the bag is full.
+bool TakeFromBelt(Character& c, ToolKind kind, Events& events);
+// Whether the character has a fishing rod (in the bag or on the belt).
+bool HasFishingRod(const Character& c);
 // If the character is standing in the wrong land (on the island once they belong on the mainland, or the other way
 // round), where to put them instead: the stone circle on the mainland, or the island's spawn (`islandSpawn`).
 std::optional<glm::vec2> WrongLand(const Character& c, glm::vec2 position, glm::vec2 islandSpawn);

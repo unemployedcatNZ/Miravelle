@@ -20,7 +20,7 @@
 
 namespace mv::net {
 
-inline constexpr std::uint32_t kProtocolVersion = 26;
+inline constexpr std::uint32_t kProtocolVersion = 27;
 inline constexpr std::uint16_t kDefaultPort = 27500;      // world server
 inline constexpr std::uint16_t kDefaultLoginPort = 27400; // login server
 inline constexpr int kTickRate = 20; // server simulation and update rate (per second)
@@ -89,6 +89,7 @@ enum class MessageType : std::uint8_t {
     StartCook,      // client -> server, start cooking over the fisherman's fire
     StopCook,       // client -> server, stop
     ExamineThing,   // client -> server, look closely at something (see game::Examinables)
+    TakeTool,       // client -> server, take this tool off the toolbelt and put it in the bag
 };
 
 enum class RejectReason : std::uint8_t { VersionMismatch = 1, ServerFull, BadRequest, LoginRequired };
@@ -247,6 +248,11 @@ struct UnequipItem {
 struct DropItem {
     std::uint8_t bagSlot = 0;
 };
+struct TakeTool {
+    ToolKind kind = ToolKind::Axe;
+};
+std::vector<std::uint8_t> Encode(const TakeTool& m);
+bool Decode(std::span<const std::uint8_t> data, TakeTool& m);
 struct PickUpItem {
     std::uint32_t id = 0;
 };

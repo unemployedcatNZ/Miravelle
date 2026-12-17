@@ -95,6 +95,7 @@ public:
     void UpdateReport(const net::UpdateReport& update);
     void Equip(int bagSlot);
     void Unequip(EquipSlot slot);
+    void TakeTool(ToolKind kind);
     void Drop(int bagSlot);
     void Eat(int bagSlot);
     void OpenLoot(std::uint32_t creature);

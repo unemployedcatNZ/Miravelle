@@ -7,7 +7,8 @@ namespace mv {
 
 const ItemDef* FindItem(const std::string& id)
 {
-    static const std::vector<ItemDef> items = {
+    static const std::vector<ItemDef> items = [] {
+        std::vector<ItemDef> list = {
         {"stone_axe", "Stone Axe", "A sharpened stone lashed to a wooden haft. Good enough for felling trees.", ItemIcon::StoneAxe, false, EquipSlot::MainHand, 2, 4},
         {"logs", "Logs", "Freshly cut logs. Someone will be glad of these.", ItemIcon::Logs, true},
         {"stone_pickaxe", "Stone Pickaxe", "A pointed stone bound to a stout haft. Good enough for breaking rock.", ItemIcon::StonePickaxe, false, EquipSlot::MainHand},
@@ -32,13 +33,37 @@ const ItemDef* FindItem(const std::string& id)
         {"fishing_rod", "Fishing Rod", "A supple willow rod with a horn reel and a good length of line. Tobin's spare.", ItemIcon::FishingRod, false},
         {"raw_trout", "Raw Trout", "A speckled trout, fresh from the lake. It wants cooking before anyone eats it.", ItemIcon::RawTrout, true},
         {"cooked_trout", "Cooked Trout", "A trout cooked over Rona's fire, the skin crisp and the flesh flaking. Good, honest food for a long fight.", ItemIcon::CookedTrout, true, EquipSlot::Count, 0, 0, 0, 8},
-    };
+        };
+        // The tools, and how good each is (a better one of a kind replaces a worse one on the toolbelt).
+        for (ItemDef& item : list) {
+            if (item.id == "stone_axe") item.tool = ToolKind::Axe, item.toolTier = 1;
+            if (item.id == "stone_pickaxe") item.tool = ToolKind::Pickaxe, item.toolTier = 1;
+            if (item.id == "fishing_rod") item.tool = ToolKind::FishingRod, item.toolTier = 1;
+        }
+        return list;
+    }();
     for (const ItemDef& item : items) {
         if (item.id == id) {
             return &item;
         }
     }
     return nullptr;
+}
+
+const char* ToolKindName(ToolKind kind)
+{
+    switch (kind) {
+    case ToolKind::Axe: return "Axe";
+    case ToolKind::Pickaxe: return "Pickaxe";
+    case ToolKind::FishingRod: return "Fishing rod";
+    case ToolKind::Count: break;
+    }
+    return "";
+}
+
+bool Toolbelt::Has(const std::string& item) const
+{
+    return !item.empty() && std::find(m_tools.begin(), m_tools.end(), item) != m_tools.end();
 }
 
 const char* EquipSlotName(EquipSlot slot)
