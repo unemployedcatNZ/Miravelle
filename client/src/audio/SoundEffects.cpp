@@ -11,6 +11,7 @@ namespace mv {
 namespace {
 
 constexpr int kSampleRate = 44100;
+constexpr float kMaster = 0.35f; // even at full volume, the effects sit under the music rather than over it
 constexpr float kTwoPi = 2.0f * std::numbers::pi_v<float>;
 
 // A state-variable filter: low, band and high pass from one input.
@@ -224,7 +225,7 @@ void SDLCALL SoundEffects::Feed(void* self, SDL_AudioStream* stream, int additio
 void SoundEffects::Render(float* out, int frames)
 {
     std::fill(out, out + frames * 2, 0.0f);
-    const float volume = m_volume.load();
+    const float volume = m_volume.load() * kMaster;
     std::lock_guard lock(m_mutex);
     for (Playing& p : m_playing) {
         const std::vector<float>& s = *p.samples;

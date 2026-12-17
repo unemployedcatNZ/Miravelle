@@ -174,11 +174,15 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         const glm::vec3 tip = hand + glm::normalize(glm::vec3(0.0f, 0.62f, 1.0f)) * 2.9f;
         b.AddBox(Between(hand - glm::vec3(0, 0.1f, 0.12f), tip, 0.045f, 0.045f), {0.36f, 0.26f, 0.13f, 1.0f});
         b.AddBox(Transform(hand + glm::vec3(0.07f, 0.02f, 0.12f), {0.06f, 0.09f, 0.09f}), {0.2f, 0.2f, 0.22f, 1.0f}); // reel
+        m_rod.emplace(b.Build());
+        b = MeshBuilder{};
+        // The line and float apart, so they only appear once the line's been cast.
         const glm::vec3 bob(tip.x, -1.45f - look.lineDrop, tip.z);
         b.AddBox(Between(tip, bob + glm::vec3(0, 0.05f, 0), 0.012f, 0.012f), {0.8f, 0.8f, 0.75f, 1.0f});
         b.AddSphere(Transform(bob, {0.1f, 0.12f, 0.1f}), 3, 6, {0.75f, 0.1f, 0.06f, 1.0f});
-        m_rod.emplace(b.Build());
+        m_line.emplace(b.Build());
         m_fishing = look.fishingRod;
+        m_castTime = kCastSeconds; // already out
     }
     // Arm, pivot at the shoulder, hanging down.
     {
@@ -298,6 +302,7 @@ void CharacterModel::Animate(float speed, bool grounded, float dt)
     // Steps per second grow with speed, so feet roughly match the ground.
     m_phase += dt * (2.0f + speed * 1.15f);
 
+    if (m_fishing) m_castTime = std::min(kCastSeconds, m_castTime + dt);
     // Axe swings: a blow lands 70% of the way through each one.
     m_chopBlend += ((m_chopping ? 1.0f : 0.0f) - m_chopBlend) * std::min(1.0f, dt * 8.0f);
     if (m_chopping) {
@@ -364,10 +369,29 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
         glm::mat4 arm = glm::rotate(shoulder, pitch, glm::vec3(1, 0, 0));
         arm = glm::rotate(arm, roll, glm::vec3(0, 0, 1));
         out.push_back({&*m_arm, arm});
+        if (side > 0 && m_fishing && m_castTime < kCastSeconds) {
+            // Casting: the rod drawn back over the shoulder, then whipped forward, then settled out over the water.
+            const float f = m_castTime / kCastSeconds;
+            float cast;
+            if (f < 0.4f) {
+                const float k = f / 0.4f;
+                cast = -2.9f * (k * k * (3.0f - 2.0f * k));
+            } else if (f < 0.55f) {
+                const float k = (f - 0.4f) / 0.15f;
+                cast = -2.9f + 2.2f * k;
+            } else {
+                const float k = (f - 0.55f) / 0.45f;
+                cast = -0.7f * (1.0f - k * k * (3.0f - 2.0f * k));
+            }
+            arm = glm::rotate(shoulder, cast, glm::vec3(1, 0, 0));
+            arm = glm::rotate(arm, roll, glm::vec3(0, 0, 1));
+            out.back().transform = arm;
+        }
         if (side < 0 && m_chopBlend > 0.5f) {
             out.push_back({m_swingPickaxe ? &*m_pickaxe : m_swingSword ? &*m_sword : &*m_axe, arm});
         } else if (side > 0 && m_fishing && m_rod) {
             out.push_back({&*m_rod, arm});
+            if (m_castTime >= kCastSeconds * 0.6f) out.push_back({&*m_line, arm}); // the float's in the water
         } else if (side > 0 && m_staff) {
             out.push_back({&*m_staff, arm});
         } else if (side < 0 && (m_holdingAxe || m_holdingPickaxe || m_holdingSword)) {

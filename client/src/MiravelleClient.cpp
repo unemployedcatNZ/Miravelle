@@ -1330,7 +1330,7 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             // Clicking a person or creature only selects them: it shouldn't then steer us toward the cursor while held.
             const bool selecting = !onMinimap && (PickCreature(pixel, false) != 0 || PickNpc(pixel) >= 0);
             if (MoveToCursor(true)) {
-                m_holdingMove = !onMinimap && !selecting && m_talkTarget < 0 && m_talkingTo < 0 && m_chopTarget < 0 && m_choppingTree < 0 && m_gateTarget < 0 && m_pickUpTarget == 0 && !m_smeltTarget && !m_fishTarget && m_attackTarget == 0;
+                m_holdingMove = !onMinimap && !selecting && m_talkTarget < 0 && m_talkingTo < 0 && m_chopTarget < 0 && m_choppingTree < 0 && m_gateTarget < 0 && m_pickUpTarget == 0 && !m_smeltTarget && !m_smelting && !m_fishTarget && !m_fishing && m_attackTarget == 0;
                 // Clicking away from the person you're talking to ends the conversation.
                 if (m_talkingTo >= 0 && m_destination) {
                     m_dialogue->Close();

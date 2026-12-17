@@ -28,7 +28,7 @@ struct GameSettings {
 
     // Sound
     float musicVolume = 0.5f; // 0 (off) to 1
-    float soundVolume = 0.7f; // sound effects, 0 (off) to 1
+    float soundVolume = 0.5f; // sound effects, 0 (off) to 1
 
     // Gameplay
     bool autoLoot = false; // looting a corpse takes everything on it, without opening the loot window
