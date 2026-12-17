@@ -2293,6 +2293,7 @@ void MiravelleClient::UpdateBurned()
     m_minimap->Capture(*m_renderer, Shown().lighting, mapItems, mapMin, mapMax);
     m_minimap->landmarks = Shown().landmarks;
     m_worldMap->SetImage(m_minimap->MapTexture(), m_minimap->MapViewProjection(), mapMin, mapMax);
+    m_worldMap->SetTerrain(&tutorial::TerrainHeight, tutorial::kSeaLevel); // its coast and hills, over the new area
     m_worldMap->SetLandmarks(Shown().landmarks);
     m_worldMap->SetTitle(Shown().mapTitle);
     m_route.clear();

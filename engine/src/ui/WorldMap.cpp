@@ -387,6 +387,7 @@ void WorldMap::UpdateTerrainTexture()
         return;
     }
     const std::vector<float> samples = m_heightJob.get();
+    if (m_heightTexture != 0) glDeleteTextures(1, &m_heightTexture); // an older area's
     const int levels = 1 + static_cast<int>(std::floor(std::log2(static_cast<float>(m_heightSize))));
     glCreateTextures(GL_TEXTURE_2D, 1, &m_heightTexture);
     glTextureStorage2D(m_heightTexture, levels, GL_R32F, m_heightSize, m_heightSize);
