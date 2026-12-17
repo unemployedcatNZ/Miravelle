@@ -23,6 +23,8 @@ enum class Sound : std::uint8_t {
     Eat,        // a few bites
     Cast,       // a fishing line whipped out and its float plopping in
     Catch,      // a fish pulled splashing from the water
+    Sizzle,     // food spitting and crackling over a fire
+    Crackle,    // a fire's flames and popping wood (played over and over while cooking)
     Count
 };
 

@@ -180,6 +180,35 @@ void SoundEffects::Make()
             return splash + blips;
         });
     }
+    {
+        // Sizzle: hissing fat (bright noise, trembling) with spits and crackles scattered through it.
+        Filter hiss;
+        std::uniform_real_distribution<float> chance(0.0f, 1.0f);
+        float spit = 0.0f;
+        at(Sound::Sizzle) = Build(1.1f, 0.6f, [&](float t) {
+            const float envelope = std::min(1.0f, t / 0.08f) * Decay(t, 0.5f);
+            const float tremble = 0.7f + 0.3f * std::sin(kTwoPi * 13.0f * t) * std::sin(kTwoPi * 3.1f * t);
+            const float fizz = hiss.Band(noise(random), 5200.0f, 0.6f) * envelope * tremble;
+            if (chance(random) < 0.0015f) spit = 1.0f;
+            spit *= 0.985f;
+            return fizz + noise(random) * spit * 0.6f * envelope;
+        });
+    }
+    {
+        // Crackle: a soft roar of flame under sharp pops of the wood, and a faint fizz of fat. Loud at the
+        // start and end are evened out, so it runs on seamlessly when played back to back.
+        Filter flame, fat, pop;
+        std::uniform_real_distribution<float> chance(0.0f, 1.0f);
+        float snap = 0.0f;
+        at(Sound::Crackle) = Build(1.0f, 0.5f, [&](float t) {
+            const float roar = flame.Low(noise(random), 380.0f) * 2.2f;
+            const float fizz = fat.Band(noise(random), 4800.0f, 0.7f) * (0.25f + 0.15f * std::sin(kTwoPi * 7.0f * t));
+            if (chance(random) < 0.0007f) snap = 1.0f;
+            snap *= 0.97f;
+            const float crack = pop.Band(noise(random), 2600.0f, 1.0f) * snap * 2.5f;
+            return roar + fizz + crack;
+        });
+    }
 }
 
 void SoundEffects::Start(float volume)

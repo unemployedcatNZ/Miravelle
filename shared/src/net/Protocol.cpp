@@ -83,7 +83,7 @@ bool GetEntity(ByteReader& r, EntityState& e)
 
 std::optional<MessageType> PeekType(std::span<const std::uint8_t> data)
 {
-    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::StopFish)) {
+    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::StopCook)) {
         return std::nullopt;
     }
     return static_cast<MessageType>(data[0]);
@@ -971,6 +971,21 @@ bool Decode(std::span<const std::uint8_t> data, StopFish&)
 {
     ByteReader r(data);
     return Open(data, MessageType::StopFish, r) && Finish(r);
+}
+
+std::vector<std::uint8_t> Encode(const StartCook&) { return Begin(MessageType::StartCook).Take(); }
+std::vector<std::uint8_t> Encode(const StopCook&) { return Begin(MessageType::StopCook).Take(); }
+
+bool Decode(std::span<const std::uint8_t> data, StartCook&)
+{
+    ByteReader r(data);
+    return Open(data, MessageType::StartCook, r) && Finish(r);
+}
+
+bool Decode(std::span<const std::uint8_t> data, StopCook&)
+{
+    ByteReader r(data);
+    return Open(data, MessageType::StopCook, r) && Finish(r);
 }
 
 std::vector<std::uint8_t> Encode(const DevSetupMessage& m)

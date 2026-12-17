@@ -334,6 +334,24 @@ MV_TEST("Kylia sends you to Tobin, who gives you a rod and has you catch five tr
     events.clear();
     game::FinishConversation(c, "tobin", events);
     MV_CHECK(Has(events, game::EventType::QuestCompleted, "fresh_from_the_lake") && !c.bag.Has("raw_trout") && c.bag.Has("fishing_rod"));
+    // Rona: five more, cooked over her fire.
+    MV_CHECK(game::QuestMarkerFor(c, "rona") == "!");
+    game::FinishConversation(c, "rona", events);
+    MV_CHECK(c.quests.Stage("supper_by_the_fire") == QuestStage::Active);
+    MV_CHECK(game::StartFishing(c, fish, jetty, events));
+    for (int i = 0; i < 400 && c.bag.Count("raw_trout") < 5; ++i) game::UpdateFishing(c, fish, jetty, 0.5f, random, events);
+    game::Cooking cook;
+    MV_CHECK(!game::StartCooking(c, cook, jetty, events)); // too far from the fire
+    const glm::vec2 fire = game::CookingSpot();
+    MV_CHECK(glm::distance(fire, tutorial::FishermansFire()) <= game::kCookReach);
+    MV_CHECK(game::StartCooking(c, cook, fire, events));
+    events.clear();
+    for (int i = 0; i < 100 && cook.active; ++i) game::UpdateCooking(c, cook, fire, 0.5f, events);
+    MV_CHECK(!cook.active && c.bag.Count("cooked_trout") == 5 && !c.bag.Has("raw_trout") && Has(events, game::EventType::SkillExperience, "cooking"));
+    MV_CHECK(game::QuestMarkerFor(c, "rona") == "?");
+    events.clear();
+    game::FinishConversation(c, "rona", events);
+    MV_CHECK(Has(events, game::EventType::QuestCompleted, "supper_by_the_fire") && c.bag.Count("cooked_trout") == 5);
 }
 
 MV_TEST("Chat lines are tidied before anyone hears them")

@@ -343,6 +343,16 @@ void NetSession::StopFish()
     if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::StopFish{}));
 }
 
+void NetSession::StartCook()
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::StartCook{}));
+}
+
+void NetSession::StopCook()
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::StopCook{}));
+}
+
 void NetSession::StopChop()
 {
     if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::StopChop{}));

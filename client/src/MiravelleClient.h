@@ -232,6 +232,11 @@ private:
     void StartFishing();
     void StopFishing(bool tellServer = true); // false: the rules already stopped us
     void UpdateFishing(float deltaSeconds);
+    bool PickFire(glm::vec2 pixel) const;
+    void GoCook();
+    void StartCooking();
+    void StopCooking(bool tellServer = true); // false: the rules already stopped us
+    void UpdateCooking(float deltaSeconds);
     // "Collected 2/4 Stone" when something a quest wants arrives.
     void ShowQuestCount(const std::string& item);
     bool HandleSidePanelEvent(const SDL_Event& event); // true if the Bag or Skills used it
@@ -418,6 +423,10 @@ private:
     bool m_fishTarget = false;               // walking down to the water
     bool m_fishing = false;                  // line in the water now
     game::Fishing m_fish;                    // offline: the rules' side of it
+    bool m_cookTarget = false;               // walking over to the fire
+    bool m_cooking = false;                  // food over the fire now
+    game::Cooking m_cook;                    // offline: the rules' side of it
+    float m_cookSoundTimer = 0.0f;           // until the next crackle
     std::unordered_map<std::string, Mesh> m_groundMeshes; // what each kind of item looks like on the ground
     int m_chopTarget = -1;   // walking over to chop this tree
     int m_choppingTree = -1; // chopping this tree now

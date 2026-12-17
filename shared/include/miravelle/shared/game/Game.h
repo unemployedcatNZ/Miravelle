@@ -61,6 +61,7 @@ enum class EventType : std::uint8_t {
     QuestProgress,   // text: "Killed 3/8 Goblin Raiders" (shown big on screen as well as in the messages)
     FishStopped,     // you're no longer fishing
     Ate,             // id: the food you ate
+    CookStopped,     // you're no longer cooking
     CreatureSays,    // text: what it says, entity: the creature (its last words, say), over its head and in the messages
 };
 
@@ -279,6 +280,25 @@ glm::vec2 FishingSpotNear(glm::vec2 from);
 bool StartFishing(const Character& c, Fishing& fish, glm::vec2 position, Events& events);
 // Waits for bites; stops when they walk away or the bag is full.
 void UpdateFishing(Character& c, Fishing& fish, glm::vec2 position, float deltaSeconds, std::mt19937& random, Events& events);
+
+// ---- Cooking ----
+
+// Over the fire by the fisherman's hut: each kCookSeconds (quicker at higher Cooking levels) turns one raw fish
+// in the bag into a cooked one, until there are none left or they walk away.
+inline constexpr float kCookReach = 2.6f;   // from the middle of the fire
+inline constexpr float kCookSeconds = 2.6f;
+inline constexpr std::int64_t kXpPerCook = 30;
+
+struct Cooking {
+    bool active = false;
+    float time = 0.0f;
+};
+// Where to stand to cook, across the fire from Rona.
+glm::vec2 CookingSpot();
+// Whether there's anything in the bag that can be cooked.
+bool HasCookable(const Character& c);
+bool StartCooking(const Character& c, Cooking& cook, glm::vec2 position, Events& events);
+void UpdateCooking(Character& c, Cooking& cook, glm::vec2 position, float deltaSeconds, Events& events);
 
 // ---- Developer shortcuts (offline, or on a --dev server) ----
 

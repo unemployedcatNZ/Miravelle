@@ -72,6 +72,7 @@ int MiravelleClient::PickTree(glm::vec2 pixel) const
 
 void MiravelleClient::GoChop(int tree)
 {
+    StopCooking();
     StopFishing();
     const bool rock = IsRock(tree);
     if (rock ? !game::HasPickaxe(m_character) : !game::HasAxe(m_character)) {
@@ -306,6 +307,7 @@ void MiravelleClient::ApplyGameEvents(const game::Events& events)
             m_bagWindow->Flash(e.id, m_time);
             if (e.id == "raw_trout" && m_fishing) m_sounds.Play(Sound::Catch);
             if (e.id == "stone_bar" && m_smelting) m_sounds.Play(Sound::Smelt);
+            if (e.id == "cooked_trout" && m_cooking) m_sounds.Play(Sound::Sizzle); // one done: a last hiss as it comes off
             if (e.id == "coins") {
                 // Straight into the pouch: a little gold "+5" over our head so it's seen.
                 AddFloater(m_player.position + glm::vec3(0.0f, Npc::kHeight + 0.5f, 0.0f), std::format("+{} coins", e.count), {1.0f, 0.82f, 0.3f, 1.0f});
@@ -361,6 +363,9 @@ void MiravelleClient::ApplyGameEvents(const game::Events& events)
             break;
         case game::EventType::FishStopped:
             StopFishing(false);
+            break;
+        case game::EventType::CookStopped:
+            StopCooking(false);
             break;
         case game::EventType::Ate:
             m_sounds.Play(Sound::Eat);
@@ -489,6 +494,7 @@ std::uint32_t MiravelleClient::PickGroundItem(glm::vec2 pixel) const
 
 void MiravelleClient::GoPickUp(std::uint32_t id)
 {
+    StopCooking();
     StopFishing();
     const game::GroundItem* g = m_ground.Find(id);
     if (!g) return;
@@ -585,6 +591,7 @@ bool MiravelleClient::PickSmelter(glm::vec2 pixel) const
 
 void MiravelleClient::GoSmelt()
 {
+    StopCooking();
     StopFishing();
     if (!m_character.bag.Has("stone")) {
         ShowMessage("You have no stone to smelt.", kWarningColor);
@@ -665,6 +672,7 @@ std::optional<glm::vec2> MiravelleClient::PickWater(glm::vec2 pixel) const
 
 void MiravelleClient::GoFish(glm::vec2 water)
 {
+    StopCooking();
     if (!m_character.skills.Find("fishing") || !m_character.skills.Find("fishing")->unlocked) {
         ShowMessage("You don't know how to fish yet. Tobin at the lake could teach you.", kWarningColor);
         return;
@@ -729,6 +737,96 @@ void MiravelleClient::UpdateFishing(float deltaSeconds)
     if (PlayingOffline() && m_fish.active) {
         game::Events events;
         game::UpdateFishing(m_character, m_fish, here, deltaSeconds, m_random, events);
+        ApplyGameEvents(events);
+    }
+}
+
+// --- Cooking ----------------------------------------------------------------------------------
+
+bool MiravelleClient::PickFire(glm::vec2 pixel) const
+{
+    glm::vec3 origin, direction, hit;
+    PixelRay(pixel, origin, direction);
+    if (!m_scene->collision->Raycast(origin, direction, 400.0f, hit)) return false;
+    const glm::vec2 fire = tutorial::FishermansFire();
+    return glm::distance(glm::vec2(hit.x, hit.z), fire) < 1.0f && hit.y < m_scene->collision->GroundHeight(fire.x, fire.y, 50.0f, 0.0f) + 1.5f;
+}
+
+void MiravelleClient::GoCook()
+{
+    const auto* skill = m_character.skills.Find("cooking");
+    if (!skill || !skill->unlocked) {
+        ShowMessage("You don't know how to cook yet. Rona by the fire could teach you.", kWarningColor);
+        return;
+    }
+    if (!game::HasCookable(m_character)) {
+        ShowMessage("You have nothing to cook.", kWarningColor);
+        return;
+    }
+    StopChopping();
+    StopSmelting();
+    StopFishing();
+    const glm::vec2 here(m_player.position.x, m_player.position.z);
+    if (glm::distance(here, tutorial::FishermansFire()) <= game::kCookReach) {
+        StartCooking();
+        return;
+    }
+    m_cookTarget = true;
+    const glm::vec2 spot = game::CookingSpot();
+    SetDestination(glm::vec3(spot.x, m_scene->collision->GroundHeight(spot.x, spot.y, m_player.position.y + 2.0f, 0.6f), spot.y), false);
+}
+
+void MiravelleClient::StartCooking()
+{
+    m_cookTarget = false;
+    m_cooking = true;
+    m_destination.reset();
+    m_route.clear();
+    m_holdingMove = false;
+    const glm::vec2 to = tutorial::FishermansFire() - glm::vec2(m_player.position.x, m_player.position.z);
+    if (glm::length(to) > 0.01f) m_playerYaw = std::atan2(to.x, to.y);
+    m_playerModel.SetCooking(true);
+    m_cookSoundTimer = 0.0f;
+    if (PlayingOffline()) {
+        game::Events events;
+        game::StartCooking(m_character, m_cook, {m_player.position.x, m_player.position.z}, events);
+        ApplyGameEvents(events);
+    } else {
+        m_net.StartCook();
+    }
+}
+
+void MiravelleClient::StopCooking(bool tellServer)
+{
+    const bool was = m_cooking;
+    m_cookTarget = false;
+    m_cooking = false;
+    m_cook = {};
+    m_playerModel.SetCooking(false);
+    if (was && tellServer && !PlayingOffline()) m_net.StopCook();
+}
+
+void MiravelleClient::UpdateCooking(float deltaSeconds)
+{
+    const glm::vec2 here(m_player.position.x, m_player.position.z);
+    if (m_cookTarget) {
+        if (glm::distance(here, tutorial::FishermansFire()) <= game::kCookReach && !m_destination) {
+            StartCooking();
+        } else if (!m_destination) {
+            m_cookTarget = false; // couldn't get there
+        }
+    }
+    // The fire crackling and the fish spitting, all the while it's over the flames.
+    if (m_cooking) {
+        m_cookSoundTimer -= deltaSeconds;
+        if (m_cookSoundTimer <= 0.0f) {
+            m_sounds.Play(Sound::Crackle, 0.8f);
+            m_cookSoundTimer = 0.9f;
+        }
+    }
+    if (PlayingOffline() && m_cook.active) {
+        game::Events events;
+        game::UpdateCooking(m_character, m_cook, here, deltaSeconds, events);
         ApplyGameEvents(events);
     }
 }

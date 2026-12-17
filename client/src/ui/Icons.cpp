@@ -220,6 +220,18 @@ void RawTrout(Canvas& c, glm::vec2 p, float s)
     }
 }
 
+void CookedTrout(Canvas& c, glm::vec2 p, float s)
+{
+    // The trout again, browned and crisp, with dark grill marks across it.
+    const glm::vec4 skin{0.66f, 0.42f, 0.2f, 1.0f}, light{0.86f, 0.62f, 0.34f, 1.0f}, mark{0.3f, 0.16f, 0.07f, 1.0f};
+    c.Rect(p + glm::vec2(0.26f, -0.22f) * s, p + glm::vec2(0.46f, 0.0f) * s, skin, 0.06f * s, 1.2f, kOutline); // tail
+    c.Rect(p + glm::vec2(0.26f, 0.0f) * s, p + glm::vec2(0.46f, 0.22f) * s, skin, 0.06f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.46f, -0.18f) * s, p + glm::vec2(0.34f, 0.18f) * s, skin, 0.18f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.38f, 0.0f) * s, p + glm::vec2(0.26f, 0.14f) * s, light, 0.07f * s);
+    for (const float x : {-0.18f, 0.0f, 0.18f}) c.Rect(p + glm::vec2(x - 0.025f, -0.15f) * s, p + glm::vec2(x + 0.025f, 0.15f) * s, mark, 0.02f * s);
+    c.Rect(p + glm::vec2(-0.36f, -0.08f) * s, p + glm::vec2(-0.3f, -0.02f) * s, glm::vec4(0.95f, 0.92f, 0.85f, 1.0f), 0.03f * s); // cooked eye
+}
+
 void Ore(Canvas& c, glm::vec2 p, float s, glm::vec4 fleck, glm::vec4 fleckLight)
 {
     // A dark lump of rock with bright flecks of metal in it.
@@ -297,6 +309,9 @@ void DrawItemIcon(Canvas& canvas, ItemIcon icon, glm::vec2 center, float size)
     case ItemIcon::RawTrout:
         RawTrout(canvas, center, size);
         break;
+    case ItemIcon::CookedTrout:
+        CookedTrout(canvas, center, size);
+        break;
     }
 }
 
@@ -314,6 +329,8 @@ void DrawSkillIcon(Canvas& canvas, const std::string& skill, glm::vec2 center, f
         // A trout with the rod over it.
         RawTrout(canvas, center + glm::vec2(0.0f, 0.2f) * size, size * 0.7f);
         FishingRod(canvas, center + glm::vec2(0.0f, -0.1f) * size, size * 0.75f);
+    } else if (skill == "cooking") {
+        CookedTrout(canvas, center, size * 0.95f);
     }
 }
 

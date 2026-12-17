@@ -1,0 +1,40 @@
+{
+    "id": "supper_by_the_fire",
+    "title": "Supper by the Fire",
+    "location": "Willowmere",
+    "giver": "rona",
+    "turnIn": "rona",
+
+    "requires": { "quests": ["fresh_from_the_lake"] },
+
+    "description": "Tobin kept the first five trout for his own supper. Rona says if I want to learn to cook, I'll need to catch five more of my own, then cook them over her fire by the hut. Cooked trout will keep me going in a fight far better than raw.",
+    "completedText": "I caught five more trout and cooked them over Rona's fire. She says they'll do, and that I'm to take them with me for the battles to come.",
+
+    "objectives": [
+        { "type": "have_item", "text": "Catch five more trout and cook them over Rona's fire.", "item": "cooked_trout", "count": 5, "area": { "x": -278, "z": 0, "radius": 24 } },
+        { "type": "turn_in", "text": "Show Rona your cooking." }
+    ],
+
+    "onAccept": [
+        { "do": "unlock_skill", "skill": "cooking" }
+    ],
+
+    "rewards": { "xp": 250 },
+
+    "dialogue": {
+        "offer": [
+            "So my Kylia's sent you to learn cooking, has she? Good girl. Sense runs in that family, whatever Tobin's managed to do with his share.",
+            "Now, those trout you caught went straight into Tobin's supper, as I'm sure he forgot to mention. You'll need five more of your own.",
+            "Bring them here and cook them over my fire. Click on the fire, keep close, and don't wander off while they're on, or they'll come off half raw.",
+            "Five good cooked trout, and I'll know you'll not starve out there."
+        ],
+        "active": [
+            "Five trout, love, cooked over this fire. Catch them from the bank, then come and sit with me while they cook."
+        ],
+        "turnIn": [
+            "Let me see. Crisp skin, and it flakes off the bone. Better than Tobin's first effort, I'll tell you that for free.",
+            "Keep those in your bag. Eat one when you're hurt and it'll put the strength back in you, more than any crust of bread.",
+            "And come back when you've a mind to. There's always room by this fire."
+        ]
+    }
+}

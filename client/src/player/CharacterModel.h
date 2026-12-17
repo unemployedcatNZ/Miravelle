@@ -35,6 +35,8 @@ struct CharacterAppearance {
     // A fishing rod held out in the right hand, its line dropping this far below the feet (to the water) to a float.
     bool fishingRod = false;
     float lineDrop = 0.6f;
+    // Crouched at a fire, a fish on a stick over it (always, for those who cook for a living).
+    bool cooking = false;
 };
 
 // A simple placeholder character built from boxes, with a procedural walk cycle.
@@ -62,6 +64,8 @@ public:
         m_fishing = fishing;
     }
     static constexpr float kCastSeconds = 1.1f;
+    // Crouched by a fire, turning a fish on a stick over it.
+    void SetCooking(bool cooking) { m_cooking = cooking; }
     // Stone gear: worn over the clothes, and a sword carried (and swung in a fight) instead of the axe.
     void SetWearing(bool helmet, bool platebody, bool platelegs) { m_helmetOn = helmet; m_platebodyOn = platebody; m_platelegsOn = platelegs; }
     void SetHoldingSword(bool holding) { m_holdingSword = holding; }
@@ -91,6 +95,10 @@ private:
     std::optional<Mesh> m_line;  // its line and float, once cast
     bool m_fishing = false;
     float m_castTime = 0.0f;     // into the cast (kCastSeconds: done)
+    std::optional<Mesh> m_spit, m_spitFish; // the cooking stick and the fish on it
+    bool m_cooking = false;
+    float m_cookBlend = 0.0f; // 0 = normal pose, 1 = crouched cooking
+    float m_cookTime = 0.0f;
     bool m_helmetOn = false, m_platebodyOn = false, m_platelegsOn = false, m_holdingSword = false;
     std::optional<Mesh> m_eyes;  // drawn apart from the head so they can blink
     std::optional<Mesh> m_mouth; // opens and closes when talking

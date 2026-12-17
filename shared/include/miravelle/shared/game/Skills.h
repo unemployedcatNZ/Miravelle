@@ -24,6 +24,7 @@ public:
         m_skills.push_back({"lumbering", "Lumbering", "Felling trees for logs. Higher levels fell trees faster.", false, {}});
         m_skills.push_back({"mining", "Mining", "Breaking rock for stone and ore. Higher levels break rocks faster.", false, {}});
         m_skills.push_back({"fishing", "Fishing", "Catching fish with a rod and line. Higher levels catch fish more often.", false, {}});
+        m_skills.push_back({"cooking", "Cooking", "Cooking raw food over a fire so it can be eaten. Higher levels cook faster.", false, {}});
     }
 
     Skill* Find(const std::string& id)

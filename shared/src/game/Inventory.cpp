@@ -31,6 +31,7 @@ const ItemDef* FindItem(const std::string& id)
         // Fishing: Tobin's spare rod, and what it brings up out of the lake.
         {"fishing_rod", "Fishing Rod", "A supple willow rod with a horn reel and a good length of line. Tobin's spare.", ItemIcon::FishingRod, false},
         {"raw_trout", "Raw Trout", "A speckled trout, fresh from the lake. It wants cooking before anyone eats it.", ItemIcon::RawTrout, true},
+        {"cooked_trout", "Cooked Trout", "A trout cooked over Rona's fire, the skin crisp and the flesh flaking. Good, honest food for a long fight.", ItemIcon::CookedTrout, true, EquipSlot::Count, 0, 0, 0, 8},
     };
     for (const ItemDef& item : items) {
         if (item.id == id) {

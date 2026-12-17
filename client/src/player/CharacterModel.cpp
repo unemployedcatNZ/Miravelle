@@ -182,7 +182,24 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         b.AddSphere(Transform(bob, {0.1f, 0.12f, 0.1f}), 3, 6, {0.75f, 0.1f, 0.06f, 1.0f});
         m_line.emplace(b.Build());
         m_fishing = look.fishingRod;
+        m_cooking = look.cooking;
+        m_cookBlend = look.cooking ? 1.0f : 0.0f;
         m_castTime = kCastSeconds; // already out
+    }
+    // A green stick with a trout spitted on it, held out over a fire (arm space: down the arm from the hand).
+    {
+        MeshBuilder b;
+        b.AddBox({0.0f, -1.05f, 0.0f}, {0.03f, 0.9f, 0.03f}, {0.42f, 0.33f, 0.18f, 1.0f});
+        m_spit.emplace(b.Build());
+    }
+    {
+        // The fish, about the stick (its own origin on the stick's line), so it can be turned.
+        MeshBuilder b;
+        const glm::vec4 skin{0.62f, 0.5f, 0.3f, 1.0f}, belly{0.86f, 0.72f, 0.48f, 1.0f};
+        b.AddBox({0.0f, 0.0f, 0.0f}, {0.06f, 0.34f, 0.11f}, skin);
+        b.AddBox({0.0f, 0.0f, 0.03f}, {0.065f, 0.26f, 0.06f}, belly);
+        b.AddBox({0.0f, -0.21f, 0.0f}, {0.02f, 0.09f, 0.12f}, skin); // tail
+        m_spitFish.emplace(b.Build());
     }
     // Arm, pivot at the shoulder, hanging down.
     {
@@ -303,6 +320,8 @@ void CharacterModel::Animate(float speed, bool grounded, float dt)
     m_phase += dt * (2.0f + speed * 1.15f);
 
     if (m_fishing) m_castTime = std::min(kCastSeconds, m_castTime + dt);
+    m_cookBlend += ((m_cooking ? 1.0f : 0.0f) - m_cookBlend) * std::min(1.0f, dt * 5.0f);
+    m_cookTime += dt;
     // Axe swings: a blow lands 70% of the way through each one.
     m_chopBlend += ((m_chopping ? 1.0f : 0.0f) - m_chopBlend) * std::min(1.0f, dt * 8.0f);
     if (m_chopping) {
@@ -324,10 +343,12 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
     const float bob = std::abs(std::sin(m_phase)) * 0.06f * m_stride * (1.0f - m_airborne);
     const float idleBreath = std::sin(m_phase * 0.6f) * 0.008f * (1.0f - m_stride);
 
-    glm::mat4 root = glm::translate(glm::mat4(1.0f), feet + glm::vec3(0.0f, bob, 0.0f));
+    // Cooking: down on the haunches a little, leaning in toward the fire.
+    const float crouch = 0.18f * m_cookBlend;
+    glm::mat4 root = glm::translate(glm::mat4(1.0f), feet + glm::vec3(0.0f, bob - crouch, 0.0f));
     root = glm::rotate(root, yaw, glm::vec3(0, 1, 0));
 
-    const float lean = 0.08f * m_stride; // lean into the run
+    const float lean = 0.08f * m_stride + 0.32f * m_cookBlend; // lean into the run, or over the fire
     const glm::mat4 hips = glm::translate(root, {0, kHipY, 0});
     const glm::mat4 torso = glm::rotate(hips, lean, glm::vec3(1, 0, 0));
     out.push_back({&*m_torso, glm::translate(torso, {0, idleBreath, 0})});
@@ -349,6 +370,12 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
         const glm::mat4 shoulder = glm::translate(torso, {s * kShoulderX, kShoulderY - kHipY, 0});
         float pitch = s * swing * 0.8f - m_airborne * 0.5f;
         float roll = s * (0.06f + m_airborne * 0.4f);
+        if (m_cookBlend > 0.001f) {
+            // Both hands out over the fire, the right turning the spit now and then.
+            const float turn = side > 0 ? std::sin(m_cookTime * 1.7f) * 0.06f : 0.0f;
+            pitch = glm::mix(pitch, -1.05f + turn - lean, m_cookBlend);
+            roll = glm::mix(roll, -s * 0.22f, m_cookBlend);
+        }
         if (m_chopBlend > 0.001f) {
             // Both hands on the haft: draw back over the head, then bring it down hard.
             const float f = m_chopCycle;
@@ -387,7 +414,12 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
             arm = glm::rotate(arm, roll, glm::vec3(0, 0, 1));
             out.back().transform = arm;
         }
-        if (side < 0 && m_chopBlend > 0.5f) {
+        if (side > 0 && m_cookBlend > 0.5f) {
+            out.push_back({&*m_spit, arm});
+            // The fish near the stick's end, turned slowly round it so it cooks on every side.
+            const glm::mat4 fish = glm::rotate(glm::translate(arm, {0.0f, -1.3f, 0.0f}), m_cookTime * 2.2f, glm::vec3(0, 1, 0));
+            out.push_back({&*m_spitFish, fish});
+        } else if (side < 0 && m_chopBlend > 0.5f) {
             out.push_back({m_swingPickaxe ? &*m_pickaxe : m_swingSword ? &*m_sword : &*m_axe, arm});
         } else if (side > 0 && m_fishing && m_rod) {
             out.push_back({&*m_rod, arm});
@@ -404,7 +436,9 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
         // Legs; in the air one tucks up.
         const glm::mat4 hip = glm::translate(hips, {s * kHipX, 0, 0});
         const float tuck = m_airborne * (side < 0 ? 0.5f : -0.2f);
-        const glm::mat4 leg = glm::rotate(hip, -s * swing - tuck, glm::vec3(1, 0, 0));
+        // Crouched over the fire: knees forward (a step apart), which brings the feet back under the body.
+        const float knees = m_cookBlend * (side < 0 ? 0.55f : 0.3f);
+        const glm::mat4 leg = glm::rotate(hip, -s * swing - tuck - knees, glm::vec3(1, 0, 0));
         out.push_back({&*m_leg, leg});
         if (m_platelegsOn) out.push_back({&*m_platelegs, leg});
     }

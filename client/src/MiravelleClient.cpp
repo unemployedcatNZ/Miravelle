@@ -487,6 +487,7 @@ void MiravelleClient::SpawnNpcs()
     wife.travelPack = false;
     wife.female = true;
     wife.apron = true;
+    wife.cooking = true; // always a fish on the go
     wife.skin = {0.64f, 0.46f, 0.35f, 1.0f};
     wife.hair = {0.55f, 0.52f, 0.48f, 1.0f};      // greying
     wife.tunic = {0.36f, 0.18f, 0.1f, 1.0f};      // russet dress
@@ -941,6 +942,7 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
     const game::GroundItem* hoveredGround = hoveredItem ? m_ground.Find(hoveredItem) : nullptr;
     const bool hoveredSmelter = hovered < 0 && hoveredCreature == 0 && !hoveredGround && !overUi && PickSmelter(CursorPixels());
     const bool hoveredWater = hovered < 0 && hoveredCreature == 0 && !hoveredGround && !hoveredSmelter && !overUi && PickWater(CursorPixels()).has_value();
+    const bool hoveredFire = hovered < 0 && hoveredCreature == 0 && !hoveredGround && !hoveredSmelter && !hoveredWater && !overUi && PickFire(CursorPixels());
     m_canvas->Begin(screenWidth, screenHeight);
     for (int i = 0; i < static_cast<int>(m_npcs.size()); ++i) {
         const Npc& n = m_npcs[static_cast<std::size_t>(i)];
@@ -979,13 +981,14 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
         groundName = def ? def->name : hoveredGround->item;
         if (hoveredGround->count > 1) groundName = std::to_string(hoveredGround->count) + " " + groundName;
     }
-    if (hovered >= 0 || hoveredTree >= 0 || hoveredGate >= 0 || hoveredCreature != 0 || hoveredCorpse != 0 || hoveredGround || hoveredSmelter || hoveredWater) {
+    if (hovered >= 0 || hoveredTree >= 0 || hoveredGate >= 0 || hoveredCreature != 0 || hoveredCorpse != 0 || hoveredGround || hoveredSmelter || hoveredWater || hoveredFire) {
         const std::string text = hovered >= 0       ? "Talk to " + m_npcs[static_cast<std::size_t>(hovered)].name
                                  : hoveredCreature != 0 ? "Attack " + creatureName
                                  : hoveredCorpse != 0 ? "Loot " + creatureName
                                  : hoveredGround ? "Pick up " + groundName
                                  : hoveredSmelter ? std::string("Smelt Stone")
                                  : hoveredWater ? std::string("Fish")
+                                 : hoveredFire ? std::string("Cook")
                                  : hoveredTree >= 0 ? std::string(IsRock(hoveredTree) ? "Mine Rock" : "Chop down Tree")
                                  : m_gates.IsOpen(static_cast<std::size_t>(hoveredGate)) ? std::string("Close Gate")
                                                                                           : std::string("Open Gate");
@@ -1069,6 +1072,14 @@ bool MiravelleClient::MoveToCursor(bool showMarker)
             GoFish(*water);
             return true;
         }
+        if (PickFire(pixel)) {
+            m_talkTarget = -1;
+            m_gateTarget = -1;
+            m_pickUpTarget = 0;
+            StopAttacking();
+            GoCook();
+            return true;
+        }
         if (const std::uint32_t item = PickGroundItem(pixel); item != 0) {
             m_talkTarget = -1;
             m_gateTarget = -1;
@@ -1098,6 +1109,7 @@ bool MiravelleClient::MoveToCursor(bool showMarker)
     StopChopping(); // walking off somewhere else
     StopSmelting();
     StopFishing();
+    StopCooking();
     if (auto hit = PickWorld(pixel)) {
         m_talkTarget = -1;
         SetDestination(*hit, showMarker);
@@ -1330,7 +1342,7 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             // Clicking a person or creature only selects them: it shouldn't then steer us toward the cursor while held.
             const bool selecting = !onMinimap && (PickCreature(pixel, false) != 0 || PickNpc(pixel) >= 0);
             if (MoveToCursor(true)) {
-                m_holdingMove = !onMinimap && !selecting && m_talkTarget < 0 && m_talkingTo < 0 && m_chopTarget < 0 && m_choppingTree < 0 && m_gateTarget < 0 && m_pickUpTarget == 0 && !m_smeltTarget && !m_smelting && !m_fishTarget && !m_fishing && m_attackTarget == 0;
+                m_holdingMove = !onMinimap && !selecting && m_talkTarget < 0 && m_talkingTo < 0 && m_chopTarget < 0 && m_choppingTree < 0 && m_gateTarget < 0 && m_pickUpTarget == 0 && !m_smeltTarget && !m_smelting && !m_fishTarget && !m_fishing && !m_cookTarget && !m_cooking && m_attackTarget == 0;
                 // Clicking away from the person you're talking to ends the conversation.
                 if (m_talkingTo >= 0 && m_destination) {
                     m_dialogue->Close();
@@ -1599,6 +1611,7 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
     UpdateGroundItems(deltaSeconds);
     UpdateSmelting(deltaSeconds);
     UpdateFishing(deltaSeconds);
+    UpdateCooking(deltaSeconds);
 
     if (m_inAccountScreens) {
         UpdateAccountScreens(deltaSeconds);
