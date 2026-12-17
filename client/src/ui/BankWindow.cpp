@@ -291,13 +291,11 @@ void BankWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::ve
         canvas.Text(*m_bodyFont, {(min.x + max.x - m_bodyFont->Measure(label)) * 0.5f, (min.y + max.y - m_bodyFont->LineHeight()) * 0.5f}, label, kText);
     }
 
-    // How full this tab and the bank are.
+    // How full the bank is, across every tab.
     {
         int used = 0;
         for (int t = 0; t < Bank::kTabs; ++t) used += bank.Used(t);
-        const std::string text = m_tabs < Bank::kTabs && used > 0 && m_tabs == 1
-            ? std::format("{} of {} slots  \xC2\xB7  drag an item onto + for a new tab", used, Bank::kTabSlots)
-            : std::format("Tab {}: {} of {} slots  \xC2\xB7  {} in the bank", m_tab + 1, bank.Used(m_tab), Bank::kTabSlots, used);
+        const std::string text = std::format("{} / {} used", used, Bank::kSlots);
         canvas.Text(*m_smallFont, {(pageMin.x + pageMax.x - m_smallFont->Measure(text)) * 0.5f, pageMax.y - 6.0f - m_smallFont->LineHeight()}, text, kTextFaint);
     }
 
