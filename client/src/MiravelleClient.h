@@ -209,6 +209,12 @@ private:
     void GoPickUp(std::uint32_t id);
     void UpdateGroundItems(float deltaSeconds);
     void AppendGroundDrawItems(std::vector<DrawItem>& out);
+    // The castle smelter: clicking it walks over and feeds it stone until there's none left.
+    bool PickSmelter(glm::vec2 pixel) const;
+    void GoSmelt();
+    void StartSmelting();
+    void StopSmelting(bool tellServer = true); // false: the rules already stopped us
+    void UpdateSmelting(float deltaSeconds);
     // "Collected 2/4 Stone" when something a quest wants arrives.
     void ShowQuestCount(const std::string& item);
     bool HandleSidePanelEvent(const SDL_Event& event); // true if the Bag or Skills used it
@@ -369,6 +375,9 @@ private:
     std::vector<MineableRock> m_rocks;
     game::GroundItems m_ground;              // offline: the real thing; online: the server's word
     std::uint32_t m_pickUpTarget = 0;        // walking over to pick this up
+    bool m_smeltTarget = false;              // walking over to the smelter
+    bool m_smelting = false;                 // feeding it now
+    game::Smelting m_smelt;                  // offline: the rules' side of it
     std::unordered_map<std::string, Mesh> m_groundMeshes; // what each kind of item looks like on the ground
     int m_chopTarget = -1;   // walking over to chop this tree
     int m_choppingTree = -1; // chopping this tree now

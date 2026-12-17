@@ -69,6 +69,60 @@ void Stone(Canvas& c, glm::vec2 p, float s)
     c.Rect(p + glm::vec2(0.06f, -0.25f) * s, p + glm::vec2(0.22f, -0.17f) * s, kStone, 0.04f * s);
 }
 
+const glm::vec4 kPlate{0.62f, 0.61f, 0.58f, 1.0f};
+const glm::vec4 kPlateLight{0.8f, 0.79f, 0.75f, 1.0f};
+const glm::vec4 kPlateDark{0.42f, 0.41f, 0.39f, 1.0f};
+
+void StoneBar(Canvas& c, glm::vec2 p, float s)
+{
+    // Two cast bars, one on the other, with a bright top face.
+    auto bar = [&](glm::vec2 at) {
+        c.Rect(at + glm::vec2(-0.36f, -0.12f) * s, at + glm::vec2(0.36f, 0.12f) * s, kPlate, 0.05f * s, 1.2f, kOutline);
+        c.Rect(at + glm::vec2(-0.3f, -0.1f) * s, at + glm::vec2(0.3f, -0.03f) * s, kPlateLight, 0.02f * s);
+    };
+    bar(p + glm::vec2(-0.04f, 0.16f) * s);
+    bar(p + glm::vec2(0.04f, -0.1f) * s);
+}
+
+void StoneHelmet(Canvas& c, glm::vec2 p, float s)
+{
+    c.Rect(p + glm::vec2(-0.34f, -0.34f) * s, p + glm::vec2(0.34f, 0.3f) * s, kPlate, 0.28f * s, 1.2f, kOutline);   // dome and sides
+    c.Rect(p + glm::vec2(-0.2f, -0.02f) * s, p + glm::vec2(0.2f, 0.3f) * s, kOutline, 0.04f * s);                     // face opening
+    c.Rect(p + glm::vec2(-0.04f, -0.02f) * s, p + glm::vec2(0.04f, 0.2f) * s, kPlateDark, 0.02f * s);                 // nose guard
+    c.Rect(p + glm::vec2(-0.38f, -0.06f) * s, p + glm::vec2(0.38f, 0.02f) * s, kPlateDark, 0.03f * s, 1.0f, kOutline); // brim
+    c.Rect(p + glm::vec2(-0.22f, -0.3f) * s, p + glm::vec2(0.0f, -0.2f) * s, kPlateLight, 0.04f * s);
+}
+
+void StoneChest(Canvas& c, glm::vec2 p, float s)
+{
+    c.Rect(p + glm::vec2(-0.44f, -0.36f) * s, p + glm::vec2(-0.12f, -0.14f) * s, kPlate, 0.08f * s, 1.2f, kOutline); // pauldrons
+    c.Rect(p + glm::vec2(0.12f, -0.36f) * s, p + glm::vec2(0.44f, -0.14f) * s, kPlate, 0.08f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.3f, -0.34f) * s, p + glm::vec2(0.3f, 0.36f) * s, kPlate, 0.1f * s, 1.2f, kOutline);      // body
+    c.Rect(p + glm::vec2(-0.02f, -0.28f) * s, p + glm::vec2(0.02f, 0.2f) * s, kPlateDark, 0.0f);                       // ridge
+    c.Rect(p + glm::vec2(-0.3f, 0.18f) * s, p + glm::vec2(0.3f, 0.24f) * s, kBinding, 0.0f);                           // belt
+    c.Rect(p + glm::vec2(-0.24f, -0.28f) * s, p + glm::vec2(-0.08f, 0.0f) * s, kPlateLight, 0.04f * s);
+}
+
+void StoneLegs(Canvas& c, glm::vec2 p, float s)
+{
+    c.Rect(p + glm::vec2(-0.3f, -0.4f) * s, p + glm::vec2(0.3f, -0.26f) * s, kBinding, 0.03f * s, 1.2f, kOutline); // belt
+    for (const float x : {-0.17f, 0.17f}) {
+        c.Rect(p + glm::vec2(x - 0.13f, -0.28f) * s, p + glm::vec2(x + 0.13f, 0.42f) * s, kPlate, 0.06f * s, 1.2f, kOutline);
+        c.Rect(p + glm::vec2(x - 0.13f, 0.02f) * s, p + glm::vec2(x + 0.13f, 0.09f) * s, kPlateDark, 0.0f); // knee
+        c.Rect(p + glm::vec2(x - 0.08f, -0.22f) * s, p + glm::vec2(x - 0.02f, 0.0f) * s, kPlateLight, 0.02f * s);
+    }
+}
+
+void StoneSword(Canvas& c, glm::vec2 p, float s)
+{
+    // Point up: blade, crossguard, grip and pommel.
+    c.Rect(p + glm::vec2(-0.07f, -0.46f) * s, p + glm::vec2(0.07f, 0.16f) * s, kPlate, 0.05f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.02f, -0.4f) * s, p + glm::vec2(0.01f, 0.12f) * s, kPlateLight, 0.0f);
+    c.Rect(p + glm::vec2(-0.26f, 0.15f) * s, p + glm::vec2(0.26f, 0.23f) * s, kPlateDark, 0.03f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.05f, 0.23f) * s, p + glm::vec2(0.05f, 0.4f) * s, kBinding, 0.02f * s, 1.0f, kOutline);
+    c.Rect(p + glm::vec2(-0.08f, 0.39f) * s, p + glm::vec2(0.08f, 0.47f) * s, kPlateDark, 0.04f * s, 1.0f, kOutline);
+}
+
 } // namespace
 
 void DrawItemIcon(Canvas& canvas, ItemIcon icon, glm::vec2 center, float size)
@@ -88,6 +142,21 @@ void DrawItemIcon(Canvas& canvas, ItemIcon icon, glm::vec2 center, float size)
         break;
     case ItemIcon::Stone:
         Stone(canvas, center, size);
+        break;
+    case ItemIcon::StoneBar:
+        StoneBar(canvas, center, size);
+        break;
+    case ItemIcon::StoneHelmet:
+        StoneHelmet(canvas, center, size);
+        break;
+    case ItemIcon::StoneChest:
+        StoneChest(canvas, center, size);
+        break;
+    case ItemIcon::StoneLegs:
+        StoneLegs(canvas, center, size);
+        break;
+    case ItemIcon::StoneSword:
+        StoneSword(canvas, center, size);
         break;
     }
 }

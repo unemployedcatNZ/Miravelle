@@ -37,6 +37,8 @@ inline constexpr float kOutOfCombatSeconds = 6.0f; // then health starts to come
 inline constexpr float kCreatureRadius = 0.55f;
 
 int MaxHealth(const Character& c);
+// What the character is wearing adds up to this (see ItemDef::armour).
+int Armour(const Character& c);
 // The least and most a character's blow does, with what they're holding.
 glm::ivec2 PlayerDamage(const Character& c);
 

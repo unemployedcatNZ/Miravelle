@@ -1,5 +1,6 @@
 ﻿#include "TutorialCastle.h"
 
+#include "miravelle/shared/game/Game.h"
 #include "miravelle/shared/world/TutorialTerrain.h"
 
 #include "miravelle/shared/Log.h"
@@ -170,6 +171,9 @@ void BuildKeep(PropBuilder& b)
 void BuildCourtyard(PropBuilder& b)
 {
     b.Well({-8.0f, 0.0f, -6.0f});
+
+    // Jones's smelter in the south-east corner, its mouth toward the middle of the yard.
+    b.Smelter({game::kSmelterPosition.x, 0.0f, game::kSmelterPosition.y}, -glm::quarter_pi<float>());
 
     // Supply carts: one burning, one abandoned.
     b.Cart({-14.0f, 0.0f, -18.0f}, 0.4f, 0.9f, true);

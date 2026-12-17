@@ -190,6 +190,33 @@ MV_TEST("The tutorial quests play through from Kyron to Carla")
     events.clear();
     game::FinishConversation(c, "kylia", events);
     MV_CHECK(Has(events, game::EventType::QuestCompleted, "goblin_rumours") && c.bag.Count("stone") == 4);
+    // Jones at the smelter: the stone becomes bars, and the bars become a set of stone gear.
+    MV_CHECK(game::QuestMarkerFor(c, "jones") == "!");
+    events.clear();
+    game::FinishConversation(c, "jones", events);
+    MV_CHECK(Has(events, game::EventType::QuestStarted, "forged_in_stone"));
+    game::Smelting smelt;
+    MV_CHECK(!game::StartSmelting(c, smelt, game::kSmelterPosition + glm::vec2(10.0f, 0.0f), events));
+    const glm::vec2 atSmelter = game::kSmelterPosition + glm::vec2(-2.0f, 0.0f);
+    MV_CHECK(game::StartSmelting(c, smelt, atSmelter, events));
+    events.clear();
+    for (int i = 0; i < 100 && smelt.active; ++i) game::UpdateSmelting(c, smelt, atSmelter, 0.5f, events);
+    MV_CHECK(!smelt.active && Has(events, game::EventType::SmeltStopped) && !c.bag.Has("stone") && c.bag.Count("stone_bar") == 4);
+    MV_CHECK(game::QuestMarkerFor(c, "jones") == "?");
+    events.clear();
+    game::FinishConversation(c, "jones", events);
+    MV_CHECK(Has(events, game::EventType::QuestCompleted, "forged_in_stone") && !c.bag.Has("stone_bar"));
+    for (const char* item : {"stone_helmet", "stone_platebody", "stone_platelegs", "stone_sword"}) {
+        MV_CHECK(c.bag.Has(item));
+        for (int slot = 0; slot < Inventory::kSlots; ++slot) {
+            if (c.bag.Slots()[static_cast<std::size_t>(slot)].item == item) {
+                game::Equip(c, slot, events);
+                break;
+            }
+        }
+    }
+    MV_CHECK(c.gear.In(EquipSlot::MainHand) == "stone_sword" && game::Armour(c) == 4);
+    MV_CHECK(game::PlayerDamage(c).y >= 6);
 }
 
 MV_TEST("Dropped items lie on the ground to be picked up again, until they vanish")

@@ -56,6 +56,7 @@ enum class EventType : std::uint8_t {
     PlayerDied,      // text = what did it, entity = the creature
     AttackStopped,   // entity: you're no longer attacking it (you walked away)
     QuestAbandoned,  // id
+    SmeltStopped,    // you're no longer smelting
 };
 
 struct Event {
@@ -205,6 +206,23 @@ bool StartChopping(const Character& c, Chopping& chop, const TreeField& trees, s
 // Events for the woodcutter go to `own`; things everyone nearby should see (the tree falling) go to `world`.
 void UpdateChopping(Character& c, Chopping& chop, TreeField& trees, glm::vec2 position, float deltaSeconds, std::mt19937& random,
     Events& own, Events& world);
+
+// ---- Smelting ----
+
+// The castle's smelter, in the courtyard's south-east corner. Stone goes in, Stone Bars come out.
+inline constexpr glm::vec2 kSmelterPosition{24.5f, -24.5f};
+inline constexpr float kSmelterRadius = 1.3f;
+inline constexpr float kSmeltReach = 1.5f;     // beyond the smelter's edge: close enough to use it
+inline constexpr float kSmeltSeconds = 2.4f;   // one stone into one bar
+
+struct Smelting {
+    bool active = false;
+    float time = 0.0f;
+};
+// Starts feeding the smelter, if the character has stone and is standing at it. Otherwise explains why not.
+bool StartSmelting(const Character& c, Smelting& smelt, glm::vec2 position, Events& events);
+// Each kSmeltSeconds turns one Stone into a Stone Bar, until the stone runs out or they walk off.
+void UpdateSmelting(Character& c, Smelting& smelt, glm::vec2 position, float deltaSeconds, Events& events);
 
 // ---- Developer shortcuts (offline, or on a --dev server) ----
 

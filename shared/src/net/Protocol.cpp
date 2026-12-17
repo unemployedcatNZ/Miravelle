@@ -81,7 +81,7 @@ bool GetEntity(ByteReader& r, EntityState& e)
 
 std::optional<MessageType> PeekType(std::span<const std::uint8_t> data)
 {
-    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::GroundState)) {
+    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::StopSmelt)) {
         return std::nullopt;
     }
     return static_cast<MessageType>(data[0]);
@@ -860,6 +860,21 @@ bool Decode(std::span<const std::uint8_t> data, StopChop&)
     return Open(data, MessageType::StopChop, r) && Finish(r);
 }
 
+std::vector<std::uint8_t> Encode(const StartSmelt&) { return Begin(MessageType::StartSmelt).Take(); }
+std::vector<std::uint8_t> Encode(const StopSmelt&) { return Begin(MessageType::StopSmelt).Take(); }
+
+bool Decode(std::span<const std::uint8_t> data, StartSmelt&)
+{
+    ByteReader r(data);
+    return Open(data, MessageType::StartSmelt, r) && Finish(r);
+}
+
+bool Decode(std::span<const std::uint8_t> data, StopSmelt&)
+{
+    ByteReader r(data);
+    return Open(data, MessageType::StopSmelt, r) && Finish(r);
+}
+
 std::vector<std::uint8_t> Encode(const DevSetupMessage& m)
 {
     ByteWriter w = Begin(MessageType::DevSetup);
@@ -1035,7 +1050,7 @@ bool Decode(std::span<const std::uint8_t> data, GameEvents& m)
         e.position = r.GetVec2();
         e.warning = r.GetBool();
         e.entity = r.Get<std::uint32_t>();
-        if (e.type < game::EventType::Message || e.type > game::EventType::QuestAbandoned) return false;
+        if (e.type < game::EventType::Message || e.type > game::EventType::SmeltStopped) return false;
     }
     return Finish(r);
 }

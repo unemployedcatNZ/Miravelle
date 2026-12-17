@@ -40,12 +40,22 @@ const std::vector<CreatureSpawn>& TutorialSpawns()
     return spawns;
 }
 
+int Armour(const Character& c)
+{
+    int armour = 0;
+    for (const std::string& item : c.gear.All()) {
+        if (const ItemDef* def = FindItem(item)) armour += def->armour;
+    }
+    return armour;
+}
+
 int MaxHealth(const Character& c) { return 20 + 5 * (c.experience.Level() - 1); }
 
 glm::ivec2 PlayerDamage(const Character& c)
 {
-    // Fists, or whatever is in hand. (Weapons will carry their own damage once there are more of them.)
-    glm::ivec2 base = HoldingAxe(c) ? glm::ivec2(2, 4) : glm::ivec2(1, 2);
+    // Fists, or whatever is in hand.
+    glm::ivec2 base(1, 2);
+    if (const ItemDef* held = FindItem(c.gear.In(EquipSlot::MainHand)); held && held->damageMax > 0) base = {held->damageMin, held->damageMax};
     return base + glm::ivec2((c.experience.Level() - 1) / 2);
 }
 
@@ -332,7 +342,8 @@ void CreatureWorld::Update(float dt, std::vector<Combatant>& players, std::mt199
             c.swing -= def->attackSeconds;
 
             Fighter& f = *foe->fighter;
-            const int damage = Roll({def->damageMin, def->damageMax}, random);
+            // Armour takes the edge off: every 4 points stop 1 damage, but a blow always lands for at least 1.
+            const int damage = std::max(1, Roll({def->damageMin, def->damageMax}, random) - Armour(*foe->character) / 4);
             f.health -= damage;
             f.sinceCombat = 0.0f;
             foe->own->push_back({.type = EventType::PlayerHurt, .text = def->name, .amount = damage, .entity = c.id});

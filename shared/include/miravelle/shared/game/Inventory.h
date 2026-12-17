@@ -7,7 +7,7 @@
 namespace mv {
 
 // How an item's picture is drawn in the bag (see ui/Icons).
-enum class ItemIcon { StoneAxe, Logs, RawPork, StonePickaxe, Stone };
+enum class ItemIcon { StoneAxe, Logs, RawPork, StonePickaxe, Stone, StoneBar, StoneHelmet, StoneChest, StoneLegs, StoneSword };
 
 // Where on the body a piece of gear goes. Count means "not something you wear or hold".
 enum class EquipSlot : std::uint8_t { Head, Chest, Hands, Legs, Feet, MainHand, OffHand, Count };
@@ -21,6 +21,8 @@ struct ItemDef {
     ItemIcon icon;
     bool stackable = false; // many fit in one slot
     EquipSlot slot = EquipSlot::Count;
+    int damageMin = 0, damageMax = 0; // a weapon in hand (0: not a weapon)
+    int armour = 0;                   // worn: softens every blow taken (see game::Armour)
     bool Equippable() const { return slot != EquipSlot::Count; }
 };
 

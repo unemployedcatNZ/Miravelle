@@ -159,6 +159,54 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         b.AddBox({0, -0.63f, 0.5f}, {0.08f, 0.1f, 0.1f}, {0.3f, 0.18f, 0.09f, 1.0f});    // lashing
         m_pickaxe.emplace(b.Build());
     }
+    // Stone gear: pale grey plates with darker edges and leather straps.
+    const glm::vec4 plate{0.56f, 0.55f, 0.52f, 1.0f}, edge{0.38f, 0.37f, 0.35f, 1.0f}, strap{0.24f, 0.15f, 0.08f, 1.0f};
+    {
+        // A sword, held like the axe (arm space: the hand is at y = -0.62, the blade runs out along +Z).
+        MeshBuilder b;
+        b.AddBox({0, -0.63f, 0.06f}, {0.05f, 0.05f, 0.22f}, strap);              // grip
+        b.AddBox({0, -0.63f, -0.07f}, {0.07f, 0.07f, 0.06f}, edge);              // pommel
+        b.AddBox({0, -0.63f, 0.19f}, {0.06f, 0.3f, 0.05f}, edge);                // crossguard
+        b.AddBox({0, -0.63f, 0.62f}, {0.03f, 0.1f, 0.82f}, plate);               // blade
+        b.AddBox({0, -0.63f, 1.05f}, {0.03f, 0.06f, 0.06f}, plate);              // point
+        b.AddBox({0.017f, -0.63f, 0.6f}, {0.005f, 0.02f, 0.72f}, edge);          // fuller
+        m_sword.emplace(b.Build());
+    }
+    {
+        // Helmet (head space: the face is centred at y = 0.18).
+        MeshBuilder b;
+        b.AddBox({0, 0.33f, -0.01f}, {0.3f, 0.12f, 0.32f}, plate);                // dome
+        b.AddBox({0, 0.4f, -0.01f}, {0.2f, 0.04f, 0.22f}, plate);
+        b.AddBox({0, 0.27f, -0.01f}, {0.31f, 0.04f, 0.33f}, edge);                // brim
+        b.AddBox({-0.145f, 0.16f, 0.0f}, {0.03f, 0.2f, 0.26f}, plate);            // cheek guards
+        b.AddBox({0.145f, 0.16f, 0.0f}, {0.03f, 0.2f, 0.26f}, plate);
+        b.AddBox({0, 0.19f, -0.135f}, {0.3f, 0.2f, 0.04f}, plate);                // neck guard
+        b.AddBox({0, 0.21f, 0.145f}, {0.04f, 0.13f, 0.02f}, edge);                // nose guard
+        m_helmet.emplace(b.Build());
+    }
+    {
+        // Platebody (torso space, over either build).
+        MeshBuilder b;
+        const float wide = look.female ? 0.92f : 1.0f;
+        b.AddBox({0, 0.36f, 0}, {0.5f * wide, 0.46f, 0.31f}, plate);             // breastplate
+        b.AddBox({0, 0.36f, 0.157f}, {0.03f, 0.4f, 0.01f}, edge);                // its ridge
+        b.AddBox({0, 0.12f, 0}, {0.47f * wide, 0.1f, 0.3f}, edge);              // the lower plate
+        b.AddBox({0, 0.06f, 0}, {0.5f * wide, 0.06f, 0.32f}, strap);            // belt
+        b.AddBox({0, -0.08f, 0}, {0.48f * wide, 0.2f, 0.3f}, plate * 0.94f);     // tassets
+        b.AddBox({-0.28f * wide, 0.55f, 0}, {0.22f, 0.14f, 0.33f}, plate);       // pauldrons
+        b.AddBox({0.28f * wide, 0.55f, 0}, {0.22f, 0.14f, 0.33f}, plate);
+        b.AddBox({-0.28f * wide, 0.49f, 0}, {0.23f, 0.03f, 0.34f}, edge);
+        b.AddBox({0.28f * wide, 0.49f, 0}, {0.23f, 0.03f, 0.34f}, edge);
+        m_platebody.emplace(b.Build());
+    }
+    {
+        // Platelegs (leg space: the hip is at the origin, the boot at y = -0.8).
+        MeshBuilder b;
+        b.AddBox({0, -0.22f, 0.0f}, {0.21f, 0.32f, 0.23f}, plate);               // thigh
+        b.AddBox({0, -0.42f, 0.01f}, {0.22f, 0.08f, 0.24f}, edge);               // knee
+        b.AddBox({0, -0.57f, 0.0f}, {0.2f, 0.22f, 0.22f}, plate);                // shin
+        m_platelegs.emplace(b.Build());
+    }
 }
 
 void CharacterModel::SetChopping(bool chopping)
@@ -223,6 +271,7 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
     const glm::mat4 hips = glm::translate(root, {0, kHipY, 0});
     const glm::mat4 torso = glm::rotate(hips, lean, glm::vec3(1, 0, 0));
     out.push_back({&*m_torso, glm::translate(torso, {0, idleBreath, 0})});
+    if (m_platebodyOn) out.push_back({&*m_platebody, glm::translate(torso, {0, idleBreath, 0})});
 
     const glm::mat4 neck = glm::translate(torso, {0, kNeckY - kHipY + idleBreath, 0});
     // A little nod and tilt while talking.
@@ -230,6 +279,7 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
     const float tilt = m_talking ? std::sin(m_talkTime * 1.3f) * 0.04f : 0.0f;
     const glm::mat4 head = glm::rotate(glm::rotate(neck, -lean * 0.7f + nod, glm::vec3(1, 0, 0)), tilt, glm::vec3(0, 0, 1));
     out.push_back({&*m_head, head});
+    if (m_helmetOn) out.push_back({&*m_helmet, head});
     out.push_back({&*m_eyes, glm::scale(glm::translate(head, {0, 0.2f, 0}), {1.0f, m_blink > 0.0f ? 0.15f : 1.0f, 1.0f})});
     out.push_back({&*m_mouth, glm::scale(glm::translate(head, {0, 0.1f, 0}), {1.0f - 0.25f * m_mouthOpen, 0.35f + 1.6f * m_mouthOpen, 1.0f})});
 
@@ -260,18 +310,20 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
         arm = glm::rotate(arm, roll, glm::vec3(0, 0, 1));
         out.push_back({&*m_arm, arm});
         if (side < 0 && m_chopBlend > 0.5f) {
-            out.push_back({m_swingPickaxe ? &*m_pickaxe : &*m_axe, arm});
-        } else if (side < 0 && (m_holdingAxe || m_holdingPickaxe)) {
+            out.push_back({m_swingPickaxe ? &*m_pickaxe : m_swingSword ? &*m_sword : &*m_axe, arm});
+        } else if (side < 0 && (m_holdingAxe || m_holdingPickaxe || m_holdingSword)) {
             // Turned about the hand so the head hangs down beside the leg.
             const glm::vec3 hand(0.0f, -0.62f, 0.0f);
-            out.push_back({m_holdingPickaxe ? &*m_pickaxe : &*m_axe,
+            out.push_back({m_holdingPickaxe ? &*m_pickaxe : m_holdingSword ? &*m_sword : &*m_axe,
                 glm::translate(glm::rotate(glm::translate(arm, hand), glm::half_pi<float>(), glm::vec3(1, 0, 0)), -hand)});
         }
 
         // Legs; in the air one tucks up.
         const glm::mat4 hip = glm::translate(hips, {s * kHipX, 0, 0});
         const float tuck = m_airborne * (side < 0 ? 0.5f : -0.2f);
-        out.push_back({&*m_leg, glm::rotate(hip, -s * swing - tuck, glm::vec3(1, 0, 0))});
+        const glm::mat4 leg = glm::rotate(hip, -s * swing - tuck, glm::vec3(1, 0, 0));
+        out.push_back({&*m_leg, leg});
+        if (m_platelegsOn) out.push_back({&*m_platelegs, leg});
     }
 }
 

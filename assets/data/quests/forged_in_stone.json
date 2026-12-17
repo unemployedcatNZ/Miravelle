@@ -1,0 +1,45 @@
+{
+    "id": "forged_in_stone",
+    "title": "Forged in Stone",
+    "location": "The Castle",
+    "giver": "jones",
+
+    "requires": { "quests": ["goblin_rumours"] },
+
+    "description": "Jones keeps the smelter in the castle courtyard. If the goblins are coming, he means to see me properly armed. I'm to smelt my stone into Stone Bars and bring them to him, and he'll make me a set of stone gear.",
+    "completedText": "I smelted my stone into bars and Jones turned them into a stone helmet, platebody, platelegs and a sword. I'm ready for a proper fight.",
+
+    "objectives": [
+        { "type": "have_item", "text": "Smelt your stone into Stone Bars at the smelter.", "item": "stone_bar", "count": 4 },
+        { "type": "turn_in", "text": "Bring the Stone Bars to Jones." }
+    ],
+
+    "onComplete": [
+        { "do": "take_item", "item": "stone_bar", "count": "all", "message": "You give Jones the Stone Bars." },
+        { "do": "give_item", "item": "stone_helmet", "count": 1, "message": "Jones hands you a Stone Helmet." },
+        { "do": "give_item", "item": "stone_platebody", "count": 1, "message": "Jones hands you a Stone Platebody." },
+        { "do": "give_item", "item": "stone_platelegs", "count": 1, "message": "Jones hands you Stone Platelegs." },
+        { "do": "give_item", "item": "stone_sword", "count": 1, "message": "Jones hands you a Stone Sword." }
+    ],
+
+    "rewards": { "xp": 200 },
+
+    "dialogue": {
+        "offer": [
+            "So you're the one who brought Kylia word of the goblins. And you've stone with you, I see. Good.",
+            "A pickaxe and a woodsman's axe won't see you through a goblin war band. You need proper gear.",
+            "That's my smelter behind me. Feed your stone into it and it'll come out as bars. Bring me four and I'll make you something worth wearing."
+        ],
+        "active": [
+            "Click the smelter to feed your stone in. One stone, one bar. Bring me four of them."
+        ],
+        "turnIn": [
+            "Four good bars. Stand back a moment.",
+            "There. A helm, a platebody, platelegs and a sword. Stone, all of it, but it'll hold. Put it on and you'll look like a warrior.",
+            "Now go and be one."
+        ],
+        "complete": [
+            "Wearing it well, I see. Keep that sword sharp; you'll need it before long."
+        ]
+    }
+}

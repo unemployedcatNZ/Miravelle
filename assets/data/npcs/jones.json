@@ -1,0 +1,12 @@
+{
+    "id": "jones",
+    "lines": [
+        {
+            "when": [{ "quest": "forged_in_stone", "is": "complete" }],
+            "pages": ["The smelter's always warm if you need it. Bring me more stone some day and we'll see what else I can make."]
+        },
+        {
+            "pages": ["Mind the heat. The smelter doesn't care whose fingers it burns."]
+        }
+    ]
+}

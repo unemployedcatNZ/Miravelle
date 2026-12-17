@@ -444,6 +444,18 @@ void MiravelleClient::SpawnNpcs()
     sam.model.emplace(miner);
     m_npcs.push_back(std::move(sam));
 
+    // Jones the smith: thickset and bald, soot on his shirt, a heavy leather apron and a short grey beard.
+    Npc jones;
+    place(jones, "jones");
+    CharacterAppearance smith = miner;
+    smith.skin = {0.47f, 0.32f, 0.22f, 1.0f};
+    smith.hair = {0.45f, 0.44f, 0.42f, 1.0f};    // grey
+    smith.tunic = {0.22f, 0.2f, 0.19f, 1.0f};    // soot-dark shirt
+    smith.trousers = {0.16f, 0.13f, 0.11f, 1.0f};
+    smith.cloth = {0.36f, 0.22f, 0.11f, 1.0f};   // the apron, thick and scorched
+    jones.model.emplace(smith);
+    m_npcs.push_back(std::move(jones));
+
     // NPCs are solid: you walk around them, not through them.
     for (const Npc& npc : m_npcs) {
         m_scene->collision->AddCylinder({npc.position.x, npc.position.z}, Npc::kRadius - 0.05f, npc.position.y, npc.position.y + Npc::kHeight);
@@ -824,6 +836,7 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
     const int hoveredGate = hovered < 0 && hoveredTree < 0 && hoveredCreature == 0 && !overUi ? PickGate(CursorPixels()) : -1;
     const std::uint32_t hoveredItem = hovered < 0 && hoveredCreature == 0 && !overUi ? PickGroundItem(CursorPixels()) : 0;
     const game::GroundItem* hoveredGround = hoveredItem ? m_ground.Find(hoveredItem) : nullptr;
+    const bool hoveredSmelter = hovered < 0 && hoveredCreature == 0 && !hoveredGround && !overUi && PickSmelter(CursorPixels());
     m_canvas->Begin(screenWidth, screenHeight);
     for (int i = 0; i < static_cast<int>(m_npcs.size()); ++i) {
         const Npc& n = m_npcs[static_cast<std::size_t>(i)];
@@ -862,10 +875,11 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
         groundName = def ? def->name : hoveredGround->item;
         if (hoveredGround->count > 1) groundName = std::to_string(hoveredGround->count) + " " + groundName;
     }
-    if (hovered >= 0 || hoveredTree >= 0 || hoveredGate >= 0 || hoveredCreature != 0 || hoveredGround) {
+    if (hovered >= 0 || hoveredTree >= 0 || hoveredGate >= 0 || hoveredCreature != 0 || hoveredGround || hoveredSmelter) {
         const std::string text = hovered >= 0       ? "Talk to " + m_npcs[static_cast<std::size_t>(hovered)].name
                                  : hoveredCreature != 0 ? "Attack " + creatureName
                                  : hoveredGround ? "Pick up " + groundName
+                                 : hoveredSmelter ? std::string("Smelt Stone")
                                  : hoveredTree >= 0 ? std::string(IsRock(hoveredTree) ? "Mine Rock" : "Chop down Tree")
                                  : m_gates.IsOpen(static_cast<std::size_t>(hoveredGate)) ? std::string("Close Gate")
                                                                                           : std::string("Open Gate");
@@ -933,6 +947,14 @@ bool MiravelleClient::MoveToCursor(bool showMarker)
             SelectNpc(npc); // just looking: right click talks
             return true;
         }
+        if (PickSmelter(pixel)) {
+            m_talkTarget = -1;
+            m_gateTarget = -1;
+            m_pickUpTarget = 0;
+            StopAttacking();
+            GoSmelt();
+            return true;
+        }
         if (const std::uint32_t item = PickGroundItem(pixel); item != 0) {
             m_talkTarget = -1;
             m_gateTarget = -1;
@@ -960,6 +982,7 @@ bool MiravelleClient::MoveToCursor(bool showMarker)
     m_pickUpTarget = 0;
     StopAttacking();
     StopChopping(); // walking off somewhere else
+    StopSmelting();
     if (auto hit = PickWorld(pixel)) {
         m_talkTarget = -1;
         SetDestination(*hit, showMarker);
@@ -1178,7 +1201,7 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             // Clicking a person or creature only selects them: it shouldn't then steer us toward the cursor while held.
             const bool selecting = !onMinimap && (PickCreature(pixel, false) != 0 || PickNpc(pixel) >= 0);
             if (MoveToCursor(true)) {
-                m_holdingMove = !onMinimap && !selecting && m_talkTarget < 0 && m_talkingTo < 0 && m_chopTarget < 0 && m_choppingTree < 0 && m_gateTarget < 0 && m_pickUpTarget == 0 && m_attackTarget == 0;
+                m_holdingMove = !onMinimap && !selecting && m_talkTarget < 0 && m_talkingTo < 0 && m_chopTarget < 0 && m_choppingTree < 0 && m_gateTarget < 0 && m_pickUpTarget == 0 && !m_smeltTarget && m_attackTarget == 0;
                 // Clicking away from the person you're talking to ends the conversation.
                 if (m_talkingTo >= 0 && m_destination) {
                     m_dialogue->Close();
@@ -1441,6 +1464,7 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
     UpdateCreatures(deltaSeconds);
     UpdateGates(deltaSeconds);
     UpdateGroundItems(deltaSeconds);
+    UpdateSmelting(deltaSeconds);
 
     if (m_inAccountScreens) {
         UpdateAccountScreens(deltaSeconds);
@@ -1588,6 +1612,10 @@ void MiravelleClient::UpdatePlayer(float deltaSeconds)
     }
     m_playerModel.SetHoldingAxe(game::HoldingAxe(m_character));
     m_playerModel.SetHoldingPickaxe(game::HoldingPickaxe(m_character));
+    m_playerModel.SetHoldingSword(m_character.gear.In(EquipSlot::MainHand) == "stone_sword");
+    m_playerModel.SetSwingingSword(m_choppingTree < 0 && m_character.gear.In(EquipSlot::MainHand) == "stone_sword"); // fighting with it
+    m_playerModel.SetWearing(!m_character.gear.In(EquipSlot::Head).empty(), !m_character.gear.In(EquipSlot::Chest).empty(),
+        !m_character.gear.In(EquipSlot::Legs).empty());
     m_playerModel.Animate(speed, m_player.grounded, deltaSeconds);
 
     const glm::vec3 lookAt = PlayerDrawPosition() + glm::vec3(0.0f, 1.62f, 0.0f);

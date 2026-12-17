@@ -318,6 +318,16 @@ void NetSession::StopAttack()
     if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::StopAttack{}));
 }
 
+void NetSession::StartSmelt()
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::StartSmelt{}));
+}
+
+void NetSession::StopSmelt()
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::StopSmelt{}));
+}
+
 void NetSession::StopChop()
 {
     if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::StopChop{}));

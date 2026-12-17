@@ -201,6 +201,7 @@ void WorldServer::HandleEvent(const net::NetEvent& event)
         player.queue.clear();
         player.action = net::Action::None;
         player.chop = {};
+        player.smelt = {};
         player.lingerUntil = m_time + m_config.resumeGraceSeconds;
         MV_INFO("{} (player {}) lost connection; keeping them for {:.0f}s", player.name, player.id, m_config.resumeGraceSeconds);
         break;
@@ -229,6 +230,7 @@ void WorldServer::HandleEvent(const net::NetEvent& event)
                                  *type == net::MessageType::StopChop || *type == net::MessageType::DevSetup ||
                                  *type == net::MessageType::EquipItem || *type == net::MessageType::UnequipItem ||
                                  *type == net::MessageType::DropItem || *type == net::MessageType::PickUpItem ||
+                                 *type == net::MessageType::StartSmelt || *type == net::MessageType::StopSmelt ||
                                  *type == net::MessageType::UseGate || *type == net::MessageType::Attack ||
                                  *type == net::MessageType::StopAttack || *type == net::MessageType::ChatSay ||
                                  *type == net::MessageType::AbandonQuest)) {
@@ -362,6 +364,7 @@ void WorldServer::Admit(std::uint32_t peer, Player& player, bool resumed)
     player.respawned = false;
     player.action = net::Action::None;
     player.chop = {};
+    player.smelt = {};
     player.known.clear(); // a new connection knows nobody yet
     m_peerToPlayer[peer] = player.id;
 
@@ -431,6 +434,7 @@ void WorldServer::HandleGameplay(Player& player, net::MessageType type, const st
     }
     case net::MessageType::StopChop:
         player.chop = {};
+        player.smelt = {};
         return;
     case net::MessageType::UseGate: {
         net::UseGate use;
@@ -486,6 +490,14 @@ void WorldServer::HandleGameplay(Player& player, net::MessageType type, const st
         }
         break;
     }
+    case net::MessageType::StartSmelt:
+        player.chop = {};
+        player.smelt = {};
+        game::StartSmelting(player.character, player.smelt, position, events);
+        break;
+    case net::MessageType::StopSmelt:
+        player.smelt = {};
+        return;
     case net::MessageType::PickUpItem: {
         net::PickUpItem m;
         if (!net::Decode(data, m)) return;
@@ -682,6 +694,11 @@ void WorldServer::UpdateGameplay(double tickSeconds)
     for (auto& [id, player] : m_players) {
         if (player.ground.Update(static_cast<float>(tickSeconds)) && player.peer != 0) {
             m_net.Send(player.peer, net::Channel::Reliable, net::Encode(net::GroundState{player.ground.items}));
+        }
+        if (player.smelt.active && player.peer != 0) {
+            game::Events smeltEvents;
+            game::UpdateSmelting(player.character, player.smelt, {player.state.position.x, player.state.position.z}, static_cast<float>(tickSeconds), smeltEvents);
+            SendEvents(player, smeltEvents);
         }
     }
     for (auto& [id, player] : m_players) {

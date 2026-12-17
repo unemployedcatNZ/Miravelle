@@ -47,6 +47,10 @@ public:
     // A pickaxe instead: swung while mining (SetChopping with SetSwingingPickaxe), carried when equipped.
     void SetHoldingPickaxe(bool holding) { m_holdingPickaxe = holding; }
     void SetSwingingPickaxe(bool pickaxe) { m_swingPickaxe = pickaxe; }
+    // Stone gear: worn over the clothes, and a sword carried (and swung in a fight) instead of the axe.
+    void SetWearing(bool helmet, bool platebody, bool platelegs) { m_helmetOn = helmet; m_platebodyOn = platebody; m_platelegsOn = platelegs; }
+    void SetHoldingSword(bool holding) { m_holdingSword = holding; }
+    void SetSwingingSword(bool sword) { m_swingSword = sword; }
     // Talking: the mouth moves and the head nods a little while true. Eyes blink on their own.
     void SetTalking(bool talking) { m_talking = talking; }
     // Where the middle of the face is, relative to the feet (for framing a portrait).
@@ -66,6 +70,8 @@ private:
     std::optional<Mesh> m_leg;
     std::optional<Mesh> m_axe;
     std::optional<Mesh> m_pickaxe;
+    std::optional<Mesh> m_sword, m_helmet, m_platebody, m_platelegs;
+    bool m_helmetOn = false, m_platebodyOn = false, m_platelegsOn = false, m_holdingSword = false;
     std::optional<Mesh> m_eyes;  // drawn apart from the head so they can blink
     std::optional<Mesh> m_mouth; // opens and closes when talking
     bool m_talking = false;
@@ -77,6 +83,7 @@ private:
     bool m_holdingAxe = false;
     bool m_holdingPickaxe = false;
     bool m_swingPickaxe = false;
+    bool m_swingSword = false;
     float m_chopBlend = 0.0f; // 0 = normal pose, 1 = chopping
     float m_chopCycle = 0.0f; // 0..1 through a swing
     int m_chopsLanded = 0;

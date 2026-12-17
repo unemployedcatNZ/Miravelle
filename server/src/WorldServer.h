@@ -91,6 +91,7 @@ private:
         std::unordered_set<std::uint32_t> known; // characters this player has been told about
         game::Character character = game::NewCharacter();
         game::Chopping chop;
+        game::Smelting smelt;
         game::GroundItems ground; // what they've dropped (only they see it; not saved)
         game::Fighter fighter;
         std::int64_t characterId = 0; // 0: a guest, never saved

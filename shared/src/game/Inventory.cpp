@@ -8,10 +8,15 @@ namespace mv {
 const ItemDef* FindItem(const std::string& id)
 {
     static const std::vector<ItemDef> items = {
-        {"stone_axe", "Stone Axe", "A sharpened stone lashed to a wooden haft. Good enough for felling trees.", ItemIcon::StoneAxe, false, EquipSlot::MainHand},
+        {"stone_axe", "Stone Axe", "A sharpened stone lashed to a wooden haft. Good enough for felling trees.", ItemIcon::StoneAxe, false, EquipSlot::MainHand, 2, 4},
         {"logs", "Logs", "Freshly cut logs. Someone will be glad of these.", ItemIcon::Logs, true},
         {"stone_pickaxe", "Stone Pickaxe", "A pointed stone bound to a stout haft. Good enough for breaking rock.", ItemIcon::StonePickaxe, false, EquipSlot::MainHand},
         {"stone", "Stone", "A rough chunk of grey stone, broken from a boulder.", ItemIcon::Stone, true},
+        {"stone_bar", "Stone Bar", "Stone smelted down and cast into a heavy bar, ready for the smith.", ItemIcon::StoneBar, true},
+        {"stone_helmet", "Stone Helmet", "A rough-hewn helm of smelted stone. Heavy, but it'll turn a blow.", ItemIcon::StoneHelmet, false, EquipSlot::Head, 0, 0, 1},
+        {"stone_platebody", "Stone Platebody", "Plates of smelted stone riveted over a leather jerkin.", ItemIcon::StoneChest, false, EquipSlot::Chest, 0, 0, 2},
+        {"stone_platelegs", "Stone Platelegs", "Stone plates strapped over the thighs and shins.", ItemIcon::StoneLegs, false, EquipSlot::Legs, 0, 0, 1},
+        {"stone_sword", "Stone Sword", "A broad blade of smelted stone with a leather grip. Made for fighting, not for felling trees.", ItemIcon::StoneSword, false, EquipSlot::MainHand, 3, 6},
         {"raw_pork", "Raw Pork", "A cut of fresh pork. It wants cooking before anyone eats it.", ItemIcon::RawPork, true},
     };
     for (const ItemDef& item : items) {

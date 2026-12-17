@@ -119,6 +119,10 @@ public:
     void MineCart(const glm::vec3& base, float yaw, bool full);
     void Pickaxe(const glm::vec3& base, float yaw, float lean);
 
+    // --- The castle smelter (Smelter.cpp) --------------------------------------------------------
+    // Its front (the glowing mouth) faces local +Z, turned by yaw.
+    void Smelter(const glm::vec3& base, float yaw);
+
     // --- Nature ---------------------------------------------------------------------------
     void DeadTree(const glm::vec3& base);
     void PineTree(const glm::vec3& base, float height);

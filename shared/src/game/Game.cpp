@@ -116,6 +116,8 @@ const std::vector<NpcDef>& TutorialNpcs()
             {"father_abraham", "Father Abraham", {-149.4f, -55.6f}, 0.0f, 9},
             // Sam the miner works the old mine, standing outside his hut's door and looking out toward the fields.
             {"sam", "Sam", {-118.3f, -138.6f}, kPi * 0.2f, 7},
+            // Jones the smith works the castle smelter, standing in front of it and looking out over the courtyard.
+            {"jones", "Jones", kSmelterPosition + glm::vec2(-2.4f, 2.2f), kPi * 1.75f, 11},
         };
     }();
     return npcs;
@@ -542,6 +544,52 @@ void UpdateChopping(Character& c, Chopping& chop, TreeField& trees, glm::vec2 po
     }
 }
 
+// ---- Smelting ----
+
+namespace {
+float DistanceToSmelter(glm::vec2 position) { return glm::distance(position, kSmelterPosition) - kSmelterRadius; }
+} // namespace
+
+bool StartSmelting(const Character& c, Smelting& smelt, glm::vec2 position, Events& events)
+{
+    auto refuse = [&](const char* why) {
+        smelt = {};
+        events.push_back({.type = EventType::SmeltStopped});
+        events.push_back({.type = EventType::Message, .text = why, .warning = true});
+        return false;
+    };
+    if (!c.bag.Has("stone")) return refuse("You have no stone to smelt.");
+    if (DistanceToSmelter(position) > kSmeltReach + 0.75f) return refuse("You're too far away to use the smelter."); // slack for lag
+    smelt = {true, 0.0f};
+    events.push_back({.type = EventType::Message, .text = "You feed some stone into the smelter."});
+    return true;
+}
+
+void UpdateSmelting(Character& c, Smelting& smelt, glm::vec2 position, float deltaSeconds, Events& events)
+{
+    if (!smelt.active) return;
+    if (DistanceToSmelter(position) > kSmeltReach + 1.0f || !c.bag.Has("stone")) {
+        smelt = {};
+        events.push_back({.type = EventType::SmeltStopped});
+        return;
+    }
+    smelt.time += deltaSeconds;
+    if (smelt.time < kSmeltSeconds) return;
+    smelt.time -= kSmeltSeconds;
+    c.bag.Remove("stone", 1);
+    if (GiveItem(c, "stone_bar", 1, "You smelt a Stone Bar.", events) == 0) {
+        c.bag.Add("stone", 1); // no room for the bar: keep the stone
+        smelt = {};
+        events.push_back({.type = EventType::SmeltStopped});
+        return;
+    }
+    if (!c.bag.Has("stone")) {
+        smelt = {};
+        events.push_back({.type = EventType::SmeltStopped});
+        events.push_back({.type = EventType::Message, .text = "You've no stone left to smelt."});
+    }
+}
+
 // ---- Developer shortcuts ----
 
 void ApplyDevSetup(Character& c, const DevSetup& setup)
@@ -584,10 +632,12 @@ void ApplyDevSetup(Character& c, const DevSetup& setup)
     if (setup.xp > 0) {
         c.experience = Experience(setup.xp);
     }
-    // Shortcuts are for testing what comes next, so an axe handed over this way goes straight into your hand.
-    if (c.gear.In(EquipSlot::MainHand).empty()) {
+    // Shortcuts are for testing what comes next, so gear handed over this way goes straight on, where the slot is free.
+    for (const auto& [item, count] : setup.items) {
+        const ItemDef* def = FindItem(item);
+        if (!def || !def->Equippable() || !c.gear.In(def->slot).empty()) continue;
         for (int i = 0; i < Inventory::kSlots; ++i) {
-            if (c.bag.Slots()[static_cast<std::size_t>(i)].item == "stone_axe") {
+            if (c.bag.Slots()[static_cast<std::size_t>(i)].item == item) {
                 Events ignored;
                 Equip(c, i, ignored);
                 break;

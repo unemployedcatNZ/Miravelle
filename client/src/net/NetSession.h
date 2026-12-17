@@ -76,6 +76,8 @@ public:
     void FinishTalk(const std::string& npc);
     void StartChop(std::uint32_t tree);
     void StopChop();
+    void StartSmelt();
+    void StopSmelt();
     void UseGate(std::uint8_t gate, bool open);
     void Attack(std::uint32_t creature);
     void StopAttack();
