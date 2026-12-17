@@ -862,7 +862,12 @@ void WorldServer::SendUpdates()
         if (player.peer == 0) {
             continue;
         }
-        const net::InterestChange change = net::UpdateInterest(id, positions[id], grid, positions, player.known);
+        // Players at different points in the story don't see each other in places that look different to them.
+        const auto canSee = [&](std::uint32_t other) {
+            const auto it = m_players.find(other);
+            return it != m_players.end() && game::SamePhase(player.character, positions[id], it->second.character, positions[other]);
+        };
+        const net::InterestChange change = net::UpdateInterest(id, positions[id], grid, positions, player.known, canSee);
         for (const std::uint32_t gone : change.left) {
             m_net.Send(player.peer, net::Channel::Reliable, net::Encode(net::EntityLeave{gone}));
         }

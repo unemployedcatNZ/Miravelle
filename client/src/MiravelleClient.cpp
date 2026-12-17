@@ -13,6 +13,7 @@
 #include "miravelle/shared/Version.h"
 
 #include <glm/gtc/constants.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 #include <SDL3/SDL.h>
 
 #include <cctype>
@@ -315,6 +316,7 @@ int MiravelleClient::PickNpc(glm::vec2 pixel) const
     int best = -1;
     float bestDistance = blocked;
     for (int i = 0; i < static_cast<int>(m_npcs.size()); ++i) {
+        if (!game::NpcPresent(m_character, m_npcs[static_cast<std::size_t>(i)].id)) continue;
         const float t = m_npcs[static_cast<std::size_t>(i)].RayHit(origin, direction);
         if (t > 0.0f && t < bestDistance) {
             best = i;
@@ -335,6 +337,7 @@ void MiravelleClient::SpawnNpcs()
         npc.position = glm::vec3(def->position.x, m_scene->collision->GroundHeight(def->position.x, def->position.y, 1000.0f, 0.0f), def->position.y);
         npc.yaw = npc.restingYaw = def->restingYaw;
         npc.level = def->level;
+        npc.scale = def->scale;
     };
 
     Npc kyron;
@@ -458,8 +461,26 @@ void MiravelleClient::SpawnNpcs()
     jones.model.emplace(smith);
     m_npcs.push_back(std::move(jones));
 
+    // The Goblin General: a huge goblin in blackened plate and a blood-red tabard, one of the Dragon's own.
+    Npc general;
+    place(general, "goblin_general");
+    CharacterAppearance warlord;
+    warlord.travelPack = false;
+    warlord.armour = true;
+    warlord.skin = {0.22f, 0.32f, 0.12f, 1.0f};     // dark, mottled green
+    warlord.hair = {0.04f, 0.03f, 0.03f, 1.0f};
+    warlord.tunic = {0.08f, 0.07f, 0.07f, 1.0f};
+    warlord.trousers = {0.07f, 0.06f, 0.05f, 1.0f};
+    warlord.leather = {0.09f, 0.06f, 0.04f, 1.0f};
+    warlord.metal = {0.16f, 0.15f, 0.16f, 1.0f};    // blackened plate
+    warlord.tabard = {0.32f, 0.04f, 0.03f, 1.0f};   // the Dragon's red
+    general.model.emplace(warlord);
+    m_npcs.push_back(std::move(general));
+
     // NPCs are solid: you walk around them, not through them.
     for (const Npc& npc : m_npcs) {
+        // Someone who only turns up later (the Goblin General) mustn't block the road before then.
+        if (const game::NpcDef* def = game::FindNpc(npc.id); def && !def->appearsWith.empty()) continue;
         m_scene->collision->AddCylinder({npc.position.x, npc.position.z}, Npc::kRadius - 0.05f, npc.position.y, npc.position.y + Npc::kHeight);
     }
 }
@@ -477,7 +498,7 @@ void MiravelleClient::TalkTo(int npc)
     m_dialogue->Close();
     m_talkingTo = -1;
     m_talkTarget = npc;
-    const glm::vec2 spot = at + glm::normalize(here - at) * 1.3f;
+    const glm::vec2 spot = at + glm::normalize(here - at) * (n.Radius() + 0.85f);
     SetDestination(glm::vec3(spot.x, m_scene->collision->GroundHeight(spot.x, spot.y, n.position.y + 1.0f, 0.6f), spot.y), false);
 }
 
@@ -865,11 +886,11 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
     m_canvas->Begin(screenWidth, screenHeight);
     for (int i = 0; i < static_cast<int>(m_npcs.size()); ++i) {
         const Npc& n = m_npcs[static_cast<std::size_t>(i)];
-        if (glm::distance(n.position, m_player.position) > 35.0f) {
+        if (glm::distance(n.position, m_player.position) > 35.0f || !game::NpcPresent(m_character, n.id)) {
             continue;
         }
         // Name above their head, in yellow.
-        const glm::vec4 clip = m_lastViewProj * glm::vec4(n.position + glm::vec3(0.0f, Npc::kHeight + 0.35f, 0.0f), 1.0f);
+        const glm::vec4 clip = m_lastViewProj * glm::vec4(n.position + glm::vec3(0.0f, n.Height() + 0.35f, 0.0f), 1.0f);
         if (clip.w <= 0.1f) {
             continue;
         }
@@ -1030,6 +1051,7 @@ void MiravelleClient::UpdateWaypoint()
     m_minimap->waypoint = m_worldMap->GetWaypoint();
     m_minimap->questMarkers.clear();
     for (const Npc& npc : m_npcs) {
+        if (!game::NpcPresent(m_character, npc.id)) continue;
         const glm::vec2 at(npc.position.x, npc.position.z);
         if (const std::string marker = game::QuestMarkerFor(m_character, npc.id); !marker.empty()) {
             m_minimap->questMarkers.push_back({at, marker == "?"});
@@ -1727,7 +1749,15 @@ void MiravelleClient::OnRender()
     m_clickMarker.AppendDrawItems(items);
     m_waypointMarker.AppendDrawItems(items, m_player.position);
     for (const Npc& npc : m_npcs) {
-        npc.model->AppendDrawItems(npc.position, npc.yaw, items);
+        if (!game::NpcPresent(m_character, npc.id)) continue;
+        if (npc.scale == 1.0f) {
+            npc.model->AppendDrawItems(npc.position, npc.yaw, items);
+            continue;
+        }
+        const std::size_t first = items.size();
+        npc.model->AppendDrawItems(glm::vec3(0.0f), npc.yaw, items);
+        const glm::mat4 place = glm::scale(glm::translate(glm::mat4(1.0f), npc.position), glm::vec3(npc.scale));
+        for (std::size_t i = first; i < items.size(); ++i) items[i].transform = place * items[i].transform;
     }
     AppendCreatureDrawItems(items);
     for (const GateModel& gate : m_gateModels) gate.AppendDrawItems(items);

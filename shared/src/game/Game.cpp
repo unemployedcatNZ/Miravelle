@@ -129,6 +129,9 @@ const std::vector<NpcDef>& TutorialNpcs()
             {"sam", "Sam", {-118.3f, -138.6f}, kPi * 0.2f, 7},
             // Jones the smith works the castle smelter, standing in front of it and looking out over the courtyard.
             {"jones", "Jones", kSmelterPosition + glm::vec2(-2.4f, 2.2f), kPi * 1.75f, 11},
+            // The Dark General, one of the Dragon's generals: a huge goblin standing off the road beyond the war band's camp,
+            // glaring up at the castle. He's only there once Kyron has sent you out to meet him.
+            {"goblin_general", "Goblin General", {tutorial::RoadCenterX(-72.0f) - 9.0f, -72.0f}, 0.0f, 20, 1.8f, "the_dark_general"},
         };
     }();
     return npcs;
@@ -142,6 +145,38 @@ const NpcDef* FindNpc(const std::string& id)
         }
     }
     return nullptr;
+}
+
+bool NpcPresent(const Character& c, const std::string& id)
+{
+    const NpcDef* npc = FindNpc(id);
+    return npc && (npc->appearsWith.empty() || c.quests.Stage(npc->appearsWith) != QuestStage::NotStarted);
+}
+
+const std::vector<PhasedArea>& PhasedAreas()
+{
+    static const std::vector<PhasedArea> areas = {
+        // The goblin war band's camp, south-west of the gate (its spawn needs Dressed for Battle).
+        {{-34.0f, -68.0f}, 14.0f, "dressed_for_battle", true},
+        // Where the Goblin General stands.
+        {FindNpc("goblin_general")->position, 8.0f, "the_dark_general", false},
+    };
+    return areas;
+}
+
+bool InPhase(const Character& c, const PhasedArea& area)
+{
+    const QuestStage stage = c.quests.Stage(area.quest);
+    return area.needsComplete ? stage == QuestStage::Complete : stage != QuestStage::NotStarted;
+}
+
+bool SamePhase(const Character& a, glm::vec2 aPosition, const Character& b, glm::vec2 bPosition)
+{
+    for (const PhasedArea& area : PhasedAreas()) {
+        const bool involved = glm::distance(aPosition, area.center) <= area.radius || glm::distance(bPosition, area.center) <= area.radius;
+        if (involved && InPhase(a, area) != InPhase(b, area)) return false;
+    }
+    return true;
 }
 
 namespace {
@@ -187,6 +222,7 @@ struct Talk {
 Talk TalkWith(const Character& c, const std::string& npc)
 {
     const Content& content = GetContent();
+    if (!NpcPresent(c, npc)) return {};
     // A quest you can hand in to them comes first, then one they can give you, then one you're doing for them.
     for (const QuestDef& q : content.quests) {
         if (q.turnIn == npc && ReadyToHandIn(c, q)) return {Talk::Then::HandIn, &q, &q.turnInPages};
@@ -251,6 +287,7 @@ std::vector<QuestQuestion> QuestionsFor(const Character& c, const std::string& n
 std::string QuestMarkerFor(const Character& c, const std::string& npc)
 {
     const Content& content = GetContent();
+    if (!NpcPresent(c, npc)) return {};
     for (const QuestDef& q : content.quests) {
         if (q.turnIn == npc && ReadyToHandIn(c, q)) return "?";
     }

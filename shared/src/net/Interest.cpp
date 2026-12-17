@@ -33,14 +33,15 @@ void InterestGrid::Query(glm::vec2 center, float radius, std::vector<std::uint32
 }
 
 InterestChange UpdateInterest(std::uint32_t viewer, glm::vec2 viewerPosition, const InterestGrid& grid,
-    const std::unordered_map<std::uint32_t, glm::vec2>& positions, std::unordered_set<std::uint32_t>& known)
+    const std::unordered_map<std::uint32_t, glm::vec2>& positions, std::unordered_set<std::uint32_t>& known,
+    const std::function<bool(std::uint32_t)>& canSee)
 {
     InterestChange change;
 
     // Drop anyone who has gone too far, or left the world altogether.
     for (auto it = known.begin(); it != known.end();) {
         const auto where = positions.find(*it);
-        if (where == positions.end() || glm::distance(where->second, viewerPosition) > kInterestLeaveRadius) {
+        if (where == positions.end() || glm::distance(where->second, viewerPosition) > kInterestLeaveRadius || (canSee && !canSee(*it))) {
             change.left.push_back(*it);
             it = known.erase(it);
         } else {
@@ -51,7 +52,7 @@ InterestChange UpdateInterest(std::uint32_t viewer, glm::vec2 viewerPosition, co
     std::vector<std::uint32_t> nearby;
     grid.Query(viewerPosition, kInterestEnterRadius, nearby);
     for (const std::uint32_t id : nearby) {
-        if (id != viewer && known.insert(id).second) {
+        if (id != viewer && (!canSee || canSee(id)) && known.insert(id).second) {
             change.entered.push_back(id);
         }
     }

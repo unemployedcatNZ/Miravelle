@@ -140,9 +140,28 @@ struct NpcDef {
     glm::vec2 position; // XZ
     float restingYaw;   // radians, 0 faces +Z
     int level = 1;      // shown in their frame when selected
+    float scale = 1.0f; // how big they're drawn (and how far round their body reaches)
+    std::string appearsWith; // a quest: they're only there once it's been taken (empty: always there)
 };
 const std::vector<NpcDef>& TutorialNpcs();
 const NpcDef* FindNpc(const std::string& id);
+// Whether this character can see (and talk to) them now.
+bool NpcPresent(const Character& c, const std::string& id);
+
+// Phasing: places that look different depending on how far along the story you are (the goblin camp is empty until
+// you're ready to fight; the Goblin General is only on the road once Kyron has sent you to him). Everyone shares
+// one world, but two players at different points in the story don't see each other while either is in such a place,
+// so nobody is seen fighting thin air.
+struct PhasedArea {
+    glm::vec2 center; // XZ
+    float radius;
+    std::string quest;
+    bool needsComplete; // true: in phase once the quest is complete; false: once it's been taken
+};
+const std::vector<PhasedArea>& PhasedAreas();
+bool InPhase(const Character& c, const PhasedArea& area);
+// Whether these two players, standing where they are, can see each other.
+bool SamePhase(const Character& a, glm::vec2 aPosition, const Character& b, glm::vec2 bPosition);
 inline constexpr float kTalkDistance = 2.4f;  // close enough to start talking
 inline constexpr float kTalkLeaveDistance = 5.0f; // walking further than this ends the conversation
 

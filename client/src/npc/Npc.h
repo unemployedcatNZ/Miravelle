@@ -19,11 +19,15 @@ struct Npc {
     float yaw = 0.0f;         // radians, 0 faces +Z
     float restingYaw = 0.0f;  // the way they face when nobody is talking to them
     int level = 1;
+    float scale = 1.0f; // the Goblin General towers over everyone
     std::optional<CharacterModel> model;
 
     static constexpr float kRadius = 0.45f;
     static constexpr float kHeight = 1.9f;
     static constexpr float kTalkDistance = 2.4f; // close enough to start talking
+
+    float Radius() const { return kRadius * scale; }
+    float Height() const { return kHeight * scale; }
 
     // Distance along a ray to this NPC's body (an upright cylinder), or a negative number on a miss.
     float RayHit(const glm::vec3& origin, const glm::vec3& direction) const
@@ -35,7 +39,7 @@ struct Npc {
             return -1.0f;
         }
         const float b = 2.0f * glm::dot(o, d);
-        const float c = glm::dot(o, o) - kRadius * kRadius;
+        const float c = glm::dot(o, o) - Radius() * Radius();
         const float disc = b * b - 4.0f * a * c;
         if (disc < 0.0f) {
             return -1.0f;
@@ -43,7 +47,7 @@ struct Npc {
         const float sq = std::sqrt(disc);
         for (const float t : {(-b - sq) / (2.0f * a), (-b + sq) / (2.0f * a)}) {
             const float y = origin.y + direction.y * t;
-            if (t > 0.0f && y >= position.y && y <= position.y + kHeight) {
+            if (t > 0.0f && y >= position.y && y <= position.y + Height()) {
                 return t;
             }
         }

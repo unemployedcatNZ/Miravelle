@@ -3,6 +3,7 @@
 #include <glm/glm.hpp>
 
 #include <cstdint>
+#include <functional>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -42,6 +43,7 @@ struct InterestChange {
     std::vector<std::uint32_t> left;
 };
 InterestChange UpdateInterest(std::uint32_t viewer, glm::vec2 viewerPosition, const InterestGrid& grid,
-    const std::unordered_map<std::uint32_t, glm::vec2>& positions, std::unordered_set<std::uint32_t>& known);
+    const std::unordered_map<std::uint32_t, glm::vec2>& positions, std::unordered_set<std::uint32_t>& known,
+    const std::function<bool(std::uint32_t)>& canSee = {}); // optional: false hides someone even up close (phasing)
 
 } // namespace mv::net

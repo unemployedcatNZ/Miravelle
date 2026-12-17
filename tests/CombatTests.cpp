@@ -243,3 +243,30 @@ MV_TEST("Creature files: mistakes are reported with the file and field")
     game::CheckContent(content, errors);
     MV_CHECK(Mentions(errors, "there's no creature called \"dragon\""));
 }
+
+MV_TEST("The Goblin General only turns up once his quest is taken, and players at different points in the story don't see each other there")
+{
+    std::vector<std::string> errors;
+    MV_CHECK(game::LoadContent(MV_DATA_DIR, errors));
+    game::Character before = game::NewCharacter();
+    before.quests.SetStage("holding_the_gate", QuestStage::Complete);
+    game::Character after = before;
+    MV_CHECK(game::QuestMarkerFor(after, "kyron") == "!");
+    MV_CHECK(!game::NpcPresent(before, "goblin_general"));
+    MV_CHECK(game::QuestMarkerFor(before, "goblin_general").empty());
+    after.quests.SetStage("the_dark_general", QuestStage::Active);
+    MV_CHECK(game::NpcPresent(after, "goblin_general"));
+    MV_CHECK(game::QuestMarkerFor(after, "goblin_general") == "?");
+
+    const glm::vec2 general = game::FindNpc("goblin_general")->position;
+    const glm::vec2 gate(0.0f, -40.0f);
+    // Out by the general, the two are in different phases; at the gate they see each other again.
+    MV_CHECK(!game::SamePhase(before, general, after, gate));
+    MV_CHECK(!game::SamePhase(before, gate, after, general + glm::vec2(2.0f, 0.0f)));
+    MV_CHECK(game::SamePhase(before, gate, after, gate + glm::vec2(5.0f, 0.0f)));
+    MV_CHECK(game::SamePhase(after, general, after, general));
+
+    game::Events events;
+    game::FinishConversation(after, "goblin_general", events);
+    MV_CHECK(after.quests.Stage("the_dark_general") == QuestStage::Complete);
+}

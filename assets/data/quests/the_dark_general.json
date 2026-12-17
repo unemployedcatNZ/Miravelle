@@ -1,0 +1,39 @@
+{
+    "id": "the_dark_general",
+    "title": "The Dark General",
+    "location": "Outside the Castle",
+    "giver": "kyron",
+    "turnIn": "goblin_general",
+
+    "requires": { "quests": ["holding_the_gate"] },
+
+    "description": "Kyron spotted something coming up the road beyond the goblin camp, something far bigger than any goblin raider. He wants me to go out and find out what it is before it reaches the gate.",
+    "completedText": "The thing on the road was a goblin general, one of the Dragon's own. He told me he'd come to destroy this land in his lord's name.",
+
+    "objectives": [
+        { "type": "turn_in", "text": "Find out what's coming up the road beyond the goblin camp.", "area": { "x": -16, "z": -72, "radius": 6 } }
+    ],
+
+    "rewards": { "xp": 100 },
+
+    "dialogue": {
+        "offer": [
+            "Hold a moment. Look there, out past the stakes, beyond where the goblins were camped.",
+            "Something's coming up the road. Something big. Too big to be one of those raiders, and it isn't hurrying, either.",
+            "Whatever it is, I don't like how calmly it walks. Go out and meet it before it reaches my gate. Find out what it wants.",
+            "And soldier? Keep your hand on your sword."
+        ],
+        "active": [
+            "It's still out there on the road, past the goblin camp. Go and see what it wants. I'll keep the gate."
+        ],
+        "turnIn": [
+            "So. The little soldier comes out to meet me. Braver than the rabble you've been cutting down, I'll give you that.",
+            "Look at me, human. I am no raider. I am one of the Dragon's Generals.",
+            "My lord has turned his eye to this island, and I have come to do his will. Your walls, your fields, your little chapel: I will burn all of it to ash in his name.",
+            "Run back to your gate and tell them. Tell them the Dark General has come."
+        ],
+        "complete": [
+            "One of the Dragon's generals, at our gate. Gods help us. Stay close, soldier. We'll need every sword."
+        ]
+    }
+}
