@@ -83,7 +83,7 @@ bool GetEntity(ByteReader& r, EntityState& e)
 
 std::optional<MessageType> PeekType(std::span<const std::uint8_t> data)
 {
-    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::StopCook)) {
+    if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::ExamineThing)) {
         return std::nullopt;
     }
     return static_cast<MessageType>(data[0]);
@@ -986,6 +986,21 @@ bool Decode(std::span<const std::uint8_t> data, StopCook&)
 {
     ByteReader r(data);
     return Open(data, MessageType::StopCook, r) && Finish(r);
+}
+
+std::vector<std::uint8_t> Encode(const ExamineThing& m)
+{
+    ByteWriter w = Begin(MessageType::ExamineThing);
+    w.PutString(m.id);
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, ExamineThing& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::ExamineThing, r)) return false;
+    m.id = r.GetString(64);
+    return Finish(r);
 }
 
 std::vector<std::uint8_t> Encode(const DevSetupMessage& m)

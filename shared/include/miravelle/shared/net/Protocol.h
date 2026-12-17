@@ -20,7 +20,7 @@
 
 namespace mv::net {
 
-inline constexpr std::uint32_t kProtocolVersion = 25;
+inline constexpr std::uint32_t kProtocolVersion = 26;
 inline constexpr std::uint16_t kDefaultPort = 27500;      // world server
 inline constexpr std::uint16_t kDefaultLoginPort = 27400; // login server
 inline constexpr int kTickRate = 20; // server simulation and update rate (per second)
@@ -88,6 +88,7 @@ enum class MessageType : std::uint8_t {
     StopFish,       // client -> server, reel in
     StartCook,      // client -> server, start cooking over the fisherman's fire
     StopCook,       // client -> server, stop
+    ExamineThing,   // client -> server, look closely at something (see game::Examinables)
 };
 
 enum class RejectReason : std::uint8_t { VersionMismatch = 1, ServerFull, BadRequest, LoginRequired };
@@ -395,6 +396,12 @@ std::vector<std::uint8_t> Encode(const StartCook& m);
 std::vector<std::uint8_t> Encode(const StopCook& m);
 bool Decode(std::span<const std::uint8_t> data, StartCook& m);
 bool Decode(std::span<const std::uint8_t> data, StopCook& m);
+
+struct ExamineThing {
+    std::string id;
+};
+std::vector<std::uint8_t> Encode(const ExamineThing& m);
+bool Decode(std::span<const std::uint8_t> data, ExamineThing& m);
 
 struct EatItem {
     std::uint8_t bagSlot = 0;

@@ -48,11 +48,13 @@ struct ObjectiveDef {
         Chat,     // done once you've said something in the chat box
         OpenReports, // done once you've opened the report window (the red ! menu button)
         WearItem, // done while `item` is equipped (worn or held)
+        Examine,  // done once you've looked closely at `thing` (see Examinables())
     };
     Type type = Type::TurnIn;
     std::string text;
     std::string item;
     std::string creature;
+    std::string thing; // Examine: what to look at
     int count = 1;
     // Where it's done, shown on the maps while it's the objective being worked on (radius 0: nowhere in particular).
     glm::vec2 areaCenter{0.0f};

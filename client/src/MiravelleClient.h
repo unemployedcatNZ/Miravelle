@@ -237,6 +237,10 @@ private:
     void StartCooking();
     void StopCooking(bool tellServer = true); // false: the rules already stopped us
     void UpdateCooking(float deltaSeconds);
+    const game::Examinable* PickExaminable(glm::vec2 pixel) const;
+    void GoExamine(const std::string& id);
+    void ExamineNow(const std::string& id);
+    void UpdateExamining();
     // "Collected 2/4 Stone" when something a quest wants arrives.
     void ShowQuestCount(const std::string& item);
     bool HandleSidePanelEvent(const SDL_Event& event); // true if the Bag or Skills used it
@@ -337,6 +341,7 @@ private:
     SDL_Cursor* m_lootCursor = nullptr;
     int m_cursorKind = 0; // 0 the usual arrow, 1 the sword, 2 the speech bubble
     int m_selectedNpc = -1; // index into m_npcs shown in the target frame, or -1
+    static constexpr float kNpcSelectRange = 30.0f; // walk further than this from them and they're let go
     RenderTarget m_targetPortrait, m_playerFramePortrait;
     void SelectNpc(int npc);
     glm::vec2 m_rightDownPixel{0.0f};
@@ -427,6 +432,7 @@ private:
     bool m_cooking = false;                  // food over the fire now
     game::Cooking m_cook;                    // offline: the rules' side of it
     float m_cookSoundTimer = 0.0f;           // until the next crackle
+    std::string m_examineTarget;             // walking over to look at this
     std::unordered_map<std::string, Mesh> m_groundMeshes; // what each kind of item looks like on the ground
     int m_chopTarget = -1;   // walking over to chop this tree
     int m_choppingTree = -1; // chopping this tree now

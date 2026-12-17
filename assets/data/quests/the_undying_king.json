@@ -1,0 +1,35 @@
+{
+    "id": "the_undying_king",
+    "title": "The Undying King",
+    "location": "Heroes' Guild",
+    "giver": "father_joshua",
+    "turnIn": "king_joshua",
+
+    "requires": { "quests": ["he_did_not_stand_alone"] },
+
+    "description": "Father Joshua is done with hiding. He has gone to the Heroes' Guild to take up what he left there, and asked me to meet him in the courtyard. I think the man waiting for me there will not be a monk.",
+    "completedText": "I met King Joshua the Undying in the courtyard of the Heroes' Guild, in the armour he wore against Chalzron. The monk is gone. The king is back.",
+
+    "objectives": [
+        { "type": "turn_in", "text": "Go to the Heroes' Guild and meet Joshua in the courtyard.", "area": { "x": -350, "z": -150, "radius": 6 } }
+    ],
+
+    "rewards": { "xp": 400 },
+
+    "dialogue": {
+        "offer": [
+            "No more hiding. If the dragon's servants walk this island again, then I am needed, whether I like it or not.",
+            "My armour is still at the guild, where I left it the night I walked away. My sword, too, if the years have been kind.",
+            "Go on ahead of me. Meet me in the courtyard, beneath that wretched statue. I will be there before you, and I will not be wearing this habit."
+        ],
+        "active": [
+            "Go. I'll be at the guild before you."
+        ],
+        "turnIn": [
+            "There you are. Don't stare. It still fits, more or less. The cape was always too long.",
+            "Father Joshua was a good man, I think. Quiet. Patient. But he was never real. This is who I am, and who I have to be now: Joshua, King of Velthymyr, of the Heroes' Guild.",
+            "Chalzron is coming back. His generals have already found us. When he comes, he'll find me standing where I stood before.",
+            "And this time, I will not stand with only a frightened young mage at my back. I'll have you."
+        ]
+    }
+}

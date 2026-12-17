@@ -37,6 +37,9 @@ struct CharacterAppearance {
     float lineDrop = 0.6f;
     // Crouched at a fire, a fish on a stick over it (always, for those who cook for a living).
     bool cooking = false;
+    // A king's things: a gold crown, and a cape (cloth colour) from the shoulders to the backs of the knees.
+    bool crown = false;
+    bool cape = false;
 };
 
 // A simple placeholder character built from boxes, with a procedural walk cycle.

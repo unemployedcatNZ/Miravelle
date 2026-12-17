@@ -1,0 +1,38 @@
+{
+    "id": "he_did_not_stand_alone",
+    "title": "He Did Not Stand Alone",
+    "location": "Heroes' Guild",
+    "giver": "sebridon",
+    "turnIn": "father_joshua",
+
+    "requires": { "quests": ["the_mage_in_the_woods"] },
+
+    "description": "Mage Sebridon told me he did not turn Chalzron back alone. A hero of the old Heroes' Guild stood beside him. The guild was abandoned long ago, out on the headland south of the tower, but Sebridon thinks I might still find some clue there to who that hero was.",
+    "completedText": "At the Heroes' Guild I found a statue of the hero who fought beside Sebridon. Carved on its plinth was the name King Joshua, the Undying. I went back to the monastery, and Father Joshua admitted the truth: he was that king, and he has been hiding ever since.",
+
+    "objectives": [
+        { "type": "examine", "thing": "hero_statue", "text": "Follow the path south from the tower to the Heroes' Guild, and examine the statue in its courtyard.", "area": { "x": -350, "z": -146, "radius": 6 } },
+        { "type": "turn_in", "text": "The statue bears Father Joshua's name. Go back to the monastery and speak to him." }
+    ],
+
+    "rewards": { "xp": 250 },
+
+    "dialogue": {
+        "offer": [
+            "You think I drove Chalzron back on my own? No. I was young, and frightened, and very nearly useless. Spells only buy time against a dragon. Someone has to stand in front of him while they're spoken.",
+            "There was a hero. The greatest of the Heroes' Guild, when there was still a guild. He stood before Chalzron with a sword in his hand and did not move, while I did what I could behind him.",
+            "I will not say his name. It is not mine to give away. But the guild still stands, after a fashion, out on the headland south of here. Follow the path past the tower.",
+            "It was abandoned long ago, and no one goes there now. Look about. If you have eyes, you will find your answer."
+        ],
+        "active": [
+            "South, past the tower, out over the neck of land to the headland. The guild is there. Look closely at what they left behind."
+        ],
+        "turnIn": [
+            "You've been to the guild. I can see it in your face. You've seen the statue.",
+            "Yes. King Joshua, the Undying. They gave me that name after the war, and I have hated it every day since.",
+            "I fought Chalzron. I held him on the cliffs long enough for Sebridon to finish his work, and we drove him into the sea. Everyone thought he was dead. I knew better.",
+            "So I took off my crown and put on a habit, and came up this hill, and waited. A king can be found. A monk is no one. I have been hiding here ever since, praying I would never be needed again.",
+            "And now his generals are at the castle gate."
+        ]
+    }
+}

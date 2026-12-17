@@ -83,6 +83,7 @@ public:
     void StopFish();
     void StartCook();
     void StopCook();
+    void Examine(const std::string& id);
     void UseGate(std::uint8_t gate, bool open);
     void Attack(std::uint32_t creature);
     void StopAttack();

@@ -402,6 +402,10 @@ bool ParseQuest(const std::string& text, const std::string& file, QuestDef& q, s
                 obj.type = ObjectiveDef::Type::Kill;
                 obj.creature = r.String(j, p, "creature", true);
                 obj.count = static_cast<int>(r.Number(j, p, "count", 1, 1, 1000));
+            } else if (type == "examine") {
+                r.Object(j, p, {"type", "text", "area", "thing"});
+                obj.type = ObjectiveDef::Type::Examine;
+                obj.thing = r.String(j, p, "thing", true);
             } else if (type == "chat") {
                 r.Object(j, p, {"type", "text", "area"});
                 obj.type = ObjectiveDef::Type::Chat;
@@ -409,7 +413,7 @@ bool ParseQuest(const std::string& text, const std::string& file, QuestDef& q, s
                 r.Object(j, p, {"type", "text", "area"});
                 obj.type = ObjectiveDef::Type::OpenReports;
             } else if (!type.empty()) {
-                r.Error(p + ".type", "\"" + type + "\" isn't an objective type (use turn_in, have_item, wear_item, kill, chat or open_reports)");
+                r.Error(p + ".type", "\"" + type + "\" isn't an objective type (use turn_in, have_item, wear_item, kill, examine, chat or open_reports)");
             }
             if (j.contains("area")) {
                 const json& a = j["area"];

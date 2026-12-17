@@ -361,6 +361,26 @@ MV_TEST("Kylia sends you to Tobin, who gives you a rod and has you catch five tr
     MV_CHECK(c.quests.Stage("the_mage_in_the_woods") == QuestStage::Active && game::QuestMarkerFor(c, "sebridon") == "?");
     game::FinishConversation(c, "sebridon", events);
     MV_CHECK(c.quests.Stage("the_mage_in_the_woods") == QuestStage::Complete);
+    // The mage sends you to the guild: the statue gives the hero's name, and Father Joshua owns up to it.
+    game::FinishConversation(c, "sebridon", events);
+    MV_CHECK(c.quests.Stage("he_did_not_stand_alone") == QuestStage::Active);
+    game::FinishConversation(c, "father_joshua", events);
+    MV_CHECK(c.quests.Stage("he_did_not_stand_alone") == QuestStage::Active); // not until you've seen the statue
+    const game::Examinable* statue = game::FindExaminable("hero_statue");
+    MV_CHECK(statue != nullptr);
+    MV_CHECK(!game::Examine(c, "hero_statue", statue->position + glm::vec2(0.0f, 20.0f), events)); // too far away
+    events.clear();
+    MV_CHECK(game::Examine(c, "hero_statue", statue->standAt, events));
+    MV_CHECK(Has(events, game::EventType::QuestProgress) && game::QuestMarkerFor(c, "father_joshua") == "?");
+    game::FinishConversation(c, "father_joshua", events);
+    MV_CHECK(c.quests.Stage("he_did_not_stand_alone") == QuestStage::Complete);
+    // Joshua leaves the monastery and is waiting at the guild as the king he was.
+    MV_CHECK(game::NpcPresent(c, "father_joshua") && !game::NpcPresent(c, "king_joshua"));
+    game::FinishConversation(c, "father_joshua", events);
+    MV_CHECK(c.quests.Stage("the_undying_king") == QuestStage::Active);
+    MV_CHECK(!game::NpcPresent(c, "father_joshua") && game::NpcPresent(c, "king_joshua") && game::QuestMarkerFor(c, "king_joshua") == "?");
+    game::FinishConversation(c, "king_joshua", events);
+    MV_CHECK(c.quests.Stage("the_undying_king") == QuestStage::Complete && game::NpcPresent(c, "king_joshua"));
 }
 
 MV_TEST("Chat lines are tidied before anyone hears them")

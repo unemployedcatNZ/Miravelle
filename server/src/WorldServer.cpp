@@ -236,7 +236,7 @@ void WorldServer::HandleEvent(const net::NetEvent& event)
                                  *type == net::MessageType::OpenLoot || *type == net::MessageType::TakeLoot ||
                                  *type == net::MessageType::StartFish || *type == net::MessageType::StopFish ||
                                  *type == net::MessageType::StartCook || *type == net::MessageType::StopCook ||
-                                 *type == net::MessageType::StartCook || *type == net::MessageType::StopCook ||
+                                 *type == net::MessageType::ExamineThing ||
                                  *type == net::MessageType::UseGate || *type == net::MessageType::Attack ||
                                  *type == net::MessageType::StopAttack || *type == net::MessageType::ChatSay ||
                                  *type == net::MessageType::AbandonQuest)) {
@@ -561,6 +561,14 @@ void WorldServer::HandleGameplay(Player& player, net::MessageType type, const st
     case net::MessageType::StopCook:
         player.cook = {};
         return;
+    case net::MessageType::ExamineThing: {
+        net::ExamineThing m;
+        if (!net::Decode(data, m)) return;
+        if (game::Examine(player.character, m.id, position, events)) {
+            m_net.Send(player.peer, net::Channel::Reliable, net::Encode(net::Progress{player.character}));
+        }
+        break;
+    }
     case net::MessageType::PickUpItem: {
         net::PickUpItem m;
         if (!net::Decode(data, m)) return;

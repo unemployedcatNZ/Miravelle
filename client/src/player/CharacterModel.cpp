@@ -89,6 +89,10 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
             b.AddBox({-0.27f * wide, 0.55f, 0}, {0.2f * wide, 0.12f, 0.3f}, kMetal); // pauldrons
             b.AddBox({0.27f * wide, 0.55f, 0}, {0.2f * wide, 0.12f, 0.3f}, kMetal);
         }
+        if (look.cape) {
+            b.AddBox({0, 0.58f, -0.16f}, {0.44f * wide, 0.1f, 0.06f}, look.cloth * 0.8f); // gathered at the shoulders
+            b.AddBox(Transform({0, -0.05f, -0.2f}, {0.5f * wide, 1.25f, 0.04f}, 0.0f, -0.06f), look.cloth);
+        }
         m_torso.emplace(b.Build());
     }
     // Head, pivot at the neck.
@@ -129,6 +133,15 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
                 b.AddBox({0, -0.25f, 0.15f}, {0.13f, 0.16f, 0.06f}, kHair);
                 b.AddBox({0, -0.36f, 0.16f}, {0.06f, 0.08f, 0.04f}, kHair); // its point
             }
+        }
+        if (look.crown) {
+            const glm::vec4 gold{0.85f, 0.65f, 0.2f, 1.0f};
+            b.AddBox({0, 0.335f, 0.01f}, {0.27f, 0.06f, 0.29f}, gold); // the band
+            for (int i = 0; i < 8; ++i) { // points round it
+                const float a = static_cast<float>(i) * 0.785f;
+                b.AddBox(Transform({std::cos(a) * 0.13f, 0.39f, 0.01f + std::sin(a) * 0.14f}, {0.04f, 0.07f, 0.04f}, -a), gold);
+            }
+            b.AddBox({0, 0.34f, 0.157f}, {0.05f, 0.04f, 0.01f}, {0.7f, 0.08f, 0.1f, 1.0f}); // a ruby at the front
         }
         if (look.wizardHat) {
             b.AddBox({0, 0.34f, 0.0f}, {0.5f, 0.035f, 0.5f}, look.cloth);         // brim

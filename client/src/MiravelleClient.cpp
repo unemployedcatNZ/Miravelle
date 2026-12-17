@@ -517,6 +517,28 @@ void MiravelleClient::SpawnNpcs()
     sebridon.model.emplace(mage);
     m_npcs.push_back(std::move(sebridon));
 
+    // King Joshua the Undying: Father Joshua's face and grey beard, but in plate again, a royal blue tabard with the
+    // guild's gold over it, a crown, a long blue cape, and his sword at his side.
+    Npc king;
+    place(king, "king_joshua");
+    CharacterAppearance regal;
+    regal.travelPack = false;
+    regal.armour = true;
+    regal.beard = true;
+    regal.crown = true;
+    regal.cape = true;
+    regal.skin = monk.skin;
+    regal.hair = monk.hair;
+    regal.tunic = {0.12f, 0.14f, 0.26f, 1.0f};
+    regal.trousers = {0.1f, 0.1f, 0.12f, 1.0f};
+    regal.leather = {0.18f, 0.12f, 0.07f, 1.0f};
+    regal.tabard = {0.1f, 0.14f, 0.42f, 1.0f};   // royal blue
+    regal.cloth = {0.12f, 0.16f, 0.48f, 1.0f};   // the cape
+    king.model.emplace(regal);
+    king.model->SetWearing(false, true, true);
+    king.model->SetHoldingSword(true);
+    m_npcs.push_back(std::move(king));
+
     // The Goblin General: a huge goblin in blackened plate and a blood-red tabard, one of the Dragon's own.
     Npc general;
     place(general, "goblin_general");
@@ -943,6 +965,7 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
     const bool hoveredSmelter = hovered < 0 && hoveredCreature == 0 && !hoveredGround && !overUi && PickSmelter(CursorPixels());
     const bool hoveredWater = hovered < 0 && hoveredCreature == 0 && !hoveredGround && !hoveredSmelter && !overUi && PickWater(CursorPixels()).has_value();
     const bool hoveredFire = hovered < 0 && hoveredCreature == 0 && !hoveredGround && !hoveredSmelter && !hoveredWater && !overUi && PickFire(CursorPixels());
+    const game::Examinable* hoveredThing = hovered < 0 && hoveredCreature == 0 && !hoveredGround && !overUi ? PickExaminable(CursorPixels()) : nullptr;
     m_canvas->Begin(screenWidth, screenHeight);
     for (int i = 0; i < static_cast<int>(m_npcs.size()); ++i) {
         const Npc& n = m_npcs[static_cast<std::size_t>(i)];
@@ -981,7 +1004,7 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
         groundName = def ? def->name : hoveredGround->item;
         if (hoveredGround->count > 1) groundName = std::to_string(hoveredGround->count) + " " + groundName;
     }
-    if (hovered >= 0 || hoveredTree >= 0 || hoveredGate >= 0 || hoveredCreature != 0 || hoveredCorpse != 0 || hoveredGround || hoveredSmelter || hoveredWater || hoveredFire) {
+    if (hovered >= 0 || hoveredTree >= 0 || hoveredGate >= 0 || hoveredCreature != 0 || hoveredCorpse != 0 || hoveredGround || hoveredSmelter || hoveredWater || hoveredFire || hoveredThing) {
         const std::string text = hovered >= 0       ? "Talk to " + m_npcs[static_cast<std::size_t>(hovered)].name
                                  : hoveredCreature != 0 ? "Attack " + creatureName
                                  : hoveredCorpse != 0 ? "Loot " + creatureName
@@ -989,6 +1012,7 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
                                  : hoveredSmelter ? std::string("Smelt Stone")
                                  : hoveredWater ? std::string("Fish")
                                  : hoveredFire ? std::string("Cook")
+                                 : hoveredThing ? "Examine " + hoveredThing->name
                                  : hoveredTree >= 0 ? std::string(IsRock(hoveredTree) ? "Mine Rock" : "Chop down Tree")
                                  : m_gates.IsOpen(static_cast<std::size_t>(hoveredGate)) ? std::string("Close Gate")
                                                                                           : std::string("Open Gate");
@@ -1072,6 +1096,14 @@ bool MiravelleClient::MoveToCursor(bool showMarker)
             GoFish(*water);
             return true;
         }
+        if (const game::Examinable* thing = PickExaminable(pixel)) {
+            m_talkTarget = -1;
+            m_gateTarget = -1;
+            m_pickUpTarget = 0;
+            StopAttacking();
+            GoExamine(thing->id);
+            return true;
+        }
         if (PickFire(pixel)) {
             m_talkTarget = -1;
             m_gateTarget = -1;
@@ -1110,6 +1142,7 @@ bool MiravelleClient::MoveToCursor(bool showMarker)
     StopSmelting();
     StopFishing();
     StopCooking();
+    m_examineTarget.clear();
     if (auto hit = PickWorld(pixel)) {
         m_talkTarget = -1;
         SetDestination(*hit, showMarker);
@@ -1342,7 +1375,7 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             // Clicking a person or creature only selects them: it shouldn't then steer us toward the cursor while held.
             const bool selecting = !onMinimap && (PickCreature(pixel, false) != 0 || PickNpc(pixel) >= 0);
             if (MoveToCursor(true)) {
-                m_holdingMove = !onMinimap && !selecting && m_talkTarget < 0 && m_talkingTo < 0 && m_chopTarget < 0 && m_choppingTree < 0 && m_gateTarget < 0 && m_pickUpTarget == 0 && !m_smeltTarget && !m_smelting && !m_fishTarget && !m_fishing && !m_cookTarget && !m_cooking && m_attackTarget == 0;
+                m_holdingMove = !onMinimap && !selecting && m_talkTarget < 0 && m_talkingTo < 0 && m_chopTarget < 0 && m_choppingTree < 0 && m_gateTarget < 0 && m_pickUpTarget == 0 && !m_smeltTarget && !m_smelting && !m_fishTarget && !m_fishing && !m_cookTarget && !m_cooking && m_examineTarget.empty() && m_attackTarget == 0;
                 // Clicking away from the person you're talking to ends the conversation.
                 if (m_talkingTo >= 0 && m_destination) {
                     m_dialogue->Close();
@@ -1612,6 +1645,12 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
     UpdateSmelting(deltaSeconds);
     UpdateFishing(deltaSeconds);
     UpdateCooking(deltaSeconds);
+    UpdateExamining();
+    // A selected person is let go once you've walked well away from them (or they've gone).
+    if (m_selectedNpc >= 0 && m_selectedNpc < static_cast<int>(m_npcs.size())) {
+        const Npc& n = m_npcs[static_cast<std::size_t>(m_selectedNpc)];
+        if (glm::distance(n.position, m_player.position) > kNpcSelectRange || !game::NpcPresent(m_character, n.id)) m_selectedNpc = -1;
+    }
 
     if (m_inAccountScreens) {
         UpdateAccountScreens(deltaSeconds);

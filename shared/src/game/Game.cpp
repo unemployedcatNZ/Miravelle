@@ -134,7 +134,8 @@ const std::vector<NpcDef>& TutorialNpcs()
             // Chum keeps the pigs, standing just outside his pen's gate and facing the village.
             {"chum", "Chum", tutorial::kPigPenCenter + glm::vec2(1.6f, -tutorial::kPigPenHalfSize.y - 1.4f), kPi, 4},
             // Father Joshua keeps the monastery on the hill, standing in the nave before the chancel steps, facing the door.
-            {"father_joshua", "Father Joshua", tutorial::kHillCenter + glm::vec2(4.2f, 2.0f), kPi * 1.5f, 10},
+            // (Until he goes to meet you at the Heroes' Guild as the man he really is.)
+            {"father_joshua", "Father Joshua", tutorial::kHillCenter + glm::vec2(4.2f, 2.0f), kPi * 1.5f, 10, 1.0f, "", "the_undying_king"},
             // Father Abraham keeps the old village chapel, standing beside its steps and looking out over the village.
             {"father_abraham", "Father Abraham", {-149.4f, -55.6f}, 0.0f, 9},
             // Sam the miner works the old mine, standing outside his hut's door and looking out toward the fields.
@@ -153,6 +154,9 @@ const std::vector<NpcDef>& TutorialNpcs()
             {"sebridon", "Mage Sebridon", tutorial::kWizardTower + glm::vec2(7.4f, 2.6f), kPi * 0.5f, 30},
             // The Dark General, one of the Dragon's generals: a huge goblin standing off the road beyond the war band's camp,
             // glaring up at the castle. He's only there once Kyron has sent you out to meet him.
+            // King Joshua the Undying: Father Joshua as he was, in his armour again, waiting in the guild's courtyard
+            // between the hall's steps and his own statue, looking out toward the gate.
+            {"king_joshua", "King Joshua the Undying", tutorial::kHeroesGuild + glm::vec2(0.0f, 13.0f), 0.0f, 60, 1.0f, "the_undying_king"},
             {"goblin_general", "Goblin General", {tutorial::RoadCenterX(-72.0f) - 9.0f, -72.0f}, 0.0f, 8, 1.8f, "the_dark_general", "slay_the_dark_general"},
         };
     }();
@@ -185,6 +189,8 @@ const std::vector<PhasedArea>& PhasedAreas()
         {FindNpc("goblin_general")->position, 8.0f, "the_dark_general", false},
         // And where you fight him, and he's gone once you have.
         {FindNpc("goblin_general")->position, 10.0f, "slay_the_dark_general", false, true},
+        // The guild's courtyard, where King Joshua waits once you've been sent to meet him.
+        {FindNpc("king_joshua")->position, 9.0f, "the_undying_king", false},
     };
     return areas;
 }
@@ -827,6 +833,51 @@ void UpdateCooking(Character& c, Cooking& cook, glm::vec2 position, float deltaS
         events.push_back({.type = EventType::CookStopped});
         events.push_back({.type = EventType::Message, .text = "You've nothing left to cook."});
     }
+}
+
+// ---- Things to examine ----
+
+const std::vector<Examinable>& Examinables()
+{
+    static const std::vector<Examinable> things = {
+        // The hero on his plinth in the middle of the guild's courtyard (HeroesGuild.cpp builds him there).
+        {"hero_statue", "Statue", tutorial::kHeroesGuild + glm::vec2(0.0f, 17.5f), 1.8f, 11.0f, tutorial::kHeroesGuild + glm::vec2(0.0f, 21.0f),
+            "Most of the words carved into the plinth have worn away, but the name is cut deep, and it is still clear: "
+            "\"KING JOSHUA, THE UNDYING.\""},
+    };
+    return things;
+}
+
+const Examinable* FindExaminable(const std::string& id)
+{
+    for (const Examinable& e : Examinables()) {
+        if (e.id == id) return &e;
+    }
+    return nullptr;
+}
+
+bool Examine(Character& c, const std::string& id, glm::vec2 position, Events& events)
+{
+    const Examinable* thing = FindExaminable(id);
+    if (!thing) return false;
+    if (glm::distance(position, thing->position) > kExamineReach + 0.75f) { // slack for lag
+        events.push_back({.type = EventType::Message, .text = "You need to be closer to see it properly.", .warning = true});
+        return false;
+    }
+    events.push_back({.type = EventType::Message, .text = thing->text});
+    bool done = false;
+    for (const QuestDef& def : GetContent().quests) {
+        if (c.quests.Stage(def.id) != QuestStage::Active) continue;
+        for (std::size_t i = 0; i < def.objectives.size(); ++i) {
+            const ObjectiveDef& o = def.objectives[i];
+            if (o.type != ObjectiveDef::Type::Examine || o.thing != id) continue;
+            if (c.quests.SetObjectiveDone(def.id, i, true)) {
+                events.push_back({.type = EventType::QuestProgress, .text = o.text + " (done)"});
+                done = true;
+            }
+        }
+    }
+    return done;
 }
 
 // ---- Developer shortcuts ----

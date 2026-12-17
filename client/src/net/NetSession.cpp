@@ -353,6 +353,11 @@ void NetSession::StopCook()
     if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::StopCook{}));
 }
 
+void NetSession::Examine(const std::string& id)
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::ExamineThing{id}));
+}
+
 void NetSession::StopChop()
 {
     if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::StopChop{}));
