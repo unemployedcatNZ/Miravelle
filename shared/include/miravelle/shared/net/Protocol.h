@@ -293,7 +293,8 @@ bool Decode(std::span<const std::uint8_t> data, Attack& m);
 bool Decode(std::span<const std::uint8_t> data, StopAttack& m);
 bool Decode(std::span<const std::uint8_t> data, Creatures& m);
 // What a fighter sees of a creature world (the server sends this; offline, the client uses it directly).
-Creatures CreaturesFor(const game::CreatureWorld& world, const game::Fighter& fighter);
+// What one character is shown: only the creatures they can see.
+Creatures CreaturesFor(const game::CreatureWorld& world, const game::Fighter& fighter, const game::Character& who);
 
 // Chat. Lines are at most this many characters (UTF-8 code points); the server checks, trims and logs them.
 inline constexpr std::size_t kMaxChatLength = 200;

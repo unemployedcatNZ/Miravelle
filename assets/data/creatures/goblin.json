@@ -1,0 +1,16 @@
+{
+    "id": "goblin",
+    "name": "Goblin Raider",
+    "model": "goblin",
+    "level": 3,
+    "health": 18,
+    "damage": [2, 3],
+    "attackSeconds": 2.4,
+    "temper": "hostile",
+    "aggroRange": 6,
+    "walkSpeed": 0.9,
+    "runSpeed": 3.0,
+    "xp": 45,
+    "respawnSeconds": 40,
+    "loot": []
+}

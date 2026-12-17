@@ -121,6 +121,8 @@ Auto-attack combat, decided by the server. Hovering over a creature shows a swor
 its frame (portrait, name, level, health) appears beside yours at the top of the screen. Right click attacks: you walk
 into reach and swing every 2.4 s, with damage numbers floating up. Creatures are data files (see docs/QUESTS.md).
 Dying sends you back to the start with full health; health comes back slowly out of combat. Abilities wait for classes.
+Creature spawns can need a finished quest: the goblin war band south-west of the castle (hostile, they come at you
+within 6 m) is only seen and fought by characters who have finished Dressed for Battle.
 
 | Feature | Status | Priority |
 |---|---|---|

@@ -35,7 +35,14 @@ const std::vector<CreatureSpawn>& TutorialSpawns()
         pigs.center = kPigPenCenter + glm::vec2(0.0f, -0.4f);
         pigs.halfSize = kPigPenHalfSize - glm::vec2(1.0f, 1.4f);
         pigs.count = 4;
-        return std::vector<CreatureSpawn>{pigs};
+        // The goblin war band, camped on the open ground south-west of the castle: there once you're ready to fight.
+        CreatureSpawn goblins;
+        goblins.creature = "goblin";
+        goblins.center = {-34.0f, -68.0f};
+        goblins.halfSize = {7.0f, 5.0f};
+        goblins.count = 5;
+        goblins.requiresQuest = "dressed_for_battle";
+        return std::vector<CreatureSpawn>{pigs, goblins};
     }();
     return spawns;
 }
@@ -97,6 +104,13 @@ const Creature* CreatureWorld::Find(std::uint32_t id) const
         if (c.id == id) return &c;
     }
     return nullptr;
+}
+
+bool CreatureWorld::CanSee(const Character& who, const Creature& c) const
+{
+    if (c.spawn >= m_spawns.size()) return true;
+    const std::string& quest = m_spawns[c.spawn].requiresQuest;
+    return quest.empty() || who.quests.Stage(quest) == QuestStage::Complete;
 }
 
 Creature* CreatureWorld::FindMutable(std::uint32_t id) { return const_cast<Creature*>(Find(id)); }
@@ -235,7 +249,7 @@ void CreatureWorld::Update(float dt, std::vector<Combatant>& players, std::mt199
         if (f.target == 0) continue;
         Creature* c = FindMutable(f.target);
         const CreatureDef* def = c ? GetContent().FindCreature(c->kind) : nullptr;
-        if (!c || !def || c->state == Creature::State::Dead) {
+        if (!c || !def || c->state == Creature::State::Dead || !CanSee(*p.character, *c)) {
             StopAttack(f);
             continue;
         }
@@ -318,7 +332,7 @@ void CreatureWorld::Update(float dt, std::vector<Combatant>& players, std::mt199
             Combatant* foe = findPlayer(c.foe);
             // Give up on someone who has gone, died or walked well away from its patch, and calm down.
             const glm::vec2 nearest = foe ? glm::clamp(foe->position, spawn.center - spawn.halfSize, spawn.center + spawn.halfSize) : glm::vec2(0.0f);
-            if (!foe || glm::distance(foe->position, nearest) > 10.0f) {
+            if (!foe || !CanSee(*foe->character, c) || glm::distance(foe->position, nearest) > 10.0f) {
                 c.state = Creature::State::Wander;
                 c.foe = 0;
                 c.health = def->health;
@@ -363,7 +377,7 @@ void CreatureWorld::Update(float dt, std::vector<Combatant>& players, std::mt199
             // Hostile ones go for whoever comes too close.
             if (def->temper == CreatureDef::Temper::Hostile) {
                 for (Combatant& p : players) {
-                    if (!p.died && glm::distance(p.position, c.position) < def->aggroRange) {
+                    if (!p.died && CanSee(*p.character, c) && glm::distance(p.position, c.position) < def->aggroRange) {
                         c.state = Creature::State::Fight;
                         c.foe = p.id;
                         c.swing = 0.0f;

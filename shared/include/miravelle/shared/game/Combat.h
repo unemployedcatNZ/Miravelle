@@ -27,6 +27,7 @@ struct CreatureSpawn {
     glm::vec2 center;
     glm::vec2 halfSize;
     int count = 1;
+    std::string requiresQuest; // only seen (and fought) by characters who have finished this quest; empty: everyone
 };
 const std::vector<CreatureSpawn>& TutorialSpawns();
 
@@ -89,6 +90,8 @@ public:
 
     const std::vector<Creature>& All() const { return m_creatures; }
     const Creature* Find(std::uint32_t id) const;
+    // Whether this character can see (and fight) the creature: some only turn up later in the quest line.
+    bool CanSee(const Character& who, const Creature& c) const;
 
     // Starts attacking a living creature (explains why not otherwise).
     bool StartAttack(Fighter& f, std::uint32_t creature, Events& own) const;

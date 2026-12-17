@@ -48,7 +48,7 @@ MV_TEST("Killing a pig gives XP, pork and the quest objective; it fights back, t
     MV_CHECK(game::LoadContent(MV_DATA_DIR, errors));
     Fight f;
     f.character.quests.SetStage("kill_pig", QuestStage::Active);
-    MV_CHECK(f.world.All().size() == 4);
+    MV_CHECK(f.world.All().size() == 9); // 4 pigs, 5 goblins
     const std::uint32_t pig = f.world.All()[0].id;
 
     MV_CHECK(f.world.StartAttack(f.fighter, pig, f.own));
@@ -96,13 +96,44 @@ MV_TEST("Creature reports survive the trip")
     Fight f;
     game::CreatureWorld::Prepare(f.character, f.fighter);
     f.fighter.target = f.world.All()[1].id;
-    const net::Creatures sent = net::CreaturesFor(f.world, f.fighter);
+    const net::Creatures sent = net::CreaturesFor(f.world, f.fighter, f.character);
     net::Creatures got;
     MV_CHECK(net::Decode(net::Encode(sent), got));
     MV_CHECK(got.creatures.size() == 4 && got.target == sent.target && got.maxHealth == 20);
     MV_CHECK(got.creatures[2].kind == "pig" && got.creatures[2].position == sent.creatures[2].position);
     net::Attack attack;
     MV_CHECK(net::Decode(net::Encode(net::Attack{42}), attack) && attack.creature == 42);
+}
+
+MV_TEST("Goblins outside the castle are only seen, and only fight, once Dressed for Battle is done")
+{
+    std::vector<std::string> errors;
+    MV_CHECK(game::LoadContent(MV_DATA_DIR, errors));
+    Fight f;
+    const game::Creature* goblin = nullptr;
+    for (const game::Creature& c : f.world.All()) {
+        if (c.kind == "goblin") goblin = &c;
+    }
+    MV_CHECK(goblin != nullptr);
+    const std::uint32_t id = goblin->id;
+    game::CreatureWorld::Prepare(f.character, f.fighter);
+
+    // Not yet: they aren't sent, don't notice you, and can't be fought.
+    MV_CHECK(!f.world.CanSee(f.character, *goblin));
+    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character).creatures.size() == 4);
+    for (int i = 0; i < 40; ++i) f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
+    MV_CHECK(f.world.Find(id)->state == game::Creature::State::Wander && !Has(f.own, game::EventType::PlayerHurt));
+    f.fighter.target = id;
+    f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
+    MV_CHECK(f.fighter.target == 0);
+
+    // Ready: there they are, and one comes for you as soon as you're close.
+    f.character.quests.SetStage("dressed_for_battle", QuestStage::Complete);
+    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character).creatures.size() == 9);
+    f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
+    MV_CHECK(f.world.Find(id)->state == game::Creature::State::Fight);
+    for (int i = 0; i < 100; ++i) f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
+    MV_CHECK(Has(f.own, game::EventType::PlayerHurt));
 }
 
 MV_TEST("Creature files: mistakes are reported with the file and field")

@@ -276,7 +276,7 @@ const CreatureDef* Content::FindCreature(const std::string& id) const
     return nullptr;
 }
 
-bool KnownCreatureModel(const std::string& model) { return model == "pig"; }
+bool KnownCreatureModel(const std::string& model) { return model == "pig" || model == "goblin"; }
 
 bool ParseCreature(const std::string& text, const std::string& file, CreatureDef& c, std::vector<std::string>& errors)
 {
@@ -292,7 +292,7 @@ bool ParseCreature(const std::string& text, const std::string& file, CreatureDef
     c.id = r.String(o, "", "id", true);
     c.name = r.String(o, "", "name", true);
     c.model = r.String(o, "", "model", true);
-    if (!c.model.empty() && !KnownCreatureModel(c.model)) r.Error("model", "\"" + c.model + "\" isn't a model the game can draw (use pig)");
+    if (!c.model.empty() && !KnownCreatureModel(c.model)) r.Error("model", "\"" + c.model + "\" isn't a model the game can draw (use pig or goblin)");
     c.level = static_cast<int>(r.Number(o, "", "level", 1, 1, 1000));
     c.health = static_cast<int>(r.Number(o, "", "health", 10, 1, 1'000'000));
     if (!o.contains("damage")) {

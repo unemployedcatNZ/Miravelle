@@ -636,7 +636,7 @@ bool Decode(std::span<const std::uint8_t> data, Creatures& m)
     return Finish(r);
 }
 
-Creatures CreaturesFor(const game::CreatureWorld& world, const game::Fighter& fighter)
+Creatures CreaturesFor(const game::CreatureWorld& world, const game::Fighter& fighter, const game::Character& who)
 {
     Creatures m;
     m.health = fighter.health;
@@ -644,6 +644,7 @@ Creatures CreaturesFor(const game::CreatureWorld& world, const game::Fighter& fi
     m.target = fighter.target;
     m.swinging = fighter.swinging;
     for (const game::Creature& c : world.All()) {
+        if (!world.CanSee(who, c)) continue;
         CreatureState s;
         s.id = c.id;
         s.kind = c.kind;

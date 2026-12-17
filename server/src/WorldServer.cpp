@@ -858,9 +858,9 @@ void WorldServer::SendUpdates()
             m_net.Send(player.peer, net::Channel::Unreliable, net::Encode(snapshot));
         }
 
-        // The creatures, a few times a second (there are few of them, so everyone hears about all of them).
+        // The creatures, a few times a second (there are few of them, so everyone hears about all they can see).
         if (m_tickCount % 2 == 0) {
-            m_net.Send(player.peer, net::Channel::Unreliable, net::Encode(net::CreaturesFor(m_creatures, player.fighter)));
+            m_net.Send(player.peer, net::Channel::Unreliable, net::Encode(net::CreaturesFor(m_creatures, player.fighter, player.character)));
         }
 
         net::PlayerState state;

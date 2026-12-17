@@ -285,6 +285,7 @@ private:
     };
     std::map<std::uint32_t, CreatureView> m_creatureViews;
     std::unique_ptr<PigModel> m_pigModel;
+    std::map<std::uint32_t, std::unique_ptr<CharacterModel>> m_goblinModels;
     game::CreatureWorld m_offlineCreatures; // offline: the creatures, run here
     game::Fighter m_fighter;                // offline: our side of the fight
     int m_health = 0, m_maxHealth = 0;      // ours, as reported
@@ -316,6 +317,10 @@ private:
     void UpdateCreatures(float deltaSeconds);
     void AppendCreatureDrawItems(std::vector<DrawItem>& items) const;
     glm::vec3 CreatureFeet(const CreatureView& v) const;
+    // Goblins are small people, drawn with a character model of their own each (so each can walk and swing on its own).
+    static bool IsGoblin(const CreatureView& v) { return v.kind == "goblin"; }
+    float CreatureHeight(const CreatureView& v) const;
+    void AppendGoblinDrawItems(const CharacterModel& model, const CreatureView& v, glm::vec3 feet, std::vector<DrawItem>& items) const;
     std::uint32_t PickCreature(glm::vec2 pixel, bool livingOnly) const; // 0: none
     void SelectCreature(std::uint32_t id);
     void AttackCreature(std::uint32_t id);
