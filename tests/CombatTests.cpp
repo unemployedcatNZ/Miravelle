@@ -48,7 +48,7 @@ MV_TEST("Killing a pig gives XP, pork and the quest objective; it fights back, t
     MV_CHECK(game::LoadContent(MV_DATA_DIR, errors));
     Fight f;
     f.character.quests.SetStage("kill_pig", QuestStage::Active);
-    MV_CHECK(f.world.All().size() == 15); // 4 pigs, 5 goblins, the Goblin General, 5 dark wizards
+    MV_CHECK(f.world.All().size() == 16); // 4 pigs, 5 goblins, the Goblin General, 5 dark wizards, Sir Aldwin sparring
     const std::uint32_t pig = f.world.All()[0].id;
 
     MV_CHECK(f.world.StartAttack(f.fighter, pig, f.own));
@@ -319,4 +319,28 @@ MV_TEST("Kylia's Slay the Dark General: he's only there while the quest is under
     game::FinishConversation(f.character, "kylia", events);
     MV_CHECK(f.character.quests.Stage("slay_the_dark_general") == QuestStage::Complete);
     MV_CHECK(!f.world.CanSee(f.character, *f.world.Find(id)));
+}
+
+MV_TEST("Sir Aldwin's sparring bout beats you without killing you, and counts as the challenge")
+{
+    std::vector<std::string> errors;
+    MV_CHECK(game::LoadContent(MV_DATA_DIR, errors));
+    Fight f;
+    f.character.quests.SetStage("the_bladesworns_challenge", QuestStage::Active);
+    std::uint32_t aldwin = 0;
+    for (const game::Creature& c : f.world.All()) {
+        if (c.kind == "aldwin_sparring") aldwin = c.id;
+    }
+    MV_CHECK(aldwin != 0 && f.world.CanSee(f.character, *f.world.Find(aldwin)));
+    MV_CHECK(f.world.StartAttack(f.fighter, aldwin, f.own));
+    for (int i = 0; i < 4000 && !f.character.quests.Find("the_bladesworns_challenge")->objectives[0].done; ++i) {
+        f.Step(f.world.Find(aldwin)->position + glm::vec2(1.0f, 0.0f));
+    }
+    // Beaten, but on your feet: 1 health, the fight over, and the objective done.
+    MV_CHECK(!f.died && !Has(f.own, game::EventType::PlayerDied));
+    MV_CHECK(f.fighter.health == 1 && f.fighter.target == 0);
+    MV_CHECK(f.character.quests.Find("the_bladesworns_challenge")->objectives[0].done);
+    // He's gone from the ring now, and the man himself is back to hand it in to.
+    MV_CHECK(!f.world.CanSee(f.character, *f.world.Find(aldwin)));
+    MV_CHECK(game::NpcPresent(f.character, "sir_aldwin"));
 }

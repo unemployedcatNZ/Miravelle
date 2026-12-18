@@ -1,0 +1,41 @@
+{
+    "id": "the_bladesworns_challenge",
+    "title": "The Bladesworn's Challenge",
+    "location": "The Heroes' Guild",
+    "giver": "sir_aldwin",
+
+    "requires": { "quests": ["the_guilds_trial"] },
+
+    "description": "Sir Aldwin the Bladesworn has challenged me to fight him in the Guild's sparring ring. Everyone says he's never been beaten.",
+    "completedText": "I fought Sir Aldwin and lost, badly. But he gave me his blessing anyway: he says knowing how to lose, and getting back up, is the true strength of a hero.",
+
+    "objectives": [
+        { "type": "lose_to", "creature": "aldwin_sparring", "text": "Step into the sparring ring and fight Sir Aldwin.", "area": { "x": 1174, "z": -606, "radius": 5 } },
+        { "type": "turn_in", "text": "Get back on your feet and speak to Sir Aldwin." }
+    ],
+
+    "rewards": { "xp": 400 },
+
+    "dialogue": {
+        "offer": [
+            "Here's how it goes. You and me, in the ring. Steel, not words.",
+            "Don't hold back. I certainly won't. If you hold back on me, you'll hold back on whatever's waiting in the dark, and it won't be so kind.",
+            "Step into the ring when you're ready, and draw on me. I'll be waiting."
+        ],
+        "active": [
+            "The ring. Draw on me when you're ready."
+        ],
+        "turnIn": [
+            "Up you get. Slowly. No, slower than that. There.",
+            "Don't look at me like that. You were never going to win. Nobody does, the first time. Nobody did the tenth time, either, if I'm honest.",
+            "That was never the test.",
+            "Anyone can swing a sword when they're winning. A hero is the one who loses, badly, in front of everyone, and gets back up anyway. Who learns from it, and doesn't let pride make the next choice.",
+            "Losing isn't weakness. Losing and walking away is weakness. Losing and getting up again is the true strength of a hero.",
+            "You got up. You came back to me instead of skulking off to lick your wounds.",
+            "So you have my blessing, for whatever an old knight's word is worth. Go and tell Karva the Bladesworn says you'll do."
+        ],
+        "complete": [
+            "My blessing stands. And next time, keep your guard up on the left. You drop it when you're tired."
+        ]
+    }
+}

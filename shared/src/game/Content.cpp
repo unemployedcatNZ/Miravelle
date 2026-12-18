@@ -276,7 +276,7 @@ const CreatureDef* Content::FindCreature(const std::string& id) const
     return nullptr;
 }
 
-bool KnownCreatureModel(const std::string& model) { return model == "pig" || model == "goblin" || model == "dark_wizard"; }
+bool KnownCreatureModel(const std::string& model) { return model == "pig" || model == "goblin" || model == "dark_wizard" || model == "knight"; }
 
 bool ParseCreature(const std::string& text, const std::string& file, CreatureDef& c, std::vector<std::string>& errors)
 {
@@ -285,14 +285,14 @@ bool ParseCreature(const std::string& text, const std::string& file, CreatureDef
     json o;
     if (!Parse(text, r, o)) return false;
     if (!r.Object(o, "", {"id", "name", "model", "level", "health", "damage", "attackSeconds", "temper", "aggroRange", "walkSpeed",
-            "runSpeed", "xp", "respawnSeconds", "loot", "scale", "deathWords", "oneAtATime"})) {
+            "runSpeed", "xp", "respawnSeconds", "loot", "scale", "deathWords", "oneAtATime", "spares"})) {
         return false;
     }
     c = {};
     c.id = r.String(o, "", "id", true);
     c.name = r.String(o, "", "name", true);
     c.model = r.String(o, "", "model", true);
-    if (!c.model.empty() && !KnownCreatureModel(c.model)) r.Error("model", "\"" + c.model + "\" isn't a model the game can draw (use pig, goblin or dark_wizard)");
+    if (!c.model.empty() && !KnownCreatureModel(c.model)) r.Error("model", "\"" + c.model + "\" isn't a model the game can draw (use pig, goblin, dark_wizard or knight)");
     c.level = static_cast<int>(r.Number(o, "", "level", 1, 1, 1000));
     c.health = static_cast<int>(r.Number(o, "", "health", 10, 1, 1'000'000));
     if (!o.contains("damage")) {
@@ -317,6 +317,10 @@ bool ParseCreature(const std::string& text, const std::string& file, CreatureDef
     c.respawnSeconds = r.Decimal(o, "", "respawnSeconds", 30.0f, 1.0f, 86400.0f);
     c.scale = r.Decimal(o, "", "scale", 1.0f, 0.2f, 5.0f);
     if (o.contains("deathWords")) c.deathWords = r.String(o, "", "deathWords", false);
+    if (o.contains("spares")) {
+        if (o["spares"].is_boolean()) c.spares = o["spares"].get<bool>();
+        else r.Error("spares", "should be true or false");
+    }
     if (o.contains("oneAtATime")) {
         if (o["oneAtATime"].is_boolean()) c.oneAtATime = o["oneAtATime"].get<bool>();
         else r.Error("oneAtATime", "should be true or false");
@@ -470,6 +474,10 @@ bool ParseQuest(const std::string& text, const std::string& file, QuestDef& q, s
                 obj.type = ObjectiveDef::Type::Kill;
                 obj.creature = r.String(j, p, "creature", true);
                 obj.count = static_cast<int>(r.Number(j, p, "count", 1, 1, 1000));
+            } else if (type == "lose_to") {
+                r.Object(j, p, {"type", "text", "area", "creature"});
+                obj.type = ObjectiveDef::Type::LoseTo;
+                obj.creature = r.String(j, p, "creature", true);
             } else if (type == "examine") {
                 r.Object(j, p, {"type", "text", "area", "thing"});
                 obj.type = ObjectiveDef::Type::Examine;
@@ -481,7 +489,7 @@ bool ParseQuest(const std::string& text, const std::string& file, QuestDef& q, s
                 r.Object(j, p, {"type", "text", "area"});
                 obj.type = ObjectiveDef::Type::OpenReports;
             } else if (!type.empty()) {
-                r.Error(p + ".type", "\"" + type + "\" isn't an objective type (use turn_in, have_item, wear_item, kill, examine, chat or open_reports)");
+                r.Error(p + ".type", "\"" + type + "\" isn't an objective type (use turn_in, have_item, wear_item, kill, lose_to, examine, chat or open_reports)");
             }
             if (j.contains("area")) {
                 const json& a = j["area"];

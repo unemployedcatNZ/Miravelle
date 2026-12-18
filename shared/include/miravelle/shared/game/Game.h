@@ -154,6 +154,8 @@ struct NpcDef {
     std::string appearsWith; // a quest: they're only there once it's been taken (empty: always there)
     std::string goneWith;    // a quest: they're gone once it's been taken (the Goblin General, who you then fight)
     std::string diesWith;    // a quest: once it's been taken, only their body is left where they stood
+    std::string awayDuring;  // a quest: they step away while it's under way and not yet ready to hand in (Sir Aldwin,
+                             // who meets you in the sparring ring instead)
     // How someone without a look of their own is drawn (the villagers of Brightwater): words the client reads,
     // such as "female apron", "guard beard", "child", or what they're busy with ("cook", "smith", "chop").
     std::string look;

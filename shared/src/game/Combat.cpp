@@ -59,7 +59,14 @@ const std::vector<CreatureSpawn>& TutorialSpawns()
         wizards.halfSize = {16.0f, 16.0f}; // in the bowl, out of sight of the arch where the trail comes in
         wizards.count = 5;
         wizards.requiresQuest = "the_hidden_guild";
-        return std::vector<CreatureSpawn>{pigs, goblins, general, wizards};
+        // Sir Aldwin in the Guild's sparring ring, for his challenge (the man himself steps away while it's on).
+        CreatureSpawn aldwin;
+        aldwin.creature = "aldwin_sparring";
+        aldwin.center = mainland::kGuild + glm::vec2(24.0f, 9.5f);
+        aldwin.halfSize = {1.5f, 1.5f};
+        aldwin.count = 1;
+        aldwin.duringQuest = "the_bladesworns_challenge";
+        return std::vector<CreatureSpawn>{pigs, goblins, general, wizards, aldwin};
     }();
     return spawns;
 }
@@ -211,6 +218,7 @@ bool CreatureWorld::CanSee(const Character& who, const Creature& c) const
     for (std::size_t i = 0; i < def->objectives.size() && i < quest->objectives.size(); ++i) {
         const ObjectiveDef& o = def->objectives[i];
         if (o.type == ObjectiveDef::Type::Kill && o.creature == c.kind && quest->objectives[i].done) return c.state == Creature::State::Dead;
+        if (o.type == ObjectiveDef::Type::LoseTo && o.creature == c.kind && quest->objectives[i].done) return false; // the bout's over
     }
     return true;
 }
@@ -469,7 +477,25 @@ void CreatureWorld::Update(float dt, std::vector<Combatant>& players, std::mt199
             f.health -= damage;
             f.sinceCombat = 0.0f;
             foe->own->push_back({.type = EventType::PlayerHurt, .text = def->name, .amount = damage, .entity = c.id});
-            if (f.health <= 0) {
+            if (f.health <= 0 && def->spares) {
+                // A sparring partner: the fight's over and you've lost, but you're still standing (just).
+                f.health = 1;
+                StopAttack(f);
+                if (!def->deathWords.empty()) foe->own->push_back({.type = EventType::Message, .text = def->name + ": \"" + def->deathWords + "\""});
+                Character& ch = *foe->character;
+                for (const QuestDef& q : GetContent().quests) {
+                    if (ch.quests.Stage(q.id) != QuestStage::Active) continue;
+                    for (std::size_t i = 0; i < q.objectives.size(); ++i) {
+                        const ObjectiveDef& o = q.objectives[i];
+                        if (o.type == ObjectiveDef::Type::LoseTo && o.creature == c.kind && ch.quests.SetObjectiveDone(q.id, i, true)) {
+                            foe->own->push_back({.type = EventType::QuestProgress, .text = o.text + " (done)"});
+                        }
+                    }
+                }
+                c.state = Creature::State::Wander;
+                c.foe = 0;
+                c.health = def->health;
+            } else if (f.health <= 0) {
                 foe->died = true;
                 f.health = f.maxHealth;
                 StopAttack(f);

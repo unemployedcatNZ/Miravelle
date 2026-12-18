@@ -148,7 +148,7 @@ constexpr float kGoblinScale = 0.72f;
 float GoblinScale(const std::string& kind)
 {
     const game::CreatureDef* def = game::GetContent().FindCreature(kind);
-    const float base = def && def->model == "dark_wizard" ? 1.0f : kGoblinScale; // the wizards are people, full-sized
+    const float base = def && (def->model == "dark_wizard" || def->model == "knight") ? 1.0f : kGoblinScale; // people are full-sized
     return base * (def ? def->scale : 1.0f);
 }
 
@@ -173,6 +173,16 @@ CharacterAppearance GoblinLook(std::uint32_t id, const std::string& kind)
         look.hair = glm::mix(glm::vec4(0.05f, 0.04f, 0.05f, 1.0f), glm::vec4(0.6f, 0.6f, 0.62f, 1.0f), t > 0.6f ? 1.0f : 0.0f);
         look.leather = {0.06f, 0.04f, 0.05f, 1.0f};
         look.trousers = {0.05f, 0.04f, 0.05f, 1.0f};
+        return look;
+    }
+    if (const game::CreatureDef* def = game::GetContent().FindCreature(kind); def && def->model == "knight") {
+        // Sir Aldwin, as he stands in the Guild: plate over a dark green tabard, a beard, a sword.
+        look.travelPack = false;
+        look.armour = true;
+        look.beard = true;
+        look.tabard = {0.12f, 0.24f, 0.06f, 1.0f};
+        look.metal = {0.5f, 0.5f, 0.53f, 1.0f};
+        look.hair = {0.22f, 0.14f, 0.07f, 1.0f};
         return look;
     }
     if (kind == "goblin_general") {
@@ -309,7 +319,14 @@ void MiravelleClient::UpdateCreatures(float dt)
             if (!model) {
                 const CharacterAppearance look = GoblinLook(id, v.kind);
                 model = std::make_unique<CharacterModel>(look);
-                if (!look.staff) model->SetHoldingAxe(true); // a crude hatchet (the wizards cast from the empty hand)
+                const game::CreatureDef* def = game::GetContent().FindCreature(v.kind);
+                if (def && def->model == "knight") {
+                    model->SetWearing(true, true, true);
+                    model->SetHoldingSword(true);
+                    model->SetSwingingSword(true);
+                } else if (!look.staff) {
+                    model->SetHoldingAxe(true); // a crude hatchet (the wizards cast from the empty hand)
+                }
             }
             model->SetChopping((v.flags & net::kCreatureAttacking) && !(v.flags & net::kCreatureDead));
             model->Animate((v.flags & net::kCreatureDead) ? 0.0f : speed / GoblinScale(v.kind), true, dt);
@@ -813,8 +830,9 @@ void MiravelleClient::DrawUnitFrames(int screenWidth, int screenHeight)
         m_canvas->Rect(pMin - glm::vec2(1.0f), pMax + glm::vec2(1.0f), kCard, 10.0f, 1.0f, kBorderStrong);
         if (portrait) m_canvas->Image(pMin, pMax, portrait, {0.0f, 1.0f}, {1.0f, 0.0f}, dead ? glm::vec4(0.55f, 0.55f, 0.55f, 1.0f) : glm::vec4(1.0f), 9.0f);
         const float x = pMax.x + 12.0f;
-        m_canvas->Text(*m_bannerFont, {x, min.y + 10.0f}, name, kText);
         const std::string lvl = "Level " + std::to_string(level);
+        // A long name is cut short with an ellipsis rather than running into the level.
+        m_canvas->TextFit(*m_bannerFont, {x, min.y + 10.0f}, name, kText, max.x - 22.0f - m_hudFont->Measure(lvl) - x);
         const float lw = m_hudFont->Measure(lvl);
         m_canvas->Text(*m_hudFont, {max.x - 12.0f - lw, min.y + 11.0f}, lvl, kTextDim);
         const glm::vec2 bMin(x, min.y + 38.0f), bMax(max.x - 12.0f, min.y + 56.0f);

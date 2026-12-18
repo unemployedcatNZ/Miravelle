@@ -52,6 +52,7 @@ struct ObjectiveDef {
         OpenReports, // done once you've opened the report window (the red ! menu button)
         WearItem, // done while `item` is equipped (worn or held)
         Examine,  // done once you've looked closely at `thing` (see Examinables())
+        LoseTo,   // done once a `creature` that spares its foes (a sparring partner) has beaten you
     };
     Type type = Type::TurnIn;
     std::string text;
@@ -140,6 +141,7 @@ struct CreatureDef {
     std::vector<LootDrop> loot;
     float scale = 1.0f;     // how big the client draws it, against the usual size of its model
     std::string deathWords; // what it says as it dies, heard by whoever killed it (empty: nothing)
+    bool spares = false;    // beats you without killing you: leaves you on 1 health and lowers its weapon (deathWords: what it says then)
     bool oneAtATime = false; // Hostile: leaves you be while you're already fighting something, and waits its turn
 };
 // Models the client knows how to draw.

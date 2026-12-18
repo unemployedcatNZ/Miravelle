@@ -1,0 +1,39 @@
+{
+    "id": "the_guilds_trial",
+    "title": "The Guild's Trial",
+    "location": "The Heroes' Guild",
+    "giver": "karva",
+    "turnIn": "sir_aldwin",
+
+    "requires": { "quests": ["the_heroes_request"] },
+
+    "description": "Karva says every hero of the Guild must pass its trial, and that mine begins with Sir Aldwin the Bladesworn. I'm to find him by the sparring ring and tell him I'm ready.",
+    "completedText": "I told Sir Aldwin that Karva had sent me for the trial. He's the first challenge, and he means to test me himself.",
+
+    "objectives": [
+        { "type": "turn_in", "text": "Find Sir Aldwin the Bladesworn by the sparring ring, and tell him you're ready for the trial.", "area": { "x": 1170, "z": -609, "radius": 6 } }
+    ],
+
+    "rewards": { "xp": 150 },
+
+    "dialogue": {
+        "offer": [
+            "So. You've rested, you've eaten, and you're still standing in front of me. Then you're ready, or you think you are.",
+            "The trial isn't one test. It never was. It's a road, and every hero walks it a little differently.",
+            "Yours begins with Sir Aldwin the Bladesworn. He'll be by the sparring ring, where he always is.",
+            "Tell him I sent you for the trial. He'll know what that means. And whatever he asks of you, do it."
+        ],
+        "active": [
+            "Sir Aldwin, by the sparring ring. Tell him you're ready."
+        ],
+        "turnIn": [
+            "Karva sent you? For the trial?",
+            "Hah. I wondered when that day would come. I've watched you walk in and out of this clearing for weeks now, carrying messages and coming back from that hollow smelling of ash.",
+            "I'm the Bladesworn. I swore my sword to this Guild before you were born, and I've tested every warrior who's asked to stand with us.",
+            "So yes. I'm your first challenge. And I mean to see what you're made of."
+        ],
+        "complete": [
+            "Ready when you are. The ring's right there."
+        ]
+    }
+}

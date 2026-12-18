@@ -437,6 +437,10 @@ const std::vector<NpcDef>& TutorialNpcs()
         for (const Villager& v : kVillagers) list.push_back({v.id, v.name, mainland::kVillage + v.at, v.yaw, v.level, v.scale, "", "", "", v.look});
         for (const Villager& v : kCitizens) list.push_back({v.id, v.name, mainland::kCity + v.at, v.yaw, v.level, v.scale, "", "", "", v.look});
         for (const Villager& v : kGuildMembers) list.push_back({v.id, v.name, mainland::kGuild + v.at, v.yaw, v.level, v.scale, "", "", "", v.look});
+        // Sir Aldwin meets you in the sparring ring for his challenge (as a creature you fight), so he's away meanwhile.
+        for (NpcDef& npc : list) {
+            if (npc.id == "sir_aldwin") npc.awayDuring = "the_bladesworns_challenge";
+        }
         // When Velthymyr burns, everyone on it but the king dies where they stood.
         for (NpcDef& npc : list) {
             if (npc.id != "king_joshua" && npc.id != "goblin_general" && npc.id != "father_joshua" && !mainland::Contains(npc.position.x, npc.position.y)) {
@@ -458,12 +462,25 @@ const NpcDef* FindNpc(const std::string& id)
     return nullptr;
 }
 
+// The quest they stepped away for is ready to hand in: everything but handing it in is done.
+bool AwayDone(const Character& c, const std::string& questId)
+{
+    const QuestDef* q = GetContent().FindQuest(questId);
+    const Quest* quest = c.quests.Find(questId);
+    if (!q || !quest) return false;
+    for (std::size_t i = 0; i < q->objectives.size(); ++i) {
+        if (q->objectives[i].type != ObjectiveDef::Type::TurnIn && (i >= quest->objectives.size() || !quest->objectives[i].done)) return false;
+    }
+    return true;
+}
+
 bool NpcPresent(const Character& c, const std::string& id)
 {
     const NpcDef* npc = FindNpc(id);
     return npc && (npc->appearsWith.empty() || c.quests.Stage(npc->appearsWith) != QuestStage::NotStarted) &&
            (npc->goneWith.empty() || c.quests.Stage(npc->goneWith) == QuestStage::NotStarted) &&
-           (npc->diesWith.empty() || c.quests.Stage(npc->diesWith) == QuestStage::NotStarted);
+           (npc->diesWith.empty() || c.quests.Stage(npc->diesWith) == QuestStage::NotStarted) &&
+           (npc->awayDuring.empty() || c.quests.Stage(npc->awayDuring) != QuestStage::Active || AwayDone(c, npc->awayDuring));
 }
 
 bool NpcDead(const Character& c, const std::string& id)
