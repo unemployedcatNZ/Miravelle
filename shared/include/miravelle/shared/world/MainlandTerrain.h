@@ -14,9 +14,9 @@ namespace mv::mainland {
 const glm::vec2 kCenter{1150.0f, 0.0f};
 constexpr float kHalfSize = 350.0f;   // the square of the mainland's first terrain, about kCenter
 constexpr float kLandRadius = 300.0f; // its coast, roughly (the Whisperwood reaches out further south)
-// The square the map covers: the whole mainland, the Whisperwood included.
-const glm::vec2 kMapCenter{1150.0f, -180.0f};
-constexpr float kMapHalfSize = 540.0f;
+// The square the map covers: the whole mainland, the Whisperwood and the Dreadwood included.
+const glm::vec2 kMapCenter{1190.0f, -450.0f};
+constexpr float kMapHalfSize = 790.0f;
 // Anything east of this is the mainland's (the island's terrain stops well short of it).
 constexpr float kBorderX = 610.0f;
 
@@ -97,7 +97,7 @@ float TrailDistance(float x, float z);
 const glm::vec2 kGuild{1150.0f, -615.0f};
 constexpr float kGuildRadius = 44.0f;
 constexpr float kGuildLevel = 6.0f;
-// How deep in the Whisperwood a point is: 0 outside it, 1 well within.
+// How deep in the woods a point is (the Whisperwood or the Dreadwood): 0 outside them, 1 well within.
 float WoodsAt(float x, float z);
 // The Gloamhollow: a blighted hollow out on its own headland east of the Guild, where dark wizards keep their rites.
 // A second trail leaves the Guild's clearing on its east side and runs out to it (TrailDistance counts it too).
@@ -112,6 +112,23 @@ constexpr float kFarmRadius = 30.0f; // its yard, levelled
 constexpr float kFarmLevel = 5.5f;
 inline constexpr glm::vec2 kWestTrail[] = {{1192.0f, -621.5f}, {1220.0f, -632.0f}, {1252.0f, -618.0f}, {1286.0f, -634.0f},
     {1320.0f, -614.0f}, {1352.0f, -628.0f}, {1384.0f, -612.0f}, {1410.0f, -614.0f}};
+// The Dreadwood: a vast, dark forest on a great headland south of Thornfield, where the trees grow black and twisted
+// and the fog never lifts. A trail leaves the farm's yard through a gate in its south fence and winds down to the
+// town at the wood's heart (TrailDistance counts it).
+const glm::vec2 kDreadwood{1440.0f, -965.0f};
+constexpr float kDreadwoodRadius = 235.0f; // its coast, roughly
+inline constexpr glm::vec2 kSouthTrail[] = {{1442.0f, -640.0f}, {1447.0f, -672.0f}, {1430.0f, -708.0f}, {1453.0f, -748.0f},
+    {1433.0f, -790.0f}, {1456.0f, -832.0f}, {1438.0f, -872.0f}, {1440.0f, -905.0f}};
+// How deep in the Dreadwood a point is: 0 outside it (or in Dreadmere's clearing), 1 well within.
+float DreadwoodAt(float x, float z);
+// Dreadmere: a gloomy town in a clearing at the Dreadwood's heart, on levelled ground: a cobbled square in the middle
+// with streets out to the four points, timber houses crowding them, a chapel and its graveyard in the east.
+const glm::vec2 kDreadmere = kDreadwood;
+constexpr float kDreadmereRadius = 60.0f; // its houses reach out to about here
+constexpr float kDreadmereLevel = 5.0f;
+constexpr float kDreadmereSquare = 14.0f; // the square's radius
+// Distance (m) to the middle of Dreadmere's nearest street, or to the edge of its square.
+float DreadmereStreetDistance(float x, float z);
 
 // Farmland outside the north and south gates: a patchwork of fields. Returns the kind of field (0: not a field;
 // 1 wheat, 2 barley, 3 ploughed, 4 fallow) and, in `local`, where in it (along its rows, across them).

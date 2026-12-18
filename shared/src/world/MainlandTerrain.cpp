@@ -82,7 +82,14 @@ float CoastDistance(float x, float z)
     const float farmCoast = 85.0f + (Fbm(fdir.x * 2.3f - 23.0f, fdir.y * 2.3f + 14.0f, 3) - 0.5f) * 22.0f;
     float westTrail = 1e9f;
     for (std::size_t i = 0; i + 1 < std::size(kWestTrail); ++i) westTrail = std::min(westTrail, SegmentDistance({x, z}, kWestTrail[i], kWestTrail[i + 1]));
-    return std::max({coast - r, woodsCoast - rw, hollowCoast - rh, farmCoast - rf, 30.0f - westTrail});
+    // The Dreadwood's great headland south of the farm, and the land along the trail down to it.
+    const glm::vec2 dv = glm::vec2(x, z) - kDreadwood;
+    const float rd = glm::length(dv);
+    const glm::vec2 ddir = rd > 0.01f ? dv / rd : glm::vec2(1.0f, 0.0f);
+    const float dreadCoast = kDreadwoodRadius + (Fbm(ddir.x * 2.5f + 61.0f, ddir.y * 2.5f - 27.0f, 3) - 0.5f) * 55.0f;
+    float southTrail = 1e9f;
+    for (std::size_t i = 0; i + 1 < std::size(kSouthTrail); ++i) southTrail = std::min(southTrail, SegmentDistance({x, z}, kSouthTrail[i], kSouthTrail[i + 1]));
+    return std::max({coast - r, woodsCoast - rw, hollowCoast - rh, farmCoast - rf, 30.0f - westTrail, dreadCoast - rd, 35.0f - southTrail});
 }
 
 float TrailDistance(float x, float z)
@@ -91,7 +98,27 @@ float TrailDistance(float x, float z)
     for (std::size_t i = 0; i + 1 < std::size(kTrail); ++i) best = std::min(best, SegmentDistance({x, z}, kTrail[i], kTrail[i + 1]));
     for (std::size_t i = 0; i + 1 < std::size(kEastTrail); ++i) best = std::min(best, SegmentDistance({x, z}, kEastTrail[i], kEastTrail[i + 1]));
     for (std::size_t i = 0; i + 1 < std::size(kWestTrail); ++i) best = std::min(best, SegmentDistance({x, z}, kWestTrail[i], kWestTrail[i + 1]));
+    for (std::size_t i = 0; i + 1 < std::size(kSouthTrail); ++i) best = std::min(best, SegmentDistance({x, z}, kSouthTrail[i], kSouthTrail[i + 1]));
     return best;
+}
+
+float DreadmereStreetDistance(float x, float z)
+{
+    const glm::vec2 p(x, z), T = kDreadmere;
+    float best = glm::distance(p, T) - kDreadmereSquare;
+    constexpr float kOut = 52.0f; // the streets run out to the town's edge
+    best = std::min(best, SegmentDistance(p, T - glm::vec2(0.0f, kOut), T + glm::vec2(0.0f, kOut)));
+    best = std::min(best, SegmentDistance(p, T - glm::vec2(kOut, 0.0f), T + glm::vec2(kOut, 0.0f)));
+    return best;
+}
+
+float DreadwoodAt(float x, float z)
+{
+    const glm::vec2 p(x, z);
+    const float inside = 1.0f - Smoothstep(kDreadwoodRadius - 35.0f, kDreadwoodRadius + 25.0f, glm::distance(p, kDreadwood));
+    const float town = Smoothstep(kDreadmereRadius + 6.0f, kDreadmereRadius + 30.0f, glm::distance(p, kDreadmere)); // Dreadmere's clearing
+    const float farm = Smoothstep(kFarmRadius + 25.0f, kFarmRadius + 55.0f, glm::distance(p, kFarm));
+    return inside * town * farm;
 }
 
 float WoodsAt(float x, float z)
@@ -101,7 +128,7 @@ float WoodsAt(float x, float z)
     const float inside = 1.0f - Smoothstep(kWoodsRadius - 30.0f, kWoodsRadius + 30.0f, glm::distance(glm::vec2(x, z), kWoods));
     const float blight = Smoothstep(kHollowRadius + 8.0f, kHollowRadius + 34.0f, glm::distance(glm::vec2(x, z), kHollow)); // nothing grows in the Gloamhollow
     const float farm = Smoothstep(kFarmRadius + 25.0f, kFarmRadius + 55.0f, glm::distance(glm::vec2(x, z), kFarm)); // Thornfield's cleared land
-    return south * inside * blight * farm;
+    return std::max(south * inside * blight * farm, DreadwoodAt(x, z));
 }
 
 float PathDistance(float x, float z)
@@ -147,6 +174,7 @@ int FieldAt(float x, float z, glm::vec2* local)
     const glm::vec2 d = (p - kCity) / r;
     if (std::abs(d.y) < 0.55f) return 0;
     if (std::abs(x - kCity.x) < 7.0f || RiverDistance(x, z) < 22.0f || glm::distance(p, kFarm) < kFarmRadius + 4.0f) return 0;
+    if (glm::distance(p, kDreadmere) < kDreadmereRadius + 40.0f) return 0;
     // Fields of about 22 x 34 m on a grid turned a little, each a crop of its own.
     constexpr float kTurn = 0.32f;
     const float u = x * std::cos(kTurn) - z * std::sin(kTurn), v = x * std::sin(kTurn) + z * std::cos(kTurn);
@@ -218,6 +246,9 @@ float Height(float x, float z)
         // Thornfield's yard, levelled.
         const float yard = 1.0f - Smoothstep(kFarmRadius, kFarmRadius + 22.0f, glm::distance(glm::vec2(x, z), kFarm));
         h = glm::mix(h, kFarmLevel + (Fbm(x * 0.07f + 6.0f, z * 0.07f, 2) - 0.5f) * 0.3f, yard);
+        // Dreadmere's ground, levelled.
+        const float town = 1.0f - Smoothstep(kDreadmereRadius + 2.0f, kDreadmereRadius + 26.0f, glm::distance(glm::vec2(x, z), kDreadmere));
+        h = glm::mix(h, kDreadmereLevel + (Fbm(x * 0.06f - 4.0f, z * 0.06f + 2.0f, 2) - 0.5f) * 0.3f, town);
     }
     // Cliffs down to the sea.
     const float coast = CoastDistance(x, z);
@@ -303,6 +334,21 @@ glm::vec4 Color(const glm::vec3& p, const glm::vec3& normal)
             const float yard = 1.0f - Smoothstep(kFarmRadius - 2.0f, kFarmRadius + 6.0f, farm);
             c = glm::mix(c, glm::vec3(0.2f, 0.15f, 0.1f) * (0.8f + 0.3f * n2), yard * 0.85f);
             if (n1 > 0.55f) c = glm::mix(c, glm::vec3(0.05f, 0.04f, 0.035f), Smoothstep(0.55f, 0.65f, n1) * yard);
+        }
+        // The Dreadwood: black loam and grey, dead moss, the green drained out of it; bruised violet in the deep.
+        const float dread = DreadwoodAt(p.x, p.z);
+        const glm::vec3 loam = glm::mix(glm::vec3(0.035f, 0.035f, 0.04f), glm::vec3(0.075f, 0.08f, 0.06f), n1) * (0.8f + 0.4f * n2);
+        c = glm::mix(c, loam, dread * 0.9f * (1.0f - trail));
+        if (dread > 0.3f && n2 > 0.66f) c = glm::mix(c, glm::vec3(0.09f, 0.06f, 0.11f), (n2 - 0.66f) * 2.0f * dread);
+        // Dreadmere: sour, trodden grass between the houses; dark, wet cobbles in the streets and the square.
+        const float town = glm::distance(xz, kDreadmere);
+        if (town < kDreadmereRadius + 26.0f) {
+            const float ground = 1.0f - Smoothstep(kDreadmereRadius, kDreadmereRadius + 26.0f, town);
+            c = glm::mix(c, glm::vec3(0.075f, 0.07f, 0.055f) * (0.8f + 0.4f * n2), ground * 0.92f);
+            const float street = 1.0f - Smoothstep(2.4f, 3.4f, DreadmereStreetDistance(p.x, p.z));
+            const glm::vec2 q = (xz - kDreadmere) / 1.3f;
+            const float joint = std::min(std::abs(q.x - std::round(q.x)), std::abs(q.y - std::round(q.y)));
+            c = glm::mix(c, glm::vec3(0.15f, 0.15f, 0.16f) * (0.75f + 0.35f * n2) * (joint < 0.06f ? 0.55f : 1.0f), street);
         }
     }
     // The path: packed earth and pale gravel.

@@ -582,6 +582,7 @@ private:
     float m_titleTimer = 0.0f;
     int m_framesSinceTitle = 0;
     float m_indoors = 0.0f; // 0 outdoors, easing to 1 under the church roof
+    float m_gloom = 0.0f;   // 0 outside the Dreadwood, easing to 1 under its everlasting dusk
 };
 
 } // namespace mv

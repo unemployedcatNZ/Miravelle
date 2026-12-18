@@ -44,6 +44,7 @@ Music::Music()
     ComposeDark();
     ComposeMainland();
     ComposeThornfield();
+    ComposeDreadwood();
     m_pieces[0].fade = 1.0f;
 }
 
@@ -235,6 +236,56 @@ void Music::ComposeThornfield()
     }
     std::stable_sort(score.begin(), score.end(), [](const Note& x, const Note& y) { return x.start < y.start; });
     m_pieces[3].loopSeconds = 32 * bar;
+}
+
+void Music::ComposeDreadwood()
+{
+    // A minor, a slow waltz at 58 a minute: something that was once a dance, gone wrong. Four sections of eight bars.
+    // Under it all, the strings drone low on A and E; the bass falls step by step down the bars; a music box turns
+    // high up, its tune now and then slipping a semitone flat; a far bell tolls on the first beat of every fourth bar.
+    // In the third and fourth sections a flute drifts in over it like a ghost.
+    constexpr double beat = 60.0 / 58.0;
+    constexpr double bar = 3.0 * beat;
+    enum : int { A1 = 33, A3 = 57, E3 = 52, A4n = 69, B4n = 71, C5x = 72, D5x = 74, E5x = 76, F5x = 77, Gs5 = 80, A5x = 81 };
+    // The bass, falling: A G F E, F E D E.
+    const int bass[8] = {45, 43, 41, 40, 41, 40, 38, 40};
+    // Each bar's harmony over the drone (three notes for the strings).
+    const int pad[8][3] = {{57, 60, 64}, {55, 59, 62}, {53, 57, 60}, {52, 56, 59}, {53, 57, 62}, {52, 55, 59}, {50, 53, 57}, {52, 56, 59}};
+    // The music box: one figure a bar, the third note bent flat on some bars.
+    const int box[8][3] = {{E5x, A5x, C5x + 12}, {D5x, F5x, B4n + 12}, {C5x, F5x, A5x}, {B4n, E5x, Gs5},
+                           {C5x, F5x, A5x}, {B4n, E5x, Gs5 - 1}, {A4n, D5x, F5x}, {Gs5 - 12, B4n, E5x}};
+    const std::vector<Step> ghost = {
+        {E5x, 3}, {F5x, 1.5}, {E5x, 1.5}, {D5x, 3}, {C5x, 3}, {Rest, 3}, {B4n, 2}, {C5x, 1}, {Gs5 - 12, 6},
+        {A4n, 3}, {C5x, 1.5}, {E5x, 1.5}, {A5x, 4.5}, {Gs5, 1.5}, {F5x, 3}, {E5x, 3}, {Rest, 1}, {D5x, 1}, {C5x, 1}, {B4n, 3}, {A4n, 6},
+    };
+    std::vector<Note>& score = m_pieces[4].score;
+    auto add = [&](double start, double length, Instrument instrument, int midi, float velocity) {
+        score.push_back({start, length, instrument, Frequency(midi), velocity});
+    };
+    for (int s = 0; s < 4; ++s) {
+        const double sectionStart = s * 8 * bar;
+        add(sectionStart, 8 * bar, Instrument::Pad, A1 + 12, 0.16f); // the drone
+        add(sectionStart, 8 * bar, Instrument::Pad, E3, 0.1f);
+        for (int i = 0; i < 8; ++i) {
+            const double at = sectionStart + i * bar;
+            add(at, bar, Instrument::Bass, bass[i], 0.6f);
+            for (const int n : pad[i]) add(at, bar, Instrument::Pad, n, 0.12f);
+            if (s > 0 || i >= 4) {
+                for (int k = 0; k < 3; ++k) add(at + k * beat, beat * 0.9, Instrument::Harp, box[i][k] + (s == 3 ? 12 : 0), s == 3 ? 0.16f : 0.22f);
+            }
+            if (i % 4 == 0) add(at, bar * 2.0, Instrument::Bell, A3 - 12, 0.3f);
+        }
+        if (s >= 2) {
+            double at = sectionStart + beat;
+            for (const Step& step : ghost) {
+                if (at >= sectionStart + 8 * bar) break;
+                if (step.note != Rest) add(at, step.beats * beat * 0.95, Instrument::Flute, step.note - (s == 3 ? 0 : 12), 0.38f);
+                at += step.beats * beat;
+            }
+        }
+    }
+    std::stable_sort(score.begin(), score.end(), [](const Note& x, const Note& y) { return x.start < y.start; });
+    m_pieces[4].loopSeconds = 32 * bar;
 }
 
 void Music::ComposeMainland()

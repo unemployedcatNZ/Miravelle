@@ -2239,7 +2239,11 @@ void MiravelleClient::OnRender()
         // Near Thornfield's burning farm, its own music takes over.
         const bool thornfield = m_land == Land::Mainland &&
                                 glm::distance(glm::vec2(m_player.position.x, m_player.position.z), mainland::kFarm) < mainland::kFarmRadius + 70.0f;
+        // In the Dreadwood, and Dreadmere at its heart, the haunted waltz.
+        const bool dreadwood = m_land == Land::Mainland &&
+                               glm::distance(glm::vec2(m_player.position.x, m_player.position.z), mainland::kDreadwood) < mainland::kDreadwoodRadius;
         m_music.SetPiece(m_land == Land::Burned ? Music::Piece::Burned
+                         : dreadwood            ? Music::Piece::Dreadwood
                          : thornfield           ? Music::Piece::Thornfield
                          : m_land == Land::Mainland ? Music::Piece::Mainland
                                                     : Music::Piece::Velthymyr);
@@ -2322,6 +2326,24 @@ void MiravelleClient::OnRender()
     SceneLighting lighting = scene.lighting;
     if (m_land == Land::Mainland) { // the island keeps its own fixed sky, for the story told there
         lighting = daynight::Apply(lighting, m_options.timeOfDay ? *m_options.timeOfDay : daynight::TimeOfDay());
+        // The Dreadwood keeps its own dusk whatever the hour: the sun weak and far off, a cold grey-blue fog closing
+        // in, the colour drained out of everything.
+        const float fromWood = glm::distance(glm::vec2(eye.x, eye.z), mainland::kDreadwood);
+        const float target = m_options.shotPath.empty() ? 1.0f - glm::smoothstep(mainland::kDreadwoodRadius - 30.0f, mainland::kDreadwoodRadius + 50.0f, fromWood)
+                                                        : (fromWood < mainland::kDreadwoodRadius ? 1.0f : 0.0f);
+        m_gloom += (target - m_gloom) * (m_options.shotPath.empty() ? 0.02f : 1.0f);
+        if (m_gloom > 0.001f) {
+            const float g = m_gloom;
+            lighting.sunColor = glm::mix(lighting.sunColor, glm::min(lighting.sunColor, glm::vec3(0.45f, 0.42f, 0.5f)), g);
+            lighting.skyAmbient = glm::mix(lighting.skyAmbient, glm::min(lighting.skyAmbient, glm::vec3(0.12f, 0.13f, 0.18f)), g);
+            lighting.groundAmbient = glm::mix(lighting.groundAmbient, glm::min(lighting.groundAmbient, glm::vec3(0.04f, 0.04f, 0.05f)), g);
+            lighting.skyZenith = glm::mix(lighting.skyZenith, glm::min(lighting.skyZenith, glm::vec3(0.06f, 0.065f, 0.09f)), g);
+            lighting.skyHorizon = glm::mix(lighting.skyHorizon, glm::min(lighting.skyHorizon, glm::vec3(0.15f, 0.16f, 0.2f)), g);
+            lighting.fogDensity = glm::mix(lighting.fogDensity, 0.013f, g);
+            lighting.grade.saturation = glm::mix(lighting.grade.saturation, 0.72f, g);
+            lighting.grade.shadowTint = glm::mix(lighting.grade.shadowTint, glm::vec3(0.9f, 0.92f, 1.15f), g);
+            lighting.exposure *= 1.0f + 0.25f * g;
+        }
     }
     const float dim = 1.0f - 0.65f * m_indoors;
     lighting.skyAmbient *= dim;

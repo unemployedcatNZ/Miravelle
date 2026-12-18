@@ -18,7 +18,8 @@ namespace mv {
 // lamenting. A third, bright one plays on the mainland: G major, walking along in four, harp running under a
 // flute's tune. A fourth plays near Thornfield Farm, burning and overrun by the dead: C minor, a heartbeat of low
 // bass under uneasy strings with a tritone in them, a cracked bell, a harp falling away, and the flute crying out
-// above. They cross-fade; each starts from its beginning when it comes in (after the first).
+// above. A fifth haunts the Dreadwood and Dreadmere: a slow, crooked waltz in A minor, a low drone, a music box
+// turning high up, a far bell tolling the hour, and a ghostly flute. They cross-fade; each starts from its beginning when it comes in (after the first).
 class Music {
 public:
     Music();
@@ -29,7 +30,7 @@ public:
     // Starts playing (does nothing if there's no sound device). Volume 0 to 1.
     void Start(float volume);
     void SetVolume(float volume) { m_volume.store(volume); }
-    enum class Piece : int { Velthymyr = 0, Burned = 1, Mainland = 2, Thornfield = 3 };
+    enum class Piece : int { Velthymyr = 0, Burned = 1, Mainland = 2, Thornfield = 3, Dreadwood = 4 };
     // Which piece to play (cross-fading to it).
     void SetPiece(Piece piece) { m_playing.store(static_cast<int>(piece)); }
 
@@ -62,6 +63,7 @@ private:
     void ComposeDark();
     void ComposeMainland();
     void ComposeThornfield();
+    void ComposeDreadwood();
     // Adds the next sample of a piece (scaled by its fade) to left and right.
     void Play(Score& piece, float& left, float& right);
     static void SDLCALL Feed(void* self, SDL_AudioStream* stream, int additional, int total);
@@ -75,7 +77,7 @@ private:
     float m_gain = 0.0f; // follows m_volume smoothly, so moving the slider doesn't click
 
     std::atomic<int> m_playing{0};
-    static constexpr int kPieces = 4;
+    static constexpr int kPieces = 5;
     Score m_pieces[kPieces]; // by Piece
     std::uint64_t m_frame = 0;
 

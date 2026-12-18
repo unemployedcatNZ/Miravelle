@@ -28,4 +28,14 @@ void Gloamhollow(PropBuilder& b);
 // Returns where smoke should rise.
 std::vector<glm::vec3> ThornfieldFarm(PropBuilder& b);
 
+// The Dreadwood, south of Thornfield (mainland::kDreadwood): a vast dark forest of black, twisted trees, tall pines
+// and dead ones, fog lying in its hollows, nameless graves and red eyes in the undergrowth; old iron lamps, few still
+// lit, along the trail down from the farm.
+void Dreadwood(PropBuilder& b);
+
+// Dreadmere, the gloomy town at the Dreadwood's heart (mainland::kDreadmere): a timber gate, a cobbled square with a
+// well, gallows and a weathered statue, dark houses crowding four streets, iron lamps burning yellow-green, and a
+// chapel with its fenced graveyard in the east.
+void Dreadmere(PropBuilder& b);
+
 } // namespace mv::wood

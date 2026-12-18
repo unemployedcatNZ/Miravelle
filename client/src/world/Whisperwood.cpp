@@ -372,7 +372,8 @@ std::vector<glm::vec3> ThornfieldFarm(PropBuilder& b)
     for (int i = 0; i < 28; ++i) {
         const float a0 = static_cast<float>(i) / 28.0f * 2.0f * kPi, a1 = static_cast<float>(i + 1) / 28.0f * 2.0f * kPi;
         const float mid = (a0 + a1) * 0.5f;
-        if (std::abs(std::remainder(mid - kPi, 2.0f * kPi)) < 0.22f) continue; // the gate
+        if (std::abs(std::remainder(mid - kPi, 2.0f * kPi)) < 0.22f) continue;        // the gate
+        if (std::abs(std::remainder(mid + kPi * 0.5f, 2.0f * kPi)) < 0.2f) continue; // the south gate, to the Dreadwood
         if (b.Chance(0.15f)) continue;                                           // smashed down
         const glm::vec2 p0 = glm::vec2(std::cos(a0), std::sin(a0)) * (kFarmRadius - 1.0f);
         const glm::vec2 p1 = glm::vec2(std::cos(a1), std::sin(a1)) * (kFarmRadius - 1.0f);
@@ -443,6 +444,287 @@ std::vector<glm::vec3> ThornfieldFarm(PropBuilder& b)
         b.Mesh().AddBox(Transform(g + glm::vec3(0.0f, 0.05f, -1.2f), {1.0f, 0.25f, 1.8f}, b.R(-0.2f, 0.2f)), Lit(glm::vec3(0.12f, 0.09f, 0.06f)));
     }
     return smoke;
+}
+
+namespace {
+
+const glm::vec3 kGloomLight{1.3f, 1.45f, 0.55f}; // Dreadmere's lamps: a sickly yellow-green
+const glm::vec3 kFogGlow{0.55f, 0.6f, 0.7f};
+
+// One of the Dreadwood's trees: a black, crooked trunk that bends as it climbs, gnarled boughs, and thin, ragged
+// crowns of dark leaves the colour of a bruise.
+void GnarledTree(PropBuilder& b, glm::vec2 p)
+{
+    const glm::vec3 g = At(p, -0.3f);
+    const float h = b.R(8.0f, 14.0f), r = b.R(0.35f, 0.6f);
+    const glm::vec4 bark = Lit(glm::vec3(0.055f, 0.045f, 0.045f) * b.R(0.8f, 1.3f));
+    glm::vec3 a = g, lean(b.R(-1.0f, 1.0f), 0.0f, b.R(-1.0f, 1.0f));
+    for (int i = 0; i < 3; ++i) { // the trunk, in crooked lengths
+        const glm::vec3 c = a + glm::vec3(0.0f, h / 3.0f, 0.0f) + lean * b.R(0.3f, 0.8f);
+        b.Log(a, c, r * (1.0f - 0.22f * static_cast<float>(i)), bark, 6);
+        lean = glm::vec3(-lean.z, 0.0f, lean.x) * 0.8f + glm::vec3(b.R(-0.4f, 0.4f), 0.0f, b.R(-0.4f, 0.4f));
+        a = c;
+    }
+    b.Mesh().AddCone(Transform(g + glm::vec3(0.0f, 0.6f, 0.0f), {r * 4.0f, 1.2f, r * 4.0f}), 7, bark); // roots
+    b.Collision().AddCylinder(p, r + 0.15f, g.y - 0.5f, g.y + h);
+    const glm::vec4 leaf = Lit(glm::mix(glm::vec3(0.05f, 0.04f, 0.06f), glm::vec3(0.06f, 0.07f, 0.05f), b.R(0.0f, 1.0f)));
+    const int boughs = 3 + static_cast<int>(b.R(0.0f, 2.99f));
+    for (int i = 0; i < boughs; ++i) {
+        const glm::vec3 from = glm::mix(g, a, b.R(0.5f, 0.95f));
+        const float ba = b.R(0.0f, 2.0f * kPi), bl = b.R(2.0f, 4.0f);
+        const glm::vec3 end = from + glm::vec3(std::cos(ba) * bl, b.R(0.5f, 2.0f), std::sin(ba) * bl);
+        b.Log(from, end, r * 0.35f, bark, 5);
+        // A ragged clump of leaves at its end: two or three lumps, not one.
+        for (int k = 0; k < 2 + static_cast<int>(b.R(0.0f, 1.99f)); ++k) {
+            const float s = b.R(1.4f, 2.4f);
+            const glm::vec3 c = end + glm::vec3(b.R(-1.0f, 1.0f), b.R(-0.3f, 0.8f), b.R(-1.0f, 1.0f));
+            b.Mesh().AddSphere(Transform(c, glm::vec3(s, s * b.R(0.7f, 0.9f), s), b.R(0.0f, kPi)), 4, 7, leaf);
+        }
+        if (b.Chance(0.35f)) { // grey moss trailing from it
+            b.Mesh().AddBox(Transform(end - glm::vec3(0.0f, 1.0f, 0.0f), {0.05f, b.R(0.8f, 1.8f), 0.05f}), Lit(glm::vec3(0.16f, 0.17f, 0.15f)));
+        }
+    }
+    for (int k = 0; k < 3; ++k) {
+        const float s = b.R(2.0f, 3.0f);
+        const glm::vec3 c = a + glm::vec3(b.R(-1.5f, 1.5f), b.R(0.3f, 1.6f), b.R(-1.5f, 1.5f));
+        b.Mesh().AddSphere(Transform(c, glm::vec3(s, s * 0.8f, s), b.R(0.0f, kPi)), 4, 7, leaf);
+    }
+}
+
+// A lamp post of black iron, its lantern burning a sickly yellow-green.
+void GloomLamp(PropBuilder& b, glm::vec2 p, bool light)
+{
+    const glm::vec3 g = At(p);
+    const glm::vec4 iron = Lit(glm::vec3(0.05f, 0.05f, 0.055f));
+    b.SolidBox(g + glm::vec3(0.0f, 1.6f, 0.0f), {0.18f, 3.4f, 0.18f}, iron);
+    b.Mesh().AddBox(g + glm::vec3(0.0f, 0.15f, 0.0f), {0.45f, 0.3f, 0.45f}, iron);
+    b.Mesh().AddBox(g + glm::vec3(0.0f, 3.25f, 0.0f), {0.5f, 0.55f, 0.5f}, Glow(kGloomLight * 0.9f));
+    b.Mesh().AddCone(Transform(g + glm::vec3(0.0f, 3.75f, 0.0f), {0.75f, 0.45f, 0.75f}, kPi * 0.25f), 4, iron);
+    if (light) b.ColorLight(g + glm::vec3(0.0f, 3.2f, 0.0f), kGloomLight * 0.7f, 15.0f);
+}
+
+} // namespace
+
+void Dreadwood(PropBuilder& b)
+{
+    const auto clearOfTown = [](glm::vec2 p, float margin) { return glm::distance(p, kDreadmere) > kDreadmereRadius + margin; };
+    const float reach = kDreadwoodRadius + 40.0f;
+
+    // The trees, close-set: black twisted trees, tall dark pines, and dead ones standing bare among them.
+    for (int i = 0; i < 16000; ++i) {
+        const float a = b.R(0.0f, 2.0f * kPi), d = std::sqrt(b.R(0.0f, 1.0f)) * reach;
+        const glm::vec2 p = kDreadwood + glm::vec2(std::cos(a), std::sin(a)) * d;
+        const float dread = DreadwoodAt(p.x, p.y);
+        if (dread < 0.25f || !b.Chance(0.3f * dread) || CoastDistance(p.x, p.y) < 7.0f) continue;
+        if (TrailDistance(p.x, p.y) < 5.0f || !clearOfTown(p, 4.0f)) continue;
+        const float kind = b.R(0.0f, 1.0f);
+        if (kind < 0.35f) {
+            GnarledTree(b, p);
+        } else if (kind < 0.75f) {
+            b.PineTree(At(p), b.R(12.0f, 22.0f));
+        } else {
+            b.DeadTree(At(p));
+        }
+    }
+    // The floor: thorny undergrowth, grey stones, fallen trunks, pale toadstools, fog lying in the hollows, lone graves
+    // with no names, and now and then a pair of eyes glinting red in the dark.
+    for (int i = 0; i < 7000; ++i) {
+        const float a = b.R(0.0f, 2.0f * kPi), d = std::sqrt(b.R(0.0f, 1.0f)) * reach;
+        const glm::vec2 p = kDreadwood + glm::vec2(std::cos(a), std::sin(a)) * d;
+        const float dread = DreadwoodAt(p.x, p.y);
+        if (dread < 0.3f || CoastDistance(p.x, p.y) < 5.0f) continue;
+        const float trail = TrailDistance(p.x, p.y);
+        const float roll = b.R(0.0f, 1.0f);
+        if (roll < 0.4f) {
+            if (trail > 3.0f) b.Bush(At(p), b.R(0.5f, 1.3f));
+        } else if (roll < 0.52f) {
+            if (trail > 4.0f) b.Rock(At(p, 0.2f), b.R(0.5f, 1.8f), 0.3f, true);
+        } else if (roll < 0.56f) {
+            if (trail > 6.0f) {
+                const float yaw = b.R(0.0f, kPi);
+                const glm::vec2 e = p + glm::vec2(std::cos(yaw), std::sin(yaw)) * b.R(4.0f, 9.0f);
+                if (TrailDistance(e.x, e.y) > 4.0f) b.Log(At(p, 0.35f), At(e, 0.35f), b.R(0.3f, 0.5f), Lit(glm::vec3(0.07f, 0.06f, 0.055f)), 7);
+            }
+        } else if (roll < 0.68f) {
+            if (trail > 2.5f) { // pale toadstools
+                for (int k = 0; k < 3; ++k) {
+                    const glm::vec3 g = At(p + glm::vec2(b.R(-0.5f, 0.5f), b.R(-0.5f, 0.5f)));
+                    const float h = b.R(0.1f, 0.35f);
+                    b.Mesh().AddCylinder(Transform(g + glm::vec3(0.0f, h * 0.5f, 0.0f), {0.06f, h, 0.06f}), 5, Lit(glm::vec3(0.5f, 0.48f, 0.42f)));
+                    b.Mesh().AddSphere(Transform(g + glm::vec3(0.0f, h, 0.0f), {0.3f, 0.12f, 0.3f}), 3, 6, Glow(glm::vec3(0.45f, 0.55f, 0.35f) * 0.5f));
+                }
+            }
+        } else if (roll < 0.8f) {
+            // Fog: low, faint banks of grey drifting between the trunks.
+            b.Mesh().AddSphere(Transform(At(p, b.R(0.2f, 0.8f)), glm::vec3(b.R(2.0f, 4.0f), b.R(0.25f, 0.5f), b.R(2.0f, 4.0f)), b.R(0.0f, kPi)), 3, 7,
+                Glow(kFogGlow * 0.09f));
+        } else if (roll < 0.82f) {
+            if (trail > 8.0f) { // eyes in the dark
+                const float yaw = b.R(0.0f, 2.0f * kPi);
+                const glm::vec2 side(std::cos(yaw) * 0.14f, std::sin(yaw) * 0.14f);
+                const float y = b.R(0.5f, 1.4f);
+                for (const float s : {-1.0f, 1.0f}) b.Mesh().AddSphere(Transform(At(p + side * s, y), glm::vec3(0.06f)), 3, 5, Glow(glm::vec3(2.4f, 0.2f, 0.1f)));
+            }
+        } else if (roll < 0.835f) {
+            if (trail > 5.0f) b.Gravestone(At(p, -0.1f), b.R(0.0f, 2.0f * kPi));
+        } else {
+            b.GrassTuft(At(p));
+        }
+    }
+    // Along the trail down from the farm: old lamp posts, few of them still lit, and dead stumps by the way.
+    float along = 0.0f;
+    int lamp = 0;
+    for (std::size_t i = 0; i + 1 < std::size(kSouthTrail); ++i) {
+        const glm::vec2 a = kSouthTrail[i], c = kSouthTrail[i + 1];
+        const float len = glm::distance(a, c);
+        const glm::vec2 dir = (c - a) / len, across(dir.y, -dir.x);
+        for (float t = 0.0f; t < len; t += 1.0f) {
+            const float d = along + t;
+            if (d < 30.0f || std::fmod(d, 26.0f) >= 1.0f) continue;
+            const glm::vec2 p = a + dir * t;
+            if (!clearOfTown(p, 2.0f)) continue;
+            const float side = lamp % 2 == 0 ? 1.0f : -1.0f;
+            if (lamp++ % 3 != 2) {
+                GloomLamp(b, p + across * (3.4f * side), lamp % 3 == 1);
+            } else {
+                b.Log(At(p + across * (3.8f * side), -0.2f), At(p + across * (3.8f * side), b.R(0.8f, 1.8f)), b.R(0.25f, 0.4f), Lit(glm::vec3(0.06f)), 6);
+            }
+        }
+        along += len;
+    }
+}
+
+void Dreadmere(PropBuilder& b)
+{
+    const glm::vec2 T = kDreadmere;
+    const glm::vec4 timber = Lit(glm::vec3(0.07f, 0.055f, 0.045f));
+    const glm::vec4 iron = Lit(glm::vec3(0.05f, 0.05f, 0.055f));
+
+    // The way in from the north: a timber gate over the road, its crossbeam hung with the town's sign and a lantern.
+    {
+        const glm::vec2 g0 = T + glm::vec2(0.0f, kDreadmereRadius + 4.0f);
+        for (const float side : {-1.0f, 1.0f}) {
+            const glm::vec3 g = At(g0 + glm::vec2(side * 3.6f, 0.0f));
+            b.SolidBox(g + glm::vec3(0.0f, 2.8f, 0.0f), {0.55f, 6.0f, 0.55f}, timber);
+        }
+        const glm::vec3 m = At(g0);
+        b.Mesh().AddBox(Transform(m + glm::vec3(0.0f, 5.6f, 0.0f), {9.0f, 0.45f, 0.5f}, 0.0f, 0.0f, 0.03f), timber);
+        b.Mesh().AddBox(m + glm::vec3(0.0f, 4.6f, 0.0f), {3.6f, 1.0f, 0.12f}, Lit(glm::vec3(0.12f, 0.09f, 0.07f))); // the sign
+        for (const float side : {-1.0f, 1.0f}) b.Mesh().AddBox(m + glm::vec3(side * 1.4f, 5.2f, 0.0f), {0.04f, 0.6f, 0.04f}, iron);
+        b.Mesh().AddBox(m + glm::vec3(3.0f, 4.9f, 0.0f), {0.35f, 0.45f, 0.35f}, Glow(kGloomLight));
+        b.ColorLight(m + glm::vec3(3.0f, 4.8f, 0.0f), kGloomLight * 0.7f, 14.0f);
+    }
+
+    // The square: a black stone well in its middle, the gallows beside it, a statue weathered past knowing.
+    b.Well(At(T));
+    {
+        const glm::vec3 g = At(T + glm::vec2(-8.0f, 6.0f));
+        b.SolidBox(g + glm::vec3(0.0f, 0.3f, 0.0f), {4.0f, 0.6f, 3.0f}, timber); // the platform
+        for (const float side : {-1.0f, 1.0f}) b.Beam(g + glm::vec3(side * 1.6f, 0.6f, 0.0f), g + glm::vec3(side * 1.6f, 4.2f, 0.0f), 0.22f, timber);
+        b.Beam(g + glm::vec3(-1.9f, 4.1f, 0.0f), g + glm::vec3(1.9f, 4.1f, 0.0f), 0.22f, timber);
+        b.Mesh().AddBox(g + glm::vec3(0.0f, 3.2f, 0.0f), {0.05f, 1.8f, 0.05f}, Lit(glm::vec3(0.25f, 0.2f, 0.14f))); // the rope
+    }
+    b.Statue(At(T + glm::vec2(8.0f, -7.0f)), b.R(0.0f, 2.0f * kPi), 3.2f);
+    // Lamps about the square and along the streets.
+    for (int i = 0; i < 8; ++i) {
+        const float a = static_cast<float>(i) / 8.0f * 2.0f * kPi + kPi / 8.0f;
+        GloomLamp(b, T + glm::vec2(std::cos(a), std::sin(a)) * (kDreadmereSquare + 1.5f), i % 2 == 0);
+    }
+    for (const glm::vec2 dir : {glm::vec2(0.0f, 1.0f), glm::vec2(0.0f, -1.0f), glm::vec2(1.0f, 0.0f), glm::vec2(-1.0f, 0.0f)}) {
+        const glm::vec2 across(dir.y, -dir.x);
+        for (int k = 0; k < 2; ++k) {
+            const float out = 28.0f + 18.0f * static_cast<float>(k);
+            GloomLamp(b, T + dir * out + across * (k == 0 ? 3.6f : -3.6f), true);
+        }
+    }
+
+    // The chapel, in the east of the town (-X), its door on the east street, and its graveyard behind, fenced in
+    // iron, crowded with crooked stones.
+    const glm::vec2 chapel = T + glm::vec2(-34.0f, -14.0f);
+    b.Chapel(At(chapel), 0.0f); // its door to the north, on the street
+    b.ColorLight(At(chapel, 3.0f), glm::vec3(0.8f, 0.7f, 1.2f) * 0.5f, 12.0f);
+    const glm::vec2 yard = T + glm::vec2(-34.0f, -40.0f), half(11.0f, 8.0f);
+    for (int i = 0; i < 4; ++i) {
+        const glm::vec2 c0 = yard + glm::vec2(i == 0 || i == 3 ? -half.x : half.x, i < 2 ? -half.y : half.y);
+        const glm::vec2 c1 = yard + glm::vec2(i == 0 || i == 1 ? half.x : -half.x, i == 0 || i == 3 ? -half.y : half.y);
+        b.Fence(At(c0), At(c1), 0.25f, 1.3f);
+    }
+    for (int r = 0; r < 4; ++r) {
+        for (int c = 0; c < 6; ++c) {
+            if (b.Chance(0.15f)) continue;
+            const glm::vec2 p = yard + glm::vec2(-8.5f + 3.4f * static_cast<float>(c), -5.0f + 3.2f * static_cast<float>(r)) + glm::vec2(b.R(-0.4f, 0.4f), b.R(-0.3f, 0.3f));
+            b.Gravestone(At(p, -0.1f), b.R(-0.25f, 0.25f));
+        }
+    }
+    b.DeadTree(At(yard + glm::vec2(9.0f, 6.0f)));
+
+    // The houses: dark timber, packed along the streets in each quarter, their doors turned to the street.
+    struct Lot { glm::vec2 at; float w, d; };
+    std::vector<Lot> lots;
+    for (const glm::vec2 dir : {glm::vec2(0.0f, 1.0f), glm::vec2(0.0f, -1.0f), glm::vec2(1.0f, 0.0f), glm::vec2(-1.0f, 0.0f)}) {
+        const glm::vec2 across(dir.y, -dir.x);
+        for (const float side : {-1.0f, 1.0f}) {
+            for (float out = kDreadmereSquare + 9.0f; out < kDreadmereRadius - 4.0f; out += b.R(10.5f, 12.5f)) {
+                const float w = b.R(6.5f, 8.0f), d = b.R(6.0f, 7.0f);
+                lots.push_back({T + dir * out + across * (side * (4.2f + d * 0.5f + 0.6f)), w, d});
+            }
+        }
+    }
+    // A second row behind, further from the streets.
+    for (int i = 0; i < 4; ++i) {
+        const float a = static_cast<float>(i) / 4.0f * 2.0f * kPi + kPi * 0.25f;
+        for (const float r : {24.0f, 42.0f}) {
+            for (const float off : {-0.18f, 0.18f}) {
+                const float aa = a + off * (r < 30.0f ? 1.6f : 1.0f);
+                lots.push_back({T + glm::vec2(std::cos(aa), std::sin(aa)) * r, b.R(6.0f, 7.5f), b.R(5.5f, 6.5f)});
+            }
+        }
+    }
+    std::vector<glm::vec2> built;
+    for (const Lot& lot : lots) {
+        if (DreadmereStreetDistance(lot.at.x, lot.at.y) < 4.0f + lot.d * 0.5f) continue;
+        if (glm::distance(lot.at, chapel) < 13.0f || glm::distance(lot.at, yard) < 16.0f) continue; // the chapel's ground
+        bool crowded = false;
+        for (const glm::vec2 o : built) crowded = crowded || glm::distance(o, lot.at) < 9.5f;
+        if (crowded) continue;
+        built.push_back(lot.at);
+        // Face the nearer street: whichever axis through the town the lot is closer to.
+        const glm::vec2 rel = lot.at - T;
+        const glm::vec2 face = std::abs(rel.x) < std::abs(rel.y) ? glm::vec2(rel.x > 0.0f ? -1.0f : 1.0f, 0.0f) : glm::vec2(0.0f, rel.y > 0.0f ? -1.0f : 1.0f);
+        const float yaw = std::atan2(face.x, face.y);
+        b.House(At(lot.at), yaw, lot.w, lot.d, PropBuilder::HouseState::Intact);
+        // A window lit dimly here and there, and a lantern by some of the doors.
+        if (b.Chance(0.4f)) {
+            const glm::vec2 door = lot.at + face * (lot.d * 0.5f + 0.7f);
+            const glm::vec2 side(face.y, -face.x);
+            const glm::vec3 g = At(door + side * 1.6f);
+            b.Mesh().AddBox(g + glm::vec3(0.0f, 2.3f, 0.0f), {0.3f, 0.4f, 0.3f}, Glow(kGloomLight * 0.8f));
+            if (b.Chance(0.5f)) b.ColorLight(g + glm::vec3(0.0f, 2.3f, 0.0f), kGloomLight * 0.45f, 8.0f);
+        }
+    }
+    // The odds and ends of a town that keeps its doors shut: barrels, crates, a cart with no horse, a stall with
+    // nothing on it, crows' perches of bare black trees in the yards.
+    for (int i = 0; i < 26; ++i) {
+        const float a = b.R(0.0f, 2.0f * kPi), d = b.R(kDreadmereSquare + 2.0f, kDreadmereRadius);
+        const glm::vec2 p = T + glm::vec2(std::cos(a), std::sin(a)) * d;
+        if (DreadmereStreetDistance(p.x, p.y) < 3.6f) continue;
+        bool clear = glm::distance(p, chapel) > 9.0f && glm::distance(p, yard) > 13.0f;
+        for (const glm::vec2 o : built) clear = clear && glm::distance(o, p) > 6.0f;
+        if (!clear) continue;
+        const float roll = b.R(0.0f, 1.0f);
+        if (roll < 0.35f) {
+            b.Barrel(At(p), b.Chance(0.2f), 0.2f);
+        } else if (roll < 0.65f) {
+            b.Crate(At(p), b.R(0.7f, 1.0f), 0.2f);
+        } else if (roll < 0.8f) {
+            b.DeadTree(At(p));
+        } else {
+            b.Woodpile(At(p), b.R(0.0f, kPi));
+        }
+    }
+    b.Cart(At(T + glm::vec2(10.0f, 10.0f)), 0.6f, 0.1f, true);
+    b.MarketStall(At(T + glm::vec2(-9.0f, -8.0f)), kPi * 0.25f, false);
+    b.MarketStall(At(T + glm::vec2(9.5f, 8.5f) + glm::vec2(-1.0f, -6.0f)), -kPi * 0.75f, false);
 }
 
 void HeroesGuild(PropBuilder& b)
