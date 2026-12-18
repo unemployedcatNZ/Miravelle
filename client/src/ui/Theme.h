@@ -5,14 +5,16 @@
 
 #include <glm/glm.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <string>
 #include <string_view>
 
 namespace mv::ui {
 
-// The look shared by every window and the HUD: dark glassy panels with plenty of room,
-// clean Inter text, and a warm gold accent used sparingly. Cinzel is kept for titles only,
-// as the one fantasy touch.
+// The look shared by every window and the HUD: a classic high-fantasy finish. Dark carved-wood
+// panels with a warm leather tint, gilded double borders with little diamond studs at the corners,
+// Cinzel titles over an ornamented rule, gold-bevelled buttons and jewel-toned bars.
 
 // Fonts (file names under assets/fonts/).
 inline constexpr const char* kFontRegular = "Inter.ttf";
@@ -21,31 +23,39 @@ inline constexpr const char* kFontSemiBold = "InterSemiBold.ttf";
 inline constexpr const char* kFontDisplay = "Cinzel.ttf";
 
 // Surfaces.
-inline const glm::vec4 kBackdrop{0.02f, 0.025f, 0.035f, 0.55f};   // dims the world behind full windows
-inline const glm::vec4 kPanel{0.06f, 0.068f, 0.09f, 0.9f};
-inline const glm::vec4 kPanelSolid{0.075f, 0.083f, 0.108f, 0.97f};
-inline const glm::vec4 kBorder{1.0f, 1.0f, 1.0f, 0.08f};
-inline const glm::vec4 kBorderStrong{1.0f, 1.0f, 1.0f, 0.16f};
-inline const glm::vec4 kCard{1.0f, 1.0f, 1.0f, 0.045f};
-inline const glm::vec4 kCardHover{1.0f, 1.0f, 1.0f, 0.085f};
-inline const glm::vec4 kDivider{1.0f, 1.0f, 1.0f, 0.07f};
-inline const glm::vec4 kShadow{0.0f, 0.0f, 0.0f, 0.45f};
-inline const glm::vec4 kTrack{1.0f, 1.0f, 1.0f, 0.1f};
+inline const glm::vec4 kBackdrop{0.02f, 0.015f, 0.01f, 0.6f};    // dims the world behind full windows
+inline const glm::vec4 kPanel{0.085f, 0.065f, 0.05f, 0.94f};
+inline const glm::vec4 kPanelSolid{0.1f, 0.078f, 0.058f, 0.98f};
+inline const glm::vec4 kBorder{0.78f, 0.6f, 0.32f, 0.35f};
+inline const glm::vec4 kBorderStrong{0.9f, 0.72f, 0.4f, 0.7f};
+inline const glm::vec4 kCard{0.0f, 0.0f, 0.0f, 0.28f};
+inline const glm::vec4 kCardHover{0.95f, 0.75f, 0.4f, 0.1f};
+inline const glm::vec4 kDivider{0.78f, 0.6f, 0.32f, 0.22f};
+inline const glm::vec4 kShadow{0.0f, 0.0f, 0.0f, 0.6f};
+inline const glm::vec4 kTrack{0.0f, 0.0f, 0.0f, 0.5f};
+inline const glm::vec4 kGloss{1.0f, 0.9f, 0.7f, 0.05f};
+inline const glm::vec4 kGold{0.83f, 0.66f, 0.36f, 1.0f};
+inline const glm::vec4 kGoldDark{0.36f, 0.25f, 0.12f, 1.0f};
 
 // Text.
-inline const glm::vec4 kText{0.925f, 0.91f, 0.882f, 1.0f};
-inline const glm::vec4 kTextDim{0.925f, 0.91f, 0.882f, 0.62f};
-inline const glm::vec4 kTextFaint{0.925f, 0.91f, 0.882f, 0.36f};
-inline const glm::vec4 kOnAccent{0.09f, 0.075f, 0.05f, 1.0f};
+inline const glm::vec4 kText{0.95f, 0.91f, 0.82f, 1.0f};
+inline const glm::vec4 kTextDim{0.88f, 0.82f, 0.7f, 0.68f};
+inline const glm::vec4 kTextFaint{0.88f, 0.82f, 0.7f, 0.4f};
+inline const glm::vec4 kOnAccent{0.16f, 0.1f, 0.04f, 1.0f};
 
 // Accents.
-inline const glm::vec4 kAccent{0.886f, 0.714f, 0.361f, 1.0f};
-inline const glm::vec4 kAccentHover{0.95f, 0.79f, 0.45f, 1.0f};
-inline const glm::vec4 kAccentSoft{0.886f, 0.714f, 0.361f, 0.16f};
-inline const glm::vec4 kDanger{0.9f, 0.42f, 0.38f, 1.0f};
-inline const glm::vec4 kSuccess{0.52f, 0.82f, 0.56f, 1.0f};
-inline const glm::vec4 kInfo{0.5f, 0.72f, 0.95f, 1.0f};
-inline const glm::vec4 kCoin{0.93f, 0.8f, 0.52f, 0.8f};     // what things are worth
+inline const glm::vec4 kAccent{0.9f, 0.72f, 0.38f, 1.0f};
+inline const glm::vec4 kAccentHover{1.0f, 0.82f, 0.48f, 1.0f};
+inline const glm::vec4 kAccentSoft{0.9f, 0.72f, 0.38f, 0.16f};
+inline const glm::vec4 kDanger{0.86f, 0.3f, 0.26f, 1.0f};
+inline const glm::vec4 kSuccess{0.5f, 0.8f, 0.45f, 1.0f};
+inline const glm::vec4 kInfo{0.48f, 0.68f, 0.95f, 1.0f};
+inline const glm::vec4 kCoin{0.98f, 0.82f, 0.45f, 0.9f};    // what things are worth
+
+inline glm::vec4 WithAlphaGold(float a)
+{
+    return {0.83f, 0.66f, 0.36f, a};
+}
 
 inline bool Inside(glm::vec2 p, glm::vec2 min, glm::vec2 max)
 {
@@ -58,11 +68,44 @@ inline glm::vec4 WithAlpha(glm::vec4 c, float a)
     return c;
 }
 
-// A floating panel: soft shadow, dark fill, hairline border.
+// A small gilded diamond stud, used on frame corners and rules.
+inline void Stud(Canvas& canvas, glm::vec2 c, float size, const glm::vec4& color = kGold)
+{
+    // The canvas has no rotated shapes, so stack shrinking bars into a diamond.
+    const int rows = std::max(2, static_cast<int>(size));
+    for (int i = -rows; i <= rows; ++i) {
+        const float y = c.y + size * static_cast<float>(i) / static_cast<float>(rows);
+        const float w = size * (1.0f - std::abs(static_cast<float>(i)) / static_cast<float>(rows + 1));
+        canvas.Rect({c.x - w, y - size / rows * 0.6f}, {c.x + w, y + size / rows * 0.6f}, color);
+    }
+}
+
+// A gilded frame: a dark outer edge, a gold line, a dark gap and a fainter inner gold line.
+inline void GildedFrame(Canvas& canvas, glm::vec2 min, glm::vec2 max, float scale = 1.0f, float radius = 6.0f, bool studs = true)
+{
+    const float r = radius * scale;
+    canvas.Rect(min - 1.0f * scale, max + 1.0f * scale, {0, 0, 0, 0}, r + 1.0f * scale, 1.0f * scale, {0.0f, 0.0f, 0.0f, 0.7f});
+    canvas.Rect(min, max, {0, 0, 0, 0}, r, 1.5f * scale, kGold);
+    const float in = 4.0f * scale;
+    canvas.Rect(min + in, max - in, {0, 0, 0, 0}, std::max(0.0f, r - in * 0.5f), 1.0f * scale, WithAlphaGold(0.35f));
+    if (studs) {
+        const float d = 4.5f * scale;
+        Stud(canvas, min, d);
+        Stud(canvas, {max.x, min.y}, d);
+        Stud(canvas, {min.x, max.y}, d);
+        Stud(canvas, max, d);
+    }
+}
+
+// A floating panel: deep shadow, dark warm fill with a lighter top glow, gilded frame and corner studs.
 inline void Panel(Canvas& canvas, glm::vec2 min, glm::vec2 max, float scale = 1.0f, float radius = 14.0f)
 {
-    canvas.Shadow(min + glm::vec2(0.0f, 6.0f * scale), max + glm::vec2(0.0f, 6.0f * scale), kShadow, radius * scale, 18.0f * scale);
-    canvas.Rect(min, max, kPanel, radius * scale, 1.0f * scale, kBorder);
+    const float r = std::min(radius, 8.0f) * scale;
+    canvas.Shadow(min + glm::vec2(0.0f, 8.0f * scale), max + glm::vec2(0.0f, 8.0f * scale), kShadow, r, 22.0f * scale);
+    canvas.Rect(min, max, kPanel, r);
+    const float glowH = std::min((max.y - min.y) * 0.5f, 90.0f * scale);
+    canvas.Rect(min + 2.0f * scale, {max.x - 2.0f * scale, min.y + glowH}, kGloss, r);
+    GildedFrame(canvas, min, max, scale, r, (max.x - min.x) > 80.0f * scale && (max.y - min.y) > 50.0f * scale);
 }
 
 // Text vertically centred on `centreY`.
@@ -77,12 +120,18 @@ inline float TextCentred(Canvas& canvas, const Font& font, glm::vec2 centre, std
     return canvas.Text(font, {centre.x - w * 0.5f, centre.y - font.LineHeight() * 0.5f}, text, color);
 }
 
-// A window title: the name in Cinzel with a short gold rule under it.
+// A window title: the name in Cinzel over an ornamented gold rule that fades out, with a stud.
 inline void Title(Canvas& canvas, const Font& font, glm::vec2 topLeft, std::string_view text, float scale = 1.0f)
 {
-    canvas.Text(font, topLeft, text, kText);
-    const float y = topLeft.y + font.LineHeight() + 4.0f * scale;
-    canvas.Rect({topLeft.x, y}, {topLeft.x + 28.0f * scale, y + 2.0f * scale}, kAccent, 1.0f * scale);
+    canvas.Text(font, topLeft, text, kAccent);
+    const float y = topLeft.y + font.LineHeight() + 6.0f * scale;
+    const float w = std::max(60.0f * scale, font.Measure(text));
+    const int steps = 12;
+    for (int i = 0; i < steps; ++i) {
+        const float a = 1.0f - static_cast<float>(i) / steps;
+        canvas.Rect({topLeft.x + 10.0f * scale + w * i / steps, y}, {topLeft.x + 10.0f * scale + w * (i + 1) / steps, y + 1.0f * scale}, WithAlphaGold(0.8f * a));
+    }
+    Stud(canvas, {topLeft.x + 3.0f * scale, y + 0.5f * scale}, 3.5f * scale);
 }
 
 enum class ButtonStyle { Primary, Secondary, Ghost };
@@ -92,15 +141,20 @@ inline bool Button(Canvas& canvas, const Font& font, glm::vec2 min, glm::vec2 ma
     ButtonStyle style = ButtonStyle::Secondary, float scale = 1.0f, bool enabled = true)
 {
     const bool hover = enabled && Inside(mouse, min, max);
-    const float radius = 8.0f * scale;
+    const float radius = 4.0f * scale;
     glm::vec4 text = kText;
     switch (style) {
     case ButtonStyle::Primary:
-        canvas.Rect(min, max, enabled ? (hover ? kAccentHover : kAccent) : WithAlpha(kAccent, 0.35f), radius);
+        // A bevelled gold plate: a bright top half over a deeper bottom, dark edge.
+        canvas.Shadow(min + glm::vec2(0.0f, 3.0f * scale), max + glm::vec2(0.0f, 3.0f * scale), WithAlpha(kShadow, enabled ? 1.0f : 0.4f), radius, 6.0f * scale);
+        canvas.Rect(min, max, enabled ? (hover ? kAccentHover : kAccent) : WithAlpha(kAccent, 0.35f), radius, 1.0f * scale, kGoldDark);
+        canvas.Rect({min.x + 1.0f * scale, (min.y + max.y) * 0.5f}, max - 1.0f * scale, {0.45f, 0.28f, 0.08f, enabled ? 0.35f : 0.15f}, radius);
+        canvas.Rect(min + 1.5f * scale, {max.x - 1.5f * scale, min.y + 2.5f * scale}, {1.0f, 0.95f, 0.8f, 0.5f}, 1.0f * scale);
         text = kOnAccent;
         break;
     case ButtonStyle::Secondary:
-        canvas.Rect(min, max, hover ? kCardHover : kCard, radius, 1.0f * scale, hover ? kBorderStrong : kBorder);
+        canvas.Rect(min, max, {0.13f, 0.1f, 0.075f, 0.95f}, radius, 1.0f * scale, hover ? kBorderStrong : kBorder);
+        canvas.Rect(min + 1.0f * scale, {max.x - 1.0f * scale, (min.y + max.y) * 0.5f}, hover ? WithAlpha(kGloss, 3.0f) : kGloss, radius);
         break;
     case ButtonStyle::Ghost:
         if (hover) {
@@ -149,10 +203,14 @@ inline void Switch(Canvas& canvas, glm::vec2 min, glm::vec2 max, bool on, bool h
 inline void ProgressBar(Canvas& canvas, glm::vec2 min, glm::vec2 max, float fraction, const glm::vec4& fill = kAccent)
 {
     const float r = (max.y - min.y) * 0.5f;
-    canvas.Rect(min, max, kTrack, r);
+    canvas.Rect(min, max, kTrack, r, 1.0f, kBorder);
     const float f = fraction < 0.0f ? 0.0f : (fraction > 1.0f ? 1.0f : fraction);
     if (f > 0.0f) {
-        canvas.Rect(min, {min.x + std::max(max.y - min.y, f * (max.x - min.x)), max.y}, fill, r);
+        const float fx = min.x + std::max(max.y - min.y, f * (max.x - min.x));
+        canvas.Rect(min, {fx, max.y}, fill, r);
+        if (max.y - min.y >= 6.0f) {   // a polished sheen on the upper half
+            canvas.Rect(min, {fx, (min.y + max.y) * 0.5f}, {1.0f, 1.0f, 1.0f, 0.14f}, r);
+        }
     }
 }
 

@@ -1152,22 +1152,30 @@ void MiravelleClient::DrawExperienceBar(int screenWidth, int screenHeight)
     const glm::vec2 pillMin(18.0f, h - 18.0f - 30.0f);
     const glm::vec2 pillMax(pillMin.x + std::max(30.0f, m_bannerFont->Measure("Lv " + level) + 22.0f), h - 18.0f);
     const float cy = (pillMin.y + pillMax.y) * 0.5f;
-    const glm::vec2 barMin(pillMax.x + 10.0f, cy - 2.5f), barMax(right, cy + 2.5f);
+    const glm::vec2 barMin(pillMax.x + 14.0f, cy - 4.5f), barMax(right, cy + 4.5f);
 
     const int shownLevel = static_cast<int>(m_xpBarShown);
     const float fill = m_character.experience.IsMaxLevel() && shownLevel >= experience::kMaxLevel ? 1.0f : m_xpBarShown - static_cast<float>(shownLevel);
 
     m_canvas->Begin(screenWidth, screenHeight);
-    m_canvas->Rect(barMin - 1.0f, barMax + 1.0f, {0.0f, 0.0f, 0.0f, 0.35f}, 3.5f);
+    m_canvas->Shadow(barMin, barMax + glm::vec2(0.0f, 3.0f), kShadow, 3.0f, 8.0f);
+    m_canvas->Rect(barMin - 3.0f, barMax + 3.0f, kPanelSolid, 4.0f, 1.0f, kGold);
+    // Segment ticks every tenth of a level.
+    for (int i = 1; i < 10; ++i) {
+        const float tx = barMin.x + (barMax.x - barMin.x) * i / 10.0f;
+        m_canvas->Rect({tx - 0.5f, barMin.y - 3.0f}, {tx + 0.5f, barMax.y + 3.0f}, WithAlpha(kGold, 0.45f));
+    }
+    Stud(*m_canvas, {barMax.x + 3.0f, cy}, 5.0f);
     ProgressBar(*m_canvas, barMin, barMax, fill);
     if (fill > 0.0f) {
         // A soft glow at the leading edge.
         const float x = barMin.x + (barMax.x - barMin.x) * std::clamp(fill, 0.0f, 1.0f);
-        m_canvas->Shadow({x - 2.0f, barMin.y}, {x, barMax.y}, WithAlpha(kAccent, 0.5f), 2.0f, 6.0f);
+        m_canvas->Shadow({x - 3.0f, barMin.y}, {x, barMax.y}, WithAlpha(kAccent, 0.55f), 2.0f, 8.0f);
     }
     // The level pill.
     m_canvas->Shadow(pillMin, pillMax, kShadow, 15.0f, 10.0f);
-    m_canvas->Rect(pillMin, pillMax, kPanel, 15.0f, 1.0f, WithAlpha(kAccent, 0.55f));
+    m_canvas->Rect(pillMin, pillMax, kPanelSolid, 15.0f, 1.5f, kGold);
+    m_canvas->Rect(pillMin + 3.0f, pillMax - 3.0f, {0, 0, 0, 0}, 12.0f, 1.0f, WithAlpha(kGold, 0.35f));
     const float lvW = m_hudFont->Measure("Lv ");
     const float numW = m_bannerFont->Measure(level);
     const float tx = (pillMin.x + pillMax.x - lvW - numW) * 0.5f;

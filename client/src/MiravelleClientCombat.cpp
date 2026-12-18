@@ -21,7 +21,7 @@ namespace {
 constexpr float kFloaterSeconds = 1.3f;
 const glm::vec4 kHitColor{1.0f, 0.93f, 0.7f, 1.0f};    // damage we do
 const glm::vec4 kHurtColor{0.98f, 0.38f, 0.32f, 1.0f}; // damage done to us
-const glm::vec4 kHealthGreen{0.36f, 0.72f, 0.33f, 1.0f};
+const glm::vec4 kHealthGreen{0.3f, 0.66f, 0.26f, 1.0f};
 
 float AngleDelta(float from, float to)
 {
@@ -824,21 +824,32 @@ void MiravelleClient::DrawUnitFrames(int screenWidth, int screenHeight)
     auto frame = [&](glm::vec2 min, unsigned portrait, const std::string& name, int level, int health, int maxHealth, bool dead, bool hostile) {
         const glm::vec2 size(264.0f, 70.0f);
         const glm::vec2 max = min + size;
-        m_canvas->Shadow(min, max, WithAlpha(kShadow, 0.7f), 12.0f, 14.0f);
-        m_canvas->Rect(min, max, WithAlpha(kPanel, 0.88f), 12.0f, 1.0f, hostile ? WithAlpha(kDanger, 0.7f) : kBorder);
-        const glm::vec2 pMin = min + glm::vec2(8.0f, 8.0f), pMax = pMin + glm::vec2(54.0f);
-        m_canvas->Rect(pMin - glm::vec2(1.0f), pMax + glm::vec2(1.0f), kCard, 10.0f, 1.0f, kBorderStrong);
-        if (portrait) m_canvas->Image(pMin, pMax, portrait, {0.0f, 1.0f}, {1.0f, 0.0f}, dead ? glm::vec4(0.55f, 0.55f, 0.55f, 1.0f) : glm::vec4(1.0f), 9.0f);
-        const float x = pMax.x + 12.0f;
+        // A dark plate with a gilded frame, and the portrait in a round gold ring that overhangs it.
+        Panel(*m_canvas, min + glm::vec2(30.0f, 6.0f), max - glm::vec2(0.0f, 6.0f), 1.0f, 6.0f);
+        if (hostile) m_canvas->Rect(min + glm::vec2(30.0f, 6.0f), max - glm::vec2(0.0f, 6.0f), {0, 0, 0, 0}, 6.0f, 1.5f, kDanger);
+        const glm::vec2 pMin = min + glm::vec2(4.0f, 4.0f), pMax = pMin + glm::vec2(62.0f);
+        const glm::vec2 pc = (pMin + pMax) * 0.5f;
+        m_canvas->Shadow(pMin, pMax + glm::vec2(0.0f, 3.0f), kShadow, 31.0f, 10.0f);
+        m_canvas->Rect(pMin - 2.0f, pMax + 2.0f, kGoldDark, 33.0f);
+        m_canvas->Rect(pMin, pMax, hostile ? kDanger : kGold, 31.0f);
+        m_canvas->Rect(pMin + 3.0f, pMax - 3.0f, kGoldDark, 28.0f);
+        if (portrait) m_canvas->Image(pMin + 4.0f, pMax - 4.0f, portrait, {0.0f, 1.0f}, {1.0f, 0.0f}, dead ? glm::vec4(0.55f, 0.55f, 0.55f, 1.0f) : glm::vec4(1.0f), 27.0f);
+        Stud(*m_canvas, {pc.x, pMax.y + 1.0f}, 5.0f, hostile ? kDanger : kGold);
+        const float x = pMax.x + 10.0f;
         const std::string lvl = "Level " + std::to_string(level);
         // A long name is cut short with an ellipsis rather than running into the level.
-        m_canvas->TextFit(*m_bannerFont, {x, min.y + 10.0f}, name, kText, max.x - 22.0f - m_hudFont->Measure(lvl) - x);
+        m_canvas->TextFit(*m_bannerFont, {x, min.y + 12.0f}, name, kText, max.x - 22.0f - m_hudFont->Measure(lvl) - x);
         const float lw = m_hudFont->Measure(lvl);
-        m_canvas->Text(*m_hudFont, {max.x - 12.0f - lw, min.y + 11.0f}, lvl, kTextDim);
-        const glm::vec2 bMin(x, min.y + 38.0f), bMax(max.x - 12.0f, min.y + 56.0f);
-        m_canvas->Rect(bMin, bMax, kCard, 6.0f, 1.0f, kBorder);
+        m_canvas->Text(*m_hudFont, {max.x - 14.0f - lw, min.y + 13.0f}, lvl, kTextDim);
+        const glm::vec2 bMin(x, min.y + 36.0f), bMax(max.x - 14.0f, min.y + 54.0f);
         const float f = maxHealth > 0 ? std::clamp(static_cast<float>(health) / static_cast<float>(maxHealth), 0.0f, 1.0f) : 0.0f;
-        if (f > 0.0f) m_canvas->Rect(bMin + glm::vec2(1.5f), glm::vec2(bMin.x + 1.5f + (bMax.x - bMin.x - 3.0f) * f, bMax.y - 1.5f), kHealthGreen, 4.5f);
+        m_canvas->Rect(bMin, bMax, kTrack, 3.0f, 1.0f, kBorderStrong);
+        if (f > 0.0f) {
+            const glm::vec4 fill = hostile ? glm::vec4(0.7f, 0.16f, 0.13f, 1.0f) : kHealthGreen;
+            const float fx = bMin.x + 2.0f + (bMax.x - bMin.x - 4.0f) * f;
+            m_canvas->Rect(bMin + glm::vec2(2.0f), glm::vec2(fx, bMax.y - 2.0f), fill, 2.0f);
+            m_canvas->Rect(bMin + glm::vec2(2.0f), glm::vec2(fx, (bMin.y + bMax.y) * 0.5f), {1.0f, 1.0f, 1.0f, 0.16f}, 2.0f);
+        }
         const std::string text = dead ? "Dead" : std::format("{} / {}", std::max(0, health), maxHealth);
         TextCentred(*m_canvas, *m_hudFont, (bMin + bMax) * 0.5f, text, kText);
     };
