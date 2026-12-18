@@ -121,6 +121,8 @@ public:
     void Chandelier(const glm::vec3& hang, float ceilingY, float radius);
     // A warm, flickering light (candles, lamps).
     void WarmLight(const glm::vec3& at, float strength, float radius);
+    // A steady light of any colour (magic: crystals, wisps, witch-fire).
+    void ColorLight(const glm::vec3& at, const glm::vec3& color, float radius);
     glm::vec4 PaleStone();
 
     // --- The old mine (Mine.cpp) -------------------------------------------------------------

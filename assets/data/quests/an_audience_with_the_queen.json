@@ -1,0 +1,36 @@
+{
+    "id": "an_audience_with_the_queen",
+    "title": "An Audience with the Queen",
+    "location": "Kingsreach",
+    "giver": "king_vedrick",
+    "turnIn": "queen_aveline",
+
+    "requires": { "quests": ["many_kinds_of_hero"] },
+
+    "description": "King Vedrick has thought on what Elder Maud told me. He knows the Heroes' Guild only from old stories, but Queen Aveline knows more of the old lore than he does. He has asked her to join us.",
+    "completedText": "Queen Aveline told me the Heroes' Guild never truly died. If anyone in Kingsreach knows where it went, it's Ysolde, Keeper of the Stones.",
+
+    "objectives": [
+        { "type": "turn_in", "text": "Speak to Queen Aveline, at the king's side.", "area": { "x": 1152, "z": 34, "radius": 4 } }
+    ],
+
+    "rewards": { "xp": 100 },
+
+    "dialogue": {
+        "offer": [
+            "You're back, and still thinking about Maud's guild, I'll wager. So am I.",
+            "I'll be honest with you. I know the Heroes' Guild from my father's stories, and not much more. Swords and banners and songs.",
+            "My queen is another matter. Aveline has read every old book in this castle twice, and the ones nobody else can read, once.",
+            "I've sent for her. Here she is now. Speak to her; she'll tell you more than I could."
+        ],
+        "active": [
+            "The queen is right beside me. Go on, she doesn't bite. Not often."
+        ],
+        "turnIn": [
+            "So you're the one Maud sent. Vedrick has told me everything, which means he's told me about half of it.",
+            "The Heroes' Guild. The stories say it fell, or faded, or was forgotten. I've never believed it. Things like that don't simply end.",
+            "But my books only go so far. They tell me what the guild was, not where it went.",
+            "There's someone in this city who would know far more than either of us: Ysolde, Keeper of the Stones. She was keeping those stones long before Vedrick wore his crown."
+        ]
+    }
+}

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <glm/glm.hpp>
+
 #include <string>
 
 struct SDL_Window;
@@ -39,6 +41,9 @@ public:
 
     // Pixels per window unit (mouse coordinates are in window units; > 1 on high-DPI screens).
     float PixelScale() const;
+    // Pixels per window unit across and down, asked of the system now (for turning mouse positions into pixels).
+    glm::vec2 PixelScaleXY() const;
+    SDL_Window* Handle() const { return m_window; }
 
     // Hides the cursor and reports raw mouse movement (for mouse-look).
     void SetMouseCaptured(bool captured);

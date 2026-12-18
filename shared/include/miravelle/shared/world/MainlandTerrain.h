@@ -12,8 +12,11 @@
 namespace mv::mainland {
 
 const glm::vec2 kCenter{1150.0f, 0.0f};
-constexpr float kHalfSize = 350.0f;   // the square the mainland's terrain and map cover, about kCenter
-constexpr float kLandRadius = 300.0f; // its coast, roughly
+constexpr float kHalfSize = 350.0f;   // the square of the mainland's first terrain, about kCenter
+constexpr float kLandRadius = 300.0f; // its coast, roughly (the Whisperwood reaches out further south)
+// The square the map covers: the whole mainland, the Whisperwood included.
+const glm::vec2 kMapCenter{1150.0f, -180.0f};
+constexpr float kMapHalfSize = 540.0f;
 // Anything east of this is the mainland's (the island's terrain stops well short of it).
 constexpr float kBorderX = 610.0f;
 
@@ -80,6 +83,22 @@ float RiverDistance(float x, float z);
 // The crags: rocky hills out past the east gate, beyond Brightwater.
 const glm::vec2 kCrags{905.0f, 55.0f};
 constexpr float kCragsRadius = 70.0f;
+
+// The Whisperwood: an old, deep forest on a broad headland south of the city, where the light goes strange. A trail
+// winds through it from the end of the South Avenue to a clearing at its far end, where the Heroes' Guild still keeps
+// its hall, hidden and quiet.
+const glm::vec2 kWoods{1150.0f, -490.0f};
+constexpr float kWoodsRadius = 200.0f; // its coast, roughly
+inline constexpr glm::vec2 kTrail[] = {{1150.0f, -178.0f}, {1150.0f, -215.0f}, {1140.0f, -262.0f}, {1162.0f, -310.0f},
+    {1182.0f, -360.0f}, {1160.0f, -410.0f}, {1124.0f, -450.0f}, {1116.0f, -500.0f}, {1138.0f, -546.0f}, {1150.0f, -572.0f}, {1150.0f, -592.0f}};
+// Distance (m) to the middle of the Whisperwood's trail.
+float TrailDistance(float x, float z);
+// The Heroes' Guild's clearing, on level ground; the trail comes into it from the north (+Z).
+const glm::vec2 kGuild{1150.0f, -615.0f};
+constexpr float kGuildRadius = 44.0f;
+constexpr float kGuildLevel = 6.0f;
+// How deep in the Whisperwood a point is: 0 outside it, 1 well within.
+float WoodsAt(float x, float z);
 
 // Farmland outside the north and south gates: a patchwork of fields. Returns the kind of field (0: not a field;
 // 1 wheat, 2 barley, 3 ploughed, 4 fallow) and, in `local`, where in it (along its rows, across them).

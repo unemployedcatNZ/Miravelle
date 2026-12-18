@@ -65,7 +65,27 @@ float CoastDistance(float x, float z)
     const float r = glm::length(d);
     const glm::vec2 dir = r > 0.01f ? d / r : glm::vec2(1.0f, 0.0f);
     const float coast = kLandRadius + (Fbm(dir.x * 2.2f + 40.0f, dir.y * 2.2f, 3) - 0.5f) * 60.0f;
-    return coast - r;
+    // The Whisperwood's headland, reaching out to the south.
+    const glm::vec2 w = glm::vec2(x, z) - kWoods;
+    const float rw = glm::length(w);
+    const glm::vec2 wdir = rw > 0.01f ? w / rw : glm::vec2(1.0f, 0.0f);
+    const float woodsCoast = kWoodsRadius + (Fbm(wdir.x * 2.6f - 17.0f, wdir.y * 2.6f + 5.0f, 3) - 0.5f) * 50.0f;
+    return std::max(coast - r, woodsCoast - rw);
+}
+
+float TrailDistance(float x, float z)
+{
+    float best = 1e9f;
+    for (std::size_t i = 0; i + 1 < std::size(kTrail); ++i) best = std::min(best, SegmentDistance({x, z}, kTrail[i], kTrail[i + 1]));
+    return best;
+}
+
+float WoodsAt(float x, float z)
+{
+    // From the edge of the fields south of the walls (about 260 m south of the city) and all over the headland.
+    const float south = Smoothstep(-255.0f, -290.0f, z);
+    const float inside = 1.0f - Smoothstep(kWoodsRadius - 30.0f, kWoodsRadius + 30.0f, glm::distance(glm::vec2(x, z), kWoods));
+    return south * inside;
 }
 
 float PathDistance(float x, float z)
@@ -106,7 +126,7 @@ int FieldAt(float x, float z, glm::vec2* local)
 {
     const glm::vec2 p(x, z);
     const float r = glm::distance(p, kCity);
-    if (r < kWallRadius + 14.0f || CoastDistance(x, z) < 18.0f) return 0;
+    if (r < kWallRadius + 14.0f || CoastDistance(x, z) < 18.0f || WoodsAt(x, z) > 0.05f || TrailDistance(x, z) < 5.0f) return 0;
     // North and south of the walls only, clear of the roads and the river's valley.
     const glm::vec2 d = (p - kCity) / r;
     if (std::abs(d.y) < 0.55f) return 0;
@@ -159,6 +179,20 @@ float Height(float x, float z)
     {
         const float pond = 1.0f - Smoothstep(kPondRadius - 2.0f, kPondRadius + 0.8f, glm::distance(glm::vec2(x, z), kPond));
         h = glm::mix(h, kPondLevel - 0.8f, pond);
+    }
+    // The Whisperwood: old, folded ground, mossy hummocks and hollows; the trail worn level through it, and the
+    // Guild's clearing flat.
+    {
+        const float woods = WoodsAt(x, z);
+        if (woods > 0.0f) {
+            const float ridge = 1.0f - std::abs(2.0f * Fbm(x * 0.018f + 9.0f, z * 0.018f - 4.0f, 4) - 1.0f);
+            const float hummocks = (Fbm(x * 0.09f - 3.0f, z * 0.09f + 8.0f, 2) - 0.5f) * 1.6f;
+            const float hills = ridge * ridge * 9.0f + hummocks;
+            const float trail = Smoothstep(2.5f, 7.0f, TrailDistance(x, z));
+            h += woods * hills * (0.15f + 0.85f * trail);
+        }
+        const float clearing = 1.0f - Smoothstep(kGuildRadius - 4.0f, kGuildRadius + 16.0f, glm::distance(glm::vec2(x, z), kGuild));
+        h = glm::mix(h, kGuildLevel + (Fbm(x * 0.05f + 2.0f, z * 0.05f, 2) - 0.5f) * 0.2f, clearing);
     }
     // Cliffs down to the sea.
     const float coast = CoastDistance(x, z);
@@ -216,6 +250,23 @@ glm::vec4 Color(const glm::vec3& p, const glm::vec3& normal)
         const float wet = 1.0f - glm::clamp((std::min(river - kRiverHalfWidth, glm::distance(xz, kPond) - kPondRadius) - 0.5f) / 3.0f, 0.0f, 1.0f);
         c = glm::mix(c, c * 0.6f + glm::vec3(0.02f, 0.03f, 0.0f), wet);
         if (river < kRiverHalfWidth || glm::distance(xz, kPond) < kPondRadius) c = glm::vec3(0.12f, 0.11f, 0.08f) * (0.8f + 0.4f * n2);
+    }
+    // The Whisperwood: dark, mossy forest floor, blue-green in the deep shade; the Guild's clearing, soft lawn about
+    // pale flagstones; the trail, packed earth.
+    {
+        const float woods = WoodsAt(p.x, p.z);
+        const glm::vec3 moss = glm::mix(glm::vec3(0.035f, 0.09f, 0.06f), glm::vec3(0.09f, 0.14f, 0.05f), n1) * (0.8f + 0.4f * n2);
+        c = glm::mix(c, moss, woods * 0.85f);
+        if (woods > 0.2f && n2 > 0.68f) c = glm::mix(c, glm::vec3(0.12f, 0.08f, 0.16f), (n2 - 0.68f) * 2.0f * woods); // violet moss
+        const float guild = glm::distance(xz, kGuild);
+        if (guild < kGuildRadius + 4.0f) c = glm::mix(c, glm::vec3(0.08f, 0.19f, 0.07f) * (0.85f + 0.3f * n2), 0.8f);
+        if (guild < 27.0f) {
+            const glm::vec2 q = (xz - kGuild) / 1.6f;
+            const float joint = std::min(std::abs(q.x - std::round(q.x)), std::abs(q.y - std::round(q.y)));
+            c = glm::vec3(0.27f, 0.27f, 0.31f) * (0.85f + 0.25f * n2) * (joint < 0.05f ? 0.6f : 1.0f);
+        }
+        const float trail = 1.0f - Smoothstep(1.8f, 3.0f, TrailDistance(p.x, p.z));
+        c = glm::mix(c, glm::vec3(0.22f, 0.17f, 0.11f) * (0.8f + 0.3f * n2), trail * (guild < 27.0f ? 0.0f : 1.0f));
     }
     // The path: packed earth and pale gravel.
     const float path = 1.0f - Smoothstep(1.6f, 2.8f, std::min(PathDistance(p.x, p.z), VillageRoadDistance(p.x, p.z) - 0.6f));

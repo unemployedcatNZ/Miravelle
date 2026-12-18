@@ -1,0 +1,34 @@
+{
+    "id": "what_ysolde_knows",
+    "title": "What Ysolde Knows",
+    "location": "Kingsreach",
+    "giver": "queen_aveline",
+    "turnIn": "ysolde",
+
+    "requires": { "quests": ["an_audience_with_the_queen"] },
+
+    "description": "Queen Aveline believes Ysolde, Keeper of the Stones, knows far more about the Heroes' Guild than anyone in the castle. She sent me down to the great square to ask her.",
+    "completedText": "Ysolde told me the Heroes' Guild never ended. It's still there, hidden and quiet, and she knows the way.",
+
+    "objectives": [
+        { "type": "turn_in", "text": "Go down to the great square and ask Ysolde about the Heroes' Guild.", "area": { "x": 1155, "z": -82, "radius": 6 } }
+    ],
+
+    "rewards": { "xp": 100 },
+
+    "dialogue": {
+        "offer": [
+            "Go to Ysolde, down in the great square, and ask her about the guild. Plainly. She has no patience for people who talk around a thing.",
+            "And tell her the queen asks. She may pretend that means nothing to her. It does."
+        ],
+        "active": [
+            "Ysolde keeps the stones in the great square, at the foot of the hill. Ask her about the Heroes' Guild."
+        ],
+        "turnIn": [
+            "The queen sent you to ask about the guild? Of course she did. She's been circling that question for years.",
+            "Sit down. No, stand, then. You young ones never sit.",
+            "The Heroes' Guild didn't fall. It didn't fade. It went quiet, on purpose, a long time ago, when being known became more dangerous than being forgotten.",
+            "It's still there. Still active. Very hidden away, and very quiet. And I know exactly where."
+        ]
+    }
+}

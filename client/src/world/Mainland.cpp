@@ -1,6 +1,7 @@
 #include "TutorialCastle.h"
 
 #include "CityBuildings.h"
+#include "Whisperwood.h"
 
 #include "miravelle/shared/world/MainlandTerrain.h"
 #include "miravelle/shared/world/TutorialTerrain.h"
@@ -1227,6 +1228,8 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
     PropBuilder b(lighting, fires, collision, 4242u);
 
     b.Mesh().AddHeightGrid(kCenter - glm::vec2(kHalfSize), kCenter + glm::vec2(kHalfSize), 280, 280, tutorial::TerrainHeight, tutorial::TerrainColor);
+    // The Whisperwood's headland, south of that square (meeting it along its edge).
+    b.Mesh().AddHeightGrid({kWoods.x - 250.0f, kWoods.y - 250.0f}, {kWoods.x + 250.0f, kCenter.y - kHalfSize}, 200, 156, tutorial::TerrainHeight, tutorial::TerrainColor);
     b.Mesh().AddBox(glm::vec3(kCenter.x, tutorial::kSeaLevel - 1.0f, kCenter.y), glm::vec3(2400.0f, 2.0f, 2400.0f), glm::vec4(0.025f, 0.07f, 0.1f, 1.0f));
 
     StoneCircle(b, kArrival);
@@ -1235,6 +1238,8 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
     BuildCity(b);
     b.RoyalCastle(kCastleHill, kHillTop);
     BuildCountryside(b);
+    wood::Whisperwood(b);
+    wood::HeroesGuild(b);
 
     // Lanterns along the path up the hill, on alternate sides.
     {
@@ -1258,6 +1263,7 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         const float city = glm::distance(p, kCity);
         if (city < kWallRadius + 10.0f + margin && city > kHillRadius - 6.0f) return false; // the city has its own
         if (glm::distance(p, kGraveyard) < 24.0f + margin) return false;
+        if (WoodsAt(p.x, p.y) > 0.02f || TrailDistance(p.x, p.y) < 4.0f + margin) return false; // the Whisperwood has its own
         return PathDistance(p.x, p.y) > 4.0f + margin && glm::distance(p, kArrival) > 18.0f + margin &&
                glm::distance(p, kCastleHill) > kPlateauRadius + 4.0f + margin && CoastDistance(p.x, p.y) > 8.0f &&
                glm::distance(p, kVillage) > kVillageRadius + 16.0f + margin && VillageRoadDistance(p.x, p.y) > 4.0f + margin &&
@@ -1292,6 +1298,7 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         if (glm::distance(p, kCity) < kWallRadius + 6.0f && (StreetDistance(p.x, p.y) < 4.0f || b.Chance(0.5f))) continue;
         if (PathDistance(p.x, p.y) < 2.2f || CoastDistance(p.x, p.y) < 4.0f || glm::distance(p, kCastleHill) < kPlateauRadius) continue;
         if (glm::distance(p, kArrival) < 3.5f) continue;
+        if (WoodsAt(p.x, p.y) > 0.2f || TrailDistance(p.x, p.y) < 2.5f) continue;
         if (glm::distance(p, kVillage) < kVillageRadius + 4.0f || VillageRoadDistance(p.x, p.y) < 2.4f) continue;
         if (RiverDistance(p.x, p.y) < kRiverHalfWidth + 0.5f || glm::distance(p, kPond) < kPondRadius + 0.5f || FieldAt(p.x, p.y) == 3) continue;
         if (StreetDistance(p.x, p.y) < 3.5f) continue;
@@ -1320,6 +1327,8 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         {kVillage + glm::vec2(-60.0f, 30.0f), MapIcon::Chapel, "Brightwater Chapel"},
         {kCathedral, MapIcon::Chapel, "Kingsreach Cathedral", true},
         {kGraveyard, MapIcon::Graveyard, "Kingsreach Graveyard"},
+        {kTrail[2], MapIcon::Camp, "The Whisperwood"},
+        {kGuild, MapIcon::Guild, "The Heroes' Guild", true},
         {kPark, MapIcon::Well, "The King's Garden"},
         {kPlazas[0], MapIcon::Market, "Market Cross"},
         {kMill, MapIcon::Village, "Silverrun Mill"},

@@ -108,6 +108,16 @@ bool Window::PollEvent(SDL_Event& event)
 void Window::SwapBuffers()
 {
     SDL_GL_SwapWindow(m_window);
+    // Keep the drawable's size true every frame, not only when Windows remembers to say it changed (after a display
+    // scaling or resolution change, or a monitor coming or going, the event can be missed, and the mouse then lands
+    // somewhere other than where it points).
+    int w = 0, h = 0;
+    SDL_GetWindowSizeInPixels(m_window, &w, &h);
+    if (w != m_pixelWidth || h != m_pixelHeight) {
+        MV_INFO("Window is now {}x{} pixels", w, h);
+        UpdatePixelSize();
+        glViewport(0, 0, m_pixelWidth, m_pixelHeight);
+    }
 }
 
 void Window::SetMouseCaptured(bool captured)
@@ -121,9 +131,16 @@ void Window::SetMouseCaptured(bool captured)
 
 float Window::PixelScale() const
 {
-    int w = 0, h = 0;
+    return PixelScaleXY().x;
+}
+
+glm::vec2 Window::PixelScaleXY() const
+{
+    // Both sizes asked for now, together, so they always agree with each other.
+    int w = 0, h = 0, pw = 0, ph = 0;
     SDL_GetWindowSize(m_window, &w, &h);
-    return w > 0 ? static_cast<float>(m_pixelWidth) / static_cast<float>(w) : 1.0f;
+    SDL_GetWindowSizeInPixels(m_window, &pw, &ph);
+    return {w > 0 ? static_cast<float>(pw) / static_cast<float>(w) : 1.0f, h > 0 ? static_cast<float>(ph) / static_cast<float>(h) : 1.0f};
 }
 
 void Window::SetTextInput(bool enabled)

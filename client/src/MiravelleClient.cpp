@@ -284,7 +284,13 @@ glm::vec2 MiravelleClient::CursorPixels() const
 {
     float x = 0.0f, y = 0.0f;
     SDL_GetMouseState(&x, &y);
-    return glm::vec2(x, y) * GetWindow().PixelScale();
+    // Into the pixels the last frame was drawn at (the projection used for picking was made for that size).
+    const Window& window = GetWindow();
+    const glm::vec2 pixel = glm::vec2(x, y) * window.PixelScaleXY();
+    int pw = 0, ph = 0;
+    SDL_GetWindowSizeInPixels(window.Handle(), &pw, &ph);
+    if (pw > 0 && ph > 0) return pixel * glm::vec2(static_cast<float>(window.PixelWidth()) / pw, static_cast<float>(window.PixelHeight()) / ph);
+    return pixel;
 }
 
 void MiravelleClient::PixelRay(glm::vec2 pixel, glm::vec3& origin, glm::vec3& direction) const
@@ -640,10 +646,75 @@ void MiravelleClient::SpawnNpcs()
             v.tabard = {0.05f, 0.09f, 0.34f, 1.0f};
             v.metal = {0.42f, 0.42f, 0.45f, 1.0f};
         }
+        // The Heroes' Guild, and royalty.
+        if (is("warrior")) { // plate and a tabard in their own colours
+            static const glm::vec3 kTabards[] = {{0.4f, 0.05f, 0.05f}, {0.05f, 0.25f, 0.25f}, {0.08f, 0.08f, 0.1f}, {0.12f, 0.24f, 0.06f}};
+            v.armour = true;
+            v.tabard = glm::vec4(any(kTabards), 1.0f);
+            v.metal = {0.5f, 0.5f, 0.53f, 1.0f};
+        }
+        if (is("mage")) { // robes of deep blue or violet, a tall hat to match, a staff with a crystal
+            static const glm::vec3 kRobes[] = {{0.08f, 0.1f, 0.32f}, {0.22f, 0.08f, 0.32f}, {0.06f, 0.2f, 0.28f}};
+            v.robe = true;
+            v.tunic = shade(any(kRobes));
+            v.cloth = v.tunic * 0.8f + glm::vec4(0.0f, 0.0f, 0.0f, 0.2f);
+            v.wizardHat = true;
+            v.staff = true;
+            v.staffGlow = {0.6f, 1.6f, 3.0f, 0.0f};
+            v.longBeard = v.beard;
+        }
+        if (is("necromancer")) { // black, pale, and a staff burning green
+            v.robe = true;
+            v.tunic = {0.04f, 0.04f, 0.05f, 1.0f};
+            v.cloth = {0.12f, 0.1f, 0.1f, 1.0f};
+            v.skin = {0.6f, 0.55f, 0.52f, 1.0f};
+            v.hair = {0.02f, 0.02f, 0.02f, 1.0f};
+            v.staff = true;
+            v.staffGlow = {0.6f, 2.8f, 0.8f, 0.0f};
+        }
+        if (is("ranger")) { // greens and browns, quiver on the back
+            v.tunic = shade({0.12f, 0.2f, 0.08f});
+            v.trousers = shade({0.16f, 0.12f, 0.07f});
+            v.travelPack = true;
+        }
+        if (is("druid")) { // a robe of moss and bark, a staff with an amber light
+            v.robe = true;
+            v.tunic = shade({0.16f, 0.2f, 0.09f});
+            v.cloth = {0.32f, 0.24f, 0.12f, 1.0f};
+            v.staff = true;
+            v.staffGlow = {2.6f, 1.6f, 0.4f, 0.0f};
+        }
+        if (is("healer")) { // white, with a gold belt
+            v.robe = true;
+            v.tunic = {0.78f, 0.76f, 0.7f, 1.0f};
+            v.cloth = {0.6f, 0.45f, 0.12f, 1.0f};
+        }
+        if (is("guildmaster")) { // plate under a violet cape, a staff crowned in gold light
+            v.armour = true;
+            v.tabard = {0.2f, 0.06f, 0.3f, 1.0f};
+            v.metal = {0.55f, 0.5f, 0.42f, 1.0f};
+            v.cape = true;
+            v.cloth = {0.24f, 0.07f, 0.34f, 1.0f};
+            v.staff = true;
+            v.staffGlow = {3.0f, 2.0f, 0.6f, 0.0f};
+            v.hair = {0.5f, 0.48f, 0.46f, 1.0f};
+        }
+        if (is("queen")) { // a gown of royal blue, a crown, a cape of deep red
+            v.robe = true;
+            v.tunic = {0.08f, 0.1f, 0.36f, 1.0f};
+            v.crown = true;
+            v.cape = true;
+            v.cloth = {0.38f, 0.05f, 0.08f, 1.0f};
+        }
         Npc n;
         place(n, def.id.c_str());
         n.model.emplace(v);
-        n.wanders = !is("guard") && !is("chop") && !is("smith") && !is("cook") && !is("bard") && !is("clerk"); // a clerk keeps to the counter
+        n.wanders = !is("guard") && !is("chop") && !is("smith") && !is("cook") && !is("bard") && !is("clerk") && !is("queen") &&
+                    !is("guildmaster") && !is("warrior"); // a clerk keeps to the counter
+        if (is("warrior")) {
+            n.model->SetWearing(true, true, true);
+            n.model->SetHoldingSword(true);
+        }
         if (is("guard")) {
             n.model->SetWearing(true, true, true);
             n.model->SetHoldingSword(true);
@@ -2283,8 +2354,8 @@ void MiravelleClient::UpdateBurned()
     for (ChoppableTree& tree : m_trees) tree.ShowBurned(burned);
     // The map shows the land you're on, as it is now; and routes are planned across it.
     const bool across = land == Land::Mainland;
-    const glm::vec2 mapMin = across ? mainland::kCenter - glm::vec2(mainland::kHalfSize) : glm::vec2(-tutorial::kWorldHalfSize);
-    const glm::vec2 mapMax = across ? mainland::kCenter + glm::vec2(mainland::kHalfSize) : glm::vec2(tutorial::kWorldHalfSize);
+    const glm::vec2 mapMin = across ? mainland::kMapCenter - glm::vec2(mainland::kMapHalfSize) : glm::vec2(-tutorial::kWorldHalfSize);
+    const glm::vec2 mapMax = across ? mainland::kMapCenter + glm::vec2(mainland::kMapHalfSize) : glm::vec2(tutorial::kWorldHalfSize);
     std::vector<DrawItem> mapItems{{&Shown().mesh, glm::mat4(1.0f)}};
     if (!across) {
         for (const ChoppableTree& tree : m_trees) tree.AppendDrawItems(mapItems);

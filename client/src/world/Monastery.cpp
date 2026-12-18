@@ -48,6 +48,11 @@ void PropBuilder::Candle(const glm::vec3& base, float height, float radius)
     m_mb.AddBox(Transform(base + glm::vec3(0, height + 0.05f, 0), {radius * 1.2f, 0.1f, radius * 1.2f}, R(0, kPi)), Glow(kFlame));
 }
 
+void PropBuilder::ColorLight(const glm::vec3& at, const glm::vec3& color, float radius)
+{
+    m_lighting.pointLights.push_back(PointLight{at, color, radius});
+}
+
 void PropBuilder::WarmLight(const glm::vec3& at, float strength, float radius)
 {
     const glm::vec3 color = glm::vec3(2.4f, 1.35f, 0.55f) * strength;
