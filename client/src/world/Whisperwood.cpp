@@ -503,6 +503,57 @@ void GloomLamp(PropBuilder& b, glm::vec2 p, bool light)
     if (light) b.ColorLight(g + glm::vec3(0.0f, 3.2f, 0.0f), kGloomLight * 0.7f, 15.0f);
 }
 
+// Letters daubed on a sign by an unsteady hand, in a blocky 5 x 7 shape: each a scatter of small dabs of paint standing
+// off the board. `left` is where the first letter's left edge goes (at the middle of its height), `right` the way the
+// text reads, `out` the way the face looks. `tilt` is how far the board hangs crooked (radians, about its middle,
+// `pivot`), so the writing follows it. Each letter leans its own way and sits a little high or low, the dabs are
+// uneven in size and colour, some have flaked away, and the paint has run in drips below a few of them.
+void SignText(PropBuilder& b, const char* text, const glm::vec3& left, glm::vec3 right, glm::vec3 out, float pixel, const glm::vec3& paint,
+    float tilt, const glm::vec3& pivot)
+{
+    struct Glyph { char c; const char* rows[7]; };
+    static const Glyph kGlyphs[] = {
+        {'D', {"1110.", "1..1.", "1...1", "1...1", "1...1", "1..1.", "1110."}},
+        {'R', {"1111.", "1...1", "1...1", "1111.", "1.1..", "1..1.", "1...1"}},
+        {'E', {"11111", "1....", "1....", "1111.", "1....", "1....", "11111"}},
+        {'A', {".111.", "1...1", "1...1", "11111", "1...1", "1...1", "1...1"}},
+        {'M', {"1...1", "11.11", "1.1.1", "1.1.1", "1...1", "1...1", "1...1"}},
+    };
+    const float yaw = std::atan2(right.x, right.z) - kPi * 0.5f;
+    const float slope = tilt * right.x; // the board's tilt, as the text reads
+    const glm::vec3 up(0.0f, 1.0f, 0.0f);
+    glm::vec3 at = left;
+    for (const char* c = text; *c; ++c) {
+        const float lean = b.R(-0.15f, 0.15f) + slope;
+        const float rise = b.R(-0.5f, 0.5f) * pixel;
+        const float size = b.R(0.92f, 1.12f); // some letters a touch bigger than others
+        for (const Glyph& g : kGlyphs) {
+            if (g.c != *c) continue;
+            for (int row = 0; row < 7; ++row) {
+                for (int col = 0; col < 5; ++col) {
+                    if (g.rows[row][col] != '1' || b.Chance(0.025f)) continue; // flaked off
+                    // Where in the letter, about its middle, leaned over, and shaken a little.
+                    const float x = (static_cast<float>(col) - 2.0f) * pixel * size + b.R(-0.12f, 0.12f) * pixel;
+                    const float y = (3.0f - static_cast<float>(row)) * pixel * size + b.R(-0.12f, 0.12f) * pixel;
+                    const float lx = x * std::cos(lean) - y * std::sin(lean);
+                    const float ly = x * std::sin(lean) + y * std::cos(lean);
+                    glm::vec3 p = at + right * (2.5f * pixel + lx) + up * (ly + rise) + out * 0.02f;
+                    p.y += tilt * (p.x - pivot.x); // following the board
+                    const glm::vec4 dab = Lit(paint * b.R(0.7f, 1.05f));
+                    const float w = pixel * b.R(0.85f, 1.3f), h = pixel * b.R(0.85f, 1.3f);
+                    b.Mesh().AddBox(Transform(p, {w, h, 0.04f}, yaw, 0.0f, lean + b.R(-0.2f, 0.2f)), dab);
+                    // Now and then the paint has run: a thin drip below the dab, longest under the bottom strokes.
+                    if (b.Chance(row == 6 ? 0.3f : 0.05f)) {
+                        const float len = pixel * b.R(0.8f, row == 6 ? 3.5f : 1.8f);
+                        b.Mesh().AddBox(Transform(p - up * (h * 0.5f + len * 0.5f), {pixel * 0.28f, len, 0.03f}, yaw), dab);
+                    }
+                }
+            }
+        }
+        at += right * (pixel * b.R(5.7f, 6.4f)); // uneven spacing
+    }
+}
+
 } // namespace
 
 void Dreadwood(PropBuilder& b)
@@ -609,8 +660,20 @@ void Dreadmere(PropBuilder& b)
         }
         const glm::vec3 m = At(g0);
         b.Mesh().AddBox(Transform(m + glm::vec3(0.0f, 5.6f, 0.0f), {9.0f, 0.45f, 0.5f}, 0.0f, 0.0f, 0.03f), timber);
-        b.Mesh().AddBox(m + glm::vec3(0.0f, 4.6f, 0.0f), {3.6f, 1.0f, 0.12f}, Lit(glm::vec3(0.12f, 0.09f, 0.07f))); // the sign
-        for (const float side : {-1.0f, 1.0f}) b.Mesh().AddBox(m + glm::vec3(side * 1.4f, 5.2f, 0.0f), {0.04f, 0.6f, 0.04f}, iron);
+        // The sign, hanging crooked (one chain let out further than the other).
+        constexpr float kTilt = -0.09f;
+        const glm::vec3 board = m + glm::vec3(0.0f, 4.55f, 0.0f);
+        b.Mesh().AddBox(Transform(board, {3.6f, 1.0f, 0.12f}, 0.0f, 0.0f, kTilt), Lit(glm::vec3(0.12f, 0.09f, 0.07f)));
+        for (const float side : {-1.0f, 1.0f}) {
+            const float hang = 0.5f - kTilt * side * 1.4f; // from the beam down to its corner
+            b.Mesh().AddBox(m + glm::vec3(side * 1.4f, 5.4f - hang * 0.5f, 0.0f), {0.04f, hang, 0.04f}, iron);
+        }
+        // Its name, daubed on both faces in pale paint.
+        constexpr float kPixel = 0.058f;
+        const float width = (9.0f * 6.0f - 1.0f) * kPixel;
+        const glm::vec3 paint(0.66f, 0.6f, 0.48f);
+        SignText(b, "DREADMERE", board + glm::vec3(-width * 0.5f, 0.0f, 0.06f), {1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f}, kPixel, paint, kTilt, board);
+        SignText(b, "DREADMERE", board + glm::vec3(width * 0.5f, 0.0f, -0.06f), {-1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, -1.0f}, kPixel, paint, kTilt, board);
         b.Mesh().AddBox(m + glm::vec3(3.0f, 4.9f, 0.0f), {0.35f, 0.45f, 0.35f}, Glow(kGloomLight));
         b.ColorLight(m + glm::vec3(3.0f, 4.8f, 0.0f), kGloomLight * 0.7f, 14.0f);
     }
