@@ -685,7 +685,31 @@ void Dreadmere(PropBuilder& b)
         b.SolidBox(g + glm::vec3(0.0f, 0.3f, 0.0f), {4.0f, 0.6f, 3.0f}, timber); // the platform
         for (const float side : {-1.0f, 1.0f}) b.Beam(g + glm::vec3(side * 1.6f, 0.6f, 0.0f), g + glm::vec3(side * 1.6f, 4.2f, 0.0f), 0.22f, timber);
         b.Beam(g + glm::vec3(-1.9f, 4.1f, 0.0f), g + glm::vec3(1.9f, 4.1f, 0.0f), 0.22f, timber);
-        b.Mesh().AddBox(g + glm::vec3(0.0f, 3.2f, 0.0f), {0.05f, 1.8f, 0.05f}, Lit(glm::vec3(0.25f, 0.2f, 0.14f))); // the rope
+        b.Mesh().AddBox(g + glm::vec3(0.0f, 3.62f, 0.0f), {0.05f, 0.95f, 0.05f}, Lit(glm::vec3(0.25f, 0.2f, 0.14f))); // the rope
+        // And someone left hanging from it: a sack over the head, ragged clothes, limbs gone slack, turning a little
+        // on the rope, feet dangling over the trapdoor.
+        {
+            const float turn = 0.5f, sway = 0.06f;
+            const glm::vec4 rag = Lit(glm::vec3(0.11f, 0.1f, 0.09f)), sack = Lit(glm::vec3(0.36f, 0.3f, 0.2f));
+            const glm::vec4 trousers = Lit(glm::vec3(0.08f, 0.075f, 0.08f)), skin = Lit(glm::vec3(0.42f, 0.4f, 0.36f));
+            const glm::vec3 top = g + glm::vec3(0.0f, 3.15f, 0.0f);
+            const auto at = [&](float x, float y, float z) { // the body's own frame, turned and leaning on the rope
+                const glm::vec3 q(x * std::cos(turn) + z * std::sin(turn), y, -x * std::sin(turn) + z * std::cos(turn));
+                return top + glm::vec3(q.x + sway * (-y), q.y, q.z);
+            };
+            b.Mesh().AddCylinder(Transform(at(0.0f, -0.08f, 0.0f), {0.16f, 0.1f, 0.16f}), 8, Lit(glm::vec3(0.25f, 0.2f, 0.14f))); // the noose
+            b.Mesh().AddSphere(Transform(at(0.0f, -0.32f, 0.03f), {0.46f, 0.5f, 0.46f}, turn, 0.0f, 0.35f), 4, 8, sack); // the head, lolling
+            b.Mesh().AddCone(Transform(at(0.0f, -0.08f, 0.0f), {0.3f, 0.2f, 0.3f}, 0.0f, kPi), 6, sack); // the sack gathered at the neck
+            b.Mesh().AddBox(Transform(at(0.0f, -0.9f, 0.0f), {0.5f, 0.66f, 0.3f}, turn, 0.0f, sway), rag);    // the body
+            b.Mesh().AddBox(Transform(at(0.0f, -1.28f, 0.0f), {0.54f, 0.16f, 0.32f}, turn, 0.0f, sway), rag); // a ragged hem
+            for (const float s : {-1.0f, 1.0f}) {
+                b.Log(at(s * 0.3f, -0.62f, 0.0f), at(s * 0.34f, -1.28f, 0.04f), 0.07f, rag, 5); // arms, hanging slack
+                b.Mesh().AddSphere(Transform(at(s * 0.34f, -1.34f, 0.04f), glm::vec3(0.1f)), 3, 5, skin);
+                b.Log(at(s * 0.12f, -1.3f, 0.0f), at(s * 0.13f, -2.0f, s * 0.04f), 0.085f, trousers, 5); // legs
+                b.Mesh().AddBox(Transform(at(s * 0.13f, -2.05f, s * 0.04f + 0.06f), {0.14f, 0.1f, 0.24f}, turn - s * 0.2f, 0.5f), rag); // feet, toes down
+            }
+            b.Mesh().AddBox(g + glm::vec3(0.0f, 0.61f, 0.0f), {0.9f, 0.03f, 0.9f}, Lit(glm::vec3(0.02f))); // the trapdoor, open beneath
+        }
     }
     b.Statue(At(T + glm::vec2(8.0f, -7.0f)), b.R(0.0f, 2.0f * kPi), 3.2f);
     // Lamps about the square and along the streets.
