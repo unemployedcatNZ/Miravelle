@@ -39,7 +39,7 @@ struct Npc {
     static constexpr float kWanderRadius = 3.0f;
 
     static constexpr float kRadius = 0.45f;
-    static constexpr float kHeight = 1.9f;
+    static constexpr float kHeight = 1.75f;
     static constexpr float kTalkDistance = 2.4f; // close enough to start talking
 
     float Radius() const { return kRadius * scale; }

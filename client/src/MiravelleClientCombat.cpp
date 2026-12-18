@@ -706,7 +706,7 @@ void MiravelleClient::RenderFramePortraits()
         m_playerModel.AppendDrawItems(glm::vec3(0.0f), 0.0f, items);
         for (DrawItem& item : items) item.visible = true; // even in first person
         const float face = CharacterModel::kFaceHeight;
-        render(m_playerFramePortrait, items, {0.15f, face, 1.2f}, {0.0f, face - 0.06f, 0.0f}, 30.0f, {0.0f, face, 0.0f});
+        render(m_playerFramePortrait, items, {0.25f, face, 2.1f}, {0.0f, face - 0.06f, 0.0f}, 30.0f, {0.0f, face, 0.0f});
     }
     // The target: a goblin's face, or a pig's head and shoulders.
     const auto goblin = m_goblinModels.find(m_selected);
@@ -735,7 +735,7 @@ void MiravelleClient::RenderFramePortraits()
         m_npcs[static_cast<std::size_t>(m_selectedNpc)].model->AppendDrawItems(glm::vec3(0.0f), 0.0f, items);
         for (DrawItem& item : items) item.visible = true;
         const float face = CharacterModel::kFaceHeight;
-        render(m_targetPortrait, items, {0.15f, face, 1.2f}, {0.0f, face - 0.06f, 0.0f}, 30.0f, {0.0f, face, 0.0f});
+        render(m_targetPortrait, items, {0.25f, face, 2.1f}, {0.0f, face - 0.06f, 0.0f}, 30.0f, {0.0f, face, 0.0f});
     }
 }
 
@@ -767,7 +767,7 @@ void MiravelleClient::RenderCharacterFaces()
         view.framebuffer = target->Framebuffer();
         view.vignette = false;
         view.outlines = true;
-        view.cameraPosition = {0.15f, face, 1.2f};
+        view.cameraPosition = {0.25f, face, 2.1f};
         view.view = glm::lookAt(view.cameraPosition, glm::vec3(0.0f, face - 0.06f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
         view.projection = glm::perspective(glm::radians(30.0f), 1.0f, 0.05f, 20.0f);
         m_renderer->Render(view, lighting, items);

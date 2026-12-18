@@ -42,8 +42,8 @@ struct CharacterAppearance {
     bool cape = false;
 };
 
-// A simple placeholder character built from boxes, with a procedural walk cycle.
-// It will be replaced by real character models once we have an asset pipeline.
+// A character sculpted from rounded and tapered shapes (stylised, a little heroic in proportion), jointed at the
+// shoulders, elbows, hips and knees, with a procedural walk, idle and work animations.
 class CharacterModel {
 public:
     explicit CharacterModel(const CharacterAppearance& look = {});
@@ -76,7 +76,7 @@ public:
     // Talking: the mouth moves and the head nods a little while true. Eyes blink on their own.
     void SetTalking(bool talking) { m_talking = talking; }
     // Where the middle of the face is, relative to the feet (for framing a portrait).
-    static constexpr float kFaceHeight = 1.74f;
+    static constexpr float kFaceHeight = 1.15f; // the middle of the (big, chibi) face
 
     // Counts axe blows that have landed, for the game to react to each one.
     int ChopsLanded() const { return m_chopsLanded; }
@@ -88,8 +88,10 @@ public:
 private:
     std::optional<Mesh> m_torso;
     std::optional<Mesh> m_head;
-    std::optional<Mesh> m_arm;
-    std::optional<Mesh> m_leg;
+    std::optional<Mesh> m_arm, m_forearm; // upper arm; forearm and hand (bent at the elbow)
+    std::optional<Mesh> m_leg, m_shin;    // thigh; shin and boot (bent at the knee)
+    std::optional<Mesh> m_platelegsLower;
+    float m_shoulderX = 0.31f, m_hipX = 0.11f;
     std::optional<Mesh> m_axe;
     std::optional<Mesh> m_pickaxe;
     std::optional<Mesh> m_sword, m_helmet, m_platebody, m_platelegs;

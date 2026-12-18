@@ -149,6 +149,41 @@ void MeshBuilder::AddCylinderShape(const glm::mat4& transform, int segments, con
     }
 }
 
+void MeshBuilder::AddTaper(const glm::mat4& taperTransform, int segments, float topScale, const glm::vec4& taperColor)
+{
+    glm::mat4 transform = taperTransform;
+    glm::vec4 color = taperColor;
+    if (!Wreck(transform, color)) return;
+    const glm::mat3 nm = NormalMatrix(transform);
+    const float step = glm::two_pi<float>() / static_cast<float>(segments);
+    const float rb = 0.5f, rt = 0.5f * topScale;
+    const float slope = rb - rt; // outward lean of the side's normal, per unit height
+    for (int i = 0; i < segments; ++i) {
+        const float a0 = step * static_cast<float>(i), a1 = step * static_cast<float>(i + 1);
+        const glm::vec3 d0(std::cos(a0), 0.0f, std::sin(a0)), d1(std::cos(a1), 0.0f, std::sin(a1));
+        const glm::vec3 n0 = glm::normalize(nm * glm::normalize(d0 + glm::vec3(0, slope, 0)));
+        const glm::vec3 n1 = glm::normalize(nm * glm::normalize(d1 + glm::vec3(0, slope, 0)));
+        const std::uint32_t b0 = Push(TransformPoint(transform, d0 * rb + glm::vec3(0, -0.5f, 0)), n0, color);
+        const std::uint32_t b1 = Push(TransformPoint(transform, d1 * rb + glm::vec3(0, -0.5f, 0)), n1, color);
+        const std::uint32_t t1 = Push(TransformPoint(transform, d1 * rt + glm::vec3(0, 0.5f, 0)), n1, color);
+        const std::uint32_t t0 = Push(TransformPoint(transform, d0 * rt + glm::vec3(0, 0.5f, 0)), n0, color);
+        m_indices.insert(m_indices.end(), {b0, t1, b1, b0, t0, t1});
+    }
+    for (int cap = 0; cap < 2; ++cap) {
+        const float y = cap == 0 ? 0.5f : -0.5f, r = cap == 0 ? rt : rb;
+        if (r <= 0.0f) continue;
+        const glm::vec3 n = glm::normalize(nm * glm::vec3(0, cap == 0 ? 1.0f : -1.0f, 0));
+        const std::uint32_t center = Push(TransformPoint(transform, glm::vec3(0, y, 0)), n, color);
+        for (int i = 0; i < segments; ++i) {
+            const float a0 = step * static_cast<float>(i), a1 = step * static_cast<float>(i + 1);
+            const std::uint32_t p0 = Push(TransformPoint(transform, glm::vec3(std::cos(a0) * r, y, std::sin(a0) * r)), n, color);
+            const std::uint32_t p1 = Push(TransformPoint(transform, glm::vec3(std::cos(a1) * r, y, std::sin(a1) * r)), n, color);
+            if (cap == 0) m_indices.insert(m_indices.end(), {center, p1, p0});
+            else m_indices.insert(m_indices.end(), {center, p0, p1});
+        }
+    }
+}
+
 void MeshBuilder::AddCone(const glm::mat4& coneTransform, int segments, const glm::vec4& coneColor)
 {
     glm::mat4 transform = coneTransform;
@@ -206,6 +241,31 @@ void MeshBuilder::AddSphere(const glm::mat4& sphereTransform, int rings, int seg
             // Pole rows collapse to a point, so skip their degenerate triangle.
             if (r != 0) m_indices.insert(m_indices.end(), {i0, i1, i3});
             if (r != rings - 1) m_indices.insert(m_indices.end(), {i1, i2, i3});
+        }
+    }
+}
+
+void MeshBuilder::AddSmoothSphere(const glm::mat4& sphereTransform, int rings, int segments, const glm::vec4& sphereColor)
+{
+    glm::mat4 transform = sphereTransform;
+    glm::vec4 color = sphereColor;
+    if (!Wreck(transform, color)) return;
+    const glm::mat3 nm = NormalMatrix(transform);
+    const auto base = static_cast<std::uint32_t>(m_vertices.size());
+    for (int r = 0; r <= rings; ++r) {
+        const float theta = glm::pi<float>() * static_cast<float>(r) / static_cast<float>(rings);
+        for (int s = 0; s <= segments; ++s) {
+            const float phi = glm::two_pi<float>() * static_cast<float>(s) / static_cast<float>(segments);
+            const glm::vec3 unit(std::sin(theta) * std::cos(phi), std::cos(theta), std::sin(theta) * std::sin(phi));
+            Push(TransformPoint(transform, unit * 0.5f), glm::normalize(nm * unit), color);
+        }
+    }
+    const auto row = static_cast<std::uint32_t>(segments + 1);
+    for (int r = 0; r < rings; ++r) {
+        for (int s = 0; s < segments; ++s) {
+            const std::uint32_t a = base + r * row + s, b = a + 1, d = a + row, c = d + 1;
+            if (r != 0) m_indices.insert(m_indices.end(), {a, b, d});
+            if (r != rings - 1) m_indices.insert(m_indices.end(), {b, c, d});
         }
     }
 }

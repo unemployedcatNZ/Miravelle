@@ -25,11 +25,16 @@ public:
     // Unit cylinder: radius 0.5, y from -0.5 to 0.5, with caps.
     void AddCylinder(const glm::mat4& transform, int segments, const glm::vec4& color);
 
+    // A tapered cylinder: radius 0.5 at y = -0.5, 0.5 * topScale at y = 0.5, smooth sides, capped (limbs, bodies).
+    void AddTaper(const glm::mat4& transform, int segments, float topScale, const glm::vec4& color);
+
     // Unit cone: base radius 0.5 at y = -0.5, tip at y = 0.5.
     void AddCone(const glm::mat4& transform, int segments, const glm::vec4& color);
 
     // Unit sphere: radius 0.5. Low ring/segment counts give a faceted, low-poly look.
     void AddSphere(const glm::mat4& transform, int rings, int segments, const glm::vec4& color);
+    // As AddSphere, but smooth-shaded: normals vary across the surface, so it reads as round rather than faceted.
+    void AddSmoothSphere(const glm::mat4& transform, int rings, int segments, const glm::vec4& color);
 
     // A flat disc lying on the XZ plane (for scorch marks, puddles, decals), facing up.
     void AddDisc(const glm::vec3& center, float radius, int segments, const glm::vec4& color);
