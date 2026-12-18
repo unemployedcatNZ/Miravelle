@@ -370,6 +370,7 @@ void MiravelleClient::UpdateCreatures(float dt)
     }
     std::erase_if(m_goblinModels, [&](const auto& entry) { return !m_creatureViews.contains(entry.first); });
     if (m_selected != 0 && !m_creatureViews.contains(m_selected)) m_selected = 0;
+    if (m_selectedPlayer != 0 && !m_remoteCharacters.contains(m_selectedPlayer)) m_selectedPlayer = 0; // gone out of view
     if (m_fightOnStart && !m_creatureViews.empty()) {
         m_fightOnStart = false;
         std::uint32_t nearest = 0;
@@ -505,12 +506,115 @@ void MiravelleClient::SelectCreature(std::uint32_t id)
 {
     m_selected = id;
     m_selectedNpc = -1;
+    m_selectedPlayer = 0;
+}
+
+void MiravelleClient::SelectPlayer(std::uint32_t id)
+{
+    m_selectedPlayer = id;
+    m_selected = 0;
+    m_selectedNpc = -1;
+}
+
+std::uint32_t MiravelleClient::PickPlayer(glm::vec2 pixel) const
+{
+    glm::vec3 origin, direction, hit;
+    PixelRay(pixel, origin, direction);
+    direction = glm::normalize(direction);
+    const float blocked = CursorRaycast(origin, direction, hit) ? glm::distance(origin, hit) + 0.5f : 1e9f;
+    std::uint32_t best = 0;
+    float bestT = blocked;
+    for (const auto& [id, r] : m_remoteCharacters) {
+        if (!r.model) continue;
+        // A capsule-ish sphere about their middle.
+        const glm::vec3 c = r.shown.position + glm::vec3(0.0f, 0.75f, 0.0f);
+        const glm::vec3 oc = origin - c;
+        const float b = glm::dot(oc, direction);
+        const float disc = b * b - (glm::dot(oc, oc) - 0.65f * 0.65f);
+        if (disc < 0.0f) continue;
+        const float t = -b - std::sqrt(disc);
+        if (t > 0.0f && t < bestT) {
+            bestT = t;
+            best = id;
+        }
+    }
+    return best;
+}
+
+void MiravelleClient::AppendSelectionRing(std::vector<DrawItem>& items) const
+{
+    // A glowing ring on the ground at the feet of whatever is selected: red for a creature (a foe), green for a
+    // friendly NPC, yellow for another player. It breathes a little.
+    glm::vec3 feet;
+    float radius = 0.0f;
+    const Mesh* ring = nullptr;
+    if (const auto it = m_creatureViews.find(m_selected); m_selected != 0 && it != m_creatureViews.end()) {
+        const CreatureView& v = it->second;
+        if (v.flags & net::kCreatureDead) return; // dead: nothing left to fight (still selected, to loot)
+        feet = CreatureFeet(v);
+        radius = IsGoblin(v) ? 0.6f * GoblinScale(v.kind) / kGoblinScale : game::kCreatureRadius * v.size * 1.5f;
+        ring = &*m_ringRed;
+    } else if (m_selectedNpc >= 0 && m_selectedNpc < static_cast<int>(m_npcs.size())) {
+        const Npc& n = m_npcs[static_cast<std::size_t>(m_selectedNpc)];
+        feet = n.position;
+        radius = 0.6f * n.scale;
+        ring = &*m_ringGreen;
+    } else if (const auto p = m_remoteCharacters.find(m_selectedPlayer); m_selectedPlayer != 0 && p != m_remoteCharacters.end()) {
+        feet = p->second.shown.position;
+        radius = 0.6f;
+        ring = &*m_ringYellow;
+    }
+    if (!ring) return;
+    feet.y = m_scene->collision->GroundHeight(feet.x, feet.z, feet.y + 2.0f, feet.y) + 0.05f;
+    const float pulse = 1.0f + 0.05f * std::sin(m_time * 4.0f);
+    DrawItem d{ring, glm::scale(glm::translate(glm::mat4(1.0f), feet), glm::vec3(radius * pulse, 1.0f, radius * pulse))};
+    d.castsShadow = false;
+    d.alpha = 0.9f;
+    items.push_back(d);
+}
+
+void MiravelleClient::CycleTarget(bool backwards)
+{
+    constexpr float kRange = 40.0f;
+    const glm::vec2 here(m_player.position.x, m_player.position.z);
+    const glm::vec3 eye = m_orbitCamera.Position();
+    glm::vec2 facing = here - glm::vec2(eye.x, eye.z);
+    facing = glm::length(facing) > 0.01f ? glm::normalize(facing) : glm::vec2(std::sin(m_playerYaw), std::cos(m_playerYaw));
+    struct Candidate {
+        std::uint32_t id;
+        bool inFront;
+        float distance;
+    };
+    std::vector<Candidate> list;
+    for (const auto& [id, v] : m_creatureViews) {
+        if (v.flags & (net::kCreatureDead | net::kCreatureMinion)) continue;
+        const glm::vec2 to = v.shown - here;
+        const float d = glm::length(to);
+        if (d > kRange) continue;
+        const bool inFront = d < 3.0f || glm::dot(to / d, facing) > 0.34f; // within about 70 degrees either side
+        list.push_back({id, inFront, d});
+    }
+    if (list.empty()) return;
+    std::sort(list.begin(), list.end(), [](const Candidate& a, const Candidate& b) {
+        if (a.inFront != b.inFront) return a.inFront;
+        return a.distance < b.distance;
+    });
+    const auto current = std::find_if(list.begin(), list.end(), [&](const Candidate& c) { return c.id == m_selected; });
+    std::size_t next = 0;
+    if (current != list.end()) {
+        const std::size_t at = static_cast<std::size_t>(current - list.begin());
+        next = backwards ? (at + list.size() - 1) % list.size() : (at + 1) % list.size();
+    } else if (backwards) {
+        next = list.size() - 1;
+    }
+    SelectCreature(list[next].id);
 }
 
 void MiravelleClient::SelectNpc(int npc)
 {
     m_selectedNpc = npc;
     m_selected = 0;
+    m_selectedPlayer = 0;
 }
 
 void MiravelleClient::AttackCreature(std::uint32_t id)
@@ -874,14 +978,14 @@ void MiravelleClient::DrawUnitFrames(int screenWidth, int screenHeight)
         if (portrait) m_canvas->Image(pMin + 4.0f, pMax - 4.0f, portrait, {0.0f, 1.0f}, {1.0f, 0.0f}, dead ? glm::vec4(0.55f, 0.55f, 0.55f, 1.0f) : glm::vec4(1.0f), 27.0f);
         Stud(*m_canvas, {pc.x, pMax.y + 1.0f}, 5.0f, hostile ? kDanger : kGold);
         const float x = pMax.x + 10.0f;
-        const std::string lvl = "Level " + std::to_string(level);
+        const std::string lvl = level > 0 ? "Level " + std::to_string(level) : "Player";
         // A long name is cut short with an ellipsis rather than running into the level.
         m_canvas->TextFit(*m_bannerFont, {x, min.y + 12.0f}, name, kText, max.x - 22.0f - m_hudFont->Measure(lvl) - x);
         const float lw = m_hudFont->Measure(lvl);
         m_canvas->Text(*m_hudFont, {max.x - 14.0f - lw, min.y + 13.0f}, lvl, kTextDim);
         const glm::vec2 bMin(x, min.y + 36.0f), bMax(max.x - 14.0f, min.y + 54.0f);
         const float f = maxHealth > 0 ? std::clamp(static_cast<float>(health) / static_cast<float>(maxHealth), 0.0f, 1.0f) : 0.0f;
-        m_canvas->Rect(bMin, bMax, kTrack, 3.0f, 1.0f, kBorderStrong);
+        if (maxHealth > 0) m_canvas->Rect(bMin, bMax, kTrack, 3.0f, 1.0f, kBorderStrong);
         if (f > 0.0f) {
             const glm::vec4 fill = hostile ? glm::vec4(0.7f, 0.16f, 0.13f, 1.0f) : kHealthGreen;
             const float fx = bMin.x + 2.0f + (bMax.x - bMin.x - 4.0f) * f;
@@ -889,7 +993,7 @@ void MiravelleClient::DrawUnitFrames(int screenWidth, int screenHeight)
             m_canvas->Rect(bMin + glm::vec2(2.0f), glm::vec2(fx, (bMin.y + bMax.y) * 0.5f), {1.0f, 1.0f, 1.0f, 0.16f}, 2.0f);
         }
         const std::string text = dead ? "Dead" : std::format("{} / {}", std::max(0, health), maxHealth);
-        TextCentred(*m_canvas, *m_hudFont, (bMin + bMax) * 0.5f, text, kText);
+        if (maxHealth > 0) TextCentred(*m_canvas, *m_hudFont, (bMin + bMax) * 0.5f, text, kText);
         if (maxMana > 0) {
             // Mana: a slimmer sapphire bar under the health.
             const glm::vec2 mMin(x, bMax.y + 4.0f), mMax(max.x - 14.0f, bMax.y + 14.0f);
@@ -918,6 +1022,8 @@ void MiravelleClient::DrawUnitFrames(int screenWidth, int screenHeight)
         const Npc& n = m_npcs[static_cast<std::size_t>(m_selectedNpc)];
         const int health = NpcMaxHealth(n.level);
         frame({cx + gap * 0.5f, top}, m_targetPortrait.Texture(), n.name, n.level, health, health, false, false);
+    } else if (const auto p = m_remoteCharacters.find(m_selectedPlayer); m_selectedPlayer != 0 && p != m_remoteCharacters.end()) {
+        frame({cx + gap * 0.5f, top}, 0, p->second.name, 0, 0, 0, false, false); // another player: their name (we don't know their health)
     }
     m_canvas->End();
 }
@@ -1048,6 +1154,21 @@ void MiravelleClient::UpdateSpellEffects(float dt)
         MeshBuilder g;
         g.AddSphere(glm::mat4(1.0f), 6, 10, {0.4f, 2.2f, 0.7f, 0.0f});
         m_riseMesh.emplace(g.Build());
+        // The selection rings: a flat band of short segments round a circle of radius 1, glowing.
+        auto ring = [](glm::vec3 color) {
+            MeshBuilder r;
+            constexpr int kSegments = 40;
+            for (int i = 0; i < kSegments; ++i) {
+                const float a = static_cast<float>(i) / kSegments * 6.2831853f;
+                const glm::vec3 at(std::sin(a), 0.0f, std::cos(a));
+                const glm::mat4 m = glm::rotate(glm::translate(glm::mat4(1.0f), at), a, glm::vec3(0, 1, 0));
+                r.AddBox(glm::scale(m, {0.17f, 0.02f, 0.1f}), glm::vec4(color, 0.0f));
+            }
+            return r.Build();
+        };
+        m_ringRed.emplace(ring({2.4f, 0.06f, 0.05f}));
+        m_ringGreen.emplace(ring({0.35f, 2.0f, 0.4f}));
+        m_ringYellow.emplace(ring({2.2f, 1.8f, 0.3f}));
     }
     for (Bolt& bolt : m_bolts) {
         bolt.t += dt / 0.35f;

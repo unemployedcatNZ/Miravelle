@@ -1422,6 +1422,10 @@ bool MiravelleClient::MoveToCursor(bool showMarker)
             SelectNpc(npc); // just looking: right click talks
             return true;
         }
+        if (const std::uint32_t player = PickPlayer(pixel); player != 0) {
+            SelectPlayer(player);
+            return true;
+        }
         if (PickSmelter(pixel)) {
             m_talkTarget = -1;
             m_gateTarget = -1;
@@ -1723,7 +1727,7 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             }
             const bool onMinimap = m_minimap->ScreenToWorld(pixel, window.PixelWidth(), window.PixelHeight(), {}).has_value();
             // Clicking a person or creature only selects them: it shouldn't then steer us toward the cursor while held.
-            const bool selecting = !onMinimap && (PickCreature(pixel, false) != 0 || PickNpc(pixel) >= 0);
+            const bool selecting = !onMinimap && (PickCreature(pixel, false) != 0 || PickNpc(pixel) >= 0 || PickPlayer(pixel) != 0);
             if (MoveToCursor(true)) {
                 m_holdingMove = !onMinimap && !selecting && m_talkTarget < 0 && m_talkingTo < 0 && m_chopTarget < 0 && m_choppingTree < 0 && m_gateTarget < 0 && m_pickUpTarget == 0 && !m_smeltTarget && !m_smelting && !m_fishTarget && !m_fishing && !m_cookTarget && !m_cooking && m_examineTarget.empty() && m_attackTarget == 0;
                 // Clicking away from the person you're talking to ends the conversation.
@@ -1792,12 +1796,15 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
                 m_bagWindow->Close();
                 m_skillsWindow->Close();
                 m_characterWindow->Close();
-            } else if ((m_selected != 0 || m_selectedNpc >= 0) && m_mode == CameraMode::Player) {
+            } else if ((m_selected != 0 || m_selectedNpc >= 0 || m_selectedPlayer != 0) && m_mode == CameraMode::Player) {
                 m_selected = 0; // first Esc lets go of the target
                 m_selectedNpc = -1;
+                m_selectedPlayer = 0;
             } else if (m_mode == CameraMode::Player) {
                 ToggleSettings();
             }
+        } else if (event.key.key == SDLK_TAB && m_mode == CameraMode::Player) {
+            CycleTarget((event.key.mod & SDL_KMOD_SHIFT) != 0);
         } else if (event.key.key >= SDLK_1 && event.key.key < SDLK_1 + kActionSlots && !event.key.repeat && m_mode == CameraMode::Player) {
             CastSlot(static_cast<int>(event.key.key - SDLK_1)); // the action bar
         } else if (event.key.key == SDLK_SPACE && !event.key.repeat) {
@@ -2287,6 +2294,7 @@ void MiravelleClient::OnRender()
     }
     AppendCreatureDrawItems(items);
     AppendSpellDrawItems(items);
+    if (m_ringRed) AppendSelectionRing(items);
     AppendRemoteDrawItems(items);
     if (m_land != Land::Mainland) { // the island's trees, rocks and gates are far out of sight from there
         for (const GateModel& gate : m_gateModels) gate.AppendDrawItems(items);

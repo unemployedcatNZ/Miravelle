@@ -429,6 +429,15 @@ private:
     void AppendGoblinDrawItems(const CharacterModel& model, const CreatureView& v, glm::vec3 feet, std::vector<DrawItem>& items) const;
     std::uint32_t PickCreature(glm::vec2 pixel, bool livingOnly) const; // 0: none
     void SelectCreature(std::uint32_t id);
+    // Another player, picked by clicking them: their name in the target frame, a yellow ring at their feet.
+    std::uint32_t m_selectedPlayer = 0;
+    void SelectPlayer(std::uint32_t id);
+    std::uint32_t PickPlayer(glm::vec2 pixel) const; // 0: none
+    std::optional<Mesh> m_ringRed, m_ringGreen, m_ringYellow;
+    void AppendSelectionRing(std::vector<DrawItem>& items) const;
+    // Tab targeting: the next living creature nearby (nearest first, those in front of the camera before those
+    // behind), going round; backwards with Shift.
+    void CycleTarget(bool backwards);
     void AttackCreature(std::uint32_t id);
     void StopAttacking(bool tellServer = true);
     void UpdateCursor(bool overUi, bool overNpc);
