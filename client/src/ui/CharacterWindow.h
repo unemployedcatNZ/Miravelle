@@ -13,13 +13,19 @@ namespace mv {
 
 // Character (C): who you are, your level and skills, and the gear you're wearing and holding.
 // Clicking a piece of gear takes it off and puts it in the Bag.
+// What the window shows under Stats that only the fight knows (the rest comes from the character).
+struct CharacterStats {
+    int health = 0, maxHealth = 0;
+    int mana = 0, maxMana = 0;
+};
+
 class CharacterWindow : public SidePanel {
 public:
     explicit CharacterWindow(const std::string& assetsDirectory);
 
     // `portrait`: a texture of the character, rendered at PortraitSize() (0 for none).
     void Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 anchor, glm::vec2 mouse, const std::string& name,
-        const game::Character& character, unsigned portrait, game::Role role = game::Role::Player);
+        const game::Character& character, unsigned portrait, game::Role role = game::Role::Player, const CharacterStats& stats = {});
     // The size of the picture of the character, in pixels (as last drawn).
     glm::ivec2 PortraitSize() const { return m_portraitSize; }
     // Dragging across the picture turns the character. Returns true if the event was used.

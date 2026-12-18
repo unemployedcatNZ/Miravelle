@@ -756,6 +756,23 @@ bool Decode(std::span<const std::uint8_t> data, StopAttack&)
     return Open(data, MessageType::StopAttack, r) && Finish(r);
 }
 
+std::vector<std::uint8_t> Encode(const CastSpell& m)
+{
+    ByteWriter w = Begin(MessageType::CastSpell);
+    w.Put(m.spell);
+    w.Put(m.target);
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, CastSpell& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::CastSpell, r)) return false;
+    m.spell = r.Get<std::uint8_t>();
+    m.target = r.Get<std::uint32_t>();
+    return Finish(r);
+}
+
 std::vector<std::uint8_t> Encode(const Creatures& m)
 {
     ByteWriter w = Begin(MessageType::Creatures);
@@ -763,6 +780,12 @@ std::vector<std::uint8_t> Encode(const Creatures& m)
     w.Put(m.maxHealth);
     w.Put(m.target);
     w.PutBool(m.swinging);
+    w.Put(m.mana);
+    w.Put(m.maxMana);
+    w.Put(m.globalCooldown);
+    const auto spells = static_cast<std::uint8_t>(std::min<std::size_t>(m.cooldowns.size(), 32));
+    w.Put(spells);
+    for (std::size_t i = 0; i < spells; ++i) w.Put(m.cooldowns[i]);
     const auto count = static_cast<std::uint16_t>(std::min<std::size_t>(m.creatures.size(), 500));
     w.Put(count);
     for (std::size_t i = 0; i < count; ++i) {
@@ -785,6 +808,13 @@ bool Decode(std::span<const std::uint8_t> data, Creatures& m)
     m.maxHealth = r.Get<std::int32_t>();
     m.target = r.Get<std::uint32_t>();
     m.swinging = r.GetBool();
+    m.mana = r.Get<std::int32_t>();
+    m.maxMana = r.Get<std::int32_t>();
+    m.globalCooldown = r.Get<float>();
+    const auto spells = r.Get<std::uint8_t>();
+    if (spells > 32) return false;
+    m.cooldowns.resize(spells);
+    for (float& cd : m.cooldowns) cd = r.Get<float>();
     const auto count = r.Get<std::uint16_t>();
     if (count > 500) return false;
     m.creatures.resize(count);
@@ -806,6 +836,10 @@ Creatures CreaturesFor(const game::CreatureWorld& world, const game::Fighter& fi
     m.maxHealth = fighter.maxHealth;
     m.target = fighter.target;
     m.swinging = fighter.swinging;
+    m.mana = fighter.mana;
+    m.maxMana = fighter.maxMana;
+    m.globalCooldown = fighter.globalCooldown;
+    m.cooldowns.assign(std::begin(fighter.cooldowns), std::end(fighter.cooldowns));
     for (const game::Creature& c : world.All()) {
         if (!world.CanSee(who, c)) continue;
         CreatureState s;
@@ -818,7 +852,8 @@ Creatures CreaturesFor(const game::CreatureWorld& world, const game::Fighter& fi
                                             (c.attacking ? kCreatureAttacking : 0) |
                                             (c.state == game::Creature::State::Dead ? kCreatureDead : 0) |
                                             (game::CreatureWorld::CanLoot(id, c) ? kCreatureLootable : 0) |
-                                            (c.state == game::Creature::State::Fight || c.state == game::Creature::State::Flee ? kCreatureFighting : 0));
+                                            (c.state == game::Creature::State::Fight || c.state == game::Creature::State::Flee ? kCreatureFighting : 0) |
+                                            (c.owner != 0 ? kCreatureMinion : 0) | (c.owner != 0 && c.owner == id ? kCreatureYours : 0));
         m.creatures.push_back(std::move(s));
     }
     return m;
@@ -1314,7 +1349,7 @@ bool Decode(std::span<const std::uint8_t> data, GameEvents& m)
         e.position = r.GetVec2();
         e.warning = r.GetBool();
         e.entity = r.Get<std::uint32_t>();
-        if (e.type < game::EventType::Message || e.type > game::EventType::BankChanged) return false;
+        if (e.type < game::EventType::Message || e.type > game::EventType::SpellCast) return false;
     }
     return Finish(r);
 }

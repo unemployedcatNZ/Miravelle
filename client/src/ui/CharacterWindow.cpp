@@ -2,6 +2,7 @@
 #include "CharacterWindow.h"
 
 #include "Icons.h"
+#include "miravelle/shared/game/Combat.h"
 
 #include <SDL3/SDL.h>
 
@@ -36,7 +37,7 @@ glm::vec2 SlotPlace(EquipSlot slot)
 } // namespace
 
 CharacterWindow::CharacterWindow(const std::string& assetsDirectory)
-    : SidePanel(assetsDirectory, "Character", {330.0f, 700.0f})
+    : SidePanel(assetsDirectory, "Character", {330.0f, 740.0f})
 {
 }
 
@@ -93,7 +94,7 @@ std::optional<ToolKind> CharacterWindow::ToolAt(glm::vec2 mouse) const
 }
 
 void CharacterWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 anchor, glm::vec2 mouse, const std::string& name,
-    const game::Character& c, unsigned portrait, game::Role role)
+    const game::Character& c, unsigned portrait, game::Role role, const CharacterStats& stats)
 {
     if (!m_open || !m_bodyFont || !m_smallFont || !m_headingFont || !m_titleFont) {
         return;
@@ -215,6 +216,34 @@ void CharacterWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, gl
             }
         }
         y += rowStep + 4.0f;
+    }
+
+    // Stats: the class, and what the character can take and deal.
+    section("STATS");
+    {
+        const game::CharacterClass kind = game::ClassOf(c);
+        const glm::ivec2 melee = game::PlayerDamage(c);
+        std::vector<std::pair<std::string, std::string>> rows{
+            {"Class", kind == game::CharacterClass::None ? "None yet" : game::ClassName(kind)},
+            {"Health", std::format("{} / {}", stats.health, stats.maxHealth)},
+        };
+        if (stats.maxMana > 0) rows.push_back({"Mana", std::format("{} / {}", stats.mana, stats.maxMana)});
+        rows.push_back({"Armour", std::to_string(game::Armour(c))});
+        rows.push_back({"Melee", std::format("{} \xE2\x80\x93 {}", melee.x, melee.y)});
+        if (kind == game::CharacterClass::Necromancer) {
+            const glm::ivec2 spell = game::SpellDamage(c);
+            rows.push_back({"Shadow Blast", std::format("{} \xE2\x80\x93 {}", spell.x, spell.y)});
+        }
+        // Three to a row, label above value, so they sit compactly.
+        const float colW = (right - left) / 3.0f;
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            const float x = left + colW * static_cast<float>(i % 3);
+            canvas.Text(*m_smallFont, {x, y}, rows[i].first, kTextFaint);
+            canvas.Text(*m_bodyFont, {x, y + m_smallFont->LineHeight()}, rows[i].second,
+                rows[i].first == "Class" ? kAccent : rows[i].first == "Mana" ? glm::vec4(0.5f, 0.68f, 1.0f, 1.0f) : kText);
+            if (i % 3 == 2 || i + 1 == rows.size()) y += m_smallFont->LineHeight() + m_bodyFont->LineHeight() + 6.0f;
+        }
+        y += 6.0f;
     }
 
     // Skills, briefly (the Skills window has the detail).

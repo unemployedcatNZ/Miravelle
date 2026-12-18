@@ -91,6 +91,37 @@ int Armour(const Character& c)
 
 int MaxHealth(const Character& c) { return 20 + 5 * (c.experience.Level() - 1); }
 
+CharacterClass ClassOf(const Character& c)
+{
+    return c.quests.Stage(kNecromancyQuest) == QuestStage::Complete ? CharacterClass::Necromancer : CharacterClass::None;
+}
+
+const char* ClassName(CharacterClass k) { return k == CharacterClass::Necromancer ? "Necromancer" : "None"; }
+
+const SpellDef& GetSpell(Spell s)
+{
+    static const SpellDef kSpells[kSpellCount] = {
+        {},
+        {Spell::ShadowBlast, "shadow_blast", "Shadow Blast", "Hurl a bolt of shadow at your target.", 10, 0.0f, 25.0f, true},
+        {Spell::RaiseDead, "raise_dead", "Raise Dead", "Raise a skeleton from the ground to fight beside you for a minute.", 35, 30.0f, 0.0f, false},
+    };
+    const auto i = static_cast<std::size_t>(s);
+    return i < static_cast<std::size_t>(kSpellCount) ? kSpells[i] : kSpells[0];
+}
+
+std::vector<Spell> KnownSpells(const Character& c)
+{
+    if (ClassOf(c) == CharacterClass::Necromancer) return {Spell::ShadowBlast, Spell::RaiseDead};
+    return {};
+}
+
+int MaxMana(const Character& c) { return ClassOf(c) == CharacterClass::None ? 0 : 50 + 6 * (c.experience.Level() - 1); }
+
+glm::ivec2 SpellDamage(const Character& c)
+{
+    return glm::ivec2(6, 10) + glm::ivec2((c.experience.Level() - 1) / 2) + glm::ivec2(Enchanted(c) ? 1 : 0);
+}
+
 glm::ivec2 PlayerDamage(const Character& c)
 {
     // Fists, or whatever is in hand.
@@ -234,7 +265,7 @@ Creature* CreatureWorld::FindMutable(std::uint32_t id) { return const_cast<Creat
 bool CreatureWorld::StartAttack(Fighter& f, std::uint32_t creature, Events& own) const
 {
     const Creature* c = Find(creature);
-    if (!c || c->state == Creature::State::Dead) {
+    if (!c || c->state == Creature::State::Dead || c->owner != 0) {
         own.push_back({.type = EventType::Message, .text = "There's nothing there to fight.", .warning = true});
         return false;
     }
@@ -251,8 +282,32 @@ void CreatureWorld::StopAttack(Fighter& f)
     f.swinging = false;
 }
 
+bool CreatureWorld::Cast(const Character& who, Fighter& f, Spell spell, std::uint32_t target, Events& own) const
+{
+    const auto say = [&](std::string text) {
+        own.push_back({.type = EventType::Message, .text = std::move(text), .warning = true});
+        return false;
+    };
+    const std::vector<Spell> known = KnownSpells(who);
+    if (std::find(known.begin(), known.end(), spell) == known.end()) return say("You don't know that spell.");
+    const SpellDef& def = GetSpell(spell);
+    if (f.globalCooldown > 0.0f || f.cooldowns[static_cast<int>(spell)] > 0.0f) return say(std::string(def.name) + " isn't ready yet.");
+    if (f.mana < def.mana) return say("Not enough mana.");
+    if (def.needsTarget) {
+        const Creature* c = Find(target);
+        if (!c || c->state == Creature::State::Dead || c->owner != 0 || !CanSee(who, *c)) return say("You need a target for " + std::string(def.name) + ".");
+    }
+    f.queued = spell;
+    f.queuedTarget = target;
+    return true;
+}
+
 void CreatureWorld::Prepare(const Character& c, Fighter& f)
 {
+    const int mana = MaxMana(c);
+    if (mana > f.maxMana) f.mana += mana - f.maxMana; // a new class, or a level: topped up by the difference
+    f.maxMana = mana;
+    f.mana = std::clamp(f.mana, 0, mana);
     const int max = MaxHealth(c);
     if (f.maxHealth == 0) {
         f.health = max;
@@ -344,6 +399,123 @@ void CreatureWorld::Kill(Creature& c, const CreatureDef& def, Combatant& killer,
     }
 }
 
+void CreatureWorld::Hurt(Creature& c, const CreatureDef& def, int damage, Combatant& by, std::vector<Combatant>& players, std::mt19937& random, Events& world)
+{
+    c.health -= damage;
+    world.push_back({.type = EventType::CreatureHit, .amount = damage, .position = c.position, .entity = c.id});
+    if (c.health <= 0) {
+        Kill(c, def, by, players, random, world);
+        return;
+    }
+    // It reacts: fights back, or runs.
+    c.rooting = false;
+    c.wait = 0.0f;
+    if (def.temper == CreatureDef::Temper::Passive) {
+        c.state = Creature::State::Flee;
+        c.foe = by.id;
+        c.deadFor = 0.0f; // reused: how long it has been running
+    } else if (c.state != Creature::State::Fight || c.foe == 0) {
+        c.state = Creature::State::Fight;
+        c.foe = by.id;
+        c.swing = 0.0f;
+    }
+}
+
+void CreatureWorld::CastQueued(Combatant& p, std::vector<Combatant>& players, std::mt19937& random, Events& world)
+{
+    Fighter& f = *p.fighter;
+    const Spell spell = f.queued;
+    f.queued = Spell::None;
+    const SpellDef& def = GetSpell(spell);
+    if (spell == Spell::None || f.globalCooldown > 0.0f || f.cooldowns[static_cast<int>(spell)] > 0.0f || f.mana < def.mana) return;
+    const auto spend = [&] {
+        f.mana -= def.mana;
+        f.globalCooldown = kGlobalCooldown;
+        f.cooldowns[static_cast<int>(spell)] = def.cooldown;
+    };
+
+    if (spell == Spell::ShadowBlast) {
+        Creature* c = FindMutable(f.queuedTarget);
+        const CreatureDef* cdef = c ? GetContent().FindCreature(c->kind) : nullptr;
+        if (!c || !cdef || c->state == Creature::State::Dead || c->owner != 0 || !CanSee(*p.character, *c)) return;
+        if (glm::distance(p.position, c->position) > def.range) {
+            p.own->push_back({.type = EventType::Message, .text = "Your target is too far away.", .warning = true});
+            return;
+        }
+        spend();
+        f.sinceCombat = 0.0f;
+        if (f.target == 0) f.target = c->id; // you're in the fight now
+        world.push_back({.type = EventType::SpellCast, .count = static_cast<std::int32_t>(spell), .position = p.position, .entity = c->id});
+        Hurt(*c, *cdef, Roll(SpellDamage(*p.character), random), p, players, random, world);
+        return;
+    }
+    if (spell == Spell::RaiseDead) {
+        // One at a time: an old one crumbles as the new one rises.
+        m_creatures.erase(std::remove_if(m_creatures.begin(), m_creatures.end(), [&](const Creature& m) { return m.owner == p.id; }), m_creatures.end());
+        spend();
+        Creature m;
+        m.id = m_nextId++;
+        m.kind = kMinionKind;
+        m.spawn = static_cast<std::size_t>(-1);
+        m.owner = p.id;
+        m.lifeLeft = kRiseSeconds;
+        m.position = m.goal = p.position + glm::vec2(1.2f, -0.6f);
+        m.state = Creature::State::Wander;
+        const CreatureDef* mdef = GetContent().FindCreature(kMinionKind);
+        m.health = mdef ? mdef->health : 1;
+        m_creatures.push_back(m);
+        world.push_back({.type = EventType::SpellCast, .count = static_cast<std::int32_t>(spell), .position = p.position, .entity = m.id});
+        p.own->push_back({.type = EventType::Message, .text = "A skeleton claws its way out of the ground to serve you."});
+    }
+}
+
+void CreatureWorld::UpdateMinion(Creature& m, float dt, std::vector<Combatant>& players, std::mt19937& random, Events& world)
+{
+    m.moving = m.attacking = false;
+    m.lifeLeft -= dt;
+    Combatant* owner = nullptr;
+    for (Combatant& p : players) {
+        if (p.id == m.owner && !p.died) owner = &p;
+    }
+    const CreatureDef* def = GetContent().FindCreature(m.kind);
+    if (!owner || !def || m.lifeLeft <= 0.0f) {
+        m.state = Creature::State::Dead; // crumbles away (removed after the update)
+        return;
+    }
+    CreatureSpawn anywhere;
+    anywhere.center = m.position;
+    anywhere.halfSize = glm::vec2(1e6f);
+    // Its owner's foe: what they're attacking, or failing that whatever is attacking them.
+    Creature* foe = nullptr;
+    if (Creature* t = FindMutable(owner->fighter->target); t && t->owner == 0 && t->state != Creature::State::Dead &&
+                                                          glm::distance(t->position, owner->position) < kGiveUpDistance) {
+        foe = t;
+    }
+    for (Creature& c : m_creatures) {
+        if (!foe && c.owner == 0 && c.state == Creature::State::Fight && c.foe == owner->id) foe = &c;
+    }
+    if (glm::distance(m.position, owner->position) > 40.0f) m.position = owner->position + glm::vec2(1.2f, -0.6f); // left behind: catches up
+    if (!foe) {
+        m.foe = 0;
+        if (glm::distance(m.position, owner->position) > 3.0f) m.moving = Walk(m, owner->position, def->runSpeed, anywhere, dt);
+        return;
+    }
+    m.foe = foe->id;
+    const float distance = glm::distance(m.position, foe->position);
+    if (distance > kMeleeReach * 0.8f) m.moving = Walk(m, foe->position, def->runSpeed, anywhere, dt);
+    if (distance > kMeleeReach) {
+        m.swing = std::min(m.swing + dt, def->attackSeconds * 0.5f);
+        return;
+    }
+    const glm::vec2 d = foe->position - m.position;
+    m.yaw += AngleDelta(m.yaw, std::atan2(d.x, d.y)) * std::min(1.0f, dt * 8.0f);
+    m.attacking = true;
+    m.swing += dt;
+    if (m.swing < def->attackSeconds) return;
+    m.swing -= def->attackSeconds;
+    if (const CreatureDef* fdef = GetContent().FindCreature(foe->kind)) Hurt(*foe, *fdef, Roll({def->damageMin, def->damageMax}, random), *owner, players, random, world);
+}
+
 void CreatureWorld::Update(float dt, std::vector<Combatant>& players, std::mt19937& random, Events& world)
 {
     auto findPlayer = [&](std::uint32_t id) -> Combatant* {
@@ -366,6 +538,18 @@ void CreatureWorld::Update(float dt, std::vector<Combatant>& players, std::mt199
             f.health = std::min(f.maxHealth, f.health + whole);
             f.regen -= static_cast<float>(whole);
         }
+        // Mana comes back all the time: in full over half a minute, three times as fast out of a fight.
+        if (f.mana < f.maxMana) {
+            f.manaRegen += dt * static_cast<float>(f.maxMana) / (f.sinceCombat > kOutOfCombatSeconds ? 10.0f : 30.0f);
+            const int whole = static_cast<int>(f.manaRegen);
+            f.mana = std::min(f.maxMana, f.mana + whole);
+            f.manaRegen -= static_cast<float>(whole);
+        } else {
+            f.manaRegen = 0.0f;
+        }
+        f.globalCooldown = std::max(0.0f, f.globalCooldown - dt);
+        for (float& cd : f.cooldowns) cd = std::max(0.0f, cd - dt);
+        if (f.queued != Spell::None) CastQueued(p, players, random, world);
         if (f.target == 0) continue;
         Creature* c = FindMutable(f.target);
         const CreatureDef* def = c ? GetContent().FindCreature(c->kind) : nullptr;
@@ -389,33 +573,22 @@ void CreatureWorld::Update(float dt, std::vector<Combatant>& players, std::mt199
         f.swing -= kPlayerAttackSeconds;
         f.sinceCombat = 0.0f;
 
-        const int damage = Roll(PlayerDamage(*p.character), random);
-        c->health -= damage;
-        world.push_back({.type = EventType::CreatureHit, .amount = damage, .position = c->position, .entity = c->id});
-        if (c->health <= 0) {
-            Kill(*c, *def, p, players, random, world);
-            continue;
-        }
-        // It reacts: fights back, or runs.
-        c->rooting = false;
-        c->wait = 0.0f;
-        if (def->temper == CreatureDef::Temper::Passive) {
-            c->state = Creature::State::Flee;
+        Hurt(*c, *def, Roll(PlayerDamage(*p.character), random), p, players, random, world);
+        if (c->state == Creature::State::Fight && c->foe != p.id) { // you're the one hitting it
             c->foe = p.id;
-            c->deadFor = 0.0f; // reused: how long it has been running
-        } else {
-            c->state = Creature::State::Fight;
-            if (c->foe != p.id) {
-                c->foe = p.id;
-                c->swing = 0.0f;
-            }
+            c->swing = 0.0f;
         }
+    }
+
+    // Raised minions, fighting for their owners.
+    for (Creature& m : m_creatures) {
+        if (m.owner != 0 && m.state != Creature::State::Dead) UpdateMinion(m, dt, players, random, world);
     }
 
     // Creatures.
     for (Creature& c : m_creatures) {
         const CreatureDef* def = GetContent().FindCreature(c.kind);
-        if (!def || c.spawn >= m_spawns.size()) continue;
+        if (!def || c.spawn >= m_spawns.size() || c.owner != 0) continue;
         const CreatureSpawn& spawn = m_spawns[c.spawn];
         c.moving = false;
         c.attacking = false;
@@ -538,6 +711,9 @@ void CreatureWorld::Update(float dt, std::vector<Combatant>& players, std::mt199
             break;
         }
     }
+    // Minions whose time is up, or whose owner has gone, crumble away.
+    m_creatures.erase(std::remove_if(m_creatures.begin(), m_creatures.end(), [](const Creature& m) { return m.owner != 0 && m.state == Creature::State::Dead; }),
+        m_creatures.end());
 }
 
 } // namespace mv::game

@@ -1,0 +1,9 @@
+{
+    "id": "necromancer_gloves",
+    "name": "Gravewarden Gloves",
+    "description": "Thin black gloves, the fingertips stained grey. They never warm through.",
+    "icon": "necro_gloves",
+    "slot": "hands",
+    "armour": 1,
+    "value": 80
+}

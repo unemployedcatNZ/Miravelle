@@ -3,6 +3,7 @@
 #include "MiravelleClient.h"
 #include "player/Looks.h"
 
+#include "ui/Icons.h"
 #include "ui/Theme.h"
 
 #include "miravelle/shared/Log.h"
@@ -148,7 +149,9 @@ constexpr float kGoblinScale = 0.72f;
 float GoblinScale(const std::string& kind)
 {
     const game::CreatureDef* def = game::GetContent().FindCreature(kind);
-    const float base = def && (def->model == "dark_wizard" || def->model == "knight" || def->model == "zombie") ? 1.0f : kGoblinScale; // people are full-sized
+    const float base = def && def->model == "skeleton"                                                      ? 0.92f
+                       : def && (def->model == "dark_wizard" || def->model == "knight" || def->model == "zombie") ? 1.0f
+                                                                                                                  : kGoblinScale; // people are full-sized
     return base * (def ? def->scale : 1.0f);
 }
 
@@ -198,6 +201,17 @@ CharacterAppearance GoblinLook(std::uint32_t id, const std::string& kind)
         look.leather = {0.09f, 0.07f, 0.05f, 1.0f};
         look.cloth = {0.34f, 0.31f, 0.26f, 1.0f};
         look.hair = glm::mix(glm::vec4(0.08f, 0.07f, 0.06f, 1.0f), glm::vec4(0.32f, 0.3f, 0.27f, 1.0f), t > 0.5f ? 1.0f : 0.0f);
+        return look;
+    }
+    if (const game::CreatureDef* def = game::GetContent().FindCreature(kind); def && def->model == "skeleton") {
+        // A necromancer's risen servant: bare bone, a scrap of grave-cloth, a rusted blade.
+        look.travelPack = false;
+        look.skin = {0.82f, 0.79f, 0.68f, 1.0f};
+        look.hair = {0.78f, 0.75f, 0.64f, 1.0f};
+        look.tunic = {0.16f, 0.15f, 0.14f, 1.0f};
+        look.trousers = {0.74f, 0.71f, 0.61f, 1.0f};
+        look.leather = {0.12f, 0.1f, 0.09f, 1.0f};
+        look.metal = {0.35f, 0.26f, 0.2f, 1.0f};
         return look;
     }
     if (kind == "goblin_general") {
@@ -261,6 +275,10 @@ void MiravelleClient::ApplyCreatures(const net::Creatures& m)
 {
     m_health = m.health;
     m_maxHealth = m.maxHealth;
+    m_mana = m.mana;
+    m_maxMana = m.maxMana;
+    m_globalCooldown = m.globalCooldown;
+    m_spellCooldowns = m.cooldowns;
     m_attacking = m.target;
     m_swinging = m.swinging;
     std::map<std::uint32_t, CreatureView> next;
@@ -335,7 +353,10 @@ void MiravelleClient::UpdateCreatures(float dt)
                 const CharacterAppearance look = GoblinLook(id, v.kind);
                 model = std::make_unique<CharacterModel>(look);
                 const game::CreatureDef* def = game::GetContent().FindCreature(v.kind);
-                if (def && def->model == "knight") {
+                if (def && def->model == "skeleton") {
+                    model->SetHoldingSword(true);
+                    model->SetSwingingSword(true);
+                } else if (def && def->model == "knight") {
                     model->SetWearing(true, true, true);
                     model->SetHoldingSword(true);
                     model->SetSwingingSword(true);
@@ -462,6 +483,7 @@ std::uint32_t MiravelleClient::PickCreature(glm::vec2 pixel, bool livingOnly) co
     float bestT = blocked;
     for (const auto& [id, v] : m_creatureViews) {
         if (livingOnly && (v.flags & net::kCreatureDead)) continue;
+        if (v.flags & net::kCreatureMinion) continue; // someone's raised servant: not to be fought
         // A sphere around its body.
         const bool goblin = IsGoblin(v);
         const glm::vec3 c = CreatureFeet(v) + glm::vec3(0.0f, (goblin ? 0.5f * CreatureHeight(v) : 0.42f * v.size) * (1.0f - 0.5f * v.dead), 0.0f);
@@ -836,8 +858,9 @@ void MiravelleClient::DrawUnitFrames(int screenWidth, int screenHeight)
     m_canvas->Begin(screenWidth, screenHeight);
 
     // One frame: a portrait, a name and level, and a health bar with the numbers on it.
-    auto frame = [&](glm::vec2 min, unsigned portrait, const std::string& name, int level, int health, int maxHealth, bool dead, bool hostile) {
-        const glm::vec2 size(264.0f, 70.0f);
+    auto frame = [&](glm::vec2 min, unsigned portrait, const std::string& name, int level, int health, int maxHealth, bool dead, bool hostile,
+                     int mana = 0, int maxMana = 0) {
+        const glm::vec2 size(264.0f, maxMana > 0 ? 80.0f : 70.0f);
         const glm::vec2 max = min + size;
         // A dark plate with a gilded frame, and the portrait in a round gold ring that overhangs it.
         Panel(*m_canvas, min + glm::vec2(30.0f, 6.0f), max - glm::vec2(0.0f, 6.0f), 1.0f, 6.0f);
@@ -867,13 +890,25 @@ void MiravelleClient::DrawUnitFrames(int screenWidth, int screenHeight)
         }
         const std::string text = dead ? "Dead" : std::format("{} / {}", std::max(0, health), maxHealth);
         TextCentred(*m_canvas, *m_hudFont, (bMin + bMax) * 0.5f, text, kText);
+        if (maxMana > 0) {
+            // Mana: a slimmer sapphire bar under the health.
+            const glm::vec2 mMin(x, bMax.y + 4.0f), mMax(max.x - 14.0f, bMax.y + 14.0f);
+            const float mf = std::clamp(static_cast<float>(mana) / static_cast<float>(maxMana), 0.0f, 1.0f);
+            m_canvas->Rect(mMin, mMax, kTrack, 3.0f, 1.0f, kBorder);
+            if (mf > 0.0f) {
+                const float fx = mMin.x + 1.5f + (mMax.x - mMin.x - 3.0f) * mf;
+                m_canvas->Rect(mMin + glm::vec2(1.5f), glm::vec2(fx, mMax.y - 1.5f), {0.22f, 0.42f, 0.9f, 1.0f}, 2.0f);
+                m_canvas->Rect(mMin + glm::vec2(1.5f), glm::vec2(fx, (mMin.y + mMax.y) * 0.5f), {1.0f, 1.0f, 1.0f, 0.18f}, 2.0f);
+            }
+            if (m_plateFont) TextCentred(*m_canvas, *m_plateFont, (mMin + mMax) * 0.5f, std::format("{} / {}", mana, maxMana), kText);
+        }
     };
 
     const float gap = 16.0f;
     const float top = 18.0f;
     const float cx = static_cast<float>(screenWidth) * 0.5f;
     frame({cx - 264.0f - gap * 0.5f, top}, m_playerFramePortrait.Texture(), m_characterName.empty() ? "Traveller" : m_characterName,
-        m_character.experience.Level(), m_health, m_maxHealth, false, false);
+        m_character.experience.Level(), m_health, m_maxHealth, false, false, m_mana, m_maxMana);
     if (const auto it = m_creatureViews.find(m_selected); it != m_creatureViews.end()) {
         const CreatureView& v = it->second;
         const game::CreatureDef* def = game::GetContent().FindCreature(v.kind);
@@ -885,6 +920,172 @@ void MiravelleClient::DrawUnitFrames(int screenWidth, int screenHeight)
         frame({cx + gap * 0.5f, top}, m_targetPortrait.Texture(), n.name, n.level, health, health, false, false);
     }
     m_canvas->End();
+}
+
+// ---- Spells and the action bar ----
+
+void MiravelleClient::CastSlot(int slot)
+{
+    const std::vector<game::Spell> spells = game::KnownSpells(m_character);
+    if (slot < 0 || slot >= static_cast<int>(spells.size())) return;
+    const game::Spell spell = spells[static_cast<std::size_t>(slot)];
+    const game::SpellDef& def = game::GetSpell(spell);
+    const auto warn = [&](std::string text) {
+        game::Events e{{.type = game::EventType::Message, .text = std::move(text), .warning = true}};
+        ApplyGameEvents(e);
+    };
+    std::uint32_t target = 0;
+    if (def.needsTarget) {
+        target = m_selected != 0 ? m_selected : m_attacking;
+        const auto it = m_creatureViews.find(target);
+        if (it == m_creatureViews.end() || (it->second.flags & (net::kCreatureDead | net::kCreatureMinion))) {
+            warn(std::string("Select something to cast ") + def.name + " at.");
+            return;
+        }
+        // Turn to face it.
+        const glm::vec2 d = it->second.shown - glm::vec2(m_player.position.x, m_player.position.z);
+        if (glm::length(d) > def.range) {
+            warn("Your target is too far away.");
+            return;
+        }
+        if (glm::length(d) > 0.01f) m_playerYaw = std::atan2(d.x, d.y);
+    }
+    const auto cd = static_cast<std::size_t>(spell);
+    const bool ready = m_globalCooldown <= 0.0f && (cd >= m_spellCooldowns.size() || m_spellCooldowns[cd] <= 0.0f) && m_mana >= def.mana;
+    if (PlayingOffline()) {
+        game::Events own;
+        if (m_offlineCreatures.Cast(m_character, m_fighter, spell, target, own)) m_playerModel.StartCast();
+        ApplyGameEvents(own);
+    } else {
+        if (ready) m_playerModel.StartCast();
+        m_net.CastSpell(static_cast<std::uint8_t>(spell), target);
+    }
+}
+
+int MiravelleClient::ActionSlotAt(glm::vec2 pixel) const
+{
+    if (m_actionSlotSize <= 0.0f || game::KnownSpells(m_character).empty()) return -1;
+    for (int i = 0; i < kActionSlots; ++i) {
+        const glm::vec2 min = m_actionBarMin + glm::vec2(static_cast<float>(i) * (m_actionSlotSize + m_actionSlotGap), 0.0f);
+        if (ui::Inside(pixel, min, min + glm::vec2(m_actionSlotSize))) return i;
+    }
+    return -1;
+}
+
+void MiravelleClient::DrawActionBar(int screenWidth, int screenHeight)
+{
+    using namespace ui;
+    const std::vector<game::Spell> spells = game::KnownSpells(m_character);
+    if (spells.empty() || !m_hudFont || !m_plateFont || !m_bannerFont) {
+        m_actionSlotSize = 0.0f;
+        return;
+    }
+    const float w = static_cast<float>(screenWidth), h = static_cast<float>(screenHeight);
+    m_actionSlotSize = 52.0f;
+    m_actionSlotGap = 6.0f;
+    const float total = kActionSlots * m_actionSlotSize + (kActionSlots - 1) * m_actionSlotGap;
+    m_actionBarMin = {std::round((w - total) * 0.5f), h - 72.0f - m_actionSlotSize};
+    const glm::vec2 mouse = CursorPixels();
+
+    m_canvas->Begin(screenWidth, screenHeight);
+    Panel(*m_canvas, m_actionBarMin - glm::vec2(10.0f), m_actionBarMin + glm::vec2(total, m_actionSlotSize) + glm::vec2(10.0f), 1.0f, 6.0f);
+    int hovered = -1;
+    for (int i = 0; i < kActionSlots; ++i) {
+        const glm::vec2 min = m_actionBarMin + glm::vec2(static_cast<float>(i) * (m_actionSlotSize + m_actionSlotGap), 0.0f);
+        const glm::vec2 max = min + glm::vec2(m_actionSlotSize);
+        const bool hover = Inside(mouse, min, max);
+        const bool has = i < static_cast<int>(spells.size());
+        m_canvas->Rect(min, max, {0.04f, 0.03f, 0.025f, 0.95f}, 4.0f, 1.5f, hover && has ? kAccentHover : WithAlpha(kGold, has ? 0.75f : 0.3f));
+        if (has) {
+            if (hover) hovered = i;
+            const game::Spell spell = spells[static_cast<std::size_t>(i)];
+            const game::SpellDef& def = game::GetSpell(spell);
+            DrawSpellIcon(*m_canvas, def.key, (min + max) * 0.5f, m_actionSlotSize * 0.82f);
+            // Not enough mana: washed blue. Cooling down: dark from the top, shrinking as it comes ready.
+            if (m_mana < def.mana) m_canvas->Rect(min + 2.0f, max - 2.0f, {0.05f, 0.1f, 0.35f, 0.55f}, 3.0f);
+            const auto k = static_cast<std::size_t>(spell);
+            const float own = k < m_spellCooldowns.size() ? m_spellCooldowns[k] : 0.0f;
+            const bool ownLonger = own > m_globalCooldown;
+            const float left = std::max(own, m_globalCooldown);
+            const float full = ownLonger ? def.cooldown : game::kGlobalCooldown;
+            if (left > 0.0f && full > 0.0f) {
+                const float f = std::clamp(left / full, 0.0f, 1.0f);
+                m_canvas->Rect(min + 2.0f, {max.x - 2.0f, min.y + 2.0f + (m_actionSlotSize - 4.0f) * f}, {0.0f, 0.0f, 0.0f, 0.62f}, 3.0f);
+                if (left > 1.5f) TextCentred(*m_canvas, *m_bannerFont, (min + max) * 0.5f, std::format("{}", static_cast<int>(std::ceil(left))), kText);
+            }
+        }
+        // The key that casts it.
+        m_canvas->TextHalo(*m_plateFont, min + glm::vec2(5.0f, 3.0f), std::to_string(i + 1), has ? kText : kTextFaint, {0.0f, 0.0f, 0.0f, 0.8f}, 1.0f);
+    }
+    // What the spell under the mouse does.
+    if (hovered >= 0) {
+        const game::SpellDef& def = game::GetSpell(spells[static_cast<std::size_t>(hovered)]);
+        const std::string cost = def.cooldown > 0.0f ? std::format("{} mana  \xC2\xB7  {} sec cooldown", def.mana, static_cast<int>(def.cooldown))
+                                                     : std::format("{} mana", def.mana);
+        const std::string range = def.range > 0.0f ? std::format("  \xC2\xB7  {} m range", static_cast<int>(def.range)) : std::string();
+        const float tw = std::max({m_bannerFont->Measure(def.name), m_hudFont->Measure(cost + range), m_hudFont->Measure(def.description)});
+        const glm::vec2 slot = m_actionBarMin + glm::vec2(static_cast<float>(hovered) * (m_actionSlotSize + m_actionSlotGap), 0.0f);
+        const float th = m_bannerFont->LineHeight() + m_hudFont->LineHeight() * 2.0f + 30.0f;
+        const glm::vec2 tMin(std::clamp(slot.x + m_actionSlotSize * 0.5f - tw * 0.5f - 14.0f, 10.0f, w - tw - 38.0f), slot.y - 24.0f - th);
+        const glm::vec2 tMax = tMin + glm::vec2(tw + 28.0f, th);
+        Panel(*m_canvas, tMin, tMax, 1.0f, 6.0f);
+        float y = tMin.y + 12.0f;
+        m_canvas->Text(*m_bannerFont, {tMin.x + 14.0f, y}, def.name, kAccent);
+        y += m_bannerFont->LineHeight() + 4.0f;
+        m_canvas->Text(*m_hudFont, {tMin.x + 14.0f, y}, cost + range, kInfo);
+        y += m_hudFont->LineHeight() + 4.0f;
+        m_canvas->Text(*m_hudFont, {tMin.x + 14.0f, y}, def.description, kTextDim);
+    }
+    m_canvas->End();
+}
+
+void MiravelleClient::UpdateSpellEffects(float dt)
+{
+    if (!m_boltMesh) {
+        MeshBuilder b;
+        b.AddSphere(glm::mat4(1.0f), 6, 10, {1.3f, 0.45f, 2.4f, 0.0f}); // glowing
+        m_boltMesh.emplace(b.Build());
+        MeshBuilder g;
+        g.AddSphere(glm::mat4(1.0f), 6, 10, {0.4f, 2.2f, 0.7f, 0.0f});
+        m_riseMesh.emplace(g.Build());
+    }
+    for (Bolt& bolt : m_bolts) {
+        bolt.t += dt / 0.35f;
+        if (bolt.t >= 1.0f) {
+            if (const auto it = m_creatureViews.find(bolt.target); it != m_creatureViews.end()) {
+                m_bursts.push_back({CreatureFeet(it->second) + glm::vec3(0.0f, CreatureHeight(it->second) * 0.6f, 0.0f), {1.2f, 0.4f, 2.2f}});
+            }
+        }
+    }
+    std::erase_if(m_bolts, [](const Bolt& b) { return b.t >= 1.0f; });
+    for (Burst& burst : m_bursts) burst.t += dt / 0.7f;
+    std::erase_if(m_bursts, [](const Burst& b) { return b.t >= 1.0f; });
+}
+
+void MiravelleClient::AppendSpellDrawItems(std::vector<DrawItem>& items) const
+{
+    if (!m_boltMesh) return;
+    for (const Bolt& bolt : m_bolts) {
+        const auto it = m_creatureViews.find(bolt.target);
+        if (it == m_creatureViews.end()) continue;
+        const glm::vec3 to = CreatureFeet(it->second) + glm::vec3(0.0f, CreatureHeight(it->second) * 0.6f, 0.0f);
+        // The bolt and a tail of smaller, fainter ones behind it.
+        for (int k = 0; k < 5; ++k) {
+            const float t = std::max(0.0f, bolt.t - 0.06f * static_cast<float>(k));
+            const glm::vec3 at = glm::mix(bolt.from, to, t) + glm::vec3(0.0f, std::sin(t * 3.14159f) * 0.6f, 0.0f);
+            DrawItem d{&*m_boltMesh, glm::scale(glm::translate(glm::mat4(1.0f), at), glm::vec3(0.22f - 0.035f * static_cast<float>(k)))};
+            d.castsShadow = false;
+            d.alpha = k == 0 ? 0.95f : 0.6f - 0.1f * static_cast<float>(k);
+            items.push_back(d);
+        }
+    }
+    for (const Burst& burst : m_bursts) {
+        DrawItem d{burst.color.g > burst.color.b ? &*m_riseMesh : &*m_boltMesh,
+            glm::scale(glm::translate(glm::mat4(1.0f), burst.at), glm::vec3(0.3f + burst.t * 1.3f))};
+        d.castsShadow = false;
+        d.alpha = 0.55f * (1.0f - burst.t);
+        items.push_back(d);
+    }
 }
 
 } // namespace mv

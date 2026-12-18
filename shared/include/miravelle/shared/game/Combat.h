@@ -48,6 +48,36 @@ struct LootItem {
 };
 
 int MaxHealth(const Character& c);
+
+// ---- Classes and spells ----
+// A character takes up a class by finishing the quest that teaches it (for now there's one: Morrigan teaches
+// Necromancy at the end of "Choosing a Path"). A class brings mana and spells, cast from the action bar.
+enum class CharacterClass : std::uint8_t { None = 0, Necromancer = 1 };
+CharacterClass ClassOf(const Character& c);
+const char* ClassName(CharacterClass k);
+
+enum class Spell : std::uint8_t { None = 0, ShadowBlast = 1, RaiseDead = 2 };
+inline constexpr int kSpellCount = 3; // counting None
+struct SpellDef {
+    Spell id = Spell::None;
+    const char* key = "";   // its icon, and the id the client knows it by
+    const char* name = "";
+    const char* description = "";
+    int mana = 0;
+    float cooldown = 0.0f;  // seconds before it can be cast again
+    float range = 0.0f;     // how far the target may be (0: needs none)
+    bool needsTarget = false;
+};
+const SpellDef& GetSpell(Spell s);
+// The spells a character can cast, in the order they go on the action bar.
+std::vector<Spell> KnownSpells(const Character& c);
+// Mana: none without a class.
+int MaxMana(const Character& c);
+// What a Shadow Blast does, the least and most.
+glm::ivec2 SpellDamage(const Character& c);
+inline constexpr float kGlobalCooldown = 1.5f;     // after any spell, before the next
+inline constexpr float kRiseSeconds = 60.0f;       // a raised skeleton crumbles after this
+inline constexpr const char* kMinionKind = "risen_skeleton";
 // What the character is wearing adds up to this (see ItemDef::armour).
 int Armour(const Character& c);
 // The least and most a character's blow does, with what they're holding.
@@ -62,6 +92,14 @@ struct Fighter {
     int maxHealth = 0;
     float sinceCombat = 1000.0f; // seconds since hitting or being hit
     float regen = 0.0f;
+    // Spells.
+    int mana = 0;
+    int maxMana = 0;
+    float manaRegen = 0.0f;
+    float cooldowns[kSpellCount] = {}; // seconds left on each spell
+    float globalCooldown = 0.0f;
+    Spell queued = Spell::None;        // asked for; cast on the next update (where the world is known)
+    std::uint32_t queuedTarget = 0;
 };
 
 struct Creature {
@@ -83,6 +121,9 @@ struct Creature {
     float deadFor = 0.0f;
     std::uint32_t looter = 0;   // dead: who killed it, and so may loot it
     std::vector<LootItem> loot; // dead: what's still on the corpse
+    // A raised minion: fights for its owner (a Combatant id), never for anyone else, and crumbles in time.
+    std::uint32_t owner = 0;
+    float lifeLeft = 0.0f;
 };
 
 // Every creature in a world.
@@ -108,6 +149,9 @@ public:
     // Starts attacking a living creature (explains why not otherwise).
     bool StartAttack(Fighter& f, std::uint32_t creature, Events& own) const;
     static void StopAttack(Fighter& f);
+    // Asks to cast a spell (at a creature, for those that need one). Checked now as far as it can be (the class
+    // knows it, it's ready, there's mana), and cast on the next Update. Explains why not otherwise.
+    bool Cast(const Character& who, Fighter& f, Spell spell, std::uint32_t target, Events& own) const;
 
     // Whether `who` (a Combatant id) may loot this corpse: they killed it and something's left on it.
     static bool CanLoot(std::uint32_t who, const Creature& c);
@@ -128,6 +172,10 @@ private:
     // Walks toward `to` at `speed`, turning first. Returns true if it moved.
     bool Walk(Creature& c, glm::vec2 to, float speed, const CreatureSpawn& spawn, float dt);
     void Kill(Creature& c, const CreatureDef& def, Combatant& killer, std::vector<Combatant>& players, std::mt19937& random, Events& world);
+    // Damage from a character (or their minion): the creature dies, or turns on them.
+    void Hurt(Creature& c, const CreatureDef& def, int damage, Combatant& by, std::vector<Combatant>& players, std::mt19937& random, Events& world);
+    void CastQueued(Combatant& p, std::vector<Combatant>& players, std::mt19937& random, Events& world);
+    void UpdateMinion(Creature& m, float dt, std::vector<Combatant>& players, std::mt19937& random, Events& world);
 
     std::vector<CreatureSpawn> m_spawns;
     std::vector<Creature> m_creatures;

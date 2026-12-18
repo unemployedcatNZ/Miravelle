@@ -356,6 +356,17 @@ void MiravelleClient::ApplyGameEvents(const game::Events& events)
             break;
         case game::EventType::CreatureDied:
             break; // the frame and the pig show it; the killer hears "You killed..."
+        case game::EventType::SpellCast: {
+            const glm::vec3 from(e.position.x, m_scene->collision->GroundHeight(e.position.x, e.position.y, 50.0f, 0.0f), e.position.y);
+            if (e.count == static_cast<std::int32_t>(game::Spell::ShadowBlast)) {
+                m_bolts.push_back({from + glm::vec3(0.0f, 1.3f, 0.0f), e.entity});
+            } else if (e.count == static_cast<std::int32_t>(game::Spell::RaiseDead)) {
+                // Where it rises: beside the caster (it isn't in view yet), in a green glow.
+                m_bursts.push_back({from + glm::vec3(1.2f, 0.4f, -0.6f), {0.4f, 2.2f, 0.7f}});
+                m_bursts.push_back({from + glm::vec3(1.2f, 1.0f, -0.6f), {0.4f, 2.2f, 0.7f}, 0.25f});
+            }
+            break;
+        }
         case game::EventType::PlayerHurt:
             AddFloater(PlayerDrawPosition() + glm::vec3(0.0f, 1.75f, 0.0f), "-" + std::to_string(e.amount), {0.98f, 0.38f, 0.32f, 1.0f});
             m_sounds.Play(Sound::Hurt);
@@ -1093,7 +1104,8 @@ void MiravelleClient::DrawSidePanels(int screenWidth, int screenHeight)
     // Drawn first, so the Bag's and Skills' tooltips (which open to their left) go over it.
     RenderPortrait();
     m_characterWindow->Draw(*m_canvas, screenWidth, screenHeight, characterAnchor, CursorPixels(),
-        m_characterName.empty() ? "Traveller" : m_characterName, m_character, m_portrait.Texture(), m_characterRole);
+        m_characterName.empty() ? "Traveller" : m_characterName, m_character, m_portrait.Texture(), m_characterRole,
+        CharacterStats{m_health, m_maxHealth, m_mana, m_maxMana});
     m_bankWindow->Draw(*m_canvas, screenWidth, screenHeight, bankAnchor, CursorPixels(), m_character.bank, m_time);
     m_bagWindow->Draw(*m_canvas, screenWidth, screenHeight, anchor, CursorPixels(), m_character.bag, m_character.coins, m_time);
     m_skillsWindow->Draw(*m_canvas, screenWidth, screenHeight, anchor, CursorPixels(), m_character.skills);
@@ -1116,9 +1128,12 @@ void MiravelleClient::RenderPortrait()
     m_portraitModel->SetHoldingAxe(game::HoldingAxe(m_character));
     m_portraitModel->SetHoldingPickaxe(game::HoldingPickaxe(m_character));
     m_portraitModel->SetHoldingSword(m_character.gear.In(EquipSlot::MainHand) == "stone_sword");
-    m_portraitModel->SetWearing(!m_character.gear.In(EquipSlot::Head).empty(), !m_character.gear.In(EquipSlot::Chest).empty(),
-        !m_character.gear.In(EquipSlot::Legs).empty());
-    m_portraitModel->SetWearingCloak(!m_character.gear.In(EquipSlot::Back).empty());
+    {
+        const game::ShownGear gear = game::UnpackGear(game::PackGear(m_character));
+        m_portraitModel->SetWearing(gear.helmet, gear.platebody, gear.platelegs);
+        m_portraitModel->SetWearingCloak(gear.cloak);
+        m_portraitModel->SetNecroGear(gear.robes, gear.hood, gear.boneStaff);
+    }
     m_portraitModel->Animate(0.0f, true, 1.0f / 60.0f);
 
     // Standing alone at the origin, facing the camera (yaw 0 faces +Z), lit like the island but without its fog.

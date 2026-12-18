@@ -324,6 +324,11 @@ void NetSession::Attack(std::uint32_t creature)
     if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::Attack{creature}));
 }
 
+void NetSession::CastSpell(std::uint8_t spell, std::uint32_t target)
+{
+    if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::CastSpell{spell, target}));
+}
+
 void NetSession::StopAttack()
 {
     if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::StopAttack{}));

@@ -1,0 +1,12 @@
+{
+    "id": "bone_staff",
+    "name": "Bone Staff",
+    "description": "A staff of black wood, a skull bound at its head with silver wire. A pale green light burns in the eyes.",
+    "icon": "bone_staff",
+    "slot": "main_hand",
+    "damage": [
+        2,
+        4
+    ],
+    "value": 80
+}

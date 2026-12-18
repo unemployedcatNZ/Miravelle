@@ -369,7 +369,7 @@ const Villager kGuildMembers[] = {
         {"elowen", "Elowen the Archmage", {-22.0f, 18.5f}, 3.1416f, 50, 1.0f, "female mage elder"},
         {"fennick", "Fennick the Spellwright", {-28.5f, 10.0f}, 1.2490f, 33, 1.0f, "mage"},
         {"corvin", "Corvin the Hedge Wizard", {-15.5f, 9.0f}, -1.1071f, 30, 1.0f, "mage beard"},
-        {"morrigan", "Morrigan the Necromancer", {29.5f, -11.0f}, 1.5708f, 45, 1.0f, "female necromancer"},
+        {"morrigan", "Morrigan the Necromancer", {29.5f, -11.0f}, 1.5708f, 45, 1.0f, "necromancer"},
         {"vex", "Vex the Bone-Caller", {31.0f, -15.5f}, 0.4636f, 36, 1.0f, "necromancer"},
         {"lyra", "Lyra the Bard", {-9.0f, 29.0f}, -2.3562f, 25, 1.0f, "female bard"},
         {"tamlin", "Tamlin the Minstrel", {-15.5f, 28.0f}, 1.8925f, 22, 1.0f, "bard"},
@@ -754,14 +754,22 @@ std::uint8_t PackGear(const Character& c)
     const std::string& hand = c.gear.In(EquipSlot::MainHand);
     const GearHand held = hand == "stone_axe" ? GearHand::Axe : hand == "stone_pickaxe" ? GearHand::Pickaxe : hand == "stone_sword" ? GearHand::Sword
                                                                                                                                        : GearHand::Empty;
-    return static_cast<std::uint8_t>((c.gear.In(EquipSlot::Head).empty() ? 0 : 1) | (c.gear.In(EquipSlot::Chest).empty() ? 0 : 2) |
-                                     (c.gear.In(EquipSlot::Legs).empty() ? 0 : 4) | (static_cast<std::uint8_t>(held) << 3) |
-                                     (c.gear.In(EquipSlot::Back).empty() ? 0 : 32));
+    const std::string& chest = c.gear.In(EquipSlot::Chest);
+    const std::string& legs = c.gear.In(EquipSlot::Legs);
+    const bool robes = chest == "necromancer_robe";
+    return static_cast<std::uint8_t>((c.gear.In(EquipSlot::Head).empty() ? 0 : 1) | (chest.empty() || robes ? 0 : 2) |
+                                     (legs.empty() || legs == "necromancer_leggings" ? 0 : 4) | (static_cast<std::uint8_t>(held) << 3) |
+                                     (c.gear.In(EquipSlot::Back).empty() ? 0 : 32) | (robes ? 64 : 0) | (hand == "bone_staff" ? 128 : 0));
 }
 
 ShownGear UnpackGear(std::uint8_t bits)
 {
-    return {(bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0, static_cast<GearHand>((bits >> 3) & 3), (bits & 32) != 0};
+    const bool robes = (bits & 64) != 0;
+    ShownGear g{(bits & 1) != 0 && !robes, (bits & 2) != 0, (bits & 4) != 0, static_cast<GearHand>((bits >> 3) & 3), (bits & 32) != 0};
+    g.robes = robes;
+    g.hood = robes && (bits & 1) != 0;
+    g.boneStaff = (bits & 128) != 0;
+    return g;
 }
 
 bool HoldingPickaxe(const Character& c) { return c.gear.In(EquipSlot::MainHand) == "stone_pickaxe"; }
@@ -810,6 +818,16 @@ void FinishConversation(Character& c, const std::string& npc, Events& events)
         events.push_back({.type = EventType::QuestStarted, .id = talk.quest->id});
         for (const Action& a : talk.quest->onAccept) Run(c, a, events);
     } else if (talk.then == Talk::Then::HandIn) {
+        // Room for what you're given first, or it would be lost.
+        int needed = 0;
+        for (const ItemReward& r : talk.quest->itemRewards) {
+            if (const ItemDef* item = FindItem(r.item); item && !item->currency && !(item->stackable && c.bag.Has(r.item))) ++needed;
+        }
+        if (needed > c.bag.FreeSlots()) {
+            events.push_back({.type = EventType::Message,
+                .text = std::format("Make room in your bag first: you need {} free spaces for what you're being given.", needed), .warning = true});
+            return;
+        }
         for (const Action& a : talk.quest->onComplete) Run(c, a, events);
         if (c.quests.SetStage(talk.quest->id, QuestStage::Complete)) {
             events.push_back({.type = EventType::QuestCompleted, .id = talk.quest->id});
@@ -825,6 +843,18 @@ void FinishConversation(Character& c, const std::string& npc, Events& events)
             for (const ItemReward& r : talk.quest->itemRewards) {
                 const ItemDef* item = FindItem(r.item);
                 GiveItem(c, r.item, r.count, item ? "Reward: " + item->name + (r.count > 1 ? std::format(" \xC3\x97{}", r.count) : "") : "", events);
+            }
+            if (talk.quest->id == kNecromancyQuest) {
+                // Morrigan dresses you himself: the robes go straight on, and what you wore before goes in the bag.
+                for (const ItemReward& r : talk.quest->itemRewards) {
+                    for (int slot = 0; slot < Inventory::kSlots; ++slot) {
+                        if (c.bag.Slots()[static_cast<std::size_t>(slot)].item == r.item) {
+                            Equip(c, slot, events);
+                            break;
+                        }
+                    }
+                }
+                events.push_back({.type = EventType::Message, .text = "You are now a Necromancer. Your spells are on your action bar: press 1 for Shadow Blast, 2 for Raise Dead."});
             }
         }
     }

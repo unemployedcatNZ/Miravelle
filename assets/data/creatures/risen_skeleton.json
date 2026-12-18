@@ -1,0 +1,14 @@
+{
+    "id": "risen_skeleton",
+    "name": "Risen Skeleton",
+    "model": "skeleton",
+    "level": 1,
+    "health": 40,
+    "damage": [3, 6],
+    "attackSeconds": 1.8,
+    "temper": "defensive",
+    "walkSpeed": 1.2,
+    "runSpeed": 4.5,
+    "xp": 0,
+    "respawnSeconds": 1
+}

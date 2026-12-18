@@ -36,6 +36,9 @@ bool ParseItemIcon(const std::string& name, ItemIcon& icon)
         {"carrot", ItemIcon::Carrot}, {"cabbage", ItemIcon::Cabbage}, {"raw_potato", ItemIcon::RawPotato},
         {"copper_ore", ItemIcon::CopperOre}, {"tin_ore", ItemIcon::TinOre}, {"fishing_rod", ItemIcon::FishingRod},
         {"raw_trout", ItemIcon::RawTrout}, {"cooked_trout", ItemIcon::CookedTrout}, {"cloak", ItemIcon::Cloak},
+        {"necro_hood", ItemIcon::NecroHood}, {"necro_robe", ItemIcon::NecroRobe}, {"necro_gloves", ItemIcon::NecroGloves},
+        {"necro_legs", ItemIcon::NecroLegs}, {"necro_boots", ItemIcon::NecroBoots}, {"necro_shroud", ItemIcon::NecroShroud},
+        {"bone_staff", ItemIcon::BoneStaff},
     };
     for (const auto& [n, i] : kIcons) {
         if (name == n) {

@@ -114,6 +114,86 @@ void Cloak(Canvas& c, glm::vec2 p, float s)
     c.Rect(p + glm::vec2(-0.07f, -0.37f) * s, p + glm::vec2(0.07f, -0.23f) * s, {0.8f, 0.62f, 0.2f, 1.0f}, 0.07f * s); // clasp
 }
 
+// The Gravewarden's things: black cloth, bone and a sickly green light.
+const glm::vec4 kNecroCloth{0.09f, 0.08f, 0.11f, 1.0f};
+const glm::vec4 kNecroFold{0.05f, 0.045f, 0.06f, 1.0f};
+const glm::vec4 kNecroTrim{0.42f, 0.18f, 0.55f, 1.0f};
+const glm::vec4 kBone{0.86f, 0.83f, 0.72f, 1.0f};
+const glm::vec4 kGraveGlow{0.45f, 1.0f, 0.55f, 1.0f};
+
+void Skull(Canvas& c, glm::vec2 p, float s, const glm::vec4& eyes = {0.08f, 0.06f, 0.06f, 1.0f})
+{
+    c.Rect(p + glm::vec2(-0.2f, -0.22f) * s, p + glm::vec2(0.2f, 0.1f) * s, kBone, 0.18f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.12f, 0.04f) * s, p + glm::vec2(0.12f, 0.22f) * s, kBone, 0.05f * s, 1.2f, kOutline); // jaw
+    for (const float x : {-0.09f, 0.09f}) c.Rect(p + glm::vec2(x - 0.055f, -0.1f) * s, p + glm::vec2(x + 0.055f, 0.0f) * s, eyes, 0.05f * s);
+    c.Rect(p + glm::vec2(-0.025f, 0.03f) * s, p + glm::vec2(0.025f, 0.08f) * s, kOutline, 0.01f * s); // nose
+    for (const float x : {-0.06f, 0.0f, 0.06f}) c.Rect(p + glm::vec2(x - 0.01f, 0.13f) * s, p + glm::vec2(x + 0.01f, 0.2f) * s, kOutline, 0.0f);
+}
+
+void NecroHood(Canvas& c, glm::vec2 p, float s)
+{
+    c.Rect(p + glm::vec2(-0.36f, -0.4f) * s, p + glm::vec2(0.36f, 0.4f) * s, kNecroCloth, 0.32f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.22f, -0.16f) * s, p + glm::vec2(0.22f, 0.36f) * s, kNecroFold, 0.18f * s);           // the dark inside
+    for (const float x : {-0.08f, 0.08f}) c.Rect(p + glm::vec2(x - 0.04f, 0.02f) * s, p + glm::vec2(x + 0.04f, 0.08f) * s, kGraveGlow, 0.03f * s);
+    c.Rect(p + glm::vec2(-0.36f, 0.3f) * s, p + glm::vec2(0.36f, 0.4f) * s, kNecroTrim, 0.04f * s);
+}
+
+void NecroRobe(Canvas& c, glm::vec2 p, float s)
+{
+    c.Rect(p + glm::vec2(-0.34f, -0.36f) * s, p + glm::vec2(0.34f, 0.44f) * s, kNecroCloth, 0.1f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.46f, -0.36f) * s, p + glm::vec2(-0.26f, 0.1f) * s, kNecroCloth, 0.08f * s, 1.2f, kOutline); // sleeves
+    c.Rect(p + glm::vec2(0.26f, -0.36f) * s, p + glm::vec2(0.46f, 0.1f) * s, kNecroCloth, 0.08f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.04f, -0.32f) * s, p + glm::vec2(0.04f, 0.42f) * s, kNecroTrim, 0.02f * s);
+    c.Rect(p + glm::vec2(-0.34f, 0.0f) * s, p + glm::vec2(0.34f, 0.07f) * s, kNecroFold, 0.0f);                   // sash
+    for (const float y : {-0.24f, -0.12f}) c.Rect(p + glm::vec2(-0.035f, y) * s, p + glm::vec2(0.035f, y + 0.06f) * s, kBone, 0.03f * s);
+}
+
+void NecroGloves(Canvas& c, glm::vec2 p, float s)
+{
+    for (const float x : {-0.18f, 0.18f}) {
+        c.Rect(p + glm::vec2(x - 0.15f, -0.3f) * s, p + glm::vec2(x + 0.15f, 0.2f) * s, kNecroCloth, 0.08f * s, 1.2f, kOutline);
+        c.Rect(p + glm::vec2(x - 0.15f, 0.14f) * s, p + glm::vec2(x + 0.15f, 0.34f) * s, kNecroTrim, 0.04f * s, 1.2f, kOutline);
+        c.Rect(p + glm::vec2(x - 0.12f, -0.36f) * s, p + glm::vec2(x + 0.12f, -0.26f) * s, {0.4f, 0.4f, 0.42f, 1.0f}, 0.04f * s); // grey fingertips
+    }
+}
+
+void NecroLegs(Canvas& c, glm::vec2 p, float s)
+{
+    c.Rect(p + glm::vec2(-0.3f, -0.42f) * s, p + glm::vec2(0.3f, -0.3f) * s, kNecroTrim, 0.03f * s, 1.2f, kOutline);
+    for (const float x : {-0.16f, 0.16f}) {
+        c.Rect(p + glm::vec2(x - 0.13f, -0.32f) * s, p + glm::vec2(x + 0.13f, 0.42f) * s, kNecroCloth, 0.06f * s, 1.2f, kOutline);
+        c.Rect(p + glm::vec2(x - 0.04f, 0.02f) * s, p + glm::vec2(x + 0.04f, 0.1f) * s, kBone, 0.03f * s);
+    }
+}
+
+void NecroBoots(Canvas& c, glm::vec2 p, float s)
+{
+    for (const float x : {-0.2f, 0.16f}) {
+        c.Rect(p + glm::vec2(x - 0.1f, -0.36f) * s, p + glm::vec2(x + 0.1f, 0.2f) * s, kNecroCloth, 0.05f * s, 1.2f, kOutline);
+        c.Rect(p + glm::vec2(x - 0.1f, 0.1f) * s, p + glm::vec2(x + 0.24f, 0.32f) * s, kNecroCloth, 0.08f * s, 1.2f, kOutline);
+        c.Rect(p + glm::vec2(x - 0.1f, -0.36f) * s, p + glm::vec2(x + 0.1f, -0.28f) * s, kNecroTrim, 0.02f * s);
+    }
+}
+
+void NecroShroud(Canvas& c, glm::vec2 p, float s)
+{
+    const glm::vec4 shroud{0.2f, 0.19f, 0.2f, 1.0f};
+    c.Rect(p + glm::vec2(-0.36f, -0.3f) * s, p + glm::vec2(0.36f, 0.36f) * s, shroud, 0.14f * s, 1.2f, kOutline);
+    for (int i = 0; i < 5; ++i) { // the ragged hem
+        const float x = -0.32f + 0.16f * static_cast<float>(i);
+        c.Rect(p + glm::vec2(x - 0.05f, 0.3f) * s, p + glm::vec2(x + 0.05f, (i % 2 == 0 ? 0.46f : 0.4f)) * s, shroud, 0.03f * s, 1.2f, kOutline);
+    }
+    c.Rect(p + glm::vec2(-0.3f, -0.42f) * s, p + glm::vec2(0.3f, -0.26f) * s, kNecroFold, 0.08f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.07f, -0.37f) * s, p + glm::vec2(0.07f, -0.23f) * s, kBone, 0.07f * s);
+}
+
+void BoneStaff(Canvas& c, glm::vec2 p, float s)
+{
+    c.Rect(p + glm::vec2(-0.05f, -0.16f) * s, p + glm::vec2(0.05f, 0.46f) * s, {0.14f, 0.1f, 0.08f, 1.0f}, 0.04f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.08f, -0.14f) * s, p + glm::vec2(0.08f, -0.08f) * s, {0.75f, 0.75f, 0.8f, 1.0f}, 0.02f * s); // silver wire
+    Skull(c, p + glm::vec2(0.0f, -0.3f) * s, s * 0.75f, kGraveGlow);
+}
+
 void StoneLegs(Canvas& c, glm::vec2 p, float s)
 {
     c.Rect(p + glm::vec2(-0.3f, -0.4f) * s, p + glm::vec2(0.3f, -0.26f) * s, kBinding, 0.03f * s, 1.2f, kOutline); // belt
@@ -326,6 +406,40 @@ void DrawItemIcon(Canvas& canvas, ItemIcon icon, glm::vec2 center, float size)
     case ItemIcon::Cloak:
         Cloak(canvas, center, size);
         break;
+    case ItemIcon::NecroHood: NecroHood(canvas, center, size); break;
+    case ItemIcon::NecroRobe: NecroRobe(canvas, center, size); break;
+    case ItemIcon::NecroGloves: NecroGloves(canvas, center, size); break;
+    case ItemIcon::NecroLegs: NecroLegs(canvas, center, size); break;
+    case ItemIcon::NecroBoots: NecroBoots(canvas, center, size); break;
+    case ItemIcon::NecroShroud: NecroShroud(canvas, center, size); break;
+    case ItemIcon::BoneStaff: BoneStaff(canvas, center, size); break;
+    }
+}
+
+void DrawSpellIcon(Canvas& canvas, const std::string& spell, glm::vec2 center, float size)
+{
+    const glm::vec2 p = center;
+    const float s = size;
+    if (spell == "shadow_blast") {
+        // A ball of shadow streaking in, violet fire trailing behind it.
+        canvas.Shadow(p + glm::vec2(-0.12f, -0.12f) * s, p + glm::vec2(0.24f, 0.24f) * s, {0.6f, 0.2f, 1.0f, 0.7f}, 0.18f * s, 0.16f * s);
+        for (int i = 0; i < 4; ++i) {
+            const float k = static_cast<float>(i) * 0.1f;
+            const float r = (0.07f - 0.012f * static_cast<float>(i)) * s;
+            const glm::vec2 at = p + glm::vec2(-0.12f - k, 0.12f + k) * s;
+            canvas.Rect(at - r, at + r, {0.5f, 0.2f, 0.8f, 0.8f - 0.18f * static_cast<float>(i)}, r);
+        }
+        canvas.Rect(p + glm::vec2(-0.12f, -0.24f) * s, p + glm::vec2(0.24f, 0.12f) * s, {0.16f, 0.05f, 0.24f, 1.0f}, 0.18f * s, 1.5f, {0.75f, 0.4f, 1.0f, 1.0f});
+        canvas.Rect(p + glm::vec2(0.0f, -0.14f) * s, p + glm::vec2(0.1f, -0.04f) * s, {0.85f, 0.6f, 1.0f, 0.9f}, 0.05f * s);
+    } else if (spell == "raise_dead") {
+        // A skull rising out of the earth in a green glow, a bony hand beside it.
+        canvas.Shadow(p + glm::vec2(-0.28f, -0.34f) * s, p + glm::vec2(0.28f, 0.2f) * s, {0.3f, 1.0f, 0.45f, 0.55f}, 0.25f * s, 0.18f * s);
+        canvas.Rect(p + glm::vec2(-0.44f, 0.22f) * s, p + glm::vec2(0.44f, 0.44f) * s, {0.2f, 0.14f, 0.09f, 1.0f}, 0.06f * s, 1.2f, kOutline); // earth
+        Skull(canvas, p + glm::vec2(-0.06f, -0.06f) * s, s, kGraveGlow);
+        for (int i = 0; i < 3; ++i) {
+            const float x = 0.24f + 0.06f * static_cast<float>(i);
+            canvas.Rect(p + glm::vec2(x - 0.02f, -0.06f - 0.04f * static_cast<float>(i % 2)) * s, p + glm::vec2(x + 0.02f, 0.24f) * s, kBone, 0.02f * s, 1.0f, kOutline);
+        }
     }
 }
 

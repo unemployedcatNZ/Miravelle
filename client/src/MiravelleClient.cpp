@@ -1708,6 +1708,10 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             m_snappingNorth = false;
         } else if (event.button.button == SDL_BUTTON_LEFT && m_mode == CameraMode::Player) {
             const glm::vec2 pixel = CursorPixels();
+            if (const int slot = ActionSlotAt(pixel); slot >= 0) {
+                CastSlot(slot);
+                break;
+            }
             // Clicks on the dialogue box move the conversation on.
             if (m_dialogue->Contains(pixel)) {
                 if (!m_dialogue->AskAt(pixel)) m_dialogue->Advance();
@@ -1794,6 +1798,8 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             } else if (m_mode == CameraMode::Player) {
                 ToggleSettings();
             }
+        } else if (event.key.key >= SDLK_1 && event.key.key < SDLK_1 + kActionSlots && !event.key.repeat && m_mode == CameraMode::Player) {
+            CastSlot(static_cast<int>(event.key.key - SDLK_1)); // the action bar
         } else if (event.key.key == SDLK_SPACE && !event.key.repeat) {
             m_jumpQueued = true;
         } else if (event.key.key == SDLK_M && !event.key.repeat) {
@@ -1988,6 +1994,7 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
     m_time += deltaSeconds;
     ReloadContentIfChanged();
     UpdateCreatures(deltaSeconds);
+    UpdateSpellEffects(deltaSeconds);
     UpdateGates(deltaSeconds);
     UpdateGroundItems(deltaSeconds);
     UpdateSmelting(deltaSeconds);
@@ -2156,9 +2163,12 @@ void MiravelleClient::UpdatePlayer(float deltaSeconds)
     m_playerModel.SetHoldingPickaxe(game::HoldingPickaxe(m_character));
     m_playerModel.SetHoldingSword(m_character.gear.In(EquipSlot::MainHand) == "stone_sword");
     m_playerModel.SetSwingingSword(m_choppingTree < 0 && m_character.gear.In(EquipSlot::MainHand) == "stone_sword"); // fighting with it
-    m_playerModel.SetWearing(!m_character.gear.In(EquipSlot::Head).empty(), !m_character.gear.In(EquipSlot::Chest).empty(),
-        !m_character.gear.In(EquipSlot::Legs).empty());
-    m_playerModel.SetWearingCloak(!m_character.gear.In(EquipSlot::Back).empty());
+    {
+        const game::ShownGear gear = game::UnpackGear(game::PackGear(m_character));
+        m_playerModel.SetWearing(gear.helmet, gear.platebody, gear.platelegs);
+        m_playerModel.SetWearingCloak(gear.cloak);
+        m_playerModel.SetNecroGear(gear.robes, gear.hood, gear.boneStaff);
+    }
     m_playerModel.SetTalking(m_dialogue->IsOpen() && m_dialogue->Speaking() && m_dialogue->CurrentTag() == "you");
     m_playerModel.Animate(speed, m_player.grounded, deltaSeconds);
     // Each axe or pickaxe blow as it lands.
@@ -2268,6 +2278,7 @@ void MiravelleClient::OnRender()
         for (std::size_t i = first; i < items.size(); ++i) items[i].transform = place * items[i].transform;
     }
     AppendCreatureDrawItems(items);
+    AppendSpellDrawItems(items);
     AppendRemoteDrawItems(items);
     if (m_land != Land::Mainland) { // the island's trees, rocks and gates are far out of sight from there
         for (const GateModel& gate : m_gateModels) gate.AppendDrawItems(items);
@@ -2332,6 +2343,7 @@ void MiravelleClient::OnRender()
         DrawFloaters(view.width, view.height);
         DrawUnitFrames(view.width, view.height);
         DrawExperienceBar(view.width, view.height);
+        DrawActionBar(view.width, view.height);
         m_canvas->Begin(view.width, view.height);
         DrawClock(view.width);
         m_canvas->End();

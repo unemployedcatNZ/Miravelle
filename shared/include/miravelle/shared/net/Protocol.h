@@ -21,7 +21,7 @@
 
 namespace mv::net {
 
-inline constexpr std::uint32_t kProtocolVersion = 30;
+inline constexpr std::uint32_t kProtocolVersion = 31;
 inline constexpr std::uint16_t kDefaultPort = 27500;      // world server
 inline constexpr std::uint16_t kDefaultLoginPort = 27400; // login server
 inline constexpr int kTickRate = 20; // server simulation and update rate (per second)
@@ -96,8 +96,9 @@ enum class MessageType : std::uint8_t {
     BankWithdraw,   // client -> server, take (some of) a bank slot out into the bag
     BankMove,       // client -> server, move a bank slot onto another (swapping them), maybe in another tab
     MarketPrices,   // server -> client, what items are worth now (on joining, and whenever a price moves)
+    CastSpell,      // client -> server, cast a spell from the action bar (at a creature, for those that need one)
 
-    Last = MarketPrices, // keep this the last one above: anything past it is thrown away as unknown
+    Last = CastSpell, // keep this the last one above: anything past it is thrown away as unknown
 };
 
 enum class RejectReason : std::uint8_t { VersionMismatch = 1, ServerFull, BadRequest, LoginRequired };
@@ -318,9 +319,17 @@ struct Attack {
     std::uint32_t creature = 0;
 };
 struct StopAttack {};
+struct CastSpell {
+    std::uint8_t spell = 0; // game::Spell
+    std::uint32_t target = 0;
+};
+std::vector<std::uint8_t> Encode(const CastSpell& m);
+bool Decode(std::span<const std::uint8_t> data, CastSpell& m);
 // A creature as everyone sees it.
 inline constexpr std::uint8_t kCreatureMoving = 1, kCreatureRooting = 2, kCreatureAttacking = 4, kCreatureDead = 8, kCreatureFighting = 16,
-                                 kCreatureLootable = 32; // a corpse you may loot
+                                 kCreatureLootable = 32, // a corpse you may loot
+                                 kCreatureMinion = 64,   // someone's raised minion: not to be fought
+                                 kCreatureYours = 128;   // ...and it's yours
 struct CreatureState {
     std::uint32_t id = 0;
     std::string kind;
@@ -333,6 +342,9 @@ struct Creatures {
     std::int32_t health = 0, maxHealth = 0; // yours
     std::uint32_t target = 0;              // what you're attacking (0: nothing)
     bool swinging = false;                 // you're in reach and swinging
+    std::int32_t mana = 0, maxMana = 0;    // yours (none without a class)
+    float globalCooldown = 0.0f;
+    std::vector<float> cooldowns;          // seconds left on each spell, by game::Spell
     std::vector<CreatureState> creatures;
 };
 std::vector<std::uint8_t> Encode(const Attack& m);

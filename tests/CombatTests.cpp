@@ -344,3 +344,56 @@ MV_TEST("Sir Aldwin's sparring bout beats you without killing you, and counts as
     MV_CHECK(!f.world.CanSee(f.character, *f.world.Find(aldwin)));
     MV_CHECK(game::NpcPresent(f.character, "sir_aldwin"));
 }
+
+MV_TEST("Morrigan makes you a Necromancer: robes on, mana, and Shadow Blast and Raise Dead to fight with")
+{
+    std::vector<std::string> errors;
+    MV_CHECK(game::LoadContent(MV_DATA_DIR, errors));
+    Fight f;
+    // No class yet: no mana, no spells.
+    f.Step({0.0f, 0.0f});
+    MV_CHECK(game::ClassOf(f.character) == game::CharacterClass::None && f.fighter.maxMana == 0);
+    MV_CHECK(!f.world.Cast(f.character, f.fighter, game::Spell::ShadowBlast, 1, f.own));
+
+    // Karva sends you; Morrigan takes you on and dresses you.
+    f.character.quests.SetStage("the_bladesworns_challenge", QuestStage::Complete);
+    f.character.quests.SetStage("choosing_a_path", QuestStage::Active);
+    game::Events events;
+    game::FinishConversation(f.character, "morrigan", events);
+    MV_CHECK(f.character.quests.Stage("choosing_a_path") == QuestStage::Complete);
+    MV_CHECK(game::ClassOf(f.character) == game::CharacterClass::Necromancer);
+    MV_CHECK(f.character.gear.In(EquipSlot::Chest) == "necromancer_robe" && f.character.gear.In(EquipSlot::MainHand) == "bone_staff");
+    MV_CHECK(f.character.gear.In(EquipSlot::Back) == "necromancer_shroud" && !f.character.bag.Has("necromancer_hood"));
+    MV_CHECK(game::KnownSpells(f.character).size() == 2);
+
+    // Mana fills, and Shadow Blast hits a pig from range.
+    std::uint32_t pig = 0;
+    for (const game::Creature& c : f.world.All()) {
+        if (c.kind == "pig" && pig == 0) pig = c.id;
+    }
+    const glm::vec2 near = f.world.Find(pig)->position + glm::vec2(8.0f, 0.0f);
+    f.Step(near);
+    MV_CHECK(f.fighter.maxMana > 0 && f.fighter.mana == f.fighter.maxMana);
+    const int before = f.world.Find(pig)->health;
+    MV_CHECK(f.world.Cast(f.character, f.fighter, game::Spell::ShadowBlast, pig, f.own));
+    f.Step(near);
+    MV_CHECK(f.world.Find(pig)->health < before || f.world.Find(pig)->state == game::Creature::State::Dead);
+    MV_CHECK(f.fighter.mana == f.fighter.maxMana - game::GetSpell(game::Spell::ShadowBlast).mana);
+    MV_CHECK(Has(f.everyone, game::EventType::SpellCast));
+    // Not again straight away.
+    f.own.clear();
+    MV_CHECK(!f.world.Cast(f.character, f.fighter, game::Spell::ShadowBlast, pig, f.own));
+
+    // Raise Dead: a skeleton rises beside you, can't be fought, and crumbles after a minute.
+    for (int i = 0; i < 40; ++i) f.Step(near);
+    MV_CHECK(f.world.Cast(f.character, f.fighter, game::Spell::RaiseDead, 0, f.own));
+    f.Step(near);
+    const auto minion = std::find_if(f.world.All().begin(), f.world.All().end(), [](const game::Creature& c) { return c.owner == 1; });
+    MV_CHECK(minion != f.world.All().end());
+    const std::uint32_t minionId = minion->id;
+    game::Fighter other;
+    MV_CHECK(!f.world.StartAttack(other, minionId, f.own));
+    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 13); // the pigs, the zombies, and it
+    for (int i = 0; i < 1300; ++i) f.Step(near);
+    MV_CHECK(f.world.Find(minionId) == nullptr);
+}

@@ -1,0 +1,9 @@
+{
+    "id": "necromancer_hood",
+    "name": "Gravewarden Hood",
+    "description": "A deep black hood lined with grave-moss green. The dead see you coming, and bow.",
+    "icon": "necro_hood",
+    "slot": "head",
+    "armour": 1,
+    "value": 80
+}

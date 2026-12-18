@@ -72,6 +72,11 @@ public:
     // Stone gear: worn over the clothes, and a sword carried (and swung in a fight) instead of the axe.
     void SetWearing(bool helmet, bool platebody, bool platelegs) { m_helmetOn = helmet; m_platebodyOn = platebody; m_platelegsOn = platelegs; }
     void SetWearingCloak(bool cloak) { m_cloakOn = cloak; }
+    // The Gravewarden's things (a Necromancer's): black robes to the ankles, a deep hood, a bone staff with a skull.
+    void SetNecroGear(bool robes, bool hood, bool staff) { m_robesOn = robes; m_hoodOn = hood; m_boneStaffOn = staff; }
+    // Casting a spell: the free hand thrust out, a ball of light gathered in it, for a moment.
+    void StartCast() { m_spellTime = 0.0f; }
+    static constexpr float kSpellCastSeconds = 0.7f;
     void SetHoldingSword(bool holding) { m_holdingSword = holding; }
     void SetSwingingSword(bool sword) { m_swingSword = sword; }
     // Talking: the mouth moves and the head nods a little while true. Eyes blink on their own.
@@ -100,6 +105,9 @@ private:
     std::optional<Mesh> m_spellOrb; // glowing in the free hand while a staff-bearer casts
     std::optional<Mesh> m_cloak;    // the Wardweave Cloak, when it's worn
     bool m_cloakOn = false;
+    std::optional<Mesh> m_necroRobe, m_necroHood, m_necroStaff, m_necroOrb;
+    bool m_robesOn = false, m_hoodOn = false, m_boneStaffOn = false;
+    float m_spellTime = 10.0f; // into the current spell (kSpellCastSeconds: done)
     std::optional<Mesh> m_rod;   // held out while fishing
     std::optional<Mesh> m_line;  // its line and float, once cast
     bool m_fishing = false;

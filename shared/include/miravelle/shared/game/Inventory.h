@@ -11,7 +11,8 @@ namespace mv {
 // How an item's picture is drawn in the bag (see ui/Icons).
 enum class ItemIcon {
     StoneAxe, Logs, RawPork, StonePickaxe, Stone, StoneBar, StoneHelmet, StoneChest, StoneLegs, StoneSword,
-    Coins, Bread, Cheese, Carrot, Cabbage, RawPotato, CopperOre, TinOre, FishingRod, RawTrout, CookedTrout, Cloak
+    Coins, Bread, Cheese, Carrot, Cabbage, RawPotato, CopperOre, TinOre, FishingRod, RawTrout, CookedTrout, Cloak,
+    NecroHood, NecroRobe, NecroGloves, NecroLegs, NecroBoots, NecroShroud, BoneStaff
 };
 
 // Where on the body a piece of gear goes. Count means "not something you wear or hold".

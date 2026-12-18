@@ -1,0 +1,9 @@
+{
+    "id": "necromancer_boots",
+    "name": "Gravewarden Boots",
+    "description": "Soft boots that make no sound at all on stone, or in a crypt.",
+    "icon": "necro_boots",
+    "slot": "feet",
+    "armour": 1,
+    "value": 80
+}

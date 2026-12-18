@@ -1,0 +1,9 @@
+{
+    "id": "necromancer_shroud",
+    "name": "Gravewarden Shroud",
+    "description": "A burial shroud worn as a cloak, ragged at the hem. It moves when there is no wind.",
+    "icon": "necro_shroud",
+    "slot": "back",
+    "armour": 1,
+    "value": 80
+}

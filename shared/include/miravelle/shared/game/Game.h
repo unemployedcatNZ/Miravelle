@@ -68,6 +68,7 @@ enum class EventType : std::uint8_t {
     CreatureSays,    // text: what it says, entity: the creature (its last words, say), over its head and in the messages
     BankOpened,      // a teller has opened your account for you: show the bank
     BankChanged,     // something went into or out of the bank
+    SpellCast,       // count = the Spell, position = where the caster stood, entity = the creature it struck (or the minion raised)
 };
 
 struct Event {
@@ -127,10 +128,12 @@ bool HasAxe(const Character& c);
 // bits 3-4 what's in hand (GearHand).
 enum class GearHand : std::uint8_t { Empty = 0, Axe = 1, Pickaxe = 2, Sword = 3 };
 std::uint8_t PackGear(const Character& c);
+// Bit 5 a cloak; bit 6 the Gravewarden's robes (with bit 0, its hood rather than a helmet); bit 7 a bone staff in hand.
 struct ShownGear {
     bool helmet = false, platebody = false, platelegs = false;
     GearHand hand = GearHand::Empty;
     bool cloak = false;
+    bool robes = false, hood = false, boneStaff = false;
 };
 ShownGear UnpackGear(std::uint8_t bits);
 // The same for a pickaxe, to mine rocks with.
@@ -174,6 +177,8 @@ bool WorldBurned(const Character& c);
 
 // The King Across the Sea: once Joshua has sent you over, you're on the mainland (Miravelle) for good.
 inline constexpr const char* kMainlandQuest = "the_king_across_the_sea";
+// Finishing it makes you a Necromancer (see game::ClassOf): Morrigan teaches you, and dresses you in the robes.
+inline constexpr const char* kNecromancyQuest = "choosing_a_path";
 bool OnMainland(const Character& c);
 
 // The Keeper of the Stones: Ysolde shows you how to bind your tools to a toolbelt, so they take no room in the bag.

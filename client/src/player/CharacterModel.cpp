@@ -150,6 +150,47 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         Lump(b, {0.0f, 0.57f, look.female ? 0.13f : 0.15f}, glm::vec3(0.06f), {0.8f, 0.62f, 0.2f, 1.0f}, 4, 8);
         m_cloak.emplace(b.Build());
     }
+    // The Gravewarden's robes, worn over everything else: black to the ankles, hemmed violet, bone beads down the front,
+    // a mantle over the shoulders with a little skull on each.
+    {
+        MeshBuilder b;
+        const glm::vec4 black{0.07f, 0.06f, 0.08f, 1.0f}, shade{0.045f, 0.04f, 0.055f, 1.0f}, trim{0.38f, 0.16f, 0.5f, 1.0f};
+        const glm::vec4 bone{0.82f, 0.79f, 0.68f, 1.0f};
+        Lump(b, {0.0f, 0.42f, 0.01f}, glm::vec3(0.53f * wide, 0.42f, 0.33f), black, 5, 12);
+        Limb(b, 0.08f, 0.34f, 0.45f * wide, 0.3f, 1.15f, black);
+        Limb(b, -0.88f, 0.12f, 0.62f * wide + 0.05f, 0.44f, 0.7f, black, 0.0f, 0.0f, 12);
+        Limb(b, -0.9f, -0.8f, 0.64f * wide + 0.06f, 0.46f, 0.97f, trim, 0.0f, 0.0f, 12);
+        SoftBand(b, Transform({0.0f, 0.08f, 0.0f}, {0.46f * wide + 0.03f, 0.06f, 0.32f}), 12, shade);
+        Soft(b, {0.0f, 0.36f, 0.17f}, {0.035f, 0.3f, 0.02f}, trim);
+        for (int i = 0; i < 3; ++i) Lump(b, {0.0f, 0.5f - 0.1f * static_cast<float>(i), 0.19f}, glm::vec3(0.035f), bone, 3, 8);
+        SoftBand(b, Transform({0.0f, 0.6f, -0.01f}, {0.52f * wide, 0.1f, 0.34f}), 12, shade);
+        for (const float s : {-1.0f, 1.0f}) Lump(b, {s * (m_shoulderX - 0.02f), 0.64f, 0.02f}, glm::vec3(0.08f, 0.075f, 0.08f), bone, 4, 8);
+        m_necroRobe.emplace(b.Build());
+    }
+    {
+        // Its hood (head space: the face is centred at y = 0.18), deep and drawn up, the face in shadow under it.
+        MeshBuilder b;
+        const glm::vec4 black{0.07f, 0.06f, 0.08f, 1.0f};
+        Lump(b, {0.0f, 0.3f, -0.07f}, {0.35f, 0.31f, 0.35f}, black, 5, 12);
+        Soft(b, Transform({0.0f, 0.04f, -0.2f}, {0.3f, 0.3f, 0.08f}, 0.0f, 0.2f), black);
+        b.AddTaper(Transform({0.0f, 0.6f, -0.2f}, {0.12f, 0.16f, 0.12f}, 0.0f, -0.7f), 14, 0.15f, black); // its point, falling back
+        m_necroHood.emplace(b.Build());
+    }
+    {
+        // A bone staff: black wood, bound with silver wire, a skull at the head with green light in its eyes.
+        MeshBuilder b;
+        const glm::vec4 wood{0.12f, 0.09f, 0.07f, 1.0f}, bone{0.84f, 0.81f, 0.7f, 1.0f}, silver{0.7f, 0.7f, 0.75f, 1.0f};
+        const glm::vec4 glow{0.5f, 2.4f, 0.8f, 0.0f};
+        b.AddBox({0, -0.55f, 0.06f}, {0.06f, 1.8f, 0.06f}, wood);
+        b.AddBox({0, 0.28f, 0.06f}, {0.08f, 0.06f, 0.08f}, silver);
+        Lump(b, {0.0f, 0.43f, 0.06f}, {0.13f, 0.12f, 0.14f}, bone, 4, 10);
+        Lump(b, {0.0f, 0.36f, 0.1f}, {0.08f, 0.05f, 0.08f}, bone, 3, 8); // jaw
+        for (const float s : {-1.0f, 1.0f}) b.AddBox({s * 0.035f, 0.44f, 0.18f}, {0.035f, 0.03f, 0.02f}, glow);
+        m_necroStaff.emplace(b.Build());
+        MeshBuilder orb;
+        orb.AddSmoothSphere(Transform({0.0f, -0.7f, 0.06f}, glm::vec3(0.17f)), 8, 12, {1.1f, 0.45f, 2.2f, 0.0f});
+        m_necroOrb.emplace(orb.Build());
+    }
     // Head, pivot at the neck. The face looks along +Z, centred about y = 0.18.
     {
         MeshBuilder b;
@@ -404,6 +445,7 @@ void CharacterModel::SetChopping(bool chopping)
 
 void CharacterModel::Animate(float speed, bool grounded, float dt)
 {
+    m_spellTime += dt;
     // Talking: the mouth flaps in uneven syllables; closed again soon after they stop.
     m_talkTime += dt;
     float targetMouth = 0.0f;
@@ -467,6 +509,7 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
     out.push_back({&*m_torso, glm::translate(torso, {0, idleBreath, 0})});
     if (m_platebodyOn) out.push_back({&*m_platebody, glm::translate(torso, {0, idleBreath, 0})});
     if (m_cloakOn) out.push_back({&*m_cloak, glm::translate(torso, {0, idleBreath, 0})});
+    if (m_robesOn) out.push_back({&*m_necroRobe, glm::translate(torso, {0, idleBreath, 0})});
 
     const glm::mat4 neck = glm::translate(torso, {0, kNeckY - kHipY - 0.13f + idleBreath, 0}); // the big head sits low, on the shoulders
     // A little nod and tilt while talking.
@@ -474,10 +517,14 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
     const float tilt = m_talking ? std::sin(m_talkTime * 1.3f) * 0.04f : 0.0f;
     const glm::mat4 head = glm::rotate(glm::rotate(glm::scale(neck, kHeadScale / kBody), -lean * 0.7f + nod, glm::vec3(1, 0, 0)), tilt, glm::vec3(0, 0, 1));
     out.push_back({&*m_head, head});
-    if (m_helmetOn) out.push_back({&*m_helmet, glm::scale(glm::translate(head, {0, 0.2f, 0}), glm::vec3(1.18f)) * glm::translate(glm::mat4(1.0f), {0, -0.2f, 0})});
+    if (m_hoodOn) out.push_back({&*m_necroHood, glm::scale(glm::translate(head, {0, 0.2f, 0}), glm::vec3(1.12f)) * glm::translate(glm::mat4(1.0f), {0, -0.2f, 0})});
+    if (m_helmetOn && !m_hoodOn) out.push_back({&*m_helmet, glm::scale(glm::translate(head, {0, 0.2f, 0}), glm::vec3(1.18f)) * glm::translate(glm::mat4(1.0f), {0, -0.2f, 0})});
     out.push_back({&*m_eyes, glm::scale(glm::translate(head, {0, 0.2f, 0}), {1.0f, m_blink > 0.0f ? 0.12f : 1.0f, 1.0f})});
     out.push_back({&*m_mouth, glm::scale(glm::translate(head, {0, 0.112f, 0}), {1.0f - 0.2f * m_mouthOpen, 1.0f + 1.8f * m_mouthOpen, 1.0f})});
 
+    const Mesh* staff = m_staff ? &*m_staff : m_boneStaffOn ? &*m_necroStaff : nullptr;
+    const Mesh* orb = m_spellOrb ? &*m_spellOrb : &*m_necroOrb;
+    const float castK = m_spellTime < kSpellCastSeconds ? std::sin(glm::pi<float>() * m_spellTime / kSpellCastSeconds) : 0.0f;
     for (int side = -1; side <= 1; side += 2) {
         const float s = static_cast<float>(side);
         // Arms swing opposite to the legs; in the air they lift outward.
@@ -511,6 +558,12 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
             roll = glm::mix(roll, -s * 0.3f, m_chopBlend); // hands together
             elbow = glm::mix(elbow, f < 0.55f ? 0.5f * (f / 0.55f) : 0.1f, m_chopBlend); // cocked back, then straight through the blow
         }
+        if (side < 0 && castK > 0.0f) {
+            // Casting: the free hand thrust out toward the target.
+            pitch = glm::mix(pitch, -1.45f, castK);
+            roll = glm::mix(roll, 0.12f, castK);
+            elbow = glm::mix(elbow, 0.05f, castK);
+        }
         glm::mat4 arm = glm::rotate(shoulder, pitch, glm::vec3(1, 0, 0));
         arm = glm::rotate(arm, roll, glm::vec3(0, 0, 1));
         if (side > 0 && m_fishing && m_castTime < kCastSeconds) {
@@ -531,7 +584,7 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
             elbow = 0.1f;
         }
         if (side > 0 && m_fishing) elbow = std::min(elbow, 0.12f); // the rod held out straight
-        if (side > 0 && m_staff && !m_fishing && m_cookBlend < 0.5f) elbow = 0.5f; // the staff held upright before them
+        if (side > 0 && staff && !m_fishing && m_cookBlend < 0.5f) elbow = 0.5f; // the staff held upright before them
         // The forearm turns about the elbow; everything held in the hand goes with it (its frame is the arm's when straight).
         const glm::mat4 forearm = glm::translate(glm::rotate(glm::translate(arm, {0.0f, kElbowY, 0.0f}), -elbow, glm::vec3(1, 0, 0)), {0.0f, -kElbowY, 0.0f});
         out.push_back({&*m_arm, arm});
@@ -542,18 +595,20 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
             // The fish near the stick's end, turned slowly round it so it cooks on every side.
             const glm::mat4 fish = glm::rotate(glm::translate(hand, {0.0f, -1.3f, 0.0f}), m_cookTime * 2.2f, glm::vec3(0, 1, 0));
             out.push_back({&*m_spitFish, fish});
-        } else if (side < 0 && m_chopBlend > 0.5f && m_staff) {
+        } else if (side < 0 && castK > 0.25f) {
+            out.push_back({orb, hand}); // the spell gathered in the hand
+        } else if (side < 0 && m_chopBlend > 0.5f && staff) {
             // A staff-bearer casts with the free hand: a ball of light gathers in it as it comes down.
-            out.push_back({&*m_spellOrb, hand});
+            out.push_back({orb, hand});
         } else if (side < 0 && m_chopBlend > 0.5f) {
             out.push_back({m_swingPickaxe ? &*m_pickaxe : m_swingSword ? &*m_sword : &*m_axe, hand});
         } else if (side > 0 && m_fishing && m_rod) {
             out.push_back({&*m_rod, hand});
             if (m_castTime >= kCastSeconds * 0.6f) out.push_back({&*m_line, hand}); // the float's in the water
-        } else if (side > 0 && m_staff) {
+        } else if (side > 0 && staff) {
             // Upright, whatever the forearm's angle: turned back by the elbow's bend.
             const glm::vec3 grip(0.0f, -0.62f, 0.0f);
-            out.push_back({&*m_staff, glm::translate(glm::rotate(glm::translate(hand, grip), elbow, glm::vec3(1, 0, 0)), -grip)});
+            out.push_back({staff, glm::translate(glm::rotate(glm::translate(hand, grip), elbow, glm::vec3(1, 0, 0)), -grip)});
         } else if (side < 0 && (m_holdingAxe || m_holdingPickaxe || m_holdingSword)) {
             // Turned about the hand so the head hangs down beside the leg.
             const glm::vec3 grip(0.0f, -0.62f, 0.0f);

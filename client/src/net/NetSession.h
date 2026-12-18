@@ -87,6 +87,7 @@ public:
     void UseGate(std::uint8_t gate, bool open);
     void Attack(std::uint32_t creature);
     void StopAttack();
+    void CastSpell(std::uint8_t spell, std::uint32_t target);
     void Say(const std::string& text);
     void AbandonQuest(const std::string& quest);
     void OpenedReports();

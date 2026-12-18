@@ -1,0 +1,9 @@
+{
+    "id": "necromancer_leggings",
+    "name": "Gravewarden Leggings",
+    "description": "Close-fitting black wool, with bone toggles at the knee.",
+    "icon": "necro_legs",
+    "slot": "legs",
+    "armour": 1,
+    "value": 80
+}

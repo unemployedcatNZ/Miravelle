@@ -1,0 +1,61 @@
+{
+    "id": "choosing_a_path",
+    "title": "Choosing a Path",
+    "location": "The Heroes' Guild",
+    "giver": "karva",
+    "turnIn": "morrigan",
+
+    "requires": { "quests": ["the_bladesworns_challenge"] },
+
+    "description": "Sir Aldwin has given me his blessing, and Karva says it's time I chose a path: every hero of the Guild follows one of its orders, and learns their craft from the hero who leads it. Morrigan the Necromancer, by the black tower, has asked to see me.",
+    "completedText": "I chose the path of the Necromancer. Morrigan taught me to hurl Shadow Blasts and to Raise the Dead to fight beside me, and dressed me in a Gravewarden's robes, with a bone staff to carry.",
+
+    "objectives": [
+        { "type": "turn_in", "text": "Speak to Morrigan the Necromancer by the black tower, and choose your path." }
+    ],
+
+    "rewards": {
+        "xp": 500,
+        "items": [
+            { "item": "necromancer_hood" },
+            { "item": "necromancer_robe" },
+            { "item": "necromancer_gloves" },
+            { "item": "necromancer_leggings" },
+            { "item": "necromancer_boots" },
+            { "item": "necromancer_shroud" },
+            { "item": "bone_staff" }
+        ]
+    },
+
+    "dialogue": {
+        "offer": [
+            "Aldwin says you'll do. From Aldwin, that's very nearly a song and a parade.",
+            "So. You've been tested, and you've been beaten, and you got back up. Now you need to become something.",
+            "Every hero in this Guild walks a path. Steel, spellcraft, the bow, the healing hands, the old songs, the wild places... each order has a hero who leads it, and each of them teaches those who follow.",
+            "In time you'll be able to go to any of them. But one has already been asking about you, which doesn't happen often.",
+            "Morrigan. Our necromancer. He's by the black tower, past the obelisk. Don't let the skulls put you off; he's the gentlest soul in the place.",
+            "Go and hear what he has to say. If it's the path for you, he'll teach you himself."
+        ],
+        "active": [
+            "Morrigan's by the black tower, east of the court. Go on, he won't bite. The skeletons might, but he won't."
+        ],
+        "turnIn": [
+            "Ah. Karva's hero. Come in, come in. Mind the skulls; they're friends of mine.",
+            "@you: Karva said you'd been asking about me.",
+            "I have. I watched you in Aldwin's ring. Most people, when they fall, look at the sky. You looked at the ground. As if you were listening.",
+            "That's the first thing a necromancer learns. The dead are never silent. Only unheard.",
+            "We aren't what the stories say. We don't steal the dead. We borrow them, for a little while, with their blessing, and we give them back.",
+            "If you'll walk this path, I'll teach you two things today.",
+            "The first is Shadow Blast. Gather the dark in your hand, so, and let it go at whatever means you harm. It costs you a little of yourself, your mana. Rest, and it comes back.",
+            "The second is Raise Dead. Call, and a skeleton will rise from the ground to fight beside you for a minute or so. Thank it when it goes. They like that.",
+            "@you: I'll walk it.",
+            "Good. Then you'll need to look the part.",
+            "Hood, robe, gloves, leggings, boots, and a shroud. Gravewarden's colours. And this staff: the skull's an old friend of mine. He'll keep you right.",
+            "There. You'll find both casts on your action bar. Press one for Shadow Blast and two for Raise Dead.",
+            "Welcome to the path, Necromancer."
+        ],
+        "complete": [
+            "The dead speak to those who listen. Keep listening."
+        ]
+    }
+}

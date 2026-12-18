@@ -1,0 +1,9 @@
+{
+    "id": "necromancer_robe",
+    "name": "Gravewarden Robe",
+    "description": "Heavy black robes worked with bone beads and violet thread, cold to the touch however long you wear them.",
+    "icon": "necro_robe",
+    "slot": "chest",
+    "armour": 2,
+    "value": 80
+}

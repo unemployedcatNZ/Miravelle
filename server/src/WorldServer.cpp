@@ -277,7 +277,7 @@ void WorldServer::HandleEvent(const net::NetEvent& event)
                                  *type == net::MessageType::ExamineThing ||
                                  *type == net::MessageType::UseGate || *type == net::MessageType::Attack ||
                                  *type == net::MessageType::StopAttack || *type == net::MessageType::ChatSay ||
-                                 *type == net::MessageType::AbandonQuest)) {
+                                 *type == net::MessageType::AbandonQuest || *type == net::MessageType::CastSpell)) {
             HandleGameplay(*player, *type, event.data);
         } else if (player && (*type == net::MessageType::OpenedReports || *type == net::MessageType::SubmitReport ||
                                  *type == net::MessageType::RequestReports || *type == net::MessageType::UpdateReport)) {
@@ -513,6 +513,15 @@ void WorldServer::HandleGameplay(Player& player, net::MessageType type, const st
     case net::MessageType::StopAttack:
         game::CreatureWorld::StopAttack(player.fighter);
         return;
+    case net::MessageType::CastSpell: {
+        net::CastSpell m;
+        if (!net::Decode(data, m) || m.spell == 0 || m.spell >= game::kSpellCount) return;
+        player.chop = {};
+        player.fish = {};
+        player.cook = {};
+        m_creatures.Cast(player.character, player.fighter, static_cast<game::Spell>(m.spell), m.target, events);
+        break;
+    }
     case net::MessageType::AbandonQuest: {
         net::AbandonQuest m;
         if (!net::Decode(data, m)) return;

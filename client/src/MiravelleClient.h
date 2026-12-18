@@ -358,6 +358,32 @@ private:
     game::CreatureWorld m_offlineCreatures; // offline: the creatures, run here
     game::Fighter m_fighter;                // offline: our side of the fight
     int m_health = 0, m_maxHealth = 0;      // ours, as reported
+    int m_mana = 0, m_maxMana = 0;          // ours, as reported (none without a class)
+    float m_globalCooldown = 0.0f;
+    std::vector<float> m_spellCooldowns;    // by game::Spell, as reported
+    // Spells in flight and their effects: shadow bolts flying to their targets, and the glow where the dead rise.
+    struct Bolt {
+        glm::vec3 from{0.0f};
+        std::uint32_t target = 0;
+        float t = 0.0f;
+    };
+    std::vector<Bolt> m_bolts;
+    struct Burst {
+        glm::vec3 at{0.0f};
+        glm::vec3 color{1.0f};
+        float t = 0.0f;
+    };
+    std::vector<Burst> m_bursts;
+    std::optional<Mesh> m_boltMesh, m_riseMesh; // shadow violet; grave green
+    // The action bar along the bottom of the screen: one slot per spell, cast by clicking or with the number keys.
+    static constexpr int kActionSlots = 8;
+    glm::vec2 m_actionBarMin{0.0f};
+    float m_actionSlotSize = 0.0f, m_actionSlotGap = 0.0f;
+    void CastSlot(int slot);
+    int ActionSlotAt(glm::vec2 pixel) const; // -1: none
+    void DrawActionBar(int screenWidth, int screenHeight);
+    void UpdateSpellEffects(float deltaSeconds);
+    void AppendSpellDrawItems(std::vector<DrawItem>& items) const;
     std::uint32_t m_attacking = 0;          // what the rules have us attacking
     bool m_swinging = false;                // in reach and swinging
     std::uint32_t m_selected = 0;           // shown in the target frame
@@ -397,7 +423,7 @@ private:
     static bool IsGoblin(const CreatureView& v)
     {
         const game::CreatureDef* def = game::GetContent().FindCreature(v.kind);
-        return def && (def->model == "goblin" || def->model == "dark_wizard" || def->model == "knight" || def->model == "zombie");
+        return def && (def->model == "goblin" || def->model == "dark_wizard" || def->model == "knight" || def->model == "zombie" || def->model == "skeleton");
     }
     float CreatureHeight(const CreatureView& v) const;
     void AppendGoblinDrawItems(const CharacterModel& model, const CreatureView& v, glm::vec3 feet, std::vector<DrawItem>& items) const;
