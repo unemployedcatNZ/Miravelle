@@ -755,9 +755,87 @@ void Dreadmere(PropBuilder& b)
         const glm::vec2 rel = lot.at - T;
         const glm::vec2 face = std::abs(rel.x) < std::abs(rel.y) ? glm::vec2(rel.x > 0.0f ? -1.0f : 1.0f, 0.0f) : glm::vec2(0.0f, rel.y > 0.0f ? -1.0f : 1.0f);
         const float yaw = std::atan2(face.x, face.y);
-        b.House(At(lot.at), yaw, lot.w, lot.d, PropBuilder::HouseState::Intact);
+        // Not every house has fared the same. Most still stand sound, if tired; many are going to ruin by degrees:
+        // windows boarded over, plaster fallen away from the laths, holes in the roof with the rafters showing,
+        // ivy climbing the walls, rubble heaped at a corner; and here and there one has been given up altogether and
+        // fallen in.
+        const float roll = b.R(0.0f, 1.0f);
+        const bool abandoned = roll < 0.1f;
+        const bool decaying = !abandoned && roll < 0.6f;
+        const glm::vec3 g = At(lot.at);
+        b.House(g, yaw, lot.w, lot.d, abandoned ? PropBuilder::HouseState::Collapsed : PropBuilder::HouseState::Intact);
+        // The house's own frame: across it (x), out of its door (z), up.
+        const glm::vec3 X(face.y, 0.0f, -face.x), Z(face.x, 0.0f, face.y);
+        const auto local = [&](float x, float y, float z) { return g + X * x + Z * z + glm::vec3(0.0f, y, 0.0f); };
+        const float hw = lot.w * 0.5f, hd = lot.d * 0.5f;
+        if (abandoned) {
+            b.RubblePile(local(b.R(-hw, hw), 0.0f, hd + 1.5f), 1.6f, 10, 0.2f);
+            b.DeadTree(local(hw + 2.5f, 0.0f, b.R(-hd, hd)));
+            continue; // no light in it, and nothing else to keep up
+        }
+        if (decaying) {
+            const glm::vec4 plank = Lit(glm::vec3(0.16f, 0.12f, 0.08f) * b.R(0.8f, 1.2f));
+            const glm::vec4 lath = Lit(glm::vec3(0.1f, 0.08f, 0.065f));
+            // Boards nailed across the windows: on the sides (x = +-hw) and the back (z = -hd).
+            for (int w = 0; w < 3; ++w) {
+                if (!b.Chance(0.55f)) continue;
+                for (int k = 0; k < 2; ++k) {
+                    const float tilt = (k == 0 ? 0.55f : -0.5f) + b.R(-0.15f, 0.15f);
+                    if (w < 2) {
+                        const float side = w == 0 ? -1.0f : 1.0f;
+                        b.Mesh().AddBox(Transform(local(side * (hw + 0.04f), 1.65f, 0.0f), {0.05f, 0.14f, 1.15f}, yaw, tilt), plank);
+                    } else {
+                        b.Mesh().AddBox(Transform(local(0.0f, 1.65f, -hd - 0.04f), {1.15f, 0.14f, 0.05f}, yaw, 0.0f, tilt), plank);
+                    }
+                }
+            }
+            // Plaster fallen away in patches, the dark laths and stone showing through; a heap of it below.
+            for (int k = 0; k < 1 + static_cast<int>(b.R(0.0f, 2.99f)); ++k) {
+                const float side = b.Chance(0.5f) ? -1.0f : 1.0f;
+                const float z = b.R(-hd + 0.6f, hd - 0.6f), y = b.R(0.5f, 2.2f);
+                const glm::vec3 size(0.05f, b.R(0.5f, 1.1f), b.R(0.6f, 1.5f));
+                b.Mesh().AddBox(Transform(local(side * (hw + 0.03f), y, z), size, yaw, b.R(-0.3f, 0.3f)), lath);
+                if (b.Chance(0.6f)) b.RubblePile(local(side * (hw + 0.7f), 0.0f, z), 0.7f, 5, 0.1f);
+            }
+            // A hole in the roof, its rafters showing.
+            if (b.Chance(0.6f)) {
+                const float side = b.Chance(0.5f) ? -1.0f : 1.0f;
+                const float pitch = 0.7f, rise = hw * std::tan(pitch);
+                const float slant = hw / std::cos(pitch) + 0.45f;
+                const float z = b.R(-hd * 0.5f, hd * 0.5f);
+                const glm::vec3 c = local(side * (hw * 0.5f + 0.1f), 0.1f + 2.8f + rise * 0.5f + 0.05f, z);
+                b.Mesh().AddBox(Transform(c, {slant * 0.4f, 0.26f, b.R(1.0f, 1.8f)}, yaw, 0.0f, -side * pitch), Lit(glm::vec3(0.02f, 0.018f, 0.018f)));
+                for (const float dz : {-0.35f, 0.35f}) {
+                    b.Mesh().AddBox(Transform(c + Z * dz, {slant * 0.45f, 0.1f, 0.1f}, yaw, 0.0f, -side * pitch), Lit(glm::vec3(0.14f, 0.1f, 0.07f)));
+                }
+                // ...and what came off it, lying below the eaves.
+                for (int k = 0; k < 4; ++k) {
+                    b.Mesh().AddBox(Transform(local(side * (hw + b.R(0.6f, 1.6f)), 0.05f, z + b.R(-1.2f, 1.2f)), {b.R(0.4f, 0.8f), 0.06f, b.R(0.25f, 0.5f)}, b.R(0.0f, kPi)), plank);
+                }
+            }
+            // Ivy up a corner.
+            if (b.Chance(0.5f)) {
+                const float sx = b.Chance(0.5f) ? -1.0f : 1.0f, sz = b.Chance(0.5f) ? -1.0f : 1.0f;
+                for (int k = 0; k < 6; ++k) {
+                    const float h = b.R(0.8f, 2.6f);
+                    b.Mesh().AddBox(Transform(local(sx * (hw + 0.06f), h * 0.5f, sz * (hd - b.R(0.1f, 1.4f))), {0.08f, h, b.R(0.3f, 0.6f)}, yaw),
+                        Lit(glm::vec3(0.05f, 0.09f, 0.04f) * b.R(0.8f, 1.3f)));
+                }
+            }
+        } else if (b.Chance(0.5f)) {
+            // The sounder houses: a low fence round a scrap of garden at the side, or a woodpile by the wall.
+            const float side = b.Chance(0.5f) ? -1.0f : 1.0f;
+            if (b.Chance(0.5f)) {
+                const glm::vec3 c0 = local(side * (hw + 0.4f), 0.0f, hd), c1 = local(side * (hw + 3.2f), 0.0f, hd);
+                const glm::vec3 c2 = local(side * (hw + 3.2f), 0.0f, -hd);
+                b.Fence(c0, c1, 0.2f, 0.8f);
+                b.Fence(c1, c2, 0.3f, 0.8f);
+            } else {
+                b.Woodpile(local(side * (hw + 0.9f), 0.0f, b.R(-hd * 0.5f, hd * 0.5f)), yaw + kPi * 0.5f);
+            }
+        }
         // A window lit dimly here and there, and a lantern by some of the doors.
-        if (b.Chance(0.4f)) {
+        if (b.Chance(decaying ? 0.2f : 0.5f)) {
             const glm::vec2 door = lot.at + face * (lot.d * 0.5f + 0.7f);
             const glm::vec2 side(face.y, -face.x);
             const glm::vec3 g = At(door + side * 1.6f);
