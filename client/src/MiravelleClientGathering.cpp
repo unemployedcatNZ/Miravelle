@@ -306,6 +306,7 @@ void MiravelleClient::ApplyGameEvents(const game::Events& events)
         case game::EventType::Experience:
             MV_INFO("+{} XP ({}): {} total, level {}", e.amount, e.text, m_character.experience.Total(), m_character.experience.Level());
             if (e.count > 0) {
+                m_sounds.Play(Sound::LevelUp);
                 ShowBanner("Level up", std::format("Level {}", m_character.experience.Level()),
                     m_character.experience.IsMaxLevel() ? "The highest level there is" : "You feel stronger");
             }
@@ -349,7 +350,11 @@ void MiravelleClient::ApplyGameEvents(const game::Events& events)
             break;
         case game::EventType::CreatureHit:
             // Our own blows (everyone hears of every hit, but it's ours if it's what we're fighting).
-            if (e.entity != 0 && (e.entity == m_attacking || e.entity == m_attackTarget)) {
+            if (e.id == game::kMinionKind) {
+                // A skeleton's blow: louder the nearer it is.
+                const float d = glm::distance(e.position, glm::vec2(m_player.position.x, m_player.position.z));
+                if (d < 30.0f) m_sounds.Play(Sound::BoneHit, 1.0f - d / 40.0f);
+            } else if (e.entity != 0 && (e.entity == m_attacking || e.entity == m_attackTarget)) {
                 m_sounds.Play(m_character.gear.In(EquipSlot::MainHand) == "stone_sword" ? Sound::HitStone : Sound::HitUnarmed);
             }
             ShowCreatureHit(e);
@@ -358,6 +363,9 @@ void MiravelleClient::ApplyGameEvents(const game::Events& events)
             break; // the frame and the pig show it; the killer hears "You killed..."
         case game::EventType::SpellCast: {
             const glm::vec3 from(e.position.x, m_scene->collision->GroundHeight(e.position.x, e.position.y, 50.0f, 0.0f), e.position.y);
+            const float d = glm::distance(e.position, glm::vec2(m_player.position.x, m_player.position.z));
+            const float loud = std::clamp(1.0f - d / 40.0f, 0.0f, 1.0f);
+            if (loud > 0.0f) m_sounds.Play(e.count == static_cast<std::int32_t>(game::Spell::RaiseDead) ? Sound::RaiseDead : Sound::ShadowBlast, loud);
             if (e.count == static_cast<std::int32_t>(game::Spell::ShadowBlast)) {
                 m_bolts.push_back({from + glm::vec3(0.0f, 1.3f, 0.0f), e.entity});
             } else if (e.count == static_cast<std::int32_t>(game::Spell::RaiseDead)) {

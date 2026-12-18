@@ -43,6 +43,7 @@ Music::Music()
     Compose();
     ComposeDark();
     ComposeMainland();
+    ComposeThornfield();
     m_pieces[0].fade = 1.0f;
 }
 
@@ -163,6 +164,77 @@ void Music::ComposeDark()
     }
     std::stable_sort(score.begin(), score.end(), [](const Note& x, const Note& y) { return x.start < y.start; });
     m_pieces[1].loopSeconds = 32 * bar;
+}
+
+void Music::ComposeThornfield()
+{
+    // C minor, in four at 76 a minute: uneasy. Two sections of eight bars, played twice. Under everything, the bass
+    // beats like a heart (two quick pulses on the first and third beats); the strings hold close chords with a tritone
+    // grinding in them; a cracked bell tolls F sharp against the C; a low harp falls away chromatically. The second time
+    // round, the flute cries out over the top, high and broken.
+    constexpr double beat = 60.0 / 76.0;
+    constexpr double bar = 4.0 * beat;
+    enum : int {
+        B1 = 35, C2n = 36, Db2 = 37, Eb2n = 39, F2n = 41, G2n = 43, Ab2 = 44, Fs3 = 54, G3 = 55,
+        C4 = 60, Db4 = 61, Eb4n = 63, F4n = 65, Fs4 = 66, G4n = 67, Ab4 = 68, Bb4n = 70, B4 = 71, C5n = 72, Db5 = 73, Eb5 = 75,
+    };
+    // Each bar: its bass note, and the strings' notes (the third one is the uneasy one).
+    struct Harmony {
+        int bass;
+        int pad[4];
+    };
+    const Harmony a[8] = {
+        {C2n, {48, 51, 54, 60}}, {C2n, {48, 51, 55, 60}}, {Db2, {49, 53, 56, 61}}, {C2n, {48, 51, 54, 59}},
+        {Ab2, {44, 48, 51, 56}}, {F2n, {41, 44, 48, 54}}, {G2n, {43, 47, 50, 56}}, {G2n, {43, 47, 50, 55}},
+    };
+    const Harmony b[8] = {
+        {Eb2n, {51, 55, 58, 63}}, {Db2, {49, 53, 56, 62}}, {C2n, {48, 51, 54, 60}}, {B1, {47, 50, 53, 59}},
+        {Ab2, {44, 48, 51, 57}}, {G2n, {43, 47, 50, 56}}, {Db2, {49, 52, 55, 61}}, {G2n, {43, 47, 50, 55}},
+    };
+    const Harmony* sections[4] = {a, b, a, b};
+    // The flute's cry (over the second time round), broken by rests.
+    const std::vector<Step> cryA = {
+        {G4n, 2}, {Ab4, 1}, {G4n, 1}, {Rest, 2}, {Eb5, 1.5}, {Db5, 0.5}, {C5n, 4}, {Rest, 2}, {Fs4, 1}, {G4n, 1},
+        {Ab4, 3}, {G4n, 1}, {F4n, 2}, {Eb4n, 2}, {Db4, 2}, {C4, 2}, {B4 - 12, 4},
+    };
+    const std::vector<Step> cryB = {
+        {Eb5, 3}, {Db5, 1}, {C5n, 2}, {B4, 2}, {Rest, 2}, {Ab4, 1}, {Bb4n, 1}, {C5n, 3}, {Db5, 1}, {C5n, 4},
+        {Rest, 2}, {G4n, 2}, {Ab4, 2}, {Fs4, 2}, {G4n, 8},
+    };
+    std::vector<Note>& score = m_pieces[3].score;
+    auto add = [&](double start, double length, Instrument instrument, int midi, float velocity) {
+        score.push_back({start, length, instrument, Frequency(midi), velocity});
+    };
+    for (int s = 0; s < 4; ++s) {
+        const double sectionStart = s * 8 * bar;
+        for (int i = 0; i < 8; ++i) {
+            const Harmony& h = sections[s][i];
+            const double at = sectionStart + i * bar;
+            for (const int n : h.pad) add(at, bar, Instrument::Pad, n, s >= 2 ? 0.2f : 0.17f);
+            // The heartbeat.
+            for (const double pulse : {0.0, 2.0}) {
+                add(at + pulse * beat, beat * 0.3, Instrument::Bass, h.bass, 0.85f);
+                add(at + (pulse + 0.45) * beat, beat * 0.3, Instrument::Bass, h.bass, 0.55f);
+            }
+            // The cracked bell, every other bar, against the key.
+            if (i % 2 == 0) {
+                add(at, beat * 2.0, Instrument::Bell, Fs3, 0.32f);
+                add(at + 0.02, beat * 2.0, Instrument::Bell, G3, 0.18f); // a semitone rubbing against it
+            }
+            // The harp, falling away chromatically on the last two beats.
+            const int top = h.pad[3] + 12;
+            for (int k = 0; k < 4; ++k) add(at + (2.0 + 0.5 * k) * beat, beat * 0.5, Instrument::Harp, top - k, 0.3f - 0.04f * k);
+        }
+        if (s >= 2) {
+            double at = sectionStart;
+            for (const Step& step : s == 2 ? cryA : cryB) {
+                if (step.note != Rest) add(at, step.beats * beat * 0.93, Instrument::Flute, step.note, 0.5f);
+                at += step.beats * beat;
+            }
+        }
+    }
+    std::stable_sort(score.begin(), score.end(), [](const Note& x, const Note& y) { return x.start < y.start; });
+    m_pieces[3].loopSeconds = 32 * bar;
 }
 
 void Music::ComposeMainland()

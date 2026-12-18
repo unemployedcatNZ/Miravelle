@@ -2228,7 +2228,15 @@ void MiravelleClient::OnRender()
         return;
     }
     UpdateBurned();
-    m_music.SetPiece(m_land == Land::Burned ? Music::Piece::Burned : m_land == Land::Mainland ? Music::Piece::Mainland : Music::Piece::Velthymyr);
+    {
+        // Near Thornfield's burning farm, its own music takes over.
+        const bool thornfield = m_land == Land::Mainland &&
+                                glm::distance(glm::vec2(m_player.position.x, m_player.position.z), mainland::kFarm) < mainland::kFarmRadius + 70.0f;
+        m_music.SetPiece(m_land == Land::Burned ? Music::Piece::Burned
+                         : thornfield           ? Music::Piece::Thornfield
+                         : m_land == Land::Mainland ? Music::Piece::Mainland
+                                                    : Music::Piece::Velthymyr);
+    }
     TutorialCastleScene& scene = Shown();
     std::vector<DrawItem> items;
     items.push_back({&scene.mesh, glm::mat4(1.0f)});

@@ -25,6 +25,10 @@ enum class Sound : std::uint8_t {
     Catch,      // a fish pulled splashing from the water
     Sizzle,     // food spitting and crackling over a fire
     Crackle,    // a fire's flames and popping wood (played over and over while cooking)
+    ShadowBlast, // a rushing breath of shadow flung from the hand, with a low, dark pulse
+    RaiseDead,   // the ground cracking and grinding open, and a hollow, ghostly voice rising out of it
+    BoneHit,     // a raised skeleton's blow: dry bones clacking and a rusted blade's rasp
+    LevelUp,     // a bright, rising fanfare of bells with a shimmer over it
     Count
 };
 

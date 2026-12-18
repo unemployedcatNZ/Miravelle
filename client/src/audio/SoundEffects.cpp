@@ -209,6 +209,81 @@ void SoundEffects::Make()
             return roar + fizz + crack;
         });
     }
+    {
+        // Shadow Blast: a breath of air rushing up and away, a low pulse under it, and a hollow ring as it flies.
+        Filter rush, dark;
+        at(Sound::ShadowBlast) = Build(0.65f, 0.8f, [&](float t) {
+            const float swell = std::sin(std::numbers::pi_v<float> * std::min(t / 0.65f, 1.0f));
+            const float air = rush.Band(noise(random), 400.0f + 2600.0f * t, 1.6f) * swell * 1.6f;
+            const float pulse = std::sin(kTwoPi * (70.0f + 30.0f * t) * t) * Decay(t, 0.18f);
+            const float ring = (std::sin(kTwoPi * 311.0f * t) + std::sin(kTwoPi * 440.0f * t) * 0.7f) * Decay(t, 0.25f) * 0.25f;
+            const float hum = dark.Low(noise(random), 160.0f) * 2.0f * Decay(t, 0.3f);
+            return air + pulse * 0.8f + ring + hum;
+        });
+    }
+    {
+        // Raise Dead: the earth groaning and cracking open, gravel trickling, and a hollow voice rising out of the
+        // ground (two detuned tones wavering upward through an "oo" vowel), fading into a sigh.
+        Filter rumble, grit, vowelA, vowelB, breath;
+        std::uniform_real_distribution<float> chance(0.0f, 1.0f);
+        float crack = 0.0f;
+        float phaseA = 0.0f, phaseB = 0.0f;
+        at(Sound::RaiseDead) = Build(2.0f, 0.8f, [&](float t) {
+            const float ground = rumble.Low(noise(random), 90.0f) * 4.0f * std::min(1.0f, t * 4.0f) * Decay(t, 0.9f);
+            if (t < 0.9f && chance(random) < 0.0012f) crack = 1.0f;
+            crack *= 0.985f;
+            const float stones = grit.Band(noise(random), 1400.0f, 1.0f) * (crack * 1.8f + 0.12f * Decay(t, 0.6f));
+            // The voice: in from 0.3 s, rising a fifth, a slow waver on it.
+            const float rise = std::clamp((t - 0.3f) / 1.2f, 0.0f, 1.0f);
+            const float pitch = 98.0f * std::pow(1.5f, rise) * (1.0f + 0.012f * std::sin(kTwoPi * 5.0f * t));
+            phaseA += pitch / kSampleRate;
+            phaseB += pitch * 1.007f / kSampleRate;
+            phaseA -= std::floor(phaseA);
+            phaseB -= std::floor(phaseB);
+            const float buzz = (phaseA * 2.0f - 1.0f) + (phaseB * 2.0f - 1.0f);
+            const float envelope = t < 0.3f ? 0.0f : std::sin(std::numbers::pi_v<float> * std::min((t - 0.3f) / 1.7f, 1.0f));
+            const float voice = (vowelA.Band(buzz, 330.0f, 6.0f) + vowelB.Band(buzz, 800.0f, 8.0f) * 0.4f) * envelope * 0.9f;
+            const float sigh = breath.Band(noise(random), 900.0f, 1.2f) * envelope * 0.25f;
+            return ground + stones + voice + sigh;
+        });
+    }
+    {
+        // A skeleton's blow: three dry clacks of bone in quick succession, and the scrape of a rusted blade.
+        Filter clack, rasp;
+        at(Sound::BoneHit) = Build(0.32f, 0.85f, [&](float t) {
+            float bones = 0.0f;
+            for (const float when : {0.0f, 0.035f, 0.075f}) {
+                if (t < when) continue;
+                const float u = t - when;
+                bones += (std::sin(kTwoPi * 1850.0f * u) + std::sin(kTwoPi * 2900.0f * u) * 0.6f + std::sin(kTwoPi * 820.0f * u) * 0.5f) * Decay(u, 0.012f);
+            }
+            const float click = clack.Band(noise(random), 3200.0f, 1.4f) * Decay(t, 0.02f) * 1.2f;
+            const float blade = rasp.Band(noise(random), 2400.0f + 1500.0f * t, 3.0f) * (t > 0.06f ? Decay(t - 0.06f, 0.08f) : 0.0f) * 1.4f;
+            const float thump = std::sin(kTwoPi * (130.0f - 100.0f * t) * t) * Decay(t, 0.05f) * 0.6f;
+            return bones * 0.6f + click + blade + thump;
+        });
+    }
+    {
+        // Level up: bells ringing up a major arpeggio, C E G C, the last held, with a high shimmer over the top.
+        Filter shimmer;
+        at(Sound::LevelUp) = Build(2.2f, 0.85f, [&](float t) {
+            const float notes[] = {523.25f, 659.25f, 783.99f, 1046.5f};
+            float out = 0.0f;
+            for (int i = 0; i < 4; ++i) {
+                const float when = 0.12f * static_cast<float>(i);
+                if (t < when) continue;
+                const float u = t - when, f = notes[i];
+                const float length = i == 3 ? 0.9f : 0.45f;
+                // A bell: the note, an octave, and a bright inharmonic partial that dies away first.
+                out += (std::sin(kTwoPi * f * u) + std::sin(kTwoPi * f * 2.0f * u) * 0.4f * Decay(u, length * 0.5f) +
+                           std::sin(kTwoPi * f * 2.76f * u) * 0.25f * Decay(u, 0.08f)) *
+                       Decay(u, length) * (i == 3 ? 1.1f : 0.8f);
+            }
+            const float sparkle = shimmer.Band(noise(random), 7000.0f, 2.0f) * (t > 0.36f ? Decay(t - 0.36f, 0.5f) : 0.0f) *
+                                  (0.6f + 0.4f * std::sin(kTwoPi * 11.0f * t)) * 0.8f;
+            return out + sparkle;
+        });
+    }
 }
 
 void SoundEffects::Start(float volume)

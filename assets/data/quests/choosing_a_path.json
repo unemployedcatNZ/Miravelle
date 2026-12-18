@@ -4,29 +4,45 @@
     "location": "The Heroes' Guild",
     "giver": "karva",
     "turnIn": "morrigan",
-
-    "requires": { "quests": ["the_bladesworns_challenge"] },
-
+    "requires": {
+        "quests": [
+            "the_bladesworns_challenge"
+        ]
+    },
     "description": "Sir Aldwin has given me his blessing, and Karva says it's time I chose a path: every hero of the Guild follows one of its orders, and learns their craft from the hero who leads it. Morrigan the Necromancer, by the black tower, has asked to see me.",
     "completedText": "I chose the path of the Necromancer. Morrigan taught me to hurl Shadow Blasts and to Raise the Dead to fight beside me, and dressed me in a Gravewarden's robes, with a bone staff to carry.",
-
     "objectives": [
-        { "type": "turn_in", "text": "Speak to Morrigan the Necromancer by the black tower, and choose your path." }
+        {
+            "type": "turn_in",
+            "text": "Speak to Morrigan the Necromancer by the black tower, and choose your path."
+        }
     ],
-
     "rewards": {
         "xp": 500,
         "items": [
-            { "item": "necromancer_hood" },
-            { "item": "necromancer_robe" },
-            { "item": "necromancer_gloves" },
-            { "item": "necromancer_leggings" },
-            { "item": "necromancer_boots" },
-            { "item": "necromancer_shroud" },
-            { "item": "bone_staff" }
+            {
+                "item": "necromancer_hood"
+            },
+            {
+                "item": "necromancer_robe"
+            },
+            {
+                "item": "necromancer_gloves"
+            },
+            {
+                "item": "necromancer_leggings"
+            },
+            {
+                "item": "necromancer_boots"
+            },
+            {
+                "item": "necromancer_shroud"
+            },
+            {
+                "item": "bone_staff"
+            }
         ]
     },
-
     "dialogue": {
         "offer": [
             "Aldwin says you'll do. From Aldwin, that's very nearly a song and a parade.",
@@ -52,7 +68,10 @@
             "Good. Then you'll need to look the part.",
             "Hood, robe, gloves, leggings, boots, and a shroud. Gravewarden's colours. And this staff: the skull's an old friend of mine. He'll keep you right.",
             "There. You'll find both casts on your action bar. Press one for Shadow Blast and two for Raise Dead.",
-            "Welcome to the path, Necromancer."
+            "Welcome to the path, Necromancer.",
+            "And now I'm afraid I need you. Out past the western stones, a long trail runs through the wood to Thornfield Farm.",
+            "It's burning. And the farmhands buried there aren't resting: something has dragged them up out of their graves, and they're walking the yard.",
+            "That isn't borrowing. That's theft. Speak to me again when you're ready, and I'll tell you what must be done."
         ],
         "complete": [
             "The dead speak to those who listen. Keep listening."

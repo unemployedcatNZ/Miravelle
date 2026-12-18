@@ -1,0 +1,61 @@
+{
+    "id": "cleansing_thornfield",
+    "title": "Cleansing Thornfield",
+    "location": "Thornfield Farm",
+    "giver": "morrigan",
+    "requires": {
+        "quests": [
+            "choosing_a_path"
+        ]
+    },
+    "description": "The dead of Thornfield Farm, west of the Guild, have been torn from their graves and walk its burning yard. Morrigan has sent me to put ten of them back to rest, and then report to him.",
+    "completedText": "I walked the long trail west to Thornfield and laid ten of its risen dead to rest with shadow and bone. Morrigan was quietly proud.",
+    "objectives": [
+        {
+            "type": "kill",
+            "creature": "zombie",
+            "count": 10,
+            "text": "Cleanse Thornfield Farm of 10 Risen Farmhands.",
+            "area": {
+                "x": 1440,
+                "z": -614,
+                "radius": 30
+            }
+        },
+        {
+            "type": "turn_in",
+            "text": "Report back to Morrigan by the black tower."
+        }
+    ],
+    "rewards": {
+        "xp": 900,
+        "items": [
+            {
+                "item": "coins",
+                "count": 175
+            }
+        ]
+    },
+    "dialogue": {
+        "offer": [
+            "Thornfield, then. Take the trail out of the Guild's western stones and follow the lanterns; when they run out, follow the smoke.",
+            "Those farmhands were good people, buried with care. Whoever raised them didn't ask, and didn't care what it would cost them.",
+            "They're in pain. You can't see it, but I promise you they are.",
+            "Use what I taught you. Shadow Blast from a distance; raise a skeleton to stand between you and them. Ours go willingly, and that makes all the difference.",
+            "Lay ten of them to rest, then come back to me. Gently, if you can. Quickly, if you can't."
+        ],
+        "active": [
+            "Ten of them, at Thornfield. West, past the stones, follow the smoke. And thank your skeletons."
+        ],
+        "turnIn": [
+            "You smell of smoke and grave-dirt. Good. That's the smell of honest work, in our trade.",
+            "@you: They're at rest. Ten of them, at least.",
+            "I felt each one go. Like a held breath, let out.",
+            "Whoever is raising the dead out there is strong, and careless, and not finished. But today, you put things back the way they should be.",
+            "That's what a necromancer is for. Go and tell Karva, if you like. She'll pretend not to be impressed."
+        ],
+        "complete": [
+            "The dead are quieter tonight. Thank you for that."
+        ]
+    }
+}

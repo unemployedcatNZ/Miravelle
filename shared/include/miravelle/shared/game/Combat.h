@@ -173,7 +173,9 @@ private:
     bool Walk(Creature& c, glm::vec2 to, float speed, const CreatureSpawn& spawn, float dt);
     void Kill(Creature& c, const CreatureDef& def, Combatant& killer, std::vector<Combatant>& players, std::mt19937& random, Events& world);
     // Damage from a character (or their minion): the creature dies, or turns on them.
-    void Hurt(Creature& c, const CreatureDef& def, int damage, Combatant& by, std::vector<Combatant>& players, std::mt19937& random, Events& world);
+    // `source`: what struck it, when it wasn't the character themselves (a minion's kind), for the sound of it.
+    void Hurt(Creature& c, const CreatureDef& def, int damage, Combatant& by, std::vector<Combatant>& players, std::mt19937& random, Events& world,
+        const std::string& source = {});
     void CastQueued(Combatant& p, std::vector<Combatant>& players, std::mt19937& random, Events& world);
     void UpdateMinion(Creature& m, float dt, std::vector<Combatant>& players, std::mt19937& random, Events& world);
 

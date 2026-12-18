@@ -399,10 +399,11 @@ void CreatureWorld::Kill(Creature& c, const CreatureDef& def, Combatant& killer,
     }
 }
 
-void CreatureWorld::Hurt(Creature& c, const CreatureDef& def, int damage, Combatant& by, std::vector<Combatant>& players, std::mt19937& random, Events& world)
+void CreatureWorld::Hurt(Creature& c, const CreatureDef& def, int damage, Combatant& by, std::vector<Combatant>& players, std::mt19937& random, Events& world,
+    const std::string& source)
 {
     c.health -= damage;
-    world.push_back({.type = EventType::CreatureHit, .amount = damage, .position = c.position, .entity = c.id});
+    world.push_back({.type = EventType::CreatureHit, .id = source, .amount = damage, .position = c.position, .entity = c.id});
     if (c.health <= 0) {
         Kill(c, def, by, players, random, world);
         return;
@@ -513,7 +514,7 @@ void CreatureWorld::UpdateMinion(Creature& m, float dt, std::vector<Combatant>& 
     m.swing += dt;
     if (m.swing < def->attackSeconds) return;
     m.swing -= def->attackSeconds;
-    if (const CreatureDef* fdef = GetContent().FindCreature(foe->kind)) Hurt(*foe, *fdef, Roll({def->damageMin, def->damageMax}, random), *owner, players, random, world);
+    if (const CreatureDef* fdef = GetContent().FindCreature(foe->kind)) Hurt(*foe, *fdef, Roll({def->damageMin, def->damageMax}, random), *owner, players, random, world, m.kind);
 }
 
 void CreatureWorld::Update(float dt, std::vector<Combatant>& players, std::mt19937& random, Events& world)

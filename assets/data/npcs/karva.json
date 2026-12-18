@@ -2,6 +2,20 @@
     "id": "karva",
     "lines": [
         {
+            "when": [
+                {
+                    "quest": "cleansing_thornfield",
+                    "is": "complete"
+                }
+            ],
+            "pages": [
+                "So. A Necromancer. Morrigan's been walking about with something very close to a smile, which frankly unsettles everyone.",
+                "I'll admit I wondered. Some of the others still flinch when they hear the word. Stories die hard.",
+                "But you went out to Thornfield and put those poor souls back where they belong. That's not the work of anything dark.",
+                "Wear the robes with your head up, Necromancer. The Guild's proud to have you."
+            ]
+        },
+        {
             "pages": [
                 "The guild has kept quiet for a long time. Quiet isn't the same as idle.",
                 "Talk to the others. Each of them walked a different road to get here, and each of them could teach you something."
