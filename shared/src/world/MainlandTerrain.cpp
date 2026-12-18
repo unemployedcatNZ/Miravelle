@@ -75,7 +75,14 @@ float CoastDistance(float x, float z)
     const float rh = glm::length(hv);
     const glm::vec2 hdir = rh > 0.01f ? hv / rh : glm::vec2(1.0f, 0.0f);
     const float hollowCoast = 70.0f + (Fbm(hdir.x * 2.4f + 31.0f, hdir.y * 2.4f - 9.0f, 3) - 0.5f) * 16.0f;
-    return std::max({coast - r, woodsCoast - rw, hollowCoast - rh});
+    // Thornfield's headland, west of the Guild, and the land the trail out to it runs along.
+    const glm::vec2 fv = glm::vec2(x, z) - kFarm;
+    const float rf = glm::length(fv);
+    const glm::vec2 fdir = rf > 0.01f ? fv / rf : glm::vec2(1.0f, 0.0f);
+    const float farmCoast = 85.0f + (Fbm(fdir.x * 2.3f - 23.0f, fdir.y * 2.3f + 14.0f, 3) - 0.5f) * 22.0f;
+    float westTrail = 1e9f;
+    for (std::size_t i = 0; i + 1 < std::size(kWestTrail); ++i) westTrail = std::min(westTrail, SegmentDistance({x, z}, kWestTrail[i], kWestTrail[i + 1]));
+    return std::max({coast - r, woodsCoast - rw, hollowCoast - rh, farmCoast - rf, 30.0f - westTrail});
 }
 
 float TrailDistance(float x, float z)
@@ -83,6 +90,7 @@ float TrailDistance(float x, float z)
     float best = 1e9f;
     for (std::size_t i = 0; i + 1 < std::size(kTrail); ++i) best = std::min(best, SegmentDistance({x, z}, kTrail[i], kTrail[i + 1]));
     for (std::size_t i = 0; i + 1 < std::size(kEastTrail); ++i) best = std::min(best, SegmentDistance({x, z}, kEastTrail[i], kEastTrail[i + 1]));
+    for (std::size_t i = 0; i + 1 < std::size(kWestTrail); ++i) best = std::min(best, SegmentDistance({x, z}, kWestTrail[i], kWestTrail[i + 1]));
     return best;
 }
 
@@ -92,7 +100,8 @@ float WoodsAt(float x, float z)
     const float south = Smoothstep(-255.0f, -290.0f, z);
     const float inside = 1.0f - Smoothstep(kWoodsRadius - 30.0f, kWoodsRadius + 30.0f, glm::distance(glm::vec2(x, z), kWoods));
     const float blight = Smoothstep(kHollowRadius + 8.0f, kHollowRadius + 34.0f, glm::distance(glm::vec2(x, z), kHollow)); // nothing grows in the Gloamhollow
-    return south * inside * blight;
+    const float farm = Smoothstep(kFarmRadius + 25.0f, kFarmRadius + 55.0f, glm::distance(glm::vec2(x, z), kFarm)); // Thornfield's cleared land
+    return south * inside * blight * farm;
 }
 
 float PathDistance(float x, float z)
@@ -137,7 +146,7 @@ int FieldAt(float x, float z, glm::vec2* local)
     // North and south of the walls only, clear of the roads and the river's valley.
     const glm::vec2 d = (p - kCity) / r;
     if (std::abs(d.y) < 0.55f) return 0;
-    if (std::abs(x - kCity.x) < 7.0f || RiverDistance(x, z) < 22.0f) return 0;
+    if (std::abs(x - kCity.x) < 7.0f || RiverDistance(x, z) < 22.0f || glm::distance(p, kFarm) < kFarmRadius + 4.0f) return 0;
     // Fields of about 22 x 34 m on a grid turned a little, each a crop of its own.
     constexpr float kTurn = 0.32f;
     const float u = x * std::cos(kTurn) - z * std::sin(kTurn), v = x * std::sin(kTurn) + z * std::cos(kTurn);
@@ -206,6 +215,9 @@ float Height(float x, float z)
         h += rim * 2.2f * Fbm(x * 0.12f + 5.0f, z * 0.12f, 2) * Smoothstep(4.0f, 8.0f, TrailDistance(x, z));
         const float bowl = 1.0f - Smoothstep(kHollowRadius - 2.0f, kHollowRadius + 9.0f, dh);
         h = glm::mix(h, kHollowLevel + (Fbm(x * 0.06f, z * 0.06f - 3.0f, 2) - 0.5f) * 0.3f, bowl);
+        // Thornfield's yard, levelled.
+        const float yard = 1.0f - Smoothstep(kFarmRadius, kFarmRadius + 22.0f, glm::distance(glm::vec2(x, z), kFarm));
+        h = glm::mix(h, kFarmLevel + (Fbm(x * 0.07f + 6.0f, z * 0.07f, 2) - 0.5f) * 0.3f, yard);
     }
     // Cliffs down to the sea.
     const float coast = CoastDistance(x, z);
@@ -285,6 +297,13 @@ glm::vec4 Color(const glm::vec3& p, const glm::vec3& normal)
         const glm::vec3 ash = glm::mix(glm::vec3(0.07f, 0.065f, 0.07f), glm::vec3(0.13f, 0.11f, 0.12f), n1) * (0.8f + 0.4f * n2);
         c = glm::mix(c, ash, hollow);
         if (hollow > 0.5f && n2 > 0.6f) c = glm::mix(c, glm::vec3(0.16f, 0.05f, 0.18f), (n2 - 0.6f) * 2.5f * hollow);
+        // Thornfield's yard: trodden mud, scorched black in patches where the fire has spread.
+        const float farm = glm::distance(xz, kFarm);
+        if (farm < kFarmRadius + 6.0f) {
+            const float yard = 1.0f - Smoothstep(kFarmRadius - 2.0f, kFarmRadius + 6.0f, farm);
+            c = glm::mix(c, glm::vec3(0.2f, 0.15f, 0.1f) * (0.8f + 0.3f * n2), yard * 0.85f);
+            if (n1 > 0.55f) c = glm::mix(c, glm::vec3(0.05f, 0.04f, 0.035f), Smoothstep(0.55f, 0.65f, n1) * yard);
+        }
     }
     // The path: packed earth and pale gravel.
     const float path = 1.0f - Smoothstep(1.6f, 2.8f, std::min(PathDistance(p.x, p.z), VillageRoadDistance(p.x, p.z) - 0.6f));

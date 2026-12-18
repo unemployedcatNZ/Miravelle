@@ -66,7 +66,13 @@ const std::vector<CreatureSpawn>& TutorialSpawns()
         aldwin.halfSize = {1.5f, 1.5f};
         aldwin.count = 1;
         aldwin.duringQuest = "the_bladesworns_challenge";
-        return std::vector<CreatureSpawn>{pigs, goblins, general, wizards, aldwin};
+        // The dead, risen from the graves at Thornfield Farm, shambling about its burning yard.
+        CreatureSpawn zombies;
+        zombies.creature = "zombie";
+        zombies.center = mainland::kFarm;
+        zombies.halfSize = {22.0f, 22.0f};
+        zombies.count = 8;
+        return std::vector<CreatureSpawn>{pigs, goblins, general, wizards, aldwin, zombies};
     }();
     return spawns;
 }

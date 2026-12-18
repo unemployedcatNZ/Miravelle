@@ -48,7 +48,7 @@ MV_TEST("Killing a pig gives XP, pork and the quest objective; it fights back, t
     MV_CHECK(game::LoadContent(MV_DATA_DIR, errors));
     Fight f;
     f.character.quests.SetStage("kill_pig", QuestStage::Active);
-    MV_CHECK(f.world.All().size() == 16); // 4 pigs, 5 goblins, the Goblin General, 5 dark wizards, Sir Aldwin sparring
+    MV_CHECK(f.world.All().size() == 24); // 4 pigs, 5 goblins, the Goblin General, 5 dark wizards, Sir Aldwin sparring, 8 zombies
     const std::uint32_t pig = f.world.All()[0].id;
 
     MV_CHECK(f.world.StartAttack(f.fighter, pig, f.own));
@@ -105,7 +105,7 @@ MV_TEST("Creature reports survive the trip")
     const net::Creatures sent = net::CreaturesFor(f.world, f.fighter, f.character, 1);
     net::Creatures got;
     MV_CHECK(net::Decode(net::Encode(sent), got));
-    MV_CHECK(got.creatures.size() == 4 && got.target == sent.target && got.maxHealth == 20);
+    MV_CHECK(got.creatures.size() == 12 && got.target == sent.target && got.maxHealth == 20);
     MV_CHECK(got.creatures[2].kind == "pig" && got.creatures[2].position == sent.creatures[2].position);
     net::Attack attack;
     MV_CHECK(net::Decode(net::Encode(net::Attack{42}), attack) && attack.creature == 42);
@@ -126,7 +126,7 @@ MV_TEST("Goblins outside the castle are only seen, and only fight, once Dressed 
 
     // Not yet: they aren't sent, don't notice you, and can't be fought.
     MV_CHECK(!f.world.CanSee(f.character, *goblin));
-    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 4);
+    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 12); // the pigs and Thornfield's zombies
     for (int i = 0; i < 40; ++i) f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
     MV_CHECK(f.world.Find(id)->state == game::Creature::State::Wander && !Has(f.own, game::EventType::PlayerHurt));
     f.fighter.target = id;
@@ -135,7 +135,7 @@ MV_TEST("Goblins outside the castle are only seen, and only fight, once Dressed 
 
     // Ready: there they are. They leave you alone until you strike, then fight back.
     f.character.quests.SetStage("dressed_for_battle", QuestStage::Complete);
-    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 9);
+    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 17);
     for (int i = 0; i < 40; ++i) f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
     MV_CHECK(f.world.Find(id)->state == game::Creature::State::Wander && !Has(f.own, game::EventType::PlayerHurt));
     MV_CHECK(f.world.StartAttack(f.fighter, id, f.own));

@@ -1,0 +1,21 @@
+{
+    "id": "zombie",
+    "name": "Risen Farmhand",
+    "model": "zombie",
+    "level": 11,
+    "health": 85,
+    "damage": [4, 8],
+    "attackSeconds": 2.4,
+    "temper": "hostile",
+    "aggroRange": 7,
+    "oneAtATime": true,
+    "walkSpeed": 0.45,
+    "runSpeed": 2.4,
+    "xp": 175,
+    "respawnSeconds": 60,
+    "deathWords": "Its jaw works soundlessly, then it is still.",
+    "loot": [
+        { "item": "coins", "count": 8, "countMax": 22, "chance": 70 },
+        { "item": "bread", "count": 1, "chance": 20 }
+    ]
+}

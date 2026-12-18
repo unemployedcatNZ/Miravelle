@@ -105,6 +105,13 @@ const glm::vec2 kHollow{975.0f, -605.0f};
 constexpr float kHollowRadius = 34.0f; // its flat, ashen floor
 constexpr float kHollowLevel = 4.5f;
 inline constexpr glm::vec2 kEastTrail[] = {{1107.0f, -616.0f}, {1078.0f, -606.0f}, {1046.0f, -618.0f}, {1008.0f, -606.0f}};
+// Thornfield Farm: a farmstead on its own headland west (+X) of the Guild, burning, overrun by the dead. A long trail
+// leaves the Guild's ring of stones on its west side and winds out to it through the wood (TrailDistance counts it).
+const glm::vec2 kFarm{1440.0f, -614.0f};
+constexpr float kFarmRadius = 30.0f; // its yard, levelled
+constexpr float kFarmLevel = 5.5f;
+inline constexpr glm::vec2 kWestTrail[] = {{1192.0f, -621.5f}, {1220.0f, -632.0f}, {1252.0f, -618.0f}, {1286.0f, -634.0f},
+    {1320.0f, -614.0f}, {1352.0f, -628.0f}, {1384.0f, -612.0f}, {1410.0f, -614.0f}};
 
 // Farmland outside the north and south gates: a patchwork of fields. Returns the kind of field (0: not a field;
 // 1 wheat, 2 barley, 3 ploughed, 4 fallow) and, in `local`, where in it (along its rows, across them).

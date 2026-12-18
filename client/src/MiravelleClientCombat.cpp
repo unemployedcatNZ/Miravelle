@@ -148,7 +148,7 @@ constexpr float kGoblinScale = 0.72f;
 float GoblinScale(const std::string& kind)
 {
     const game::CreatureDef* def = game::GetContent().FindCreature(kind);
-    const float base = def && (def->model == "dark_wizard" || def->model == "knight") ? 1.0f : kGoblinScale; // people are full-sized
+    const float base = def && (def->model == "dark_wizard" || def->model == "knight" || def->model == "zombie") ? 1.0f : kGoblinScale; // people are full-sized
     return base * (def ? def->scale : 1.0f);
 }
 
@@ -183,6 +183,21 @@ CharacterAppearance GoblinLook(std::uint32_t id, const std::string& kind)
         look.tabard = {0.12f, 0.24f, 0.06f, 1.0f};
         look.metal = {0.5f, 0.5f, 0.53f, 1.0f};
         look.hair = {0.22f, 0.14f, 0.07f, 1.0f};
+        return look;
+    }
+    if (const game::CreatureDef* def = game::GetContent().FindCreature(kind); def && def->model == "zombie") {
+        // Thornfield's dead: grey-green, sunken skin, in the torn, earth-stained clothes they were buried in.
+        const float t = static_cast<float>((id * 2654435761u) % 1000u) / 1000.0f;
+        look.travelPack = false;
+        look.female = t < 0.35f;
+        look.beard = !look.female && t > 0.7f;
+        look.apron = look.female && t > 0.2f;
+        look.skin = glm::mix(glm::vec4(0.34f, 0.40f, 0.30f, 1.0f), glm::vec4(0.42f, 0.42f, 0.36f, 1.0f), t);
+        look.tunic = glm::mix(glm::vec4(0.20f, 0.17f, 0.12f, 1.0f), glm::vec4(0.16f, 0.18f, 0.16f, 1.0f), t);
+        look.trousers = {0.13f, 0.11f, 0.09f, 1.0f};
+        look.leather = {0.09f, 0.07f, 0.05f, 1.0f};
+        look.cloth = {0.34f, 0.31f, 0.26f, 1.0f};
+        look.hair = glm::mix(glm::vec4(0.08f, 0.07f, 0.06f, 1.0f), glm::vec4(0.32f, 0.3f, 0.27f, 1.0f), t > 0.5f ? 1.0f : 0.0f);
         return look;
     }
     if (kind == "goblin_general") {

@@ -2399,6 +2399,11 @@ void MiravelleClient::UpdateBurned()
 {
     const Land land = WantedLand();
     if (land == m_land) return;
+    if (!m_smokePuff) {
+        MeshBuilder puff;
+        puff.AddSphere(glm::mat4(1.0f), 5, 8, {0.06f, 0.05f, 0.05f, 1.0f});
+        m_smokePuff.emplace(puff.Build());
+    }
     const bool burned = land == Land::Burned;
     if (burned && !m_burnedScene) {
         const Uint64 start = SDL_GetTicks();
@@ -2406,9 +2411,6 @@ void MiravelleClient::UpdateBurned()
         // Its trees come out in the same order as the living ones: each gets its burnt shape.
         for (std::size_t i = 0; i < m_trees.size() && i < m_burnedScene->trees.size(); ++i) m_trees[i].SetBurnedShape(m_burnedScene->trees[i].mesh);
         m_burnedScene->trees.clear();
-        MeshBuilder puff;
-        puff.AddSphere(glm::mat4(1.0f), 5, 8, {0.06f, 0.05f, 0.05f, 1.0f});
-        m_smokePuff.emplace(puff.Build());
         MV_INFO("Velthymyr burned, in {} ms", SDL_GetTicks() - start);
     }
     // Sent across the sea while playing: wake slowly, in the light.
@@ -2469,7 +2471,7 @@ void MiravelleClient::DrawBurnLoading(int width, int height)
 
 void MiravelleClient::AppendSmokeDrawItems(std::vector<DrawItem>& items) const
 {
-    if (!m_showingBurned || !m_smokePuff) return;
+    if (!m_smokePuff) return;
     // Columns of smoke: puffs rising, swelling and thinning, leaning away on the wind.
     constexpr int kPuffs = 9;
     for (std::size_t s = 0; s < Shown().smoke.size(); ++s) {

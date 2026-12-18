@@ -22,4 +22,10 @@ void HeroesGuild(PropBuilder& b);
 // a cracked arch where the eastern trail comes in, and crystal lamps along that trail as far as the Guild's light goes.
 void Gloamhollow(PropBuilder& b);
 
+// Thornfield Farm, west of the Guild (mainland::kFarm): a farmstead on its own headland, burning, the dead in its
+// yard. Lanterns light the western trail out of the Guild, giving way to broken fences and scorched ground near the
+// farm; there the farmhouse and barn are ablaze, haystacks burn, and a charred cart lies overturned at the gate.
+// Returns where smoke should rise.
+std::vector<glm::vec3> ThornfieldFarm(PropBuilder& b);
+
 } // namespace mv::wood

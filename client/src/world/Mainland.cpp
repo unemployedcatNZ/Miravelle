@@ -1230,6 +1230,8 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
     b.Mesh().AddHeightGrid(kCenter - glm::vec2(kHalfSize), kCenter + glm::vec2(kHalfSize), 280, 280, tutorial::TerrainHeight, tutorial::TerrainColor);
     // The Whisperwood's headland, south of that square (meeting it along its edge).
     b.Mesh().AddHeightGrid({kWoods.x - 250.0f, kWoods.y - 250.0f}, {kWoods.x + 250.0f, kCenter.y - kHalfSize}, 200, 156, tutorial::TerrainHeight, tutorial::TerrainColor);
+    // Thornfield's headland, west of the Whisperwood's square (meeting it along its edge).
+    b.Mesh().AddHeightGrid({kWoods.x + 250.0f, kWoods.y - 250.0f}, {kFarm.x + 110.0f, kFarm.y + 114.0f}, 80, 132, tutorial::TerrainHeight, tutorial::TerrainColor);
     b.Mesh().AddBox(glm::vec3(kCenter.x, tutorial::kSeaLevel - 1.0f, kCenter.y), glm::vec3(2400.0f, 2.0f, 2400.0f), glm::vec4(0.025f, 0.07f, 0.1f, 1.0f));
 
     StoneCircle(b, kArrival);
@@ -1241,6 +1243,7 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
     wood::Whisperwood(b);
     wood::HeroesGuild(b);
     wood::Gloamhollow(b);
+    const std::vector<glm::vec3> smoke = wood::ThornfieldFarm(b);
 
     // Lanterns along the path up the hill, on alternate sides.
     {
@@ -1318,6 +1321,7 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
     scene.spawnPosition = glm::vec3(kArrival.x, Ground(kArrival.x, kArrival.y), kArrival.y);
     scene.triangleCount = triangles;
     scene.mapTitle = "Miravelle";
+    scene.smoke = smoke;
     scene.indoors.push_back({kVillage + kBankAt, kBankHalf - glm::vec2(0.6f), true}); // the bank's hall
     scene.landmarks = {
         {kCastleHill, MapIcon::Castle, "King Vedrick's Castle", true},
@@ -1332,6 +1336,7 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         {kTrail[2], MapIcon::Camp, "The Whisperwood"},
         {kGuild, MapIcon::Guild, "The Heroes' Guild", true},
         {kHollow, MapIcon::Graveyard, "The Gloamhollow"},
+        {kFarm, MapIcon::Village, "Thornfield Farm"},
         {kPark, MapIcon::Well, "The King's Garden"},
         {kPlazas[0], MapIcon::Market, "Market Cross"},
         {kMill, MapIcon::Village, "Silverrun Mill"},
