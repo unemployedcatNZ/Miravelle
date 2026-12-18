@@ -8,6 +8,7 @@
 #include <glm/glm.hpp>
 
 #include <memory>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -27,6 +28,11 @@ public:
     // True once the last page has been read (not if the conversation was cut short).
     bool Finished() const { return m_finished; }
     const std::string& Speaker() const { return m_speaker; }
+    // A page can be spoken by someone else in the conversation: "@queen_aveline: words" (an NPC id, or "you" for the
+    // player). `names` turns those ids into the names shown. CurrentTag() is the id for the page now showing ("" for
+    // the one being talked to).
+    void SetNames(std::map<std::string, std::string> names) { m_names = std::move(names); }
+    std::string CurrentTag() const;
 
     // Shows the rest of the page if it's still appearing, otherwise moves to the next page
     // (closing after the last one).
@@ -53,6 +59,7 @@ private:
     void LoadFonts(float scale);
     std::vector<std::string> Wrap(const std::string& text, float width) const;
     std::size_t VisibleCharacters() const;
+    std::map<std::string, std::string> m_names;
 
     std::string m_assets;
     std::unique_ptr<Font> m_nameFont, m_bodyFont, m_buttonFont;

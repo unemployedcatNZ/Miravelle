@@ -1,0 +1,42 @@
+{
+    "id": "the_heroes_request",
+    "title": "A Hero's Request",
+    "location": "The Heroes' Guild",
+    "giver": "king_vedrick",
+    "turnIn": "karva",
+
+    "requires": { "quests": ["before_the_throne"] },
+
+    "description": "King Vedrick and Queen Aveline want me to go back to the Heroes' Guild and ask Karva to make me one of the Guild's heroes, with the crown's blessing.",
+    "completedText": "I asked Karva to make me one of the Guild's heroes. Karva says it isn't that easy: every hero must go through the Guild's trial first.",
+
+    "objectives": [
+        { "type": "turn_in", "text": "Go back to the Heroes' Guild and ask Karva to make you one of its heroes.", "area": { "x": 1150, "z": -641, "radius": 8 } }
+    ],
+
+    "rewards": { "xp": 200 },
+
+    "dialogue": {
+        "offer": [
+            "@queen_aveline: Before you go, one more thing.",
+            "@queen_aveline: The Guild is proud, and it's had to be. Don't go to Karva as the crown's servant. Go as yourself. That's what they'll respect.",
+            "And take this with you: whatever Karva says, the crown stands behind you. Now go. The Guild is waiting, even if it doesn't know it yet."
+        ],
+        "active": [
+            "The Heroes' Guild, and Karva. Ask to be made one of them. You have our blessing."
+        ],
+        "turnIn": [
+            "Back again, and with that look. Something's been decided over your head, hasn't it?",
+            "@you: The King and Queen sent me, Karva. But I'm asking for myself. I want to be one of the Guild's heroes.",
+            "...The crown, coming back to the Guild after all these years. Vedrick finally listened to someone. Good.",
+            "And you. You want to stand with us. Not visit, not run errands. Stand with us.",
+            "I won't pretend you haven't earned the asking. You found us. You walked into that hollow and came back out. Not many could say the same.",
+            "But it's not that easy. It never has been.",
+            "Every hero of this Guild, every one, from Joshua himself down to the newest bard, has gone through the trial first. No exceptions. Not for kings, and not for you.",
+            "Rest, and ready yourself. When you're prepared, come and find me, and we'll see if you have what it takes."
+        ],
+        "complete": [
+            "The trial waits for no one, and it forgives no one either. Come to me when you're ready."
+        ]
+    }
+}

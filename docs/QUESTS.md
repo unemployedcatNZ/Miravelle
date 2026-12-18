@@ -80,6 +80,10 @@ automated tests also load every file.
 | `dialogue` | yes | Each line in a list is one page of the dialogue box. `offer` and `turnIn` are needed; `active` and `complete` are optional. |
 | `dialogue.questions` | no | Up to 3 things the player can ask before accepting, shown as buttons on the offer's last page: `{ "ask": "Ask about Chalzron", "pages": ["..."] }`. The answer plays, then it's back to the last page of the offer. `ask` is at most 40 letters. |
 
+A page can be spoken by someone else in the conversation, for scenes with more than two people: start it with
+`@` and their NPC id, or `@you` for the player, then a colon. `"@queen_aveline: Vedrick, I've read of this."` shows
+the Queen's name and face for that page; pages without a tag are the NPC you're talking to.
+
 ### Objectives
 
 | `type` | Done when | Extra fields |

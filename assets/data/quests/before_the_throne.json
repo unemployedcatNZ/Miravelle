@@ -1,0 +1,46 @@
+{
+    "id": "before_the_throne",
+    "title": "Before the Throne",
+    "location": "King Vedrick's Castle",
+    "giver": "ysolde",
+    "turnIn": "king_vedrick",
+
+    "requires": { "quests": ["word_to_the_keeper"] },
+
+    "description": "Ysolde fears the dark wizards are the same hand that came before Velthymyr burned, and that the Stones may be in danger. She's sent me up to the castle to tell King Vedrick and Queen Aveline everything.",
+    "completedText": "I told the King and Queen about the Gloamhollow, and Ysolde's fears. They believe Velthymyr was only the beginning, and they asked me to go back to the Heroes' Guild and ask to become one of its heroes.",
+
+    "objectives": [
+        { "type": "turn_in", "text": "Go up to the castle and report to King Vedrick and Queen Aveline.", "area": { "x": 1150, "z": 33, "radius": 6 } }
+    ],
+
+    "rewards": { "xp": 250 },
+
+    "dialogue": {
+        "offer": [
+            "Don't stand there. Go. The castle, the King, today.",
+            "Tell him all of it: the hollow, the circle, the shard. And tell him what I told you about Velthymyr. He'll know what it means. He lost a brother's kingdom to it."
+        ],
+        "active": [
+            "Why are you still here? The castle. The King. Go."
+        ],
+        "turnIn": [
+            "You've come in a hurry, and with a face like that. Speak, then. What's happened?",
+            "@you: Dark wizards, Your Majesty. East of the Heroes' Guild, in a hollow where nothing grows. A circle of black stones, an altar, and a shard of shadow over it. The Guild drove them back, but Ysolde fears the worst.",
+            "@queen_aveline: A shard of shadow... Vedrick, I've read of this. The old books call it a gloam-shard. It's a door, or the beginning of one.",
+            "Ysolde sent you? Then she's frightened, and Ysolde doesn't frighten.",
+            "@you: She is. She says the same whispers came to Velthymyr before it burned. Circles in the ash. Lights in the hills. She thinks this is the same hand, and that the Stones may be what it wants.",
+            "...Joshua's island. My brother tried to warn me, years ago, and I told him he was seeing shadows. Gods forgive me.",
+            "@queen_aveline: Then we won't make that mistake twice. Whoever is behind this burned one kingdom. They won't have this one.",
+            "@queen_aveline: But a castle guard can't fight wizards in the dark woods. We need heroes. Real ones.",
+            "She's right. The Guild has kept to itself for a long time, and I've let it. That time is over.",
+            "@you: What would you have me do, Your Majesty?",
+            "Go back to the Heroes' Guild. Stand before Karva, and ask to be made one of their heroes. Not a visitor, not a messenger. One of them.",
+            "@queen_aveline: You've walked their trail, fought beside them, and carried their warning here. If anyone has earned the right to ask, it's you.",
+            "Go with our blessing, and the crown's. Tell Karva the King and Queen sent you, and that the crown stands with the Guild again."
+        ],
+        "complete": [
+            "Karva will be waiting. Go, and come back to us a hero."
+        ]
+    }
+}

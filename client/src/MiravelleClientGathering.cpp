@@ -1149,15 +1149,23 @@ void MiravelleClient::RenderDialoguePortrait()
     if (!m_dialogue->IsOpen() || m_talkingTo < 0 || m_talkingTo >= static_cast<int>(m_npcs.size()) || size.x <= 0 || size.y <= 0) {
         return;
     }
-    const Npc& npc = m_npcs[static_cast<std::size_t>(m_talkingTo)];
-    if (!npc.model) {
+    // Whoever is speaking this page: the one we're talking to, someone else there, or ourselves.
+    const CharacterModel* model = m_npcs[static_cast<std::size_t>(m_talkingTo)].model ? &*m_npcs[static_cast<std::size_t>(m_talkingTo)].model : nullptr;
+    if (const std::string tag = m_dialogue->CurrentTag(); tag == "you") {
+        model = &m_playerModel; // our own face, as we look in the world
+    } else if (!tag.empty()) {
+        for (const Npc& other : m_npcs) {
+            if (other.id == tag && other.model) model = &*other.model;
+        }
+    }
+    if (!model) {
         return;
     }
     m_dialoguePortrait.Resize(size.x, size.y);
 
     // Head and shoulders, facing us, in a dark studio with a warm key light from the front and side.
     std::vector<DrawItem> items;
-    npc.model->AppendDrawItems(glm::vec3(0.0f), 0.0f, items);
+    model->AppendDrawItems(glm::vec3(0.0f), 0.0f, items);
     RenderView view;
     view.width = size.x;
     view.height = size.y;

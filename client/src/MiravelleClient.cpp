@@ -779,6 +779,10 @@ void MiravelleClient::StartConversation(int npc)
         OpenBank(npc);
         return;
     }
+    // Others may speak up in the conversation ("@id: words"): everyone's names, and the player's own.
+    std::map<std::string, std::string> names{{"you", m_characterName.empty() ? std::string("Traveller") : m_characterName}};
+    for (const Npc& other : m_npcs) names[other.id] = other.name;
+    m_dialogue->SetNames(std::move(names));
     m_dialogue->Open(n.name, game::DialogueFor(m_character, n.id), game::QuestionsFor(m_character, n.id));
     MV_INFO("Talking to {}", n.name);
 }
@@ -833,7 +837,10 @@ void MiravelleClient::UpdateNpcs(float deltaSeconds)
         }
         n.speed += (wantSpeed - n.speed) * std::min(1.0f, deltaSeconds * 4.0f);
         n.yaw += AngleDelta(n.yaw, target) * std::min(1.0f, deltaSeconds * (n.speed > 0.2f ? 4.0f : 2.5f));
-        n.model->SetTalking((i == m_talkingTo && m_dialogue->Speaking()) || (!attending && n.gesture > 0.0f));
+        // Whoever's page it is moves their mouth: the one we're talking to, or someone else there who speaks up.
+        const std::string speaker = m_dialogue->IsOpen() && m_talkingTo >= 0 ? m_dialogue->CurrentTag() : std::string();
+        const bool speaking = m_dialogue->Speaking() && (speaker.empty() ? i == m_talkingTo : speaker == n.id);
+        n.model->SetTalking(speaking || (!attending && n.gesture > 0.0f));
         // Fallen, or (if the story is undone) back at what they were doing.
         if (const bool dead = game::NpcDead(m_character, n.id); dead != n.dead) {
             n.dead = dead;
@@ -2144,6 +2151,7 @@ void MiravelleClient::UpdatePlayer(float deltaSeconds)
     m_playerModel.SetWearing(!m_character.gear.In(EquipSlot::Head).empty(), !m_character.gear.In(EquipSlot::Chest).empty(),
         !m_character.gear.In(EquipSlot::Legs).empty());
     m_playerModel.SetWearingCloak(!m_character.gear.In(EquipSlot::Back).empty());
+    m_playerModel.SetTalking(m_dialogue->IsOpen() && m_dialogue->Speaking() && m_dialogue->CurrentTag() == "you");
     m_playerModel.Animate(speed, m_player.grounded, deltaSeconds);
     // Each axe or pickaxe blow as it lands.
     if (m_playerModel.ChopsLanded() != m_chopsHeard) {

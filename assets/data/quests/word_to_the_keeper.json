@@ -1,0 +1,43 @@
+{
+    "id": "word_to_the_keeper",
+    "title": "Word to the Keeper",
+    "location": "Kingsreach",
+    "giver": "karva",
+    "turnIn": "ysolde",
+
+    "requires": { "quests": ["shadows_in_the_hollow"] },
+
+    "description": "Karva wants Ysolde, Keeper of the Stones, to hear what happened in the Gloamhollow. Dark wizards working a rite so close to the Guild worries Karva, and what it might mean for the Stones worries Karva more. I'm to go back to Kingsreach and tell her everything.",
+    "completedText": "I told Ysolde about the dark wizards and their rite. She was more frightened than I've ever seen her, thinking of what happened on Velthymyr, and sent me straight to the King.",
+
+    "objectives": [
+        { "type": "turn_in", "text": "Go back to Kingsreach and tell Ysolde, Keeper of the Stones, what happened in the Gloamhollow.", "area": { "x": 1155, "z": -82, "radius": 6 } }
+    ],
+
+    "rewards": { "xp": 200 },
+
+    "dialogue": {
+        "offer": [
+            "There's something else that sits badly with me, and I can't shake it.",
+            "Those wizards weren't simply working a rite. They were working it here, a day's walk from the city, and from the Stones.",
+            "Ysolde has kept those Stones longer than anyone alive. If something is reaching for them, she needs to know before it gets there.",
+            "Go back to Kingsreach and tell her everything you saw in that hollow. The altar, the shard, the circle. Leave nothing out.",
+            "And watch her face when you tell her. Ysolde doesn't frighten easily. If she does now, we'll all have reason to."
+        ],
+        "active": [
+            "Ysolde, in the great square. Tell her everything about the hollow, and what Karva fears for the Stones."
+        ],
+        "turnIn": [
+            "You're back from the Guild. And you've brought something heavy with you. I can see it in the way you stand.",
+            "...Dark wizards. A circle of black stones. An altar, and a shard of shadow drinking in the light.",
+            "No. No, no. I've seen this before. Not here. On Velthymyr.",
+            "Before the island burned, there were whispers just like these. Strange lights in the hills. Circles found in the ash where nothing had been the day before. Nobody listened, and then the goblins came, and the fire with them.",
+            "If the same hand is behind this, then what happened to Velthymyr was not the end of it. It was the beginning.",
+            "And the Stones... the Stones are what brought you here. If something dark gets hold of them, it could bring whatever it likes across with it.",
+            "This is beyond me, and beyond Karva. The King must hear it, today, from you. You saw it with your own eyes. Go up to the castle, now."
+        ],
+        "complete": [
+            "Have you been to the King? Go. I'll keep watch on the Stones until we know more."
+        ]
+    }
+}

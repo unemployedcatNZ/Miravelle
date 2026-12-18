@@ -15,6 +15,19 @@ namespace {
 constexpr float kLettersPerSecond = 55.0f;
 
 // Number of UTF-8 characters (not bytes) in a string.
+// "@id: words" -> id and words; anything else -> no id, all of it words.
+std::pair<std::string, std::string> SplitSpeaker(const std::string& page)
+{
+    if (page.size() > 1 && page[0] == '@') {
+        if (const std::size_t colon = page.find(':'); colon != std::string::npos && colon < 40) {
+            std::size_t start = colon + 1;
+            while (start < page.size() && page[start] == ' ') ++start;
+            return {page.substr(1, colon - 1), page.substr(start)};
+        }
+    }
+    return {"", page};
+}
+
 std::size_t Characters(const std::string& s)
 {
     return static_cast<std::size_t>(std::count_if(s.begin(), s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }));
@@ -66,6 +79,11 @@ void DialogueBox::Open(std::string speaker, std::vector<std::string> pages, std:
     m_open = !m_pages.empty();
 }
 
+std::string DialogueBox::CurrentTag() const
+{
+    return m_open && m_page < m_pages.size() ? SplitSpeaker(m_pages[m_page]).first : std::string();
+}
+
 std::size_t DialogueBox::VisibleCharacters() const
 {
     if (m_revealed || m_page >= m_pages.size()) {
@@ -79,7 +97,7 @@ void DialogueBox::Advance()
     if (!m_open) {
         return;
     }
-    if (!m_revealed && VisibleCharacters() < Characters(m_pages[m_page])) {
+    if (!m_revealed && VisibleCharacters() < Characters(SplitSpeaker(m_pages[m_page]).second)) {
         m_revealed = true; // first press shows the whole page
         return;
     }
@@ -172,7 +190,7 @@ std::vector<std::string> DialogueBox::Wrap(const std::string& text, float width)
 
 bool DialogueBox::Speaking() const
 {
-    return m_open && m_page < m_pages.size() && VisibleCharacters() < Characters(m_pages[m_page]);
+    return m_open && m_page < m_pages.size() && VisibleCharacters() < Characters(SplitSpeaker(m_pages[m_page]).second);
 }
 
 bool DialogueBox::Contains(glm::vec2 p) const
@@ -220,13 +238,18 @@ void DialogueBox::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::v
 
     // The speaker's name, with a short gold rule under it.
     const float textLeft = faceMax.x + 26.0f * s;
-    Title(canvas, *m_nameFont, {textLeft, m_panelMin.y + 22.0f * s}, m_speaker, s);
+    std::string name = m_speaker;
+    if (const std::string tag = CurrentTag(); !tag.empty()) {
+        const auto it = m_names.find(tag);
+        name = it != m_names.end() ? it->second : tag;
+    }
+    Title(canvas, *m_nameFont, {textLeft, m_panelMin.y + 22.0f * s}, name, s);
 
     // The words, wrapped, appearing a few letters at a time.
     const float textWidth = m_panelMax.x - textLeft - 34.0f * s;
     std::size_t budget = VisibleCharacters();
     float y = m_panelMin.y + 22.0f * s + m_nameFont->LineHeight() + 20.0f * s;
-    for (const std::string& line : Wrap(m_pages[m_page], textWidth)) {
+    for (const std::string& line : Wrap(SplitSpeaker(m_pages[m_page]).second, textWidth)) {
         if (budget == 0) {
             break;
         }
