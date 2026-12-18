@@ -563,7 +563,7 @@ void MiravelleClient::DrawConnectionStatus(int screenWidth, int screenHeight)
     const glm::vec2 mapMin = m_minimap->ScreenMin(screenWidth);
     const glm::vec2 mapMax = m_minimap->ScreenMax(screenWidth);
     const float width = m_hudFont->Measure(text) + 18.0f;
-    const glm::vec2 at((mapMin.x + mapMax.x) * 0.5f - width * 0.5f, mapMax.y + 22.0f + m_hudFont->LineHeight());
+    const glm::vec2 at((mapMin.x + mapMax.x) * 0.5f - width * 0.5f, mapMax.y + ClockSpace() + 22.0f + m_hudFont->LineHeight());
     const float mid = at.y + m_hudFont->LineHeight() * 0.5f;
     const glm::vec2 pMin(at.x - 12.0f, at.y - 5.0f), pMax(at.x + width + 12.0f, at.y + m_hudFont->LineHeight() + 5.0f);
     m_canvas->Rect(pMin, pMax, ui::kPanel, (pMax.y - pMin.y) * 0.5f, 1.0f, ui::kBorder);

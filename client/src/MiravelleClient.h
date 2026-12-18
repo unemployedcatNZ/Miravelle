@@ -64,6 +64,8 @@ struct ClientOptions {
     std::optional<glm::vec3> cameraLookAt;
     // Developer option: --spawn x z (starts the player at that spot)
     std::optional<glm::vec2> spawn;
+    // Developer option: --time h (holds the time of day at that hour, 0 to 24)
+    std::optional<float> timeOfDay;
     // Developer option: --moveto x z (walks there on start, as if clicked)
     std::optional<glm::vec2> moveTo;
     // Developer option: --waypoint x z (marks a waypoint there on start)
@@ -183,6 +185,8 @@ private:
     // "Killed 3/8 Goblin Raiders", big in the middle of the screen for a moment (and in the messages too).
     void ShowQuestProgress(std::string text);
     void DrawExperienceBar(int screenWidth, int screenHeight);
+    void DrawClock(int screenWidth); // the time of day under the minimap, a sun or moon above it
+    float ClockSpace() const;        // how far the clock pushes down what sits under the minimap
     void DrawQuestLogHint(int screenWidth, int screenHeight);
     void ToggleQuestJournal();
     void ToggleReportWindow();

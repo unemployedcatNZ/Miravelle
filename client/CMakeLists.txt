@@ -23,6 +23,7 @@ add_executable(miravelle_client
     src/world/Mainland.cpp
     src/world/CityBuildings.cpp
     src/world/Whisperwood.cpp
+    src/world/DayNight.cpp
     src/ui/SkillsWindow.cpp
     src/ui/CharacterWindow.cpp
     src/ui/Icons.cpp

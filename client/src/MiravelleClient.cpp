@@ -1,4 +1,5 @@
 #include "MiravelleClient.h"
+#include "world/DayNight.h"
 
 #include "miravelle/shared/world/MainlandTerrain.h"
 #include "miravelle/shared/world/TutorialTerrain.h"
@@ -1093,6 +1094,46 @@ void MiravelleClient::ShowBanner(std::string heading, std::string title, std::st
     m_banners.push_back({std::move(heading), std::move(title), std::move(detail)});
 }
 
+float MiravelleClient::ClockSpace() const
+{
+    return m_hudFont && m_land == Land::Mainland ? 54.0f + m_hudFont->LineHeight() : 0.0f;
+}
+
+void MiravelleClient::DrawClock(int screenWidth)
+{
+    using namespace ui;
+    if (!m_hudFont || m_land != Land::Mainland) return; // the island keeps no time
+    const float t = m_options.timeOfDay ? *m_options.timeOfDay : daynight::TimeOfDay();
+    const int minutes = static_cast<int>(t * 24.0f * 60.0f) % (24 * 60);
+    const int hour = minutes / 60;
+    const std::string text = std::format("{}:{:02} {}", hour % 12 == 0 ? 12 : hour % 12, minutes % 60, hour < 12 ? "AM" : "PM");
+    const bool day = hour >= 6 && hour < 18;
+
+    // A small panel centred under the minimap: the sun or moon, and the time beneath it.
+    const float cx = (m_minimap->ScreenMin(screenWidth).x + m_minimap->ScreenMax(screenWidth).x) * 0.5f;
+    const float top = m_minimap->ScreenMax(screenWidth).y + 12.0f;
+    const float width = std::max(m_hudFont->Measure("12:00 PM"), m_hudFont->Measure(text)) + 28.0f;
+    const float height = 30.0f + m_hudFont->LineHeight() + 12.0f;
+    const glm::vec2 min(cx - width * 0.5f, top), max(cx + width * 0.5f, top + height);
+    Panel(*m_canvas, min, max, 1.0f, 12.0f);
+    const glm::vec2 icon(cx, top + 19.0f);
+    if (day) {
+        const glm::vec4 gold{1.0f, 0.8f, 0.28f, 1.0f};
+        for (int i = 0; i < 8; ++i) { // rays
+            const float a = static_cast<float>(i) * 0.7854f + m_time * 0.3f;
+            const glm::vec2 p = icon + glm::vec2(std::cos(a), std::sin(a)) * 10.5f;
+            m_canvas->Rect(p - 1.8f, p + 1.8f, gold, 1.8f);
+        }
+        m_canvas->Rect(icon - 6.5f, icon + 6.5f, gold, 6.5f);
+    } else {
+        // A crescent: a pale disc with a panel-coloured disc over one side.
+        m_canvas->Rect(icon - 8.0f, icon + 8.0f, {0.86f, 0.88f, 1.0f, 1.0f}, 8.0f);
+        const glm::vec2 bite = icon + glm::vec2(4.5f, -3.0f);
+        m_canvas->Rect(bite - 7.5f, bite + 7.5f, glm::vec4(glm::vec3(kPanel), 1.0f), 7.5f);
+    }
+    TextCentred(*m_canvas, *m_hudFont, {cx, max.y - 8.0f - m_hudFont->LineHeight() * 0.5f}, text, kText);
+}
+
 void MiravelleClient::DrawExperienceBar(int screenWidth, int screenHeight)
 {
     using namespace ui;
@@ -1500,7 +1541,7 @@ void MiravelleClient::DrawWaypointHud(int screenWidth)
     const glm::vec2 mapMin = m_minimap->ScreenMin(screenWidth);
     const glm::vec2 mapMax = m_minimap->ScreenMax(screenWidth);
     const float width = std::min(m_hudFont->Measure(text), mapMax.x - mapMin.x + 30.0f);
-    const glm::vec2 at((mapMin.x + mapMax.x) * 0.5f - width * 0.5f, mapMax.y + 8.0f);
+    const glm::vec2 at((mapMin.x + mapMax.x) * 0.5f - width * 0.5f, mapMax.y + ClockSpace() + 8.0f);
 
     m_canvas->Begin(screenWidth, GetWindow().PixelHeight());
     const glm::vec2 tMin = at - glm::vec2(12.0f, 5.0f), tMax = at + glm::vec2(width + 12.0f, m_hudFont->LineHeight() + 5.0f);
@@ -2232,6 +2273,9 @@ void MiravelleClient::OnRender()
     }
     m_indoors += ((inside ? 1.0f : 0.0f) - m_indoors) * 0.06f;
     SceneLighting lighting = scene.lighting;
+    if (m_land == Land::Mainland) { // the island keeps its own fixed sky, for the story told there
+        lighting = daynight::Apply(lighting, m_options.timeOfDay ? *m_options.timeOfDay : daynight::TimeOfDay());
+    }
     const float dim = 1.0f - 0.65f * m_indoors;
     lighting.skyAmbient *= dim;
     lighting.groundAmbient *= dim;
@@ -2268,6 +2312,9 @@ void MiravelleClient::OnRender()
         DrawFloaters(view.width, view.height);
         DrawUnitFrames(view.width, view.height);
         DrawExperienceBar(view.width, view.height);
+        m_canvas->Begin(view.width, view.height);
+        DrawClock(view.width);
+        m_canvas->End();
         DrawMessages(view.width, view.height);
         if (game::CanChat(m_character) && m_hudFont) {
             m_canvas->Begin(view.width, view.height);
