@@ -27,6 +27,7 @@ glm::vec2 SlotPlace(EquipSlot slot)
     case EquipSlot::MainHand: return {1, 0};
     case EquipSlot::OffHand: return {1, 1};
     case EquipSlot::Hands: return {1, 2};
+    case EquipSlot::Back: return {1, 3};
     case EquipSlot::Count: break;
     }
     return {1, 3};

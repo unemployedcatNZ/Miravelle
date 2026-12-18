@@ -130,6 +130,7 @@ std::uint8_t PackGear(const Character& c);
 struct ShownGear {
     bool helmet = false, platebody = false, platelegs = false;
     GearHand hand = GearHand::Empty;
+    bool cloak = false;
 };
 ShownGear UnpackGear(std::uint8_t bits);
 // The same for a pickaxe, to mine rocks with.

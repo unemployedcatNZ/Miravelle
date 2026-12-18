@@ -1,0 +1,40 @@
+{
+    "id": "something_dark",
+    "title": "Something Dark",
+    "location": "The Gloamhollow",
+    "giver": "oswald",
+
+    "requires": { "quests": ["the_hidden_guild"] },
+
+    "description": "Oswald the Druid says the trees of the Whisperwood have been whispering about something dark gathering to the east. He's asked me to take the trail out of the Guild's east side, see what's there, and come back to tell him.",
+    "completedText": "East of the Guild, in a hollow where nothing grows any more, I found dark wizards chanting around an altar of black stone. I told Oswald what I saw. He says Karva needs to hear it.",
+
+    "objectives": [
+        { "type": "examine", "thing": "gloam_arch", "text": "Follow the trail east from the Guild, and look through the black arch at what lies beyond.", "area": { "x": 1010, "z": -606, "radius": 6 } },
+        { "type": "turn_in", "text": "Go back to Oswald the Druid and tell him what you saw." }
+    ],
+
+    "rewards": { "xp": 250 },
+
+    "dialogue": {
+        "offer": [
+            "Ah. You. Good. Come, stand by the crystal with me a moment.",
+            "The trees have been restless. For weeks now they've talked of nothing else: something dark, gathering in the east.",
+            "The oaks say the ground there is going cold. The pines say the birds have left. The old ones don't say anything at all, and that frightens me more than the rest.",
+            "There's a trail out of the Guild's east side. It used to go nowhere much. Follow it, and see what the trees are so afraid of.",
+            "Don't be a hero about it. Look, and come back. Tell me what you see."
+        ],
+        "active": [
+            "The east trail, out of the clearing on the far side from the hall. Look, and come back to me. Don't go picking fights."
+        ],
+        "turnIn": [
+            "You're back. Good. Your face tells me half of it already.",
+            "Robed figures, black stones, an altar... and the ground turned to ash. Dark wizards. So that's what the trees meant.",
+            "They're working some rite out there, close enough to the Guild that I can feel it in my teeth. Whatever they're calling up, it won't stay in that hollow.",
+            "This is beyond a druid's counsel. Go to Karva, now, and tell the guildmaster everything you told me."
+        ],
+        "complete": [
+            "Have you spoken to Karva? Go. The trees won't stop talking until something is done."
+        ]
+    }
+}

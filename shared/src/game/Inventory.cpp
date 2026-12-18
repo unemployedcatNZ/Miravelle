@@ -35,7 +35,7 @@ bool ParseItemIcon(const std::string& name, ItemIcon& icon)
         {"stone_sword", ItemIcon::StoneSword}, {"coins", ItemIcon::Coins}, {"bread", ItemIcon::Bread}, {"cheese", ItemIcon::Cheese},
         {"carrot", ItemIcon::Carrot}, {"cabbage", ItemIcon::Cabbage}, {"raw_potato", ItemIcon::RawPotato},
         {"copper_ore", ItemIcon::CopperOre}, {"tin_ore", ItemIcon::TinOre}, {"fishing_rod", ItemIcon::FishingRod},
-        {"raw_trout", ItemIcon::RawTrout}, {"cooked_trout", ItemIcon::CookedTrout},
+        {"raw_trout", ItemIcon::RawTrout}, {"cooked_trout", ItemIcon::CookedTrout}, {"cloak", ItemIcon::Cloak},
     };
     for (const auto& [n, i] : kIcons) {
         if (name == n) {
@@ -160,6 +160,7 @@ const char* EquipSlotName(EquipSlot slot)
     case EquipSlot::Feet: return "Feet";
     case EquipSlot::MainHand: return "Main hand";
     case EquipSlot::OffHand: return "Off hand";
+    case EquipSlot::Back: return "Back";
     case EquipSlot::Count: break;
     }
     return "";

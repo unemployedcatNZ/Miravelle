@@ -1118,6 +1118,7 @@ void MiravelleClient::RenderPortrait()
     m_portraitModel->SetHoldingSword(m_character.gear.In(EquipSlot::MainHand) == "stone_sword");
     m_portraitModel->SetWearing(!m_character.gear.In(EquipSlot::Head).empty(), !m_character.gear.In(EquipSlot::Chest).empty(),
         !m_character.gear.In(EquipSlot::Legs).empty());
+    m_portraitModel->SetWearingCloak(!m_character.gear.In(EquipSlot::Back).empty());
     m_portraitModel->Animate(0.0f, true, 1.0f / 60.0f);
 
     // Standing alone at the origin, facing the camera (yaw 0 faces +Z), lit like the island but without its fog.

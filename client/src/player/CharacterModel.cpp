@@ -139,6 +139,17 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         }
         m_torso.emplace(b.Build());
     }
+    // A cloak worn over everything (the Wardweave Cloak): slate-blue, hemmed in violet, a gold clasp at the throat.
+    {
+        MeshBuilder b;
+        const glm::vec4 cloth{0.15f, 0.16f, 0.24f, 1.0f}, hem{0.5f, 0.2f, 0.7f, 1.0f};
+        SoftBand(b, Transform({0.0f, 0.6f, -0.04f}, {0.5f * wide, 0.1f, 0.3f}), 12, cloth * 0.85f); // over the shoulders
+        Soft(b, Transform({0.0f, 0.26f, -0.2f}, {0.58f * wide, 0.74f, 0.05f}, 0.0f, -0.06f), cloth);
+        Soft(b, Transform({0.0f, -0.36f, -0.27f}, {0.64f * wide, 0.62f, 0.05f}, 0.0f, -0.14f), cloth * 0.92f);
+        Soft(b, Transform({0.0f, -0.66f, -0.31f}, {0.62f * wide, 0.06f, 0.06f}, 0.0f, -0.14f), hem);
+        Lump(b, {0.0f, 0.57f, look.female ? 0.13f : 0.15f}, glm::vec3(0.06f), {0.8f, 0.62f, 0.2f, 1.0f}, 4, 8);
+        m_cloak.emplace(b.Build());
+    }
     // Head, pivot at the neck. The face looks along +Z, centred about y = 0.18.
     {
         MeshBuilder b;
@@ -455,6 +466,7 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
     const glm::mat4 torso = glm::rotate(hips, lean, glm::vec3(1, 0, 0));
     out.push_back({&*m_torso, glm::translate(torso, {0, idleBreath, 0})});
     if (m_platebodyOn) out.push_back({&*m_platebody, glm::translate(torso, {0, idleBreath, 0})});
+    if (m_cloakOn) out.push_back({&*m_cloak, glm::translate(torso, {0, idleBreath, 0})});
 
     const glm::mat4 neck = glm::translate(torso, {0, kNeckY - kHipY - 0.13f + idleBreath, 0}); // the big head sits low, on the shoulders
     // A little nod and tilt while talking.

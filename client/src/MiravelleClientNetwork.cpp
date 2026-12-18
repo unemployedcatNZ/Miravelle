@@ -193,6 +193,7 @@ void MiravelleClient::UpdateAccountScreens(float deltaSeconds)
         // Dressed as they were when last played.
         const game::ShownGear gear = game::UnpackGear(screen.PreviewGear());
         m_playerModel.SetWearing(gear.helmet, gear.platebody, gear.platelegs);
+        m_playerModel.SetWearingCloak(gear.cloak);
         m_playerModel.SetHoldingAxe(gear.hand == game::GearHand::Axe);
         m_playerModel.SetHoldingPickaxe(gear.hand == game::GearHand::Pickaxe);
         m_playerModel.SetHoldingSword(gear.hand == game::GearHand::Sword);
@@ -411,6 +412,7 @@ void MiravelleClient::UpdateRemoteCharacters(float deltaSeconds)
         // What they're wearing and holding, as the server says.
         const game::ShownGear gear = game::UnpackGear(character.shown.gear);
         character.model->SetWearing(gear.helmet, gear.platebody, gear.platelegs);
+        character.model->SetWearingCloak(gear.cloak);
         character.model->SetHoldingAxe(gear.hand == game::GearHand::Axe);
         character.model->SetHoldingPickaxe(gear.hand == game::GearHand::Pickaxe);
         character.model->SetHoldingSword(gear.hand == game::GearHand::Sword);

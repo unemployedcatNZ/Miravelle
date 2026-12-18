@@ -1984,6 +1984,11 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
         const Npc& n = m_npcs[static_cast<std::size_t>(m_selectedNpc)];
         if (glm::distance(n.position, m_player.position) > kNpcSelectRange || !game::NpcPresent(m_character, n.id)) m_selectedNpc = -1;
     }
+    // The same for a creature, unless you're still fighting it.
+    if (m_selected != 0 && m_selected != m_attackTarget && m_selected != m_attacking) {
+        const auto it = m_creatureViews.find(m_selected);
+        if (it == m_creatureViews.end() || glm::distance(it->second.shown, glm::vec2(m_player.position.x, m_player.position.z)) > kNpcSelectRange) m_selected = 0;
+    }
 
     if (m_inAccountScreens) {
         UpdateAccountScreens(deltaSeconds);
@@ -2138,6 +2143,7 @@ void MiravelleClient::UpdatePlayer(float deltaSeconds)
     m_playerModel.SetSwingingSword(m_choppingTree < 0 && m_character.gear.In(EquipSlot::MainHand) == "stone_sword"); // fighting with it
     m_playerModel.SetWearing(!m_character.gear.In(EquipSlot::Head).empty(), !m_character.gear.In(EquipSlot::Chest).empty(),
         !m_character.gear.In(EquipSlot::Legs).empty());
+    m_playerModel.SetWearingCloak(!m_character.gear.In(EquipSlot::Back).empty());
     m_playerModel.Animate(speed, m_player.grounded, deltaSeconds);
     // Each axe or pickaxe blow as it lands.
     if (m_playerModel.ChopsLanded() != m_chopsHeard) {

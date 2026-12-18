@@ -56,7 +56,7 @@ const std::vector<CreatureSpawn>& TutorialSpawns()
         CreatureSpawn wizards;
         wizards.creature = "dark_wizard";
         wizards.center = mainland::kHollow;
-        wizards.halfSize = {20.0f, 20.0f};
+        wizards.halfSize = {16.0f, 16.0f}; // in the bowl, out of sight of the arch where the trail comes in
         wizards.count = 5;
         wizards.requiresQuest = "the_hidden_guild";
         return std::vector<CreatureSpawn>{pigs, goblins, general, wizards};
@@ -64,9 +64,12 @@ const std::vector<CreatureSpawn>& TutorialSpawns()
     return spawns;
 }
 
+// Gear enchanted by the Guild's mages (Fennick, in "Preparing for Battle"): it stays with you, whatever you wear.
+bool Enchanted(const Character& c) { return c.quests.Stage("preparing_for_battle") == QuestStage::Complete; }
+
 int Armour(const Character& c)
 {
-    int armour = 0;
+    int armour = Enchanted(c) ? 2 : 0;
     for (const std::string& item : c.gear.All()) {
         if (const ItemDef* def = FindItem(item)) armour += def->armour;
     }
@@ -80,7 +83,7 @@ glm::ivec2 PlayerDamage(const Character& c)
     // Fists, or whatever is in hand.
     glm::ivec2 base(1, 2);
     if (const ItemDef* held = FindItem(c.gear.In(EquipSlot::MainHand)); held && held->damageMax > 0) base = {held->damageMin, held->damageMax};
-    return base + glm::ivec2((c.experience.Level() - 1) / 2);
+    return base + glm::ivec2((c.experience.Level() - 1) / 2) + glm::ivec2(Enchanted(c) ? 1 : 0);
 }
 
 void CreditKill(Character& c, const std::string& creature, Events* own)

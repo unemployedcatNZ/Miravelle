@@ -1,0 +1,39 @@
+{
+    "id": "shadows_in_the_hollow",
+    "title": "Shadows in the Hollow",
+    "location": "The Gloamhollow",
+    "giver": "karva",
+
+    "requires": { "quests": ["preparing_for_battle"] },
+
+    "description": "Karva wants the dark wizards in the Gloamhollow broken before their rite is finished. I'm to go back east, kill ten of them, and then report to Karva.",
+    "completedText": "I fought my way through the dark wizards of the Gloamhollow and came back to Karva. Their rite is broken, for now.",
+
+    "objectives": [
+        { "type": "kill", "creature": "dark_wizard", "count": 10, "text": "Kill 10 Dark Wizards in the Gloamhollow.", "area": { "x": 975, "z": -605, "radius": 34 } },
+        { "type": "turn_in", "text": "Report back to Karva the Guildmaster." }
+    ],
+
+    "rewards": { "xp": 800, "items": [{ "item": "coins", "count": 150 }] },
+
+    "dialogue": {
+        "offer": [
+            "Enchanted and cloaked. Fennick's work suits you. Now, to the matter in the east.",
+            "Whatever those wizards are calling up, I want it to stay uncalled. Go back to the hollow and break them.",
+            "They're dangerous, so don't be greedy. Take them one at a time, and back off to catch your breath when you need to. A dead hero is no use to anyone.",
+            "Kill ten of them. That should scatter the rest and break their circle. Then come back and report to me."
+        ],
+        "active": [
+            "Ten of them. One at a time, and rest between. The Guild needs you alive."
+        ],
+        "turnIn": [
+            "You're alive. Good. And by the look of your cloak, you didn't spend the time hiding behind a tree.",
+            "Ten of them fallen. Their circle won't hold with that many gone. Whatever they were calling up will have to wait.",
+            "But wizards like that don't work alone, and they don't work for nothing. Someone sent them. Someone wanted that rite finished, close to our door.",
+            "Rest. Eat something. You've earned it. And when you're ready, we'll find out who's behind this."
+        ],
+        "complete": [
+            "The trees are quieter, Oswald says. Quieter, not silent. Someone is still out there."
+        ]
+    }
+}

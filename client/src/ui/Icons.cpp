@@ -103,6 +103,17 @@ void StoneChest(Canvas& c, glm::vec2 p, float s)
     c.Rect(p + glm::vec2(-0.24f, -0.28f) * s, p + glm::vec2(-0.08f, 0.0f) * s, kPlateLight, 0.04f * s);
 }
 
+void Cloak(Canvas& c, glm::vec2 p, float s)
+{
+    // A dark cloak hung from its clasp, violet at the hem.
+    const glm::vec4 cloth{0.16f, 0.17f, 0.24f, 1.0f}, fold{0.11f, 0.11f, 0.17f, 1.0f}, hem{0.45f, 0.2f, 0.62f, 1.0f};
+    c.Rect(p + glm::vec2(-0.36f, -0.3f) * s, p + glm::vec2(0.36f, 0.44f) * s, cloth, 0.14f * s, 1.2f, kOutline);
+    c.Rect(p + glm::vec2(-0.36f, 0.34f) * s, p + glm::vec2(0.36f, 0.44f) * s, hem, 0.05f * s);
+    for (const float x : {-0.16f, 0.0f, 0.16f}) c.Rect(p + glm::vec2(x - 0.02f, -0.18f) * s, p + glm::vec2(x + 0.02f, 0.32f) * s, fold, 0.01f * s);
+    c.Rect(p + glm::vec2(-0.3f, -0.42f) * s, p + glm::vec2(0.3f, -0.26f) * s, fold, 0.08f * s, 1.2f, kOutline); // the collar
+    c.Rect(p + glm::vec2(-0.07f, -0.37f) * s, p + glm::vec2(0.07f, -0.23f) * s, {0.8f, 0.62f, 0.2f, 1.0f}, 0.07f * s); // clasp
+}
+
 void StoneLegs(Canvas& c, glm::vec2 p, float s)
 {
     c.Rect(p + glm::vec2(-0.3f, -0.4f) * s, p + glm::vec2(0.3f, -0.26f) * s, kBinding, 0.03f * s, 1.2f, kOutline); // belt
@@ -311,6 +322,9 @@ void DrawItemIcon(Canvas& canvas, ItemIcon icon, glm::vec2 center, float size)
         break;
     case ItemIcon::CookedTrout:
         CookedTrout(canvas, center, size);
+        break;
+    case ItemIcon::Cloak:
+        Cloak(canvas, center, size);
         break;
     }
 }

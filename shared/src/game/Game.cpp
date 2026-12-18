@@ -738,12 +738,13 @@ std::uint8_t PackGear(const Character& c)
     const GearHand held = hand == "stone_axe" ? GearHand::Axe : hand == "stone_pickaxe" ? GearHand::Pickaxe : hand == "stone_sword" ? GearHand::Sword
                                                                                                                                        : GearHand::Empty;
     return static_cast<std::uint8_t>((c.gear.In(EquipSlot::Head).empty() ? 0 : 1) | (c.gear.In(EquipSlot::Chest).empty() ? 0 : 2) |
-                                     (c.gear.In(EquipSlot::Legs).empty() ? 0 : 4) | (static_cast<std::uint8_t>(held) << 3));
+                                     (c.gear.In(EquipSlot::Legs).empty() ? 0 : 4) | (static_cast<std::uint8_t>(held) << 3) |
+                                     (c.gear.In(EquipSlot::Back).empty() ? 0 : 32));
 }
 
 ShownGear UnpackGear(std::uint8_t bits)
 {
-    return {(bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0, static_cast<GearHand>((bits >> 3) & 3)};
+    return {(bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0, static_cast<GearHand>((bits >> 3) & 3), (bits & 32) != 0};
 }
 
 bool HoldingPickaxe(const Character& c) { return c.gear.In(EquipSlot::MainHand) == "stone_pickaxe"; }
@@ -1166,6 +1167,12 @@ void UpdateCooking(Character& c, Cooking& cook, glm::vec2 position, float deltaS
 const std::vector<Examinable>& Examinables()
 {
     static const std::vector<Examinable> things = {
+        // The cracked black arch where the eastern trail comes into the Gloamhollow (Whisperwood.cpp builds it there):
+        // from under it you can see the whole hollow.
+        {"gloam_arch", "Black Arch", {1006.0f, -605.5f}, 3.5f, 7.5f, {1010.0f, -606.5f},
+            "Peering through the arch, you see robed figures pacing a ring of black obelisks. They chant in a tongue that "
+            "hurts to hear, and over their altar a shard of shadow turns slowly, drinking in the light. The ground is ash. "
+            "Nothing grows here any more."},
         // The hero on his plinth in the middle of the guild's courtyard (HeroesGuild.cpp builds him there).
         {"hero_statue", "Statue", tutorial::kHeroesGuild + glm::vec2(0.0f, 17.5f), 1.8f, 11.0f, tutorial::kHeroesGuild + glm::vec2(0.0f, 21.0f),
             "Most of the words carved into the plinth have worn away, but the name is cut deep, and it is still clear: "

@@ -371,7 +371,7 @@ bool ParseItem(const std::string& text, const std::string& file, ItemDef& item, 
     if (o.contains("slot")) {
         static const std::pair<const char*, EquipSlot> kSlots[] = {{"head", EquipSlot::Head}, {"chest", EquipSlot::Chest},
             {"hands", EquipSlot::Hands}, {"legs", EquipSlot::Legs}, {"feet", EquipSlot::Feet}, {"main_hand", EquipSlot::MainHand},
-            {"off_hand", EquipSlot::OffHand}};
+            {"off_hand", EquipSlot::OffHand}, {"back", EquipSlot::Back}};
         const std::string slot = r.String(o, "", "slot", true);
         const auto it = std::find_if(std::begin(kSlots), std::end(kSlots), [&](const auto& s) { return slot == s.first; });
         if (it != std::end(kSlots)) item.slot = it->second;

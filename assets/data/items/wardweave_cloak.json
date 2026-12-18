@@ -1,0 +1,9 @@
+{
+    "id": "wardweave_cloak",
+    "name": "Wardweave Cloak",
+    "description": "Slate-blue wool hemmed in violet, woven through with the Guild's warding spells. Dark magic slides off it.",
+    "icon": "cloak",
+    "slot": "back",
+    "armour": 2,
+    "value": 150
+}

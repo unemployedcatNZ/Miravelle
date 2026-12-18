@@ -71,6 +71,7 @@ public:
     void SetCooking(bool cooking) { m_cooking = cooking; }
     // Stone gear: worn over the clothes, and a sword carried (and swung in a fight) instead of the axe.
     void SetWearing(bool helmet, bool platebody, bool platelegs) { m_helmetOn = helmet; m_platebodyOn = platebody; m_platelegsOn = platelegs; }
+    void SetWearingCloak(bool cloak) { m_cloakOn = cloak; }
     void SetHoldingSword(bool holding) { m_holdingSword = holding; }
     void SetSwingingSword(bool sword) { m_swingSword = sword; }
     // Talking: the mouth moves and the head nods a little while true. Eyes blink on their own.
@@ -97,6 +98,8 @@ private:
     std::optional<Mesh> m_sword, m_helmet, m_platebody, m_platelegs;
     std::optional<Mesh> m_staff; // only for those who carry one
     std::optional<Mesh> m_spellOrb; // glowing in the free hand while a staff-bearer casts
+    std::optional<Mesh> m_cloak;    // the Wardweave Cloak, when it's worn
+    bool m_cloakOn = false;
     std::optional<Mesh> m_rod;   // held out while fishing
     std::optional<Mesh> m_line;  // its line and float, once cast
     bool m_fishing = false;

@@ -1,0 +1,45 @@
+{
+    "id": "preparing_for_battle",
+    "title": "Preparing for Battle",
+    "location": "The Heroes' Guild",
+    "giver": "karva",
+    "turnIn": "fennick",
+
+    "requires": { "quests": ["something_dark"] },
+
+    "description": "Karva has heard what I saw in the Gloamhollow. Before anyone fights those dark wizards, I'm to see Fennick the Spellwright, who will enchant my gear against their magic.",
+    "completedText": "Fennick enchanted my gear with the Guild's wards, and gave me a Wardweave Cloak to wear into the fight. My blows land harder now, and dark magic slides off me.",
+
+    "objectives": [
+        { "type": "turn_in", "text": "Find Fennick the Spellwright by the mages' tower, and have him enchant your gear." }
+    ],
+
+    "onComplete": [
+        { "do": "give_item", "item": "wardweave_cloak", "count": 1, "message": "Fennick hands you a Wardweave Cloak." }
+    ],
+
+    "rewards": { "xp": 200 },
+
+    "dialogue": {
+        "offer": [
+            "Oswald sent you to me, didn't he? I can see it in your face. Tell me.",
+            "...Dark wizards. In the old hollow to the east. Chanting around an altar, under our very noses.",
+            "Then the quiet years are over. Good. I was getting tired of them.",
+            "But I'll not send anyone against wizards with only steel and stubbornness. Their spells will cut through plate like it's paper.",
+            "Go and see Fennick, by the mages' tower. Fennick writes the Guild's wards. He'll enchant your gear and see you properly kitted out. Then come back to me."
+        ],
+        "active": [
+            "Fennick the Spellwright, by the mages' tower. Get your gear enchanted before you go anywhere near that hollow."
+        ],
+        "turnIn": [
+            "Karva sent you? Then it's real. Dark wizards. I knew those wards on the east stones were humming for a reason.",
+            "Hold still. Arms out. This won't hurt. Much.",
+            "There. Feel that? The wards are written into your gear now. Your blows will bite harder, and their spells will find it harder to reach you.",
+            "And take this. A Wardweave Cloak, one of mine. Every thread is a word of warding. Wear it, and their curses will slide off like rain off a roof.",
+            "Go back to Karva. And try not to come back to me in pieces. I can mend gear. People are Mirela's department."
+        ],
+        "complete": [
+            "The wards will hold. I wrote them myself, and I checked the spelling twice. Corvin didn't help, thankfully."
+        ]
+    }
+}
