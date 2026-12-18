@@ -1,5 +1,6 @@
 #include "miravelle/shared/game/Combat.h"
 
+#include "miravelle/shared/world/MainlandTerrain.h"
 #include "miravelle/shared/world/TutorialTerrain.h"
 
 #include <algorithm>
@@ -50,7 +51,15 @@ const std::vector<CreatureSpawn>& TutorialSpawns()
         general.halfSize = {5.0f, 5.0f};
         general.count = 1;
         general.duringQuest = "slay_the_dark_general";
-        return std::vector<CreatureSpawn>{pigs, goblins, general};
+        // Dark wizards at their rites in the Gloamhollow, east of the Heroes' Guild: there once you've found the Guild.
+        // Spread about the bowl so a careful hero can take them one or two at a time.
+        CreatureSpawn wizards;
+        wizards.creature = "dark_wizard";
+        wizards.center = mainland::kHollow;
+        wizards.halfSize = {20.0f, 20.0f};
+        wizards.count = 5;
+        wizards.requiresQuest = "the_hidden_guild";
+        return std::vector<CreatureSpawn>{pigs, goblins, general, wizards};
     }();
     return spawns;
 }
@@ -472,7 +481,15 @@ void CreatureWorld::Update(float dt, std::vector<Combatant>& players, std::mt199
         case Creature::State::Wander:
             // Hostile ones go for whoever comes too close.
             if (def->temper == CreatureDef::Temper::Hostile) {
+                // Some wait their turn: they leave alone anyone already in a fight (attacking, or being attacked).
+                const auto busy = [&](const Combatant& p) {
+                    if (p.fighter && p.fighter->target != 0) return true;
+                    return std::any_of(m_creatures.begin(), m_creatures.end(), [&](const Creature& o) {
+                        return &o != &c && o.state == Creature::State::Fight && o.foe == p.id;
+                    });
+                };
                 for (Combatant& p : players) {
+                    if (def->oneAtATime && busy(p)) continue;
                     if (!p.died && CanSee(*p.character, c) && glm::distance(p.position, c.position) < def->aggroRange) {
                         c.state = Creature::State::Fight;
                         c.foe = p.id;

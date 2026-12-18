@@ -96,6 +96,7 @@ private:
     std::optional<Mesh> m_pickaxe;
     std::optional<Mesh> m_sword, m_helmet, m_platebody, m_platelegs;
     std::optional<Mesh> m_staff; // only for those who carry one
+    std::optional<Mesh> m_spellOrb; // glowing in the free hand while a staff-bearer casts
     std::optional<Mesh> m_rod;   // held out while fishing
     std::optional<Mesh> m_line;  // its line and float, once cast
     bool m_fishing = false;

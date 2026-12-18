@@ -43,6 +43,9 @@ public:
     float PixelScale() const;
     // Pixels per window unit across and down, asked of the system now (for turning mouse positions into pixels).
     glm::vec2 PixelScaleXY() const;
+    // Where the mouse is, in the drawable's pixels (0,0 top-left). Asked of the operating system fresh each time,
+    // rather than worked out from sizes SDL remembers, so it can't drift after a display or fullscreen change.
+    glm::vec2 CursorPixels() const;
     SDL_Window* Handle() const { return m_window; }
 
     // Hides the cursor and reports raw mouse movement (for mouse-look).

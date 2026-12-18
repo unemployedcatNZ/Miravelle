@@ -70,13 +70,19 @@ float CoastDistance(float x, float z)
     const float rw = glm::length(w);
     const glm::vec2 wdir = rw > 0.01f ? w / rw : glm::vec2(1.0f, 0.0f);
     const float woodsCoast = kWoodsRadius + (Fbm(wdir.x * 2.6f - 17.0f, wdir.y * 2.6f + 5.0f, 3) - 0.5f) * 50.0f;
-    return std::max(coast - r, woodsCoast - rw);
+    // The Gloamhollow's headland, east of the Guild.
+    const glm::vec2 hv = glm::vec2(x, z) - kHollow;
+    const float rh = glm::length(hv);
+    const glm::vec2 hdir = rh > 0.01f ? hv / rh : glm::vec2(1.0f, 0.0f);
+    const float hollowCoast = 70.0f + (Fbm(hdir.x * 2.4f + 31.0f, hdir.y * 2.4f - 9.0f, 3) - 0.5f) * 16.0f;
+    return std::max({coast - r, woodsCoast - rw, hollowCoast - rh});
 }
 
 float TrailDistance(float x, float z)
 {
     float best = 1e9f;
     for (std::size_t i = 0; i + 1 < std::size(kTrail); ++i) best = std::min(best, SegmentDistance({x, z}, kTrail[i], kTrail[i + 1]));
+    for (std::size_t i = 0; i + 1 < std::size(kEastTrail); ++i) best = std::min(best, SegmentDistance({x, z}, kEastTrail[i], kEastTrail[i + 1]));
     return best;
 }
 
@@ -85,7 +91,8 @@ float WoodsAt(float x, float z)
     // From the edge of the fields south of the walls (about 260 m south of the city) and all over the headland.
     const float south = Smoothstep(-255.0f, -290.0f, z);
     const float inside = 1.0f - Smoothstep(kWoodsRadius - 30.0f, kWoodsRadius + 30.0f, glm::distance(glm::vec2(x, z), kWoods));
-    return south * inside;
+    const float blight = Smoothstep(kHollowRadius + 8.0f, kHollowRadius + 34.0f, glm::distance(glm::vec2(x, z), kHollow)); // nothing grows in the Gloamhollow
+    return south * inside * blight;
 }
 
 float PathDistance(float x, float z)
@@ -193,6 +200,12 @@ float Height(float x, float z)
         }
         const float clearing = 1.0f - Smoothstep(kGuildRadius - 4.0f, kGuildRadius + 16.0f, glm::distance(glm::vec2(x, z), kGuild));
         h = glm::mix(h, kGuildLevel + (Fbm(x * 0.05f + 2.0f, z * 0.05f, 2) - 0.5f) * 0.2f, clearing);
+        // The Gloamhollow: a shallow bowl, its floor level, the ground about it heaped and broken.
+        const float dh = glm::distance(glm::vec2(x, z), kHollow);
+        const float rim = std::exp(-((dh - kHollowRadius - 10.0f) / 7.0f) * ((dh - kHollowRadius - 10.0f) / 7.0f));
+        h += rim * 2.2f * Fbm(x * 0.12f + 5.0f, z * 0.12f, 2) * Smoothstep(4.0f, 8.0f, TrailDistance(x, z));
+        const float bowl = 1.0f - Smoothstep(kHollowRadius - 2.0f, kHollowRadius + 9.0f, dh);
+        h = glm::mix(h, kHollowLevel + (Fbm(x * 0.06f, z * 0.06f - 3.0f, 2) - 0.5f) * 0.3f, bowl);
     }
     // Cliffs down to the sea.
     const float coast = CoastDistance(x, z);
@@ -267,6 +280,11 @@ glm::vec4 Color(const glm::vec3& p, const glm::vec3& normal)
         }
         const float trail = 1.0f - Smoothstep(1.8f, 3.0f, TrailDistance(p.x, p.z));
         c = glm::mix(c, glm::vec3(0.22f, 0.17f, 0.11f) * (0.8f + 0.3f * n2), trail * (guild < 27.0f ? 0.0f : 1.0f));
+        // The Gloamhollow: ash and cinders, bruise-purple where the rites have soaked into the ground.
+        const float hollow = 1.0f - Smoothstep(kHollowRadius, kHollowRadius + 26.0f, glm::distance(xz, kHollow));
+        const glm::vec3 ash = glm::mix(glm::vec3(0.07f, 0.065f, 0.07f), glm::vec3(0.13f, 0.11f, 0.12f), n1) * (0.8f + 0.4f * n2);
+        c = glm::mix(c, ash, hollow);
+        if (hollow > 0.5f && n2 > 0.6f) c = glm::mix(c, glm::vec3(0.16f, 0.05f, 0.18f), (n2 - 0.6f) * 2.5f * hollow);
     }
     // The path: packed earth and pale gravel.
     const float path = 1.0f - Smoothstep(1.6f, 2.8f, std::min(PathDistance(p.x, p.z), VillageRoadDistance(p.x, p.z) - 0.6f));

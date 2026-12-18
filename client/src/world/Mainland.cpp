@@ -1240,6 +1240,7 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
     BuildCountryside(b);
     wood::Whisperwood(b);
     wood::HeroesGuild(b);
+    wood::Gloamhollow(b);
 
     // Lanterns along the path up the hill, on alternate sides.
     {
@@ -1263,6 +1264,7 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         const float city = glm::distance(p, kCity);
         if (city < kWallRadius + 10.0f + margin && city > kHillRadius - 6.0f) return false; // the city has its own
         if (glm::distance(p, kGraveyard) < 24.0f + margin) return false;
+        if (glm::distance(p, kHollow) < kHollowRadius + 36.0f + margin) return false; // nothing grows by the Gloamhollow
         if (WoodsAt(p.x, p.y) > 0.02f || TrailDistance(p.x, p.y) < 4.0f + margin) return false; // the Whisperwood has its own
         return PathDistance(p.x, p.y) > 4.0f + margin && glm::distance(p, kArrival) > 18.0f + margin &&
                glm::distance(p, kCastleHill) > kPlateauRadius + 4.0f + margin && CoastDistance(p.x, p.y) > 8.0f &&
@@ -1298,7 +1300,7 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         if (glm::distance(p, kCity) < kWallRadius + 6.0f && (StreetDistance(p.x, p.y) < 4.0f || b.Chance(0.5f))) continue;
         if (PathDistance(p.x, p.y) < 2.2f || CoastDistance(p.x, p.y) < 4.0f || glm::distance(p, kCastleHill) < kPlateauRadius) continue;
         if (glm::distance(p, kArrival) < 3.5f) continue;
-        if (WoodsAt(p.x, p.y) > 0.2f || TrailDistance(p.x, p.y) < 2.5f) continue;
+        if (WoodsAt(p.x, p.y) > 0.2f || TrailDistance(p.x, p.y) < 2.5f || glm::distance(p, kHollow) < kHollowRadius + 30.0f) continue;
         if (glm::distance(p, kVillage) < kVillageRadius + 4.0f || VillageRoadDistance(p.x, p.y) < 2.4f) continue;
         if (RiverDistance(p.x, p.y) < kRiverHalfWidth + 0.5f || glm::distance(p, kPond) < kPondRadius + 0.5f || FieldAt(p.x, p.y) == 3) continue;
         if (StreetDistance(p.x, p.y) < 3.5f) continue;
@@ -1329,6 +1331,7 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         {kGraveyard, MapIcon::Graveyard, "Kingsreach Graveyard"},
         {kTrail[2], MapIcon::Camp, "The Whisperwood"},
         {kGuild, MapIcon::Guild, "The Heroes' Guild", true},
+        {kHollow, MapIcon::Graveyard, "The Gloamhollow"},
         {kPark, MapIcon::Well, "The King's Garden"},
         {kPlazas[0], MapIcon::Market, "Market Cross"},
         {kMill, MapIcon::Village, "Silverrun Mill"},

@@ -1,0 +1,22 @@
+{
+    "id": "dark_wizard",
+    "name": "Dark Wizard",
+    "model": "dark_wizard",
+    "level": 10,
+    "health": 70,
+    "damage": [3, 7],
+    "attackSeconds": 2.6,
+    "temper": "hostile",
+    "aggroRange": 8,
+    "oneAtATime": true,
+    "walkSpeed": 0.6,
+    "runSpeed": 2.8,
+    "xp": 160,
+    "respawnSeconds": 60,
+    "deathWords": "The shadow remembers your face...",
+    "loot": [
+        { "item": "coins", "count": 12, "countMax": 30, "chance": 80 },
+        { "item": "bread", "count": 1, "chance": 25 },
+        { "item": "cheese", "count": 1, "chance": 15 }
+    ]
+}

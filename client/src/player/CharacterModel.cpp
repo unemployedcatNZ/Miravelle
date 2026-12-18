@@ -223,6 +223,9 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         m_mouth.emplace(b.Build());
     }
     if (look.staff) {
+        MeshBuilder orb;
+        orb.AddSmoothSphere(Transform({0.0f, -0.7f, 0.02f}, glm::vec3(0.2f)), 8, 12, look.staffGlow);
+        m_spellOrb.emplace(orb.Build());
         // Held in the hand, standing on the ground: gnarled wood, bound near the top, a crystal in a cage of roots.
         MeshBuilder b;
         const glm::vec4 wood{0.20f, 0.13f, 0.07f, 1.0f};
@@ -527,6 +530,9 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
             // The fish near the stick's end, turned slowly round it so it cooks on every side.
             const glm::mat4 fish = glm::rotate(glm::translate(hand, {0.0f, -1.3f, 0.0f}), m_cookTime * 2.2f, glm::vec3(0, 1, 0));
             out.push_back({&*m_spitFish, fish});
+        } else if (side < 0 && m_chopBlend > 0.5f && m_staff) {
+            // A staff-bearer casts with the free hand: a ball of light gathers in it as it comes down.
+            out.push_back({&*m_spellOrb, hand});
         } else if (side < 0 && m_chopBlend > 0.5f) {
             out.push_back({m_swingPickaxe ? &*m_pickaxe : m_swingSword ? &*m_sword : &*m_axe, hand});
         } else if (side > 0 && m_fishing && m_rod) {

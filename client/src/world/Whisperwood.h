@@ -17,4 +17,9 @@ void Whisperwood(PropBuilder& b);
 // sparring ring, the archers' butts, and the bards' fire.
 void HeroesGuild(PropBuilder& b);
 
+// The Gloamhollow, east of the Guild (mainland::kHollow): an ashen bowl ringed by dead black trees, where dark wizards
+// keep a ritual circle of black obelisks about an altar and a floating shard of shadow; violet braziers, their tents,
+// a cracked arch where the eastern trail comes in, and crystal lamps along that trail as far as the Guild's light goes.
+void Gloamhollow(PropBuilder& b);
+
 } // namespace mv::wood

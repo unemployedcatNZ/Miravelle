@@ -148,13 +148,33 @@ constexpr float kGoblinScale = 0.72f;
 float GoblinScale(const std::string& kind)
 {
     const game::CreatureDef* def = game::GetContent().FindCreature(kind);
-    return kGoblinScale * (def ? def->scale : 1.0f);
+    const float base = def && def->model == "dark_wizard" ? 1.0f : kGoblinScale; // the wizards are people, full-sized
+    return base * (def ? def->scale : 1.0f);
 }
 
 // Green-skinned raiders in patched, muddy rags; the general in blackened plate and the Dragon's red.
 CharacterAppearance GoblinLook(std::uint32_t id, const std::string& kind)
 {
     CharacterAppearance look;
+    if (const game::CreatureDef* def = game::GetContent().FindCreature(kind); def && def->model == "dark_wizard") {
+        // Hooded black robes trimmed in violet, grey faces, staves crowned with a shard of shadow.
+        const float t = static_cast<float>((id * 2654435761u) % 1000u) / 1000.0f;
+        look.travelPack = false;
+        look.robe = true;
+        look.wizardHat = t > 0.5f;
+        look.beard = t > 0.3f && t < 0.8f;
+        look.longBeard = t > 0.6f;
+        look.female = t < 0.25f;
+        look.staff = true;
+        look.staffGlow = {1.6f, 0.25f, 2.6f, 0.0f};
+        look.skin = glm::mix(glm::vec4(0.42f, 0.40f, 0.42f, 1.0f), glm::vec4(0.55f, 0.48f, 0.47f, 1.0f), t);
+        look.tunic = glm::mix(glm::vec4(0.05f, 0.03f, 0.07f, 1.0f), glm::vec4(0.09f, 0.03f, 0.10f, 1.0f), t); // the robe
+        look.cloth = {0.2f, 0.05f, 0.24f, 1.0f};                                                               // belt and hat
+        look.hair = glm::mix(glm::vec4(0.05f, 0.04f, 0.05f, 1.0f), glm::vec4(0.6f, 0.6f, 0.62f, 1.0f), t > 0.6f ? 1.0f : 0.0f);
+        look.leather = {0.06f, 0.04f, 0.05f, 1.0f};
+        look.trousers = {0.05f, 0.04f, 0.05f, 1.0f};
+        return look;
+    }
     if (kind == "goblin_general") {
         look.travelPack = false;
         look.armour = true;
@@ -287,8 +307,9 @@ void MiravelleClient::UpdateCreatures(float dt)
         if (IsGoblin(v)) {
             auto& model = m_goblinModels[id];
             if (!model) {
-                model = std::make_unique<CharacterModel>(GoblinLook(id, v.kind));
-                model->SetHoldingAxe(true); // a crude hatchet
+                const CharacterAppearance look = GoblinLook(id, v.kind);
+                model = std::make_unique<CharacterModel>(look);
+                if (!look.staff) model->SetHoldingAxe(true); // a crude hatchet (the wizards cast from the empty hand)
             }
             model->SetChopping((v.flags & net::kCreatureAttacking) && !(v.flags & net::kCreatureDead));
             model->Animate((v.flags & net::kCreatureDead) ? 0.0f : speed / GoblinScale(v.kind), true, dt);

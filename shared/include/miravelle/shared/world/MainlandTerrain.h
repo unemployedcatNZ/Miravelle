@@ -99,6 +99,12 @@ constexpr float kGuildRadius = 44.0f;
 constexpr float kGuildLevel = 6.0f;
 // How deep in the Whisperwood a point is: 0 outside it, 1 well within.
 float WoodsAt(float x, float z);
+// The Gloamhollow: a blighted hollow out on its own headland east of the Guild, where dark wizards keep their rites.
+// A second trail leaves the Guild's clearing on its east side and runs out to it (TrailDistance counts it too).
+const glm::vec2 kHollow{975.0f, -605.0f};
+constexpr float kHollowRadius = 34.0f; // its flat, ashen floor
+constexpr float kHollowLevel = 4.5f;
+inline constexpr glm::vec2 kEastTrail[] = {{1107.0f, -616.0f}, {1078.0f, -606.0f}, {1046.0f, -618.0f}, {1008.0f, -606.0f}};
 
 // Farmland outside the north and south gates: a patchwork of fields. Returns the kind of field (0: not a field;
 // 1 wheat, 2 barley, 3 ploughed, 4 fallow) and, in `local`, where in it (along its rows, across them).

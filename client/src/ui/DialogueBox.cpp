@@ -201,7 +201,7 @@ void DialogueBox::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::v
 
     const float width = std::min(900.0f * s, w - 40.0f * s);
     const float height = 190.0f * s;
-    m_panelMin = {(w - width) * 0.5f, h - height - 26.0f * s};
+    m_panelMin = {(w - width) * 0.5f, h - height - 120.0f * s}; // well above the experience bar and a future action bar
     m_panelMax = m_panelMin + glm::vec2(width, height);
 
     canvas.Begin(screenWidth, screenHeight);

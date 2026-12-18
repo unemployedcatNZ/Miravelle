@@ -48,7 +48,7 @@ MV_TEST("Killing a pig gives XP, pork and the quest objective; it fights back, t
     MV_CHECK(game::LoadContent(MV_DATA_DIR, errors));
     Fight f;
     f.character.quests.SetStage("kill_pig", QuestStage::Active);
-    MV_CHECK(f.world.All().size() == 10); // 4 pigs, 5 goblins, the Goblin General
+    MV_CHECK(f.world.All().size() == 15); // 4 pigs, 5 goblins, the Goblin General, 5 dark wizards
     const std::uint32_t pig = f.world.All()[0].id;
 
     MV_CHECK(f.world.StartAttack(f.fighter, pig, f.own));

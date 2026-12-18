@@ -283,11 +283,9 @@ void MiravelleClient::FaceSpawn()
 
 glm::vec2 MiravelleClient::CursorPixels() const
 {
-    float x = 0.0f, y = 0.0f;
-    SDL_GetMouseState(&x, &y);
     // Into the pixels the last frame was drawn at (the projection used for picking was made for that size).
     const Window& window = GetWindow();
-    const glm::vec2 pixel = glm::vec2(x, y) * window.PixelScaleXY();
+    const glm::vec2 pixel = window.CursorPixels();
     int pw = 0, ph = 0;
     SDL_GetWindowSizeInPixels(window.Handle(), &pw, &ph);
     if (pw > 0 && ph > 0) return pixel * glm::vec2(static_cast<float>(window.PixelWidth()) / pw, static_cast<float>(window.PixelHeight()) / ph);

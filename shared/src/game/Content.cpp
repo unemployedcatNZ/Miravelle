@@ -276,7 +276,7 @@ const CreatureDef* Content::FindCreature(const std::string& id) const
     return nullptr;
 }
 
-bool KnownCreatureModel(const std::string& model) { return model == "pig" || model == "goblin"; }
+bool KnownCreatureModel(const std::string& model) { return model == "pig" || model == "goblin" || model == "dark_wizard"; }
 
 bool ParseCreature(const std::string& text, const std::string& file, CreatureDef& c, std::vector<std::string>& errors)
 {
@@ -285,14 +285,14 @@ bool ParseCreature(const std::string& text, const std::string& file, CreatureDef
     json o;
     if (!Parse(text, r, o)) return false;
     if (!r.Object(o, "", {"id", "name", "model", "level", "health", "damage", "attackSeconds", "temper", "aggroRange", "walkSpeed",
-            "runSpeed", "xp", "respawnSeconds", "loot", "scale", "deathWords"})) {
+            "runSpeed", "xp", "respawnSeconds", "loot", "scale", "deathWords", "oneAtATime"})) {
         return false;
     }
     c = {};
     c.id = r.String(o, "", "id", true);
     c.name = r.String(o, "", "name", true);
     c.model = r.String(o, "", "model", true);
-    if (!c.model.empty() && !KnownCreatureModel(c.model)) r.Error("model", "\"" + c.model + "\" isn't a model the game can draw (use pig or goblin)");
+    if (!c.model.empty() && !KnownCreatureModel(c.model)) r.Error("model", "\"" + c.model + "\" isn't a model the game can draw (use pig, goblin or dark_wizard)");
     c.level = static_cast<int>(r.Number(o, "", "level", 1, 1, 1000));
     c.health = static_cast<int>(r.Number(o, "", "health", 10, 1, 1'000'000));
     if (!o.contains("damage")) {
@@ -317,6 +317,10 @@ bool ParseCreature(const std::string& text, const std::string& file, CreatureDef
     c.respawnSeconds = r.Decimal(o, "", "respawnSeconds", 30.0f, 1.0f, 86400.0f);
     c.scale = r.Decimal(o, "", "scale", 1.0f, 0.2f, 5.0f);
     if (o.contains("deathWords")) c.deathWords = r.String(o, "", "deathWords", false);
+    if (o.contains("oneAtATime")) {
+        if (o["oneAtATime"].is_boolean()) c.oneAtATime = o["oneAtATime"].get<bool>();
+        else r.Error("oneAtATime", "should be true or false");
+    }
     if (o.contains("loot")) {
         if (!o["loot"].is_array()) {
             r.Error("loot", "should be a list [ ... ]");

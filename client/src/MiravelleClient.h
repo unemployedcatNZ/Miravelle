@@ -393,7 +393,12 @@ private:
     void AppendCreatureDrawItems(std::vector<DrawItem>& items) const;
     glm::vec3 CreatureFeet(const CreatureView& v) const;
     // Goblins are small people, drawn with a character model of their own each (so each can walk and swing on its own).
-    static bool IsGoblin(const CreatureView& v) { return v.kind == "goblin" || v.kind == "goblin_general"; }
+    // Drawn as a person (goblins and dark wizards), rather than as an animal.
+    static bool IsGoblin(const CreatureView& v)
+    {
+        const game::CreatureDef* def = game::GetContent().FindCreature(v.kind);
+        return def && (def->model == "goblin" || def->model == "dark_wizard");
+    }
     float CreatureHeight(const CreatureView& v) const;
     void AppendGoblinDrawItems(const CharacterModel& model, const CreatureView& v, glm::vec3 feet, std::vector<DrawItem>& items) const;
     std::uint32_t PickCreature(glm::vec2 pixel, bool livingOnly) const; // 0: none

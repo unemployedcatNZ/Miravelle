@@ -140,6 +140,7 @@ struct CreatureDef {
     std::vector<LootDrop> loot;
     float scale = 1.0f;     // how big the client draws it, against the usual size of its model
     std::string deathWords; // what it says as it dies, heard by whoever killed it (empty: nothing)
+    bool oneAtATime = false; // Hostile: leaves you be while you're already fighting something, and waits its turn
 };
 // Models the client knows how to draw.
 bool KnownCreatureModel(const std::string& model);

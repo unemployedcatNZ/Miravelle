@@ -222,7 +222,7 @@ void ChatBox::Draw(Canvas& canvas, const Font& font, int screenWidth, int screen
     const float rowH = font.LineHeight() + 3.0f;
     const float inputH = font.LineHeight() + 14.0f;
     const float left = 20.0f;
-    const float bottom = static_cast<float>(screenHeight) - 54.0f; // above the experience bar
+    const float bottom = static_cast<float>(screenHeight) - 150.0f; // well above the experience bar, leaving room for an action bar
     const float textW = kWidth - kPad * 2.0f;
 
     // Lay out the newest rows, newest at the bottom, each fading on its own when nobody is chatting.

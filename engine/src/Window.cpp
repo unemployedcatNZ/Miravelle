@@ -7,6 +7,12 @@
 
 #include <stdexcept>
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#endif
+
 namespace mv {
 
 Window::Window(const WindowConfig& config)
@@ -141,6 +147,27 @@ glm::vec2 Window::PixelScaleXY() const
     SDL_GetWindowSize(m_window, &w, &h);
     SDL_GetWindowSizeInPixels(m_window, &pw, &ph);
     return {w > 0 ? static_cast<float>(pw) / static_cast<float>(w) : 1.0f, h > 0 ? static_cast<float>(ph) / static_cast<float>(h) : 1.0f};
+}
+
+glm::vec2 Window::CursorPixels() const
+{
+#ifdef _WIN32
+    // The cursor and the window's client area, both straight from Windows and in the same units, so their ratio to
+    // the drawable is always right.
+    if (auto* hwnd = static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(m_window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr))) {
+        POINT cursor{};
+        RECT client{};
+        if (GetCursorPos(&cursor) && ScreenToClient(hwnd, &cursor) && GetClientRect(hwnd, &client) && client.right > 0 && client.bottom > 0) {
+            int pw = 0, ph = 0;
+            SDL_GetWindowSizeInPixels(m_window, &pw, &ph);
+            return {static_cast<float>(cursor.x) * static_cast<float>(pw) / static_cast<float>(client.right),
+                static_cast<float>(cursor.y) * static_cast<float>(ph) / static_cast<float>(client.bottom)};
+        }
+    }
+#endif
+    float x = 0.0f, y = 0.0f;
+    SDL_GetMouseState(&x, &y);
+    return glm::vec2(x, y) * PixelScaleXY();
 }
 
 void Window::SetTextInput(bool enabled)
