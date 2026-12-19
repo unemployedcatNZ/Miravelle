@@ -545,27 +545,33 @@ void MiravelleClient::AppendSelectionRing(std::vector<DrawItem>& items) const
 {
     // A glowing ring on the ground at the feet of whatever is selected: red for a creature (a foe), green for a
     // friendly NPC, yellow for another player. It breathes a little.
+    const auto groundBelow = [this](glm::vec3 position) {
+        position.y = m_scene->collision->GroundHeight(position.x, position.z, position.y + 2.0f, position.y);
+        return position;
+    };
     glm::vec3 feet;
     float radius = 0.0f;
     const Mesh* ring = nullptr;
     if (const auto it = m_creatureViews.find(m_selected); m_selected != 0 && it != m_creatureViews.end()) {
         const CreatureView& v = it->second;
         if (v.flags & net::kCreatureDead) return; // dead: nothing left to fight (still selected, to loot)
-        feet = CreatureFeet(v);
+        feet = groundBelow(CreatureFeet(v));
         radius = IsGoblin(v) ? 0.6f * GoblinScale(v.kind) / kGoblinScale : game::kCreatureRadius * v.size * 1.5f;
         ring = &*m_ringRed;
     } else if (m_selectedNpc >= 0 && m_selectedNpc < static_cast<int>(m_npcs.size())) {
         const Npc& n = m_npcs[static_cast<std::size_t>(m_selectedNpc)];
+        // NPC positions are already at their feet. A ground query here can hit their own collision cylinder.
         feet = n.position;
         radius = 0.6f * n.scale;
         ring = &*m_ringGreen;
     } else if (const auto p = m_remoteCharacters.find(m_selectedPlayer); m_selectedPlayer != 0 && p != m_remoteCharacters.end()) {
-        feet = p->second.shown.position;
+        feet = groundBelow(p->second.shown.position);
         radius = 0.6f;
         ring = &*m_ringYellow;
+    } else {
+        return;
     }
-    if (!ring) return;
-    feet.y = m_scene->collision->GroundHeight(feet.x, feet.z, feet.y + 2.0f, feet.y) + 0.05f;
+    feet.y += 0.05f;
     const float pulse = 1.0f + 0.05f * std::sin(m_time * 4.0f);
     DrawItem d{ring, glm::scale(glm::translate(glm::mat4(1.0f), feet), glm::vec3(radius * pulse, 1.0f, radius * pulse))};
     d.castsShadow = false;
