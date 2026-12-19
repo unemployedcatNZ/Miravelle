@@ -13,7 +13,7 @@
     "completedText": "I chose the path of the Necromancer. Morrigan taught me to hurl Shadow Blasts and to Raise the Dead to fight beside me, and dressed me in a Gravewarden's robes, with a bone staff to carry.",
     "objectives": [
         {
-            "type": "turn_in",
+            "id": "step_1", "type": "turn_in",
             "text": "Speak to Morrigan the Necromancer by the black tower, and choose your path."
         }
     ],

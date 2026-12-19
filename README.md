@@ -63,6 +63,10 @@ Start the login server and the world server, then the client (or use **Servers +
 login screen: make an account, make a character, and enter the world. Your character is saved when you leave, every
 minute while you play, and when the server shuts down.
 
+Character reads use a single database snapshot. A query failure prevents entry. If a save fails, the world server keeps the latest snapshot in memory and retries after 1, 2, 4, 8, 16 and then 30 seconds between attempts. A character that has left cannot rejoin from stale data while a save is pending. Shutdown allows ten seconds for retry processing. A crash or persistent outage at shutdown can lose unconfirmed changes. Check the server log for failed or unconfirmed saves.
+
+**Upgrade together to protocol 32.** Deploy the client, both servers and quest files together. Back up the database before upgrading. The server reads positional quest progress from earlier versions and writes permanent objective IDs on the next save. Earlier servers cannot read the new format reliably. See [the quest guide](docs/QUESTS.md#objectives).
+
 Every connection is encrypted. The first time the client talks to a server it remembers that server's key (in
 `known_servers.ini`, beside the client's settings) and from then on refuses a server whose key has changed.
 
@@ -90,13 +94,15 @@ The server runs the game itself, using the island's solid shapes and trees from 
 build/debug/bin/Miravelle.exe --export-collision assets/world/velthymyr.collision
 ```
 
-If the client and server worlds differ, the client says so when it joins and writes a warning to its log.
+The join check covers collision, trees and rocks. The Release build script also runs the client exporter in a separate build folder and compares both files byte for byte with the tracked assets. A mismatch fails the build and leaves the new files for review. The export requires a desktop with working OpenGL. Use `./scripts/build.ps1 -CheckWorld` for the same check in Debug.
 
 ## Tests
 
+After building, run `./scripts/test-database.ps1` for the complete suite. It uses the local PostgreSQL installation to create a temporary cluster on a loopback port, runs migrations and tests, then stops and removes the cluster. It overrides the test connection for that process. Pass `-PgBin 'C:\path\to\PostgreSQL\bin'` for a custom installation or `-Preset release` for the Release binary. Windows CI runs the Debug build and this script on pushes and pull requests.
+
 `build/debug/bin/miravelle_tests.exe` runs the automated tests: movement, collision, pathfinding, experience, network
 messages, prediction, interest management, quests, chopping, accounts, and real servers and clients talking over the
-network. The database tests use `test_database` from `server.ini` and are skipped without it.
+network. When you run the executable directly, database tests use `MIRAVELLE_TEST_DATABASE` if supplied, otherwise `test_database` in `server.ini`. They are reported as skipped without a connection. **These tests empty tables. Use a disposable database only.**
 
 ## Build from a terminal
 

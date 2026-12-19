@@ -1,4 +1,5 @@
 #include "MiravelleClient.h"
+#include <stdexcept>
 #include "world/DayNight.h"
 
 #include "miravelle/shared/world/MainlandTerrain.h"
@@ -115,6 +116,12 @@ void MiravelleClient::OnStart()
     m_gates = game::Gates(*m_scene->collision, game::TutorialGates());
     for (const game::GateDef& gate : game::TutorialGates()) m_gateModels.emplace_back(gate);
     SpawnCreatures();
+    // NPCs contribute solid shapes. Export after spawning them, before settings or music.
+    if (!m_options.exportCollision.empty()) {
+        if (!ExportCollision(m_options.exportCollision)) throw std::runtime_error("World export failed");
+        RequestQuit();
+        return;
+    }
     m_pathfinder = std::make_unique<Pathfinder>(*m_scene->collision, m_motor, glm::vec2(-tutorial::kWorldHalfSize), glm::vec2(tutorial::kWorldHalfSize));
     m_minimap->landmarks = m_scene->landmarks;
 
@@ -163,12 +170,6 @@ void MiravelleClient::OnStart()
     m_settings.Load(m_settingsPath);
     ApplySettings();
     MV_INFO("Scene ready in {} ms", SDL_GetTicks() - start);
-    if (!m_options.exportCollision.empty()) {
-        ExportCollision(m_options.exportCollision);
-        RequestQuit();
-        return;
-    }
-
     Respawn();
     if (m_options.spawn) {
         const glm::vec2 s = *m_options.spawn;

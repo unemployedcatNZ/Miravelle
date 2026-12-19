@@ -43,8 +43,8 @@ automated tests also load every file.
     "completedText": "Shown in the Quest Log once it's done.",
 
     "objectives": [
-        { "type": "have_item", "text": "Cut down a tree with your Stone Axe.", "item": "logs", "count": 1 },
-        { "type": "turn_in", "text": "Bring the logs to Carla the Maid." }
+        { "id": "step_1", "type": "have_item", "text": "Cut down a tree with your Stone Axe.", "item": "logs", "count": 1 },
+        { "id": "step_2", "type": "turn_in", "text": "Bring the logs to Carla the Maid." }
     ],
 
     "onAccept": [
@@ -85,6 +85,11 @@ A page can be spoken by someone else in the conversation, for scenes with more t
 the Queen's name and face for that page; pages without a tag are the NPC you're talking to.
 
 ### Objectives
+
+Give each objective a permanent `id` unique within its quest. Use 1–48 lowercase letters, digits or underscores.
+The original objectives have IDs such as `step_1` to preserve older saves. Keep each ID with its objective
+when reordering or editing. Never renumber steps or reuse a removed ID. Give new steps descriptive IDs
+such as `speak_to_carla`. New steps start empty on active quests. Completed quests stay complete.
 
 | `type` | Done when | Extra fields |
 |---|---|---|

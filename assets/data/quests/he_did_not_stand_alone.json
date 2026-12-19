@@ -11,8 +11,8 @@
     "completedText": "At the Heroes' Guild I found a statue of the hero who fought beside Sebridon. Carved on its plinth was the name King Joshua, the Undying. I went back to the monastery, and Father Joshua admitted the truth: he was that king, and he has been hiding ever since.",
 
     "objectives": [
-        { "type": "examine", "thing": "hero_statue", "text": "Follow the path south from the tower to the Heroes' Guild, and examine the statue in its courtyard.", "area": { "x": -350, "z": -146, "radius": 6 } },
-        { "type": "turn_in", "text": "The statue bears Father Joshua's name. Go back to the monastery and speak to him." }
+        { "id": "step_1", "type": "examine", "thing": "hero_statue", "text": "Follow the path south from the tower to the Heroes' Guild, and examine the statue in its courtyard.", "area": { "x": -350, "z": -146, "radius": 6 } },
+        { "id": "step_2", "type": "turn_in", "text": "The statue bears Father Joshua's name. Go back to the monastery and speak to him." }
     ],
 
     "rewards": { "xp": 250 },

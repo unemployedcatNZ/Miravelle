@@ -11,7 +11,7 @@
     "completedText": "I climbed the hill to King Vedrick's castle and told him everything: the Dragon's generals, the burning of Velthymyr, and the brother who sent me to him.",
 
     "objectives": [
-        { "type": "turn_in", "text": "Follow the path up the hill to the castle, and tell King Vedrick what happened on Velthymyr.", "area": { "x": 1150, "z": 34, "radius": 6 } }
+        { "id": "step_1", "type": "turn_in", "text": "Follow the path up the hill to the castle, and tell King Vedrick what happened on Velthymyr.", "area": { "x": 1150, "z": 34, "radius": 6 } }
     ],
 
     "rewards": { "xp": 600 },

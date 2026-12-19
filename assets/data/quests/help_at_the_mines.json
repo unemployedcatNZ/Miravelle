@@ -11,7 +11,7 @@
     "completedText": "I found Sam at his hut outside the old mine, south of the fields.",
 
     "objectives": [
-        { "type": "turn_in", "text": "Follow the path south past the fields and find Sam at the old mine." }
+        { "id": "step_1", "type": "turn_in", "text": "Follow the path south past the fields and find Sam at the old mine." }
     ],
 
     "rewards": { "xp": 50 },

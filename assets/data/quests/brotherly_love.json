@@ -11,7 +11,7 @@
     "completedText": "I found Tobin fishing from the jetty at the lake. He was glad of news from his sister, if not of the news itself.",
 
     "objectives": [
-        { "type": "turn_in", "text": "Take the north fork off the road to the Wizard's Tower and find Tobin at the lake." }
+        { "id": "step_1", "type": "turn_in", "text": "Take the north fork off the road to the Wizard's Tower and find Tobin at the lake." }
     ],
 
     "rewards": { "xp": 100 },

@@ -10,8 +10,8 @@
     "completedText": "I fought my way through the dark wizards of the Gloamhollow and came back to Karva. Their rite is broken, for now.",
 
     "objectives": [
-        { "type": "kill", "creature": "dark_wizard", "count": 10, "text": "Kill 10 Dark Wizards in the Gloamhollow.", "area": { "x": 975, "z": -605, "radius": 34 } },
-        { "type": "turn_in", "text": "Report back to Karva the Guildmaster." }
+        { "id": "step_1", "type": "kill", "creature": "dark_wizard", "count": 10, "text": "Kill 10 Dark Wizards in the Gloamhollow.", "area": { "x": 975, "z": -605, "radius": 34 } },
+        { "id": "step_2", "type": "turn_in", "text": "Report back to Karva the Guildmaster." }
     ],
 
     "rewards": { "xp": 800, "items": [{ "item": "coins", "count": 150 }] },

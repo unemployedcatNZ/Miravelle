@@ -11,8 +11,8 @@
     "completedText": "I killed the Goblin General on the road outside the castle. With his last breath he swore that Chalzron is coming, and will burn us all to ashes. I told Kylia every word.",
 
     "objectives": [
-        { "type": "kill", "creature": "goblin_general", "count": 1, "text": "Kill the Goblin General on the road outside the castle.", "area": { "x": -16, "z": -72, "radius": 8 } },
-        { "type": "turn_in", "text": "Tell Lieutenant Kylia what happened." }
+        { "id": "step_1", "type": "kill", "creature": "goblin_general", "count": 1, "text": "Kill the Goblin General on the road outside the castle.", "area": { "x": -16, "z": -72, "radius": 8 } },
+        { "id": "step_2", "type": "turn_in", "text": "Tell Lieutenant Kylia what happened." }
     ],
 
     "rewards": { "xp": 250 },

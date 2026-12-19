@@ -38,7 +38,7 @@ void MiravelleClient::StartNetwork()
 {
     m_rules.spawn = m_scene->spawnPosition;
     m_rules.killHeight = tutorial::kSeaLevel + 1.0f;
-    m_worldHash = m_scene->collision->ShapesHash();
+    m_worldHash = m_treeField.WorldHash(m_scene->collision->ShapesHash());
     if (m_options.offline) {
         MV_INFO("Playing offline");
         return;
@@ -219,22 +219,15 @@ bool MiravelleClient::ExportCollision(const std::string& path) const
     MV_INFO("Wrote {} collision shapes to {} (hash {:016x})", m_scene->collision->ShapeCount(), path, m_scene->collision->ShapesHash());
 
     // The trees, beside it, so the server knows where everyone can chop.
-    std::vector<game::TreeInfo> trees;
-    for (const ChoppableTree& tree : m_trees) {
-        trees.push_back({tree.Base(), tree.TrunkRadius()});
-    }
-    for (const MineableRock& rock : m_rocks) {
-        trees.push_back({rock.Base(), rock.Radius(), true});
-    }
     const std::string treePath = std::filesystem::path(path).replace_extension(".trees").string();
-    const std::vector<std::uint8_t> treeBytes = game::SaveTrees(trees);
+    const std::vector<std::uint8_t> treeBytes = m_treeField.Serialize();
     std::ofstream treeOut(treePath, std::ios::binary);
     treeOut.write(reinterpret_cast<const char*>(treeBytes.data()), static_cast<std::streamsize>(treeBytes.size()));
     if (!treeOut) {
         MV_ERROR("Couldn't write {}", treePath);
         return false;
     }
-    MV_INFO("Wrote {} trees to {}", trees.size(), treePath);
+    MV_INFO("Wrote {} trees to {}", m_treeField.Count(), treePath);
     return true;
 }
 

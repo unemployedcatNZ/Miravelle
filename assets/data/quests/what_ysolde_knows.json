@@ -11,7 +11,7 @@
     "completedText": "Ysolde told me the Heroes' Guild never ended. It's still there, hidden and quiet, and she knows the way.",
 
     "objectives": [
-        { "type": "turn_in", "text": "Go down to the great square and ask Ysolde about the Heroes' Guild.", "area": { "x": 1155, "z": -82, "radius": 6 } }
+        { "id": "step_1", "type": "turn_in", "text": "Go down to the great square and ask Ysolde about the Heroes' Guild.", "area": { "x": 1155, "z": -82, "radius": 6 } }
     ],
 
     "rewards": { "xp": 100 },

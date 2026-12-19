@@ -11,7 +11,7 @@
     "completedText": "At the end of the Whisperwood trail I found the Heroes' Guild, alive and hidden, full of warriors, mages, bards and stranger folk. Karva the Guildmaster was expecting me.",
 
     "objectives": [
-        { "type": "turn_in", "text": "Leave Kingsreach by the south gate, follow the trail through the Whisperwood, and find Karva the Guildmaster.", "area": { "x": 1150, "z": -641, "radius": 8 } }
+        { "id": "step_1", "type": "turn_in", "text": "Leave Kingsreach by the south gate, follow the trail through the Whisperwood, and find Karva the Guildmaster.", "area": { "x": 1150, "z": -641, "radius": 8 } }
     ],
 
     "rewards": { "xp": 300 },

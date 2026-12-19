@@ -10,8 +10,8 @@
     "completedText": "East of the Guild, in a hollow where nothing grows any more, I found dark wizards chanting around an altar of black stone. I told Oswald what I saw. He says Karva needs to hear it.",
 
     "objectives": [
-        { "type": "examine", "thing": "gloam_arch", "text": "Follow the trail east from the Guild, and look through the black arch at what lies beyond.", "area": { "x": 1010, "z": -606, "radius": 6 } },
-        { "type": "turn_in", "text": "Go back to Oswald the Druid and tell him what you saw." }
+        { "id": "step_1", "type": "examine", "thing": "gloam_arch", "text": "Follow the trail east from the Guild, and look through the black arch at what lies beyond.", "area": { "x": 1010, "z": -606, "radius": 6 } },
+        { "id": "step_2", "type": "turn_in", "text": "Go back to Oswald the Druid and tell him what you saw." }
     ],
 
     "rewards": { "xp": 250 },

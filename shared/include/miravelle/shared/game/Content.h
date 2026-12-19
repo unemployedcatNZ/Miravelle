@@ -44,6 +44,7 @@ struct Action {
 };
 
 struct ObjectiveDef {
+    std::string id;
     enum class Type : std::uint8_t {
         TurnIn,   // done when the quest is handed in
         HaveItem, // done while carrying `count` of `item`

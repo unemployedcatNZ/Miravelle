@@ -11,7 +11,7 @@
     "completedText": "I climbed back up to the monastery and told Father Joshua that Tobin had sent me, and why.",
 
     "objectives": [
-        { "type": "turn_in", "text": "Go back to the monastery on the hill and speak to Father Joshua." }
+        { "id": "step_1", "type": "turn_in", "text": "Go back to the monastery on the hill and speak to Father Joshua." }
     ],
 
     "rewards": { "xp": 100 },

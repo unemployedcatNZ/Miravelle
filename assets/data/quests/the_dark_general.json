@@ -11,7 +11,7 @@
     "completedText": "The thing on the road was a goblin general, one of the Dragon's own. He told me he'd come to destroy this land in his lord's name.",
 
     "objectives": [
-        { "type": "turn_in", "text": "Find out what's coming up the road beyond the goblin camp.", "area": { "x": -16, "z": -72, "radius": 6 } }
+        { "id": "step_1", "type": "turn_in", "text": "Find out what's coming up the road beyond the goblin camp.", "area": { "x": -16, "z": -72, "radius": 6 } }
     ],
 
     "rewards": { "xp": 100 },

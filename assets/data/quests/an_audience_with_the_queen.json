@@ -11,7 +11,7 @@
     "completedText": "Queen Aveline told me the Heroes' Guild never truly died. If anyone in Kingsreach knows where it went, it's Ysolde, Keeper of the Stones.",
 
     "objectives": [
-        { "type": "turn_in", "text": "Speak to Queen Aveline, at the king's side.", "area": { "x": 1152, "z": 34, "radius": 4 } }
+        { "id": "step_1", "type": "turn_in", "text": "Speak to Queen Aveline, at the king's side.", "area": { "x": 1152, "z": 34, "radius": 4 } }
     ],
 
     "rewards": { "xp": 100 },

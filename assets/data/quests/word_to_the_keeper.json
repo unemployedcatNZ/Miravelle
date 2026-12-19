@@ -11,7 +11,7 @@
     "completedText": "I told Ysolde about the dark wizards and their rite. She was more frightened than I've ever seen her, thinking of what happened on Velthymyr, and sent me straight to the King.",
 
     "objectives": [
-        { "type": "turn_in", "text": "Go back to Kingsreach and tell Ysolde, Keeper of the Stones, what happened in the Gloamhollow.", "area": { "x": 1155, "z": -82, "radius": 6 } }
+        { "id": "step_1", "type": "turn_in", "text": "Go back to Kingsreach and tell Ysolde, Keeper of the Stones, what happened in the Gloamhollow.", "area": { "x": 1155, "z": -82, "radius": 6 } }
     ],
 
     "rewards": { "xp": 200 },

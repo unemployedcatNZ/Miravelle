@@ -14,6 +14,7 @@
 
 #include <chrono>
 #include <fstream>
+#include <filesystem>
 #include <iterator>
 #include <functional>
 #include <thread>
@@ -822,6 +823,19 @@ MV_TEST("Depositing and withdrawing at a teller goes through the server")
     MV_CHECK(Pump(server, {&client}, [&] { const auto c = client.Character(); return c && c->bank.Count("logs") == 40 && !c->bag.Has("logs"); }));
     client.net.Send(net::Channel::Reliable, net::Encode(net::BankWithdraw{0, 5}));
     MV_CHECK(Pump(server, {&client}, [&] { const auto c = client.Character(); return c && c->bank.Count("logs") == 35 && c->bag.Count("logs") == 5; }));
+}
+
+MV_TEST("The exported gathering resources load and round-trip without changing IDs")
+{
+    std::ifstream in(std::filesystem::path(MV_WORLD_FILE).replace_extension(".trees"), std::ios::binary);
+    const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::vector<game::TreeInfo> trees;
+    MV_CHECK(game::LoadTrees(bytes, trees));
+    MV_CHECK(!trees.empty() && game::SaveTrees(trees) == bytes);
+    for (const auto& tree : trees) {
+        MV_CHECK(std::isfinite(tree.base.x) && std::isfinite(tree.base.y) && std::isfinite(tree.base.z));
+        MV_CHECK(std::isfinite(tree.trunkRadius) && tree.trunkRadius > 0);
+    }
 }
 
 MV_TEST("Nobody on the mainland stands inside a wall or building")

@@ -11,8 +11,8 @@
     "completedText": "I spoke up so the whole island could hear, and Father Joshua seemed pleased.",
 
     "objectives": [
-        { "type": "chat", "text": "Press Enter, type something and press Enter again to say it." },
-        { "type": "turn_in", "text": "Return to Father Joshua in the monastery." }
+        { "id": "step_1", "type": "chat", "text": "Press Enter, type something and press Enter again to say it." },
+        { "id": "step_2", "type": "turn_in", "text": "Return to Father Joshua in the monastery." }
     ],
 
     "rewards": { "xp": 40 },

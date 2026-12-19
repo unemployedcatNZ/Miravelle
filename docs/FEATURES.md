@@ -2,7 +2,7 @@
 
 This document lists everything Miravelle needs before it can go live as a playable MMORPG: what exists today, what is partly done, and what is still to build. It is the roadmap from the current prototype to launch.
 
-Last updated: 16 December 2026 (server-side game rules).
+Last updated 19 December 2026 for the persistence and validation milestone.
 
 ## How to read this
 
@@ -24,23 +24,11 @@ Each feature has a **status** and a **priority**.
 
 ## 1. Where we are today
 
-Miravelle is an **early online prototype**. Players join a world server that decides everything that matters: movement, quests, XP, skills, the bag and the trees, which everyone shares. Players can see each other.
+Miravelle is a playable online prototype. Players can create accounts and characters, explore Velthymyr and the mainland, complete quests, gather resources, fight creatures, use a bank and report problems to staff. The login server issues tickets and the world server runs gameplay.
 
-What a player can do today, on the island of Velthymyr:
+At this milestone the content directory contains 42 quest files, 113 NPC dialogue files, 29 item definitions and seven creature definitions. NPC placement and world geometry still live in C++. The mainland includes Brightwater, Whisperwood and Dreadmere.
 
-- Walk around by clicking (with pathfinding), turn the camera, zoom and jump.
-- Use the minimap and the parchment world map, search for places and set waypoints.
-- Talk to three NPCs (Kyron, Lieutenant Kylia and Carla the Maid) and complete two quests.
-- Earn experience and level up (to a maximum of 100).
-- Cut down any tree with a Stone Axe, train the Lumbering skill, and collect Logs in a 28-slot bag.
-- Coins go into a coin pouch shown at the bottom of the bag, never into a slot. Food (bread, cheese, carrots, cabbage) is eaten from the bag for health; raw food (pork, potatoes) waits for cooking.
-- Mine rocks by the old mine with a Stone Pickaxe, train the Mining skill, and collect Stone.
-- Smelt Stone into Stone Bars at Jones's smelter in the castle, and wear a full set of stone gear (helmet, platebody, platelegs, sword). Weapons set your damage; armour softens every blow.
-- Change settings (display, camera and interface), which are saved between sessions.
-
-**The biggest gaps** are that there are no accounts, and nothing about the character is saved. Sections 2 and 3 cover these first because everything else depends on them.
-
----
+Before a closed alpha, test recovery across restarts, rehearse database restores, measure server capacity and play through the complete onboarding sequence. Reputation and lasting player choices remain major design goals.
 
 ## 2. Online foundation (P0)
 
@@ -51,41 +39,20 @@ An MMORPG is only playable once many players share one world that the server con
 | Feature | Status | Priority | Notes |
 |---|---|---|---|
 | Client–server connection | ✅ Done | — | UDP through ENet, with reliable and unreliable channels. A connection that goes silent for 8 seconds counts as dropped. |
-| Message format | ✅ Done | — | `shared/net/Protocol.h` defines every message, with protocol version 1. Damaged or oversized messages are rejected, not misread. |
-| Authoritative server simulation | 🟡 Partial | P0 | The server decides where every player is. Combat, items, quests and XP are still client-side (see 2.2). |
+| Message format | ✅ Done | — | Protocol 32 carries objective IDs. Deploy matching clients and servers. |
+| Authoritative server simulation | ✅ Done | — | See section 2.2. |
 | Server-side movement | ✅ Done | — | The server runs the same movement code as the client, on the island's solid shapes (`assets/world/velthymyr.collision`). It runs a player's movement only as fast as real time passes, so sending extra movement can't make them faster. |
 | Client prediction and correction | ✅ Done | — | Your character moves instantly. When the server answers, the client replays any moves the server hasn't confirmed yet, and smooths out small differences. |
 | Interpolating other players | ✅ Done | — | Other players are drawn about 0.125 s in the past, gliding between server updates. NPCs don't move yet, so they aren't networked. |
 | Interest management | ✅ Done | — | You hear about characters within 100 m and lose them beyond 120 m. A grid keeps the search cheap. |
 | Version check on connect | ✅ Done | — | A client with a different protocol version is turned away with a message to update. |
 | Disconnect, timeout and reconnect handling | ✅ Done | — | The client keeps retrying. A dropped character stays in the world for 60 seconds, and reconnecting picks it up where it was. Logging out removes it at once. Mid-fight and mid-trade rules come with combat and trading. |
-| Server browser or choice of worlds | ⬜ Not started | P1 | The client joins one address (`--server`); the login server (section 3) will hand players to a world. |
-| Keeping client and server worlds in step | 🟡 Partial | P1 | The server's world file is exported from the client (`--export-collision`), and a mismatch is reported when you join. It should become part of the build, or come from the level editor. |
+| Server browser or choice of worlds | ⬜ Not started | P1 | The login server currently directs players to one configured world. |
+| Keeping client and server worlds in step | ✅ Done | — | Release builds compare fresh collision and resource exports with both tracked files. Joining clients also check a combined fingerprint. |
 
-### 2.2 Moving game rules to the server
+### 2.2 Server gameplay
 
-The rules live in shared code (`shared/game/Game.h`). The server runs them for every player, and the client only shows what it's told. When playing offline, the client runs the same rules itself.
-
-| Rule | Status | Priority | Notes |
-|---|---|---|---|
-| Quest progress and rewards | ✅ Done | — | Finishing a conversation asks the server. It checks that you're really standing with that NPC, then moves the quest on and gives the reward. |
-| Experience and levels | ✅ Done | — | |
-| Skills and skill XP | ✅ Done | — | |
-| Bag contents and item rewards | ✅ Done | — | The server sends your whole character after every change. An item that doesn't exist is refused. |
-| Tree chopping, felling and regrowth (shared by everyone) | ✅ Done | — | The server checks that you have an axe and are next to the tree, swings, and rolls each blow. Everyone sees the tree fall, newcomers see the stumps, and trees grow back 18 s after being felled. These are all regular trees; other kinds come with the mainland. |
-| Developer shortcuts (`--quest`, `--item`, `--xp`) | ✅ Done | — | Only `--dev` servers accept them; a live server ignores them. |
-| NPC dialogue choices that change the world | ⬜ Not started | P0 | Comes with the decisions pillar (4.6). |
-| Saving progress | ⬜ Not started | P0 | The server forgets a character once they've been gone 60 s, or when it restarts (section 3). |
-
----|---|---|
-| Quest progress and rewards | 🟡 Client only | P0 |
-| Experience and levels | 🟡 Client only (the XP curve is already shared) | P0 |
-| Skills and skill XP | 🟡 Client only | P0 |
-| Bag contents and item rewards | 🟡 Client only | P0 |
-| Tree chopping, felling and regrowth (shared by everyone) | 🟡 Client only | P0 |
-| NPC dialogue choices that change the world | ⬜ Not started | P0 |
-
----
+The server handles combat, loot, equipment, banking, XP, quests, skills, gathering and resource regrowth. The offline client shares gameplay rules. The server checks player requests and sends state updates. Future decisions and reputation will need the same treatment.
 
 ## 3. Accounts and saving (P0)
 
@@ -94,7 +61,7 @@ The rules live in shared code (`shared/game/Game.h`). The server runs them for e
 | Account creation and login | ✅ Done | — | Email and password; passwords hashed with Argon2id. Five wrong passwords lock that email out for 30 seconds. |
 | Login server separate from world servers | ✅ Done | — | `MiravelleLogin.exe` checks who you are and hands you a one-time ticket (valid two minutes) for the world server. |
 | Database for characters | ✅ Done | — | PostgreSQL: experience, skills, bag, coins, quest progress and position. Reputation will join it when it exists. The servers update the tables themselves. |
-| Autosave and save on logout | ✅ Done | — | On leaving, every minute, and on shutdown. A server crash loses at most a minute. |
+| Autosave and save on logout | ✅ Done | — | Every minute, on logout and on shutdown. Failed saves retry in memory with capped backoff. A crash or prolonged outage at shutdown can still lose unconfirmed progress. |
 | Character creation | ✅ Done | — | Name, build, skin tone and hair colour, with a preview. |
 | Character selection and deletion | ✅ Done | — | Up to four characters per account. |
 | Name rules and filtering | ✅ Done | — | Unique names of 3–16 letters; story characters' names and a starter list of offensive words are refused. The word list will need growing. |
@@ -111,9 +78,9 @@ The rules live in shared code (`shared/game/Game.h`). The server runs them for e
 | Feature | Status | Priority | Notes |
 |---|---|---|---|
 | Character levels 1–100 | ✅ Done | — | Steep curve; about 271 million XP to reach level 100. |
-| What levels give you | ⬜ Not started | P0 | Health, damage or other stats per level. Levels currently change nothing. |
-| Health and death | ⬜ Not started | P0 | Health, dying, respawning and any penalty for death. |
-| Character stats | ⬜ Not started | P0 | The stats that combat and gear use. |
+| What levels give you | ✅ Done | — | Level affects health and damage. |
+| Health and death | ✅ Done | — | Health, combat damage and respawning. |
+| Character stats | 🟡 Partial | P0 | Health, mana and damage calculations exist. Balance needs playtesting. |
 | Character sheet (equipment and stats window) | 🟡 Partial | P1 | The Character window (C) shows your name, level, experience, skills and gear. Stats will join it when they exist. |
 
 ### 4.2 Combat
@@ -148,20 +115,20 @@ attacked) is only seen and fought by characters who have finished Dressed for Ba
 | Better axes and tree types | ⬜ Not started | P1 | Faster felling with better tools; tougher trees for higher levels and better logs. |
 | Further gathering skills | ⬜ Not started | P1 | For example mining or fishing. To be designed. |
 | Crafting skills that use gathered materials | ⬜ Not started | P1 | Gives logs and other materials a purpose. |
-| Gathering shared by all players | ⬜ Not started | P0 | Part of section 2.2. |
+| Gathering shared by all players | ✅ Done | — | The world server tracks trees and rocks. |
 
 ### 4.4 Items and economy
 
 | Feature | Status | Priority | Notes |
 |---|---|---|---|
 | Bag (B), 28 slots with stacking | ✅ Done | — | |
-| Item definitions | 🟡 Partial | P0 | Two items, defined in code. Needs a data format so designers can add items. |
-| Equipping items (weapons, armour, tools) | 🟡 Partial | P0 | Seven slots (head, chest, hands, legs, feet, main hand, off hand); click gear in the Bag to equip it, or in the Character window to take it off. Decided and saved by the server. Only the Stone Axe can be equipped so far, and chopping needs it in hand. |
+| Item definitions | ✅ Done | — | JSON under `assets/data/items`. |
+| Equipping items (weapons, armour, tools) | ✅ Done | — | The server checks equipment changes and persists gear and tools. |
 | Using, dropping and destroying items | ⬜ Not started | P1 | |
 | Item tooltips with stats | 🟡 Partial | P1 | Name and description only. |
-| Currency | ⬜ Not started | P1 | |
+| Currency | ✅ Done | — | Coins persist with each character. |
 | NPC shops | ⬜ Not started | P1 | |
-| Bank or storage | ⬜ Not started | P1 | |
+| Bank or storage | ✅ Done | — | Server-controlled deposits, withdrawals and storage. |
 | Trading between players | ⬜ Not started | P1 | Must be done on the server to prevent duplication. |
 | Player market or auction house | ⬜ Not started | P2 | |
 | Painted item icons | ⬜ Not started | P1 | Icons are drawn from shapes for now. |
@@ -174,8 +141,8 @@ attacked) is only seen and fought by characters who have finished Dressed for Ba
 | Quest markers over NPCs and on the minimap | ✅ Done | — | `!` to pick up, `?` to hand in. |
 | Multi-step objectives | ✅ Done | — | |
 | Quests defined as data | ✅ Done | — | One JSON file per quest (steps, dialogue, requirements, actions and rewards) plus NPC everyday lines, checked strictly on load and reloaded on save during development. See [QUESTS.md](QUESTS.md). |
-| Tutorial questline on Velthymyr | 🟡 Partial | P0 | Fourteen quests so far (Report for Duty, A Strong Back, Logs for Carla, Helping Chum, Supper for the Garrison, Meeting Father Joshua, Speak Up, The Village Chapel, Keeping the Peace, Help at the Mines, Rumours of Goblins, Forged in Stone, Dressed for Battle, Holding the Gate), with placeholder dialogue. Needs the full tutorial and the one-way exit to the mainland. |
-| Mainland quests | ⬜ Not started | P0 | Enough content for players to level through. |
+| Tutorial questline on Velthymyr | 🟡 Partial | P0 | Test the full chain and transition to the mainland. |
+| Mainland quests | 🟡 Partial | P0 | Mainland story and guild quests exist. Review the remaining level range. |
 | Item rewards from quests | ✅ Done | — | Quest files can give items on accepting (`onAccept`) and on completion (`rewards.items`). |
 | Final dialogue and lore | ⬜ Not started | P1 | All current lines are placeholders. |
 | Real place names | 🟡 Partial | P1 | "The Castle" and "Abandoned Village" are working titles. |
@@ -199,9 +166,9 @@ Miravelle's central idea is that **your decisions change how people react to you
 |---|---|---|---|
 | Talking NPCs with names, markers and dialogue | ✅ Done | — | |
 | Walk-up-and-talk and facing the player | ✅ Done | — | |
-| NPCs defined as data | ⬜ Not started | P0 | Positions, looks and dialogue are in code today. |
+| NPCs defined as data | 🟡 Partial | P0 | Dialogue is in JSON. Placement and appearance still use code. |
 | NPC routines (walking, working, schedules) | ⬜ Not started | P1 | |
-| Vendors, trainers and bankers | ⬜ Not started | P1 | |
+| Vendors, trainers and bankers | 🟡 Partial | P1 | Bankers provide access to storage. |
 
 ---
 
@@ -210,8 +177,8 @@ Miravelle's central idea is that **your decisions change how people react to you
 | Feature | Status | Priority | Notes |
 |---|---|---|---|
 | Starting island of Velthymyr | ✅ Done | — | Circular island with the war-torn castle, village, woods and sea. Tutorial only; players can never return. |
-| Leaving Velthymyr for the mainland | ⬜ Not started | P0 | The one-way departure at the end of the tutorial. |
-| The mainland | ⬜ Not started | P0 | Regions, towns and enough space for the level range at launch. |
+| Leaving Velthymyr for the mainland | ✅ Done | — | Quest progression controls access to the mainland. |
+| The mainland | 🟡 Partial | P0 | Several settlements exist. More regions and encounters are planned. |
 | Zones and streaming | ⬜ Not started | P0 | Loading parts of a large world as you move; today the whole island is built at start-up. |
 | A level editor or world tools | ⬜ Not started | P0 | Places, props, NPCs and spawns are placed in code today. Designers need tools. |
 | Day and night | ⬜ Not started | P2 | |
@@ -300,7 +267,7 @@ The release build preset already exists. The pipeline still needs automated buil
 | Hosting for login, world and database servers | ⬜ Not started | P0 |
 | Server monitoring, logs and alerts | 🟡 Partial (local log files only) | P0 |
 | Database backups and restore | ⬜ Not started | P0 |
-| Scheduled maintenance and graceful shutdown | ⬜ Not started | P0 |
+| Scheduled maintenance and graceful shutdown | 🟡 Partial | P0 | Shutdown attempts final saves. Maintenance scheduling remains open. |
 | Load testing (how many players a world holds) | ⬜ Not started | P0 |
 | Several worlds or a queue when full | ⬜ Not started | P1 |
 | Admin and game-master tools (teleport, give items, ban, inspect) | 🟡 Partial (Mod and Admin positions, shown beside names; set with `MiravelleLogin --set-role`. They get a Reports window to set each report's status (Open, In review, Resolved, Dismissed) and keep a note. No other powers yet) | P0 |
@@ -313,7 +280,7 @@ The developer command-line options such as `--quest` and `--item` are a start, b
 |---|---|---|
 | Server validates every action (no trusting the client) | ✅ Done for everything in the game so far | P0 |
 | Encrypted connections | ✅ Done (every connection; clients remember each server's key) | — |
-| Rate limiting and protection against floods | ⬜ Not started | P0 |
+| Rate limiting and protection against floods | 🟡 Partial | P0 | Login, chat and reports have limits. Test under sustained load. |
 | Speed, teleport and bot detection | ⬜ Not started | P1 |
 | Reporting players | 🟡 Partial (opens with the quest Keeping the Peace: the red ! menu button sends a report with the player's name, a category and what happened, stored in `reports` with its time and status. Mods and Admins see and handle them in the staff Reports window. Reporting someone straight from their name or a chat line to come) | P1 |
 | Bans and account suspensions | ⬜ Not started | P0 |
@@ -344,7 +311,7 @@ The developer command-line options such as `--quest` and `--item` are a start, b
 
 | Feature | Status | Priority | Notes |
 |---|---|---|---|
-| Automated tests | 🟡 Partial | P0 | 41 tests cover movement, collision, pathfinding, text search, experience, networking, quests, chopping and the server's checks (including real servers and clients talking). |
+| Automated tests | 🟡 Partial | P0 | Windows CI builds Debug and runs the suite against disposable PostgreSQL. Tests cover partial reads, failed logout saves, quest compatibility, network sessions and world assets. |
 | Performance targets and profiling | ⬜ Not started | P1 | For example a steady 60 frames per second on the minimum spec. |
 | Closed testing (alpha) | ⬜ Not started | P0 | |
 | Open beta and stress test | ⬜ Not started | P0 | |
@@ -354,13 +321,8 @@ The developer command-line options such as `--quest` and `--item` are a start, b
 
 ## 11. Suggested order
 
-The order below gets to a playable online version as early as possible, then builds out from there.
-
-1. **Online foundation.** Networking, the authoritative server and moving existing rules (movement, quests, XP, skills, bag, trees) to the server. Accounts, character saving and a login screen.
-2. **Data and tools.** Items, quests, NPCs and world placement as data files, plus an editor, so content can be made without writing code.
-3. **Core loop.** Combat, enemies, health and death, equipment, and stats tied to levels.
-4. **The decisions pillar.** Dialogue choices, reputation and NPCs that react to it.
-5. **Content.** Finish the Velthymyr tutorial and the departure, then build the mainland.
-6. **Art and audio.** The asset pipeline, real character models with skeletal animation, sound and music.
-7. **Social.** Chat, friends, groups and seeing other players together.
-8. **Release.** Installer, launcher and patching, crash reporting, hosting, admin tools, legal, then alpha, beta and launch.
+1. **Closed alpha preparation.** Test concurrent players, database outages, backups, restore procedures, monitoring and deployment. Plan durable recovery for unconfirmed saves across process restarts.
+2. **Play through progression.** Review the tutorial, journey to the mainland, combat balance and quest rewards with new players.
+3. **Decisions and reputation.** Build one branching quest with lasting consequences before extending the system to factions and settlements.
+4. **Content and tools.** Expand the mainland and move more placement and spawn data into authoring tools.
+5. **Release preparation.** Develop social features, art, audio, distribution and player support. Repeat load tests before widening access.

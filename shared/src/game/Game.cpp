@@ -900,6 +900,13 @@ bool LoadTrees(std::span<const std::uint8_t> data, std::vector<TreeInfo>& trees)
     return true;
 }
 
+// Extend the collision fingerprint with the ordered resource records, including rock flags.
+std::uint64_t TreeField::WorldHash(std::uint64_t shapesHash) const
+{
+    for (const auto byte : Serialize()) shapesHash = (shapesHash ^ byte) * 1099511628211ull;
+    return shapesHash;
+}
+
 TreeField::TreeField(std::vector<TreeInfo> trees)
     : m_trees(std::move(trees))
     , m_downFor(m_trees.size(), -1.0f)

@@ -33,14 +33,20 @@ int main()
         std::printf("The quest files have problems; tests can't run\n");
         return 1;
     }
-    int failedTests = 0;
+    int failedTests = 0, skipped = 0;
     for (const TestCase& test : Registry()) {
         const int before = g_failures;
-        test.body();
+        try {
+            test.body();
+        } catch (const Skip&) {
+            std::printf("[SKIP] %s\n", test.name);
+            ++skipped;
+            continue;
+        }
         const bool ok = g_failures == before;
         std::printf("[%s] %s\n", ok ? " OK " : "FAIL", test.name);
         if (!ok) ++failedTests;
     }
-    std::printf("\n%zu tests, %d failed\n", Registry().size(), failedTests);
+    std::printf("\n%zu tests, %d failed, %d skipped\n", Registry().size(), failedTests, skipped);
     return failedTests == 0 ? 0 : 1;
 }

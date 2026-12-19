@@ -14,6 +14,7 @@
 param(
     [ValidateSet('debug', 'release')]
     [string]$Preset = 'debug',
+    [switch]$CheckWorld,
     [switch]$Clean
 )
 
@@ -56,5 +57,9 @@ if (-not (Test-Path (Join-Path $buildDir 'CMakeCache.txt'))) {
 
 cmake --build --preset $Preset
 if ($LASTEXITCODE -ne 0) { throw "Build failed ($LASTEXITCODE)" }
+
+if ($CheckWorld -or $Preset -eq 'release') {
+    & (Join-Path $PSScriptRoot 'check-world.ps1') -Preset $Preset
+}
 
 Write-Host "Build succeeded: $buildDir\bin" -ForegroundColor Green

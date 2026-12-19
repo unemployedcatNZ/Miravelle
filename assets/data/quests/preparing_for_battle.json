@@ -11,7 +11,7 @@
     "completedText": "Fennick enchanted my gear with the Guild's wards, and gave me a Wardweave Cloak to wear into the fight. My blows land harder now, and dark magic slides off me.",
 
     "objectives": [
-        { "type": "turn_in", "text": "Find Fennick the Spellwright by the mages' tower, and have him enchant your gear." }
+        { "id": "step_1", "type": "turn_in", "text": "Find Fennick the Spellwright by the mages' tower, and have him enchant your gear." }
     ],
 
     "onComplete": [

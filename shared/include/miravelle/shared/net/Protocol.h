@@ -21,7 +21,7 @@
 
 namespace mv::net {
 
-inline constexpr std::uint32_t kProtocolVersion = 31;
+inline constexpr std::uint32_t kProtocolVersion = 32;
 inline constexpr std::uint16_t kDefaultPort = 27500;      // world server
 inline constexpr std::uint16_t kDefaultLoginPort = 27400; // login server
 inline constexpr int kTickRate = 20; // server simulation and update rate (per second)

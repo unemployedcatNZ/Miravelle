@@ -10,11 +10,11 @@
     "completedText": "I put on my stone helmet, platebody, platelegs and sword and reported to Lieutenant Kylia. She says I finally look like I belong on the walls.",
 
     "objectives": [
-        { "type": "wear_item", "text": "Equip your Stone Helmet.", "item": "stone_helmet" },
-        { "type": "wear_item", "text": "Equip your Stone Platebody.", "item": "stone_platebody" },
-        { "type": "wear_item", "text": "Equip your Stone Platelegs.", "item": "stone_platelegs" },
-        { "type": "wear_item", "text": "Equip your Stone Sword.", "item": "stone_sword" },
-        { "type": "turn_in", "text": "Report to Lieutenant Kylia in your gear." }
+        { "id": "step_1", "type": "wear_item", "text": "Equip your Stone Helmet.", "item": "stone_helmet" },
+        { "id": "step_2", "type": "wear_item", "text": "Equip your Stone Platebody.", "item": "stone_platebody" },
+        { "id": "step_3", "type": "wear_item", "text": "Equip your Stone Platelegs.", "item": "stone_platelegs" },
+        { "id": "step_4", "type": "wear_item", "text": "Equip your Stone Sword.", "item": "stone_sword" },
+        { "id": "step_5", "type": "turn_in", "text": "Report to Lieutenant Kylia in your gear." }
     ],
 
     "rewards": { "xp": 75 },

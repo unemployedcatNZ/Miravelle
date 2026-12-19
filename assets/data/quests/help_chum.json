@@ -11,7 +11,7 @@
     "completedText": "I found Chum at the pig pen, leaning on the fence and talking to his pigs.",
 
     "objectives": [
-        { "type": "turn_in", "text": "Talk to Chum at the pig pen north of the village." }
+        { "id": "step_1", "type": "turn_in", "text": "Talk to Chum at the pig pen north of the village." }
     ],
 
     "rewards": { "xp": 10 },

@@ -31,7 +31,7 @@ WorldServer::WorldServer(const ServerConfig& config, std::unique_ptr<CollisionWo
     , m_gameRandom(std::random_device{}())
     , m_trees(std::move(trees))
 {
-    m_worldHash = m_world->ShapesHash();
+    m_worldHash = m_trees.WorldHash(m_world->ShapesHash());
     m_gates = game::Gates(*m_world, game::TutorialGates()); // after the fingerprint: gates are built in code on both sides
     m_creatures.Populate(game::TutorialSpawns(), m_gameRandom);
     if (!m_config.databaseConnection.empty()) {
@@ -89,7 +89,19 @@ WorldServer::~WorldServer()
     }
     *m_alive = false;
     if (m_db) {
-        m_db->Drain(10.0);
+        // Keep polling the worker during shutdown, even after simulation time stops.
+        using Clock = std::chrono::steady_clock;
+        const auto deadline = Clock::now() + std::chrono::seconds(10);
+        for (auto& [id, entry] : m_saves) entry.retryAt = m_time;
+        do {
+            const auto start = Clock::now();
+            SubmitSaves();
+            m_db->Drain(0.25);
+            if (m_saves.empty() && m_db->Pending() == 0) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            m_time += std::chrono::duration<double>(Clock::now() - start).count();
+        } while (Clock::now() < deadline);
+        for (const auto& [id, entry] : m_saves) MV_ERROR("Shutdown without confirmed save for character {}", id);
         if (m_db->Pending() > 0) MV_ERROR("Shut down with {} database jobs unfinished", m_db->Pending());
     }
 }
@@ -202,6 +214,7 @@ void WorldServer::Tick()
             m_lastAutosave = m_time;
             for (const auto& [id, player] : m_players) Save(player);
         }
+        SubmitSaves();
     }
 
     ReloadContentIfChanged();
@@ -379,6 +392,11 @@ void WorldServer::ArriveWithTicket(std::uint32_t peer, const std::optional<store
             return;
         }
     }
+    // A ticket read can race a logout. Never admit a stale copy while its replacement is pending.
+    if (m_saves.contains(saved->id)) {
+        Reject(peer, net::RejectReason::LoginRequired, "Your character is still saving. Please log in again shortly.");
+        return;
+    }
     if (m_players.size() >= m_config.maxPlayers) {
         Reject(peer, net::RejectReason::ServerFull, "The world is full. Please try again in a little while.");
         return;
@@ -446,13 +464,35 @@ void WorldServer::Save(const Player& player)
     saved.position = player.state.position;
     saved.yaw = player.yaw;
     saved.role = player.role;
-    const std::string name = player.name;
-    m_db->Post([saved, name](Database& db) -> DatabaseWorker::Reply {
-        if (!store::SaveCharacter(db, saved)) {
-            MV_ERROR("Couldn't save {} (character {})", name, saved.id);
-        }
-        return {};
-    });
+    // Coalesce autosaves and logout. Only the newest snapshot may be retried.
+    m_saves[saved.id].latest = std::make_shared<const store::SavedCharacter>(std::move(saved));
+}
+
+void WorldServer::SubmitSaves()
+{
+    for (auto& [id, pending] : m_saves) {
+        if (pending.writing || pending.retryAt > m_time) continue;
+        pending.writing = true;
+        m_db->Post([this, snapshot = pending.latest](Database& db) -> DatabaseWorker::Reply {
+            const bool ok = store::SaveCharacter(db, *snapshot);
+            return [this, snapshot, ok] {
+                auto& entry = m_saves.at(snapshot->id);
+                if (ok && entry.latest == snapshot) {
+                    m_saves.erase(snapshot->id);
+                    return;
+                }
+                entry.writing = false;
+                if (ok) {
+                    entry.delay = 1;
+                } else {
+                    ++m_saveFailures;
+                    MV_ERROR("Save failed for character {}, retry in {}s ({} pending)", snapshot->id, entry.delay, m_saves.size());
+                    entry.retryAt = m_time + entry.delay;
+                    entry.delay = std::min(30.0, entry.delay * 2);
+                }
+            };
+        });
+    }
 }
 
 void WorldServer::HandleGameplay(Player& player, net::MessageType type, const std::vector<std::uint8_t>& data)

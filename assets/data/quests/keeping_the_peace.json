@@ -10,8 +10,8 @@
     "completedText": "Father Abraham showed me how to report a player who's causing trouble. The red ! in my menu sends word to the staff.",
 
     "objectives": [
-        { "type": "open_reports", "text": "Open the report window (the red ! in your menu)." },
-        { "type": "turn_in", "text": "Speak to Father Abraham again." }
+        { "id": "step_1", "type": "open_reports", "text": "Open the report window (the red ! in your menu)." },
+        { "id": "step_2", "type": "turn_in", "text": "Speak to Father Abraham again." }
     ],
 
     "rewards": { "xp": 60 },

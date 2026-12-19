@@ -11,7 +11,7 @@
     "completedText": "I asked Karva to make me one of the Guild's heroes. Karva says it isn't that easy: every hero must go through the Guild's trial first.",
 
     "objectives": [
-        { "type": "turn_in", "text": "Go back to the Heroes' Guild and ask Karva to make you one of its heroes.", "area": { "x": 1150, "z": -641, "radius": 8 } }
+        { "id": "step_1", "type": "turn_in", "text": "Go back to the Heroes' Guild and ask Karva to make you one of its heroes.", "area": { "x": 1150, "z": -641, "radius": 8 } }
     ],
 
     "rewards": { "xp": 200 },

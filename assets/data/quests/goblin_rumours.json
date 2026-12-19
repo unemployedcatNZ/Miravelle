@@ -11,8 +11,8 @@
     "completedText": "I mined stone from the rocks by Sam's hut and took his warning about the goblins to Lieutenant Kylia. I've kept the stone; it'll be put to use making gear.",
 
     "objectives": [
-        { "type": "have_item", "text": "Mine stone from the rocks by Sam's hut with your Stone Pickaxe.", "item": "stone", "count": 4, "area": { "x": -121, "z": -125, "radius": 9 } },
-        { "type": "turn_in", "text": "Tell Lieutenant Kylia at the castle about the goblins." }
+        { "id": "step_1", "type": "have_item", "text": "Mine stone from the rocks by Sam's hut with your Stone Pickaxe.", "item": "stone", "count": 4, "area": { "x": -121, "z": -125, "radius": 9 } },
+        { "id": "step_2", "type": "turn_in", "text": "Tell Lieutenant Kylia at the castle about the goblins." }
     ],
 
     "onAccept": [

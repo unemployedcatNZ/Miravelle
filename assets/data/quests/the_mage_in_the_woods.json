@@ -11,7 +11,7 @@
     "completedText": "I followed the forest road to the Wizard's Tower and told Mage Sebridon that Father Joshua had sent me.",
 
     "objectives": [
-        { "type": "turn_in", "text": "Follow the forest road east past the village to the Wizard's Tower and speak to Mage Sebridon." }
+        { "id": "step_1", "type": "turn_in", "text": "Follow the forest road east past the village to the Wizard's Tower and speak to Mage Sebridon." }
     ],
 
     "rewards": { "xp": 150 },

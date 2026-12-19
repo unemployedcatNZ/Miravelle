@@ -452,6 +452,7 @@ bool ParseQuest(const std::string& text, const std::string& file, QuestDef& q, s
     if (!o.contains("objectives") || !o["objectives"].is_array() || o["objectives"].empty()) {
         r.Error("objectives", "needs a list of at least one objective");
     } else {
+        std::set<std::string> ids;
         const json& list = o["objectives"];
         for (std::size_t i = 0; i < list.size(); ++i) {
             const std::string p = "objectives[" + std::to_string(i) + "]";
@@ -461,38 +462,42 @@ bool ParseQuest(const std::string& text, const std::string& file, QuestDef& q, s
                 continue;
             }
             ObjectiveDef obj;
+            obj.id = r.String(j, p, "id", true);
+            if (obj.id.empty() || obj.id.size() > 48 || obj.id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos)
+                r.Error(p + ".id", "use 1-48 lowercase letters, digits or underscores");
+            if (!ids.insert(obj.id).second) r.Error(p + ".id", "duplicate objective id");
             const std::string type = r.String(j, p, "type", true);
             obj.text = r.String(j, p, "text", true);
             if (type == "turn_in") {
-                r.Object(j, p, {"type", "text", "area"});
+                r.Object(j, p, {"id", "type", "text", "area"});
                 obj.type = ObjectiveDef::Type::TurnIn;
             } else if (type == "have_item") {
-                r.Object(j, p, {"type", "text", "area", "item", "count"});
+                r.Object(j, p, {"id", "type", "text", "area", "item", "count"});
                 obj.type = ObjectiveDef::Type::HaveItem;
                 obj.item = r.String(j, p, "item", true);
                 obj.count = static_cast<int>(r.Number(j, p, "count", 1, 1, 1000));
             } else if (type == "wear_item") {
-                r.Object(j, p, {"type", "text", "area", "item"});
+                r.Object(j, p, {"id", "type", "text", "area", "item"});
                 obj.type = ObjectiveDef::Type::WearItem;
                 obj.item = r.String(j, p, "item", true);
             } else if (type == "kill") {
-                r.Object(j, p, {"type", "text", "area", "creature", "count"});
+                r.Object(j, p, {"id", "type", "text", "area", "creature", "count"});
                 obj.type = ObjectiveDef::Type::Kill;
                 obj.creature = r.String(j, p, "creature", true);
                 obj.count = static_cast<int>(r.Number(j, p, "count", 1, 1, 1000));
             } else if (type == "lose_to") {
-                r.Object(j, p, {"type", "text", "area", "creature"});
+                r.Object(j, p, {"id", "type", "text", "area", "creature"});
                 obj.type = ObjectiveDef::Type::LoseTo;
                 obj.creature = r.String(j, p, "creature", true);
             } else if (type == "examine") {
-                r.Object(j, p, {"type", "text", "area", "thing"});
+                r.Object(j, p, {"id", "type", "text", "area", "thing"});
                 obj.type = ObjectiveDef::Type::Examine;
                 obj.thing = r.String(j, p, "thing", true);
             } else if (type == "chat") {
-                r.Object(j, p, {"type", "text", "area"});
+                r.Object(j, p, {"id", "type", "text", "area"});
                 obj.type = ObjectiveDef::Type::Chat;
             } else if (type == "open_reports") {
-                r.Object(j, p, {"type", "text", "area"});
+                r.Object(j, p, {"id", "type", "text", "area"});
                 obj.type = ObjectiveDef::Type::OpenReports;
             } else if (!type.empty()) {
                 r.Error(p + ".type", "\"" + type + "\" isn't an objective type (use turn_in, have_item, wear_item, kill, lose_to, examine, chat or open_reports)");
@@ -775,13 +780,14 @@ void RefreshQuests(QuestLog& log)
         q.description = def.description;
         q.completedText = def.completedText;
         q.xpReward = def.xpReward;
-        for (const ObjectiveDef& o : def.objectives) q.objectives.push_back({o.text});
+        for (const ObjectiveDef& o : def.objectives) q.objectives.push_back({o.text, false, 0, o.id});
         if (const Quest* old = log.Find(def.id)) {
             q.stage = old->stage;
             q.completedOrder = old->completedOrder;
-            for (std::size_t i = 0; i < q.objectives.size() && i < old->objectives.size(); ++i) {
-                q.objectives[i].done = old->objectives[i].done;
-                q.objectives[i].progress = old->objectives[i].progress;
+            for (auto& step : q.objectives) {
+                const auto previous = std::ranges::find(old->objectives, step.id, &QuestObjective::id);
+                step.done = q.stage == QuestStage::Complete || (previous != old->objectives.end() && previous->done);
+                if (previous != old->objectives.end()) step.progress = previous->progress;
             }
         }
         fresh.Add(std::move(q));

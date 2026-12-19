@@ -11,7 +11,7 @@
     "completedText": "I found Carla in the village square, keeping house for soldiers who have no houses left.",
 
     "objectives": [
-        { "type": "turn_in", "text": "Find Carla the Maid in the village to the east." }
+        { "id": "step_1", "type": "turn_in", "text": "Find Carla the Maid in the village to the east." }
     ],
 
     "rewards": { "xp": 15 },

@@ -11,7 +11,7 @@
     "completedText": "I found Father Abraham outside the old village chapel, keeping watch over it as he has since the village emptied.",
 
     "objectives": [
-        { "type": "turn_in", "text": "Go down to the old Village Chapel and meet Father Abraham." }
+        { "id": "step_1", "type": "turn_in", "text": "Go down to the old Village Chapel and meet Father Abraham." }
     ],
 
     "rewards": { "xp": 50 },

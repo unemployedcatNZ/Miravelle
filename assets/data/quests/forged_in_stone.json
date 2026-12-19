@@ -10,8 +10,8 @@
     "completedText": "I smelted my stone into bars and Jones turned them into a stone helmet, platebody, platelegs and a sword. I'm ready for a proper fight.",
 
     "objectives": [
-        { "type": "have_item", "text": "Smelt your stone into Stone Bars at the smelter.", "item": "stone_bar", "count": 4, "area": { "x": 24, "z": -24, "radius": 5 } },
-        { "type": "turn_in", "text": "Bring the Stone Bars to Jones." }
+        { "id": "step_1", "type": "have_item", "text": "Smelt your stone into Stone Bars at the smelter.", "item": "stone_bar", "count": 4, "area": { "x": 24, "z": -24, "radius": 5 } },
+        { "id": "step_2", "type": "turn_in", "text": "Bring the Stone Bars to Jones." }
     ],
 
     "onComplete": [

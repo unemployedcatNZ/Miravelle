@@ -15,6 +15,7 @@ struct QuestObjective {
     std::string text;
     bool done = false;
     int progress = 0; // how many so far, for objectives that count (kill 8 goblins)
+    std::string id;
 };
 
 struct Quest {
@@ -111,15 +112,18 @@ public:
     }
 
     bool Restore(const std::string& id, QuestStage stage, const std::vector<bool>& done, const std::vector<int>& progress = {},
-        std::uint32_t completedOrder = 0)
+        std::uint32_t completedOrder = 0, const std::vector<std::string>& ids = {})
     {
         for (Quest& q : m_quests) {
             if (q.id == id) {
                 q.stage = stage;
                 q.completedOrder = stage == QuestStage::Complete ? completedOrder : 0;
                 for (std::size_t i = 0; i < q.objectives.size(); ++i) {
-                    q.objectives[i].done = i < done.size() && done[i];
-                    q.objectives[i].progress = i < progress.size() ? progress[i] : 0;
+                    auto& objective = q.objectives[i];
+                    const std::size_t source = ids.empty() ? i :
+                        static_cast<std::size_t>(std::find(ids.begin(), ids.end(), objective.id) - ids.begin());
+                    objective.done = stage == QuestStage::Complete || (source < done.size() && done[source]);
+                    objective.progress = source < progress.size() ? progress[source] : 0;
                 }
                 return true;
             }

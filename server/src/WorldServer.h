@@ -67,6 +67,8 @@ public:
 
     std::size_t PlayerCount() const { return m_players.size(); } // including ones waiting to reconnect
     std::size_t ConnectedCount() const { return m_peerToPlayer.size(); }
+    std::size_t SaveFailures() const { return m_saveFailures; }
+    std::size_t PendingSaves() const { return m_saves.size(); }
     double Time() const { return m_time; }
     const game::TreeField& Trees() const { return m_trees; }
     const game::Gates& Gates() const { return m_gates; }
@@ -116,6 +118,15 @@ private:
     // Gives this connection the character and tells the client everything about it.
     void Admit(std::uint32_t peer, Player& player, bool resumed);
     void Save(const Player& player);
+    void SubmitSaves();
+    struct PendingSave {
+        std::shared_ptr<const store::SavedCharacter> latest;
+        bool writing = false;
+        double retryAt = 0;
+        double delay = 1;
+    };
+    std::size_t m_saveFailures = 0;
+    std::map<std::int64_t, PendingSave> m_saves;
     void BroadcastPrices();
     void HandleInput(Player& player, const net::Input& input);
     void Reject(std::uint32_t peer, net::RejectReason reason, const std::string& message);

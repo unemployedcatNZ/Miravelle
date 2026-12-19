@@ -11,7 +11,7 @@
     "completedText": "I climbed the hill behind the pig pen and met Father Joshua in the monastery church.",
 
     "objectives": [
-        { "type": "turn_in", "text": "Climb the path behind the pig pen and talk to Father Joshua in the monastery." }
+        { "id": "step_1", "type": "turn_in", "text": "Climb the path behind the pig pen and talk to Father Joshua in the monastery." }
     ],
 
     "rewards": { "xp": 40 },

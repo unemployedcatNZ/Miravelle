@@ -9,7 +9,7 @@
     "completedText": "I reported to Lieutenant Kylia in the courtyard, and I'm under her command now.",
 
     "objectives": [
-        { "type": "turn_in", "text": "Report to Lieutenant Kylia in the castle courtyard." }
+        { "id": "step_1", "type": "turn_in", "text": "Report to Lieutenant Kylia in the castle courtyard." }
     ],
 
     "rewards": { "xp": 100 },

@@ -11,7 +11,7 @@
     "completedText": "Ysolde showed me how to bind my tools to a toolbelt. They hang there now, out of the way, and leave my bag free for everything else.",
 
     "objectives": [
-        { "type": "turn_in", "text": "Go down to the great square and speak to Ysolde, Keeper of the Stones.", "area": { "x": 1155, "z": -82, "radius": 6 } }
+        { "id": "step_1", "type": "turn_in", "text": "Go down to the great square and speak to Ysolde, Keeper of the Stones.", "area": { "x": 1155, "z": -82, "radius": 6 } }
     ],
 
     "rewards": { "xp": 150 },

@@ -11,8 +11,8 @@
     "completedText": "I caught five more trout and cooked them over Rona's fire. She says they'll do, and that I'm to take them with me for the battles to come.",
 
     "objectives": [
-        { "type": "have_item", "text": "Catch five more trout and cook them over Rona's fire.", "item": "cooked_trout", "count": 5, "area": { "x": -278, "z": 0, "radius": 24 } },
-        { "type": "turn_in", "text": "Show Rona your cooking." }
+        { "id": "step_1", "type": "have_item", "text": "Catch five more trout and cook them over Rona's fire.", "item": "cooked_trout", "count": 5, "area": { "x": -278, "z": 0, "radius": 24 } },
+        { "id": "step_2", "type": "turn_in", "text": "Show Rona your cooking." }
     ],
 
     "onAccept": [

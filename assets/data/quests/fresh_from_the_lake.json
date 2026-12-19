@@ -11,8 +11,8 @@
     "completedText": "I caught five trout from the lake with Tobin's spare rod. He told me to keep it, and to go and see Rona.",
 
     "objectives": [
-        { "type": "have_item", "text": "Catch Raw Trout from the lake with your Fishing Rod.", "item": "raw_trout", "count": 5, "area": { "x": -278, "z": 0, "radius": 18 } },
-        { "type": "turn_in", "text": "Bring the trout to Tobin." }
+        { "id": "step_1", "type": "have_item", "text": "Catch Raw Trout from the lake with your Fishing Rod.", "item": "raw_trout", "count": 5, "area": { "x": -278, "z": 0, "radius": 18 } },
+        { "id": "step_2", "type": "turn_in", "text": "Bring the trout to Tobin." }
     ],
 
     "onAccept": [

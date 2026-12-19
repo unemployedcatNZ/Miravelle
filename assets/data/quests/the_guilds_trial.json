@@ -11,7 +11,7 @@
     "completedText": "I told Sir Aldwin that Karva had sent me for the trial. He's the first challenge, and he means to test me himself.",
 
     "objectives": [
-        { "type": "turn_in", "text": "Find Sir Aldwin the Bladesworn by the sparring ring, and tell him you're ready for the trial.", "area": { "x": 1170, "z": -609, "radius": 6 } }
+        { "id": "step_1", "type": "turn_in", "text": "Find Sir Aldwin the Bladesworn by the sparring ring, and tell him you're ready for the trial.", "area": { "x": 1170, "z": -609, "radius": 6 } }
     ],
 
     "rewards": { "xp": 150 },

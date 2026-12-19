@@ -11,8 +11,8 @@
     "completedText": "I killed one of Chum's pigs. He didn't watch.",
 
     "objectives": [
-        { "type": "kill", "creature": "pig", "text": "Kill one of the pigs.", "area": { "x": -121, "z": 9, "radius": 8 } },
-        { "type": "turn_in", "text": "Go back to Chum." }
+        { "id": "step_1", "type": "kill", "creature": "pig", "text": "Kill one of the pigs.", "area": { "x": -121, "z": 9, "radius": 8 } },
+        { "id": "step_2", "type": "turn_in", "text": "Go back to Chum." }
     ],
 
     "rewards": { "xp": 30 },

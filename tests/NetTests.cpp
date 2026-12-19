@@ -163,6 +163,9 @@ MV_TEST("Collision shapes save and load exactly")
     MV_CHECK(!other.LoadShapes(std::vector<std::uint8_t>(bytes.begin(), bytes.end() - 1)));
     MV_CHECK(other.ShapeCount() == 0);
     MV_CHECK(other.ShapesHash() != world->ShapesHash());
+    const game::TreeField trees({{{1, 2, 3}, 0.5f, false}});
+    const game::TreeField rocks({{{1, 2, 3}, 0.5f, true}});
+    MV_CHECK(trees.WorldHash(copy.ShapesHash()) != rocks.WorldHash(copy.ShapesHash()));
 }
 
 MV_TEST("Commands are clamped to what's allowed")

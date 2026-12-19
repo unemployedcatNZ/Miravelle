@@ -11,8 +11,8 @@
     "completedText": "I found Mage Sebridon dead on his own doorstep, his staff broken. I went back and told King Joshua.",
 
     "objectives": [
-        { "type": "examine", "thing": "sebridon_body", "text": "Go up the path to the Wizard's Tower and find Mage Sebridon.", "area": { "x": -333, "z": -50, "radius": 6 } },
-        { "type": "turn_in", "text": "Sebridon is dead. Go back to the Heroes' Guild and tell King Joshua.", "area": { "x": -350, "z": -150, "radius": 6 } }
+        { "id": "step_1", "type": "examine", "thing": "sebridon_body", "text": "Go up the path to the Wizard's Tower and find Mage Sebridon.", "area": { "x": -333, "z": -50, "radius": 6 } },
+        { "id": "step_2", "type": "turn_in", "text": "Sebridon is dead. Go back to the Heroes' Guild and tell King Joshua.", "area": { "x": -350, "z": -150, "radius": 6 } }
     ],
 
     "rewards": { "xp": 400 },

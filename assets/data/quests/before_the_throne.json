@@ -11,7 +11,7 @@
     "completedText": "I told the King and Queen about the Gloamhollow, and Ysolde's fears. They believe Velthymyr was only the beginning, and they asked me to go back to the Heroes' Guild and ask to become one of its heroes.",
 
     "objectives": [
-        { "type": "turn_in", "text": "Go up to the castle and report to King Vedrick and Queen Aveline.", "area": { "x": 1150, "z": 33, "radius": 6 } }
+        { "id": "step_1", "type": "turn_in", "text": "Go up to the castle and report to King Vedrick and Queen Aveline.", "area": { "x": 1150, "z": 33, "radius": 6 } }
     ],
 
     "rewards": { "xp": 250 },

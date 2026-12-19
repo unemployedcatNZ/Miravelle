@@ -10,8 +10,8 @@
     "completedText": "I fought Sir Aldwin and lost, badly. But he gave me his blessing anyway: he says knowing how to lose, and getting back up, is the true strength of a hero.",
 
     "objectives": [
-        { "type": "lose_to", "creature": "aldwin_sparring", "text": "Step into the sparring ring and fight Sir Aldwin.", "area": { "x": 1174, "z": -606, "radius": 5 } },
-        { "type": "turn_in", "text": "Get back on your feet and speak to Sir Aldwin." }
+        { "id": "step_1", "type": "lose_to", "creature": "aldwin_sparring", "text": "Step into the sparring ring and fight Sir Aldwin.", "area": { "x": 1174, "z": -606, "radius": 5 } },
+        { "id": "step_2", "type": "turn_in", "text": "Get back on your feet and speak to Sir Aldwin." }
     ],
 
     "rewards": { "xp": 400 },

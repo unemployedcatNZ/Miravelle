@@ -19,7 +19,7 @@ bool Mentions(const std::vector<std::string>& errors, const std::string& text)
 const char* kMinimalQuest = R"({
     "id": "q", "title": "Q", "location": "Here", "giver": "kyron",
     "description": "d", "completedText": "c",
-    "objectives": [{ "type": "turn_in", "text": "Talk to Kyron." }],
+    "objectives": [{ "id": "step_2", "type": "turn_in", "text": "Talk to Kyron." }],
     "dialogue": { "offer": ["Hello."], "turnIn": ["Thanks."] }
 })";
 
@@ -51,6 +51,12 @@ MV_TEST("Quest files: mistakes are reported with the file and field")
     MV_CHECK(Mentions(errors, "tilte: isn't a field here"));
     MV_CHECK(Mentions(errors, "title: is missing"));
 
+    errors.clear();
+    std::string duplicate = kMinimalQuest;
+    const auto first = duplicate.find('{', duplicate.find("objectives"));
+    duplicate.insert(first, duplicate.substr(first, duplicate.find('}', first) - first + 1) + ",");
+    MV_CHECK(!game::ParseQuest(duplicate, "quests/q.json", q, errors));
+    MV_CHECK(Mentions(errors, "duplicate objective id"));
     errors.clear();
     std::string badType = kMinimalQuest;
     badType.replace(badType.find("turn_in"), 7, "slay");
@@ -95,8 +101,8 @@ MV_TEST("A quest written as data runs: offer, item rewards, and hand-in to anoth
         "requires": { "level": 1 },
         "description": "d", "completedText": "c",
         "objectives": [
-            { "type": "have_item", "text": "Get two logs.", "item": "logs", "count": 2 },
-            { "type": "turn_in", "text": "Take them to Carla." }
+            { "id": "step_1", "type": "have_item", "text": "Get two logs.", "item": "logs", "count": 2 },
+            { "id": "step_2", "type": "turn_in", "text": "Take them to Carla." }
         ],
         "onComplete": [{ "do": "take_item", "item": "logs", "count": 2, "message": "You hand over the logs." }],
         "rewards": { "xp": 40, "items": [{ "item": "stone_axe" }] },
@@ -127,6 +133,18 @@ MV_TEST("A quest written as data runs: offer, item rewards, and hand-in to anoth
     MV_CHECK(!c.bag.Has("logs") && c.bag.Has("stone_axe"));
     MV_CHECK(c.experience.Total() == xp + 40);
     MV_CHECK(game::DialogueFor(c, "kyron").front() == "Done, then.");
+
+    // A reload can move an objective or insert one ahead of it.
+    QuestLog active = c.quests;
+    active.Restore("errand", QuestStage::Active, {true, false}, {2, 0});
+    auto& steps = content.quests[0].objectives;
+    std::swap(steps[0], steps[1]);
+    steps.insert(steps.begin(), steps.back());
+    steps.front().id = "new_step";
+    game::SetContent(content);
+    game::RefreshQuests(active);
+    const auto& restored = active.Find("errand")->objectives;
+    MV_CHECK(!restored[0].done && !restored[1].done && restored[2].done && restored[2].progress == 2);
 
     // Changing the words keeps the progress.
     content.quests[0].title = "A Better Name";

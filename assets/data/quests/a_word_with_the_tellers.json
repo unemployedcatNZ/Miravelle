@@ -11,7 +11,7 @@
     "completedText": "I have an account at the Bank of Brightwater now. Whatever I can't carry, the tellers will keep for me, and any of them will fetch it back.",
 
     "objectives": [
-        { "type": "turn_in", "text": "Go to the Bank of Brightwater and speak to any of the tellers.", "area": { "x": 1100, "z": -36, "radius": 10 } }
+        { "id": "step_1", "type": "turn_in", "text": "Go to the Bank of Brightwater and speak to any of the tellers.", "area": { "x": 1100, "z": -36, "radius": 10 } }
     ],
 
     "rewards": { "xp": 100 },

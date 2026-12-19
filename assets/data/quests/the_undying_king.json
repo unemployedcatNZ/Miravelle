@@ -11,7 +11,7 @@
     "completedText": "I met King Joshua the Undying in the courtyard of the Heroes' Guild, in the armour he wore against Chalzron. The monk is gone. The king is back.",
 
     "objectives": [
-        { "type": "turn_in", "text": "Go to the Heroes' Guild and meet Joshua in the courtyard.", "area": { "x": -350, "z": -150, "radius": 6 } }
+        { "id": "step_1", "type": "turn_in", "text": "Go to the Heroes' Guild and meet Joshua in the courtyard.", "area": { "x": -350, "z": -150, "radius": 6 } }
     ],
 
     "rewards": { "xp": 400 },

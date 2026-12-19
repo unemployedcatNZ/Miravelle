@@ -15,6 +15,7 @@ struct TestCase {
 };
 
 std::vector<TestCase>& Registry();
+struct Skip {};
 void ReportFailure(const char* file, int line, const std::string& message);
 
 struct Registrar {

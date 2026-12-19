@@ -11,8 +11,8 @@
     "completedText": "I went back to the castle with the king's word and found Velthymyr burning. Tobin and Rona, the monks' hill, the village, the castle: everyone I had met on the island was dead. Kylia had fallen in the courtyard she held. I carried the news back to King Joshua at the guild.",
 
     "objectives": [
-        { "type": "examine", "thing": "kylia_body", "text": "Go back to the castle and tell Lieutenant Kylia that King Joshua is ready to fight.", "area": { "x": 3, "z": -12, "radius": 6 } },
-        { "type": "turn_in", "text": "Velthymyr has burned and Kylia is dead. Go back to the Heroes' Guild and tell King Joshua.", "area": { "x": -350, "z": -150, "radius": 6 } }
+        { "id": "step_1", "type": "examine", "thing": "kylia_body", "text": "Go back to the castle and tell Lieutenant Kylia that King Joshua is ready to fight.", "area": { "x": 3, "z": -12, "radius": 6 } },
+        { "id": "step_2", "type": "turn_in", "text": "Velthymyr has burned and Kylia is dead. Go back to the Heroes' Guild and tell King Joshua.", "area": { "x": -350, "z": -150, "radius": 6 } }
     ],
 
     "rewards": { "xp": 500 },

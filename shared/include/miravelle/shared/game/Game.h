@@ -274,6 +274,8 @@ public:
     explicit TreeField(std::vector<TreeInfo> trees);
 
     std::size_t Count() const { return m_trees.size(); }
+    std::vector<std::uint8_t> Serialize() const { return SaveTrees(m_trees); }
+    std::uint64_t WorldHash(std::uint64_t shapesHash) const;
     const TreeInfo& Info(std::uint32_t tree) const { return m_trees[tree]; }
     bool Standing(std::uint32_t tree) const { return tree < m_trees.size() && m_downFor[tree] < 0.0f; }
     // Cuts it down; it grows back after kRegrowSeconds.

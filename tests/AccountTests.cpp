@@ -11,6 +11,7 @@
 #include "miravelle/shared/net/Transport.h"
 
 #include <chrono>
+#include <cstdlib>
 #include <functional>
 #include <thread>
 
@@ -22,6 +23,14 @@ namespace {
 std::optional<std::string> TestDatabase()
 {
     static const std::optional<std::string> connection = [] {
+        char* overrideConnection = nullptr;
+        std::size_t length = 0;
+        _dupenv_s(&overrideConnection, &length, "MIRAVELLE_TEST_DATABASE");
+        if (overrideConnection) {
+            std::optional<std::string> value(overrideConnection);
+            std::free(overrideConnection);
+            return value;
+        }
         auto c = ServerSettings().Get("test_database");
         if (!c) std::printf("  (no test_database in server.ini: skipping database tests)\n");
         return c;
@@ -152,7 +161,7 @@ MV_TEST("A server for real players turns guests away")
 MV_TEST("Reports are kept in the database, and staff can change them")
 {
     const auto connection = TestDatabase();
-    if (!connection) return;
+    if (!connection) throw test::Skip{};
     Database db(*connection);
     MV_CHECK(ResetDatabase(db));
     const auto account = store::CreateAccount(db, "reporter@example.com", "a good password");
@@ -182,7 +191,7 @@ MV_TEST("Reports are kept in the database, and staff can change them")
 MV_TEST("Accounts and characters are kept in the database")
 {
     const auto connection = TestDatabase();
-    if (!connection) return;
+    if (!connection) throw test::Skip{};
     Database db(*connection);
     MV_CHECK(ResetDatabase(db));
     MV_CHECK(store::Migrate(db)); // running it again changes nothing
@@ -244,6 +253,22 @@ MV_TEST("Accounts and characters are kept in the database")
     MV_CHECK(store::LoadCharacter(db, made.characterId)->role == game::Role::Admin);
     MV_CHECK(game::ParseRole("MOD") == game::Role::Mod && !game::ParseRole("king"));
 
+    // A broken query must abort the entire load, even if all other tables are healthy.
+    for (const std::string table : {"character_items", "character_equipment", "character_toolbelt", "character_bank",
+                                    "character_skills", "character_quests"}) {
+        MV_CHECK(db.Exec("CREATE TEMP TABLE " + table + " (wrong_column int)").Ok());
+        MV_CHECK(!store::LoadCharacter(db, made.characterId));
+        MV_CHECK(db.Exec("DROP TABLE pg_temp." + table).Ok());
+    }
+
+    // Both historical slots and newer keyed saves must survive changes to display order.
+    MV_CHECK(db.Exec("UPDATE character_quests SET objectives = 'step_1:0/bad' WHERE quest = 'holding_the_gate'").Ok());
+    MV_CHECK(!store::LoadCharacter(db, made.characterId));
+    for (const std::string encoded : {"00/5,0", "step_2,step_1:00/0,5"}) {
+        MV_CHECK(db.Exec("UPDATE character_quests SET objectives = $1 WHERE quest = 'holding_the_gate'", {encoded}).Ok());
+        const auto restored = store::LoadCharacter(db, made.characterId);
+        MV_CHECK(restored && restored->character.quests.Find("holding_the_gate")->objectives[0].progress == 5);
+    }
     // A ticket works once.
     const std::string ticket = store::IssueTicket(db, account.accountId, made.characterId);
     MV_CHECK(ticket.size() == 64);
@@ -262,7 +287,7 @@ MV_TEST("Accounts and characters are kept in the database")
 MV_TEST("Log in, make a character, enter the world, and be saved on leaving")
 {
     const auto connection = TestDatabase();
-    if (!connection) return;
+    if (!connection) throw test::Skip{};
     {
         Database db(*connection);
         MV_CHECK(ResetDatabase(db));
@@ -320,15 +345,18 @@ MV_TEST("Log in, make a character, enter the world, and be saved on leaving")
     const net::Welcome welcome = *Last<net::Welcome>(got, net::MessageType::Welcome);
     MV_CHECK(welcome.name == "Rhian" && welcome.state.position == Rules().spawn);
 
-    // Leave the world.
+    // Fail the logout save until we lift this constraint. The server must retain the snapshot.
+    Database db(*connection);
+    MV_CHECK(db.Exec("ALTER TABLE characters ADD CONSTRAINT test_outage CHECK (pos_x IS NULL)").Ok());
     player.Send(net::Channel::Reliable, net::Encode(net::Goodbye{}));
     player.Flush();
     for (int i = 0; i < 20; ++i) tickBoth();
     MV_CHECK(world->PlayerCount() == 0);
-    world.reset(); // shuts down, finishing its saves
-
-    Database db(*connection);
-    MV_CHECK(db.EnsureConnected());
+    MV_CHECK(world->PendingSaves() == 1);
+    MV_CHECK(Pump(tickBoth, player, got, [&] { return world->SaveFailures() > 0; }));
+    MV_CHECK(db.Exec("ALTER TABLE characters DROP CONSTRAINT test_outage").Ok());
+    MV_CHECK(Pump(tickBoth, player, got, [&] { return world->PendingSaves() == 0; }));
+    world.reset();
     const auto saved = store::LoadCharacter(db, id);
     MV_CHECK(saved && saved->position.has_value()); // saved on leaving
 

@@ -11,7 +11,7 @@
     "completedText": "I told King Vedrick what Elder Maud said. He knew her name, and he knew the guild's. Whatever is left of the Heroes' Guild, he means to help me find it.",
 
     "objectives": [
-        { "type": "turn_in", "text": "Go up to the castle and ask King Vedrick about the Heroes' Guild.", "area": { "x": 1150, "z": 33, "radius": 6 } }
+        { "id": "step_1", "type": "turn_in", "text": "Go up to the castle and ask King Vedrick about the Heroes' Guild.", "area": { "x": 1150, "z": 33, "radius": 6 } }
     ],
 
     "rewards": { "xp": 150 },

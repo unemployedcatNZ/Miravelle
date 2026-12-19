@@ -7,6 +7,7 @@
 #include <sodium.h>
 
 #include <algorithm>
+#include <charconv>
 #include <cstdlib>
 #include <cctype>
 #include <format>
@@ -315,7 +316,7 @@ std::optional<SavedCharacter> RedeemTicket(Database& db, const std::string& tick
     return LoadCharacter(db, r.Int(0, 0));
 }
 
-std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t characterId)
+static std::optional<SavedCharacter> ReadCharacter(Database& db, std::int64_t characterId)
 {
     const std::string id = Str(characterId);
     const Database::Result r = db.Exec("SELECT account_id, name, appearance, xp, pos_x, pos_y, pos_z, yaw, role, coins FROM characters WHERE id = $1", {id});
@@ -334,6 +335,7 @@ std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t character
     s.character.coins = std::max<std::int64_t>(0, r.Int(0, 9));
 
     const Database::Result items = db.Exec("SELECT slot, item, count FROM character_items WHERE character_id = $1", {id});
+    if (!items.Ok()) return std::nullopt;
     for (int i = 0; i < items.Rows(); ++i) {
         const auto slot = static_cast<int>(items.Int(i, 0));
         if (slot >= 0 && slot < Inventory::kSlots && FindItem(items.Text(i, 1))) {
@@ -341,16 +343,19 @@ std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t character
         }
     }
     const Database::Result belt = db.Exec("SELECT kind, item FROM character_toolbelt WHERE character_id = $1", {id});
+    if (!belt.Ok()) return std::nullopt;
     for (int i = 0; i < belt.Rows(); ++i) {
         const ItemDef* def = FindItem(belt.Text(i, 1));
         if (def && def->Tool() && static_cast<int>(def->tool) == belt.Int(i, 0)) s.character.belt.Set(def->tool, def->id);
     }
     const Database::Result bank = db.Exec("SELECT slot, item, count FROM character_bank WHERE character_id = $1", {id});
+    if (!bank.Ok()) return std::nullopt;
     for (int i = 0; i < bank.Rows(); ++i) {
         const int slot = static_cast<int>(bank.Int(i, 0)), count = static_cast<int>(bank.Int(i, 2));
         if (slot >= 0 && slot < Bank::kSlots && count > 0 && FindItem(bank.Text(i, 1))) s.character.bank.SetSlot(slot, {bank.Text(i, 1), count});
     }
     const Database::Result gear = db.Exec("SELECT slot, item FROM character_equipment WHERE character_id = $1", {id});
+    if (!gear.Ok()) return std::nullopt;
     for (int i = 0; i < gear.Rows(); ++i) {
         const auto slot = static_cast<int>(gear.Int(i, 0));
         const ItemDef* def = FindItem(gear.Text(i, 1));
@@ -359,6 +364,7 @@ std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t character
         }
     }
     const Database::Result skills = db.Exec("SELECT skill, unlocked, xp FROM character_skills WHERE character_id = $1", {id});
+    if (!skills.Ok()) return std::nullopt;
     for (int i = 0; i < skills.Rows(); ++i) {
         if (Skill* skill = s.character.skills.Find(skills.Text(i, 0))) {
             skill->unlocked = skills.Bool(i, 1);
@@ -366,26 +372,66 @@ std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t character
         }
     }
     const Database::Result quests = db.Exec("SELECT quest, stage, objectives, completed_order FROM character_quests WHERE character_id = $1", {id});
+    if (!quests.Ok()) return std::nullopt;
     for (int i = 0; i < quests.Rows(); ++i) {
         std::vector<bool> done;
         std::vector<int> progress;
-        const std::string text = quests.Text(i, 2);
+        // Original positional saves map to the permanent IDs assigned at rollout, even after a reorder.
+        std::string text = quests.Text(i, 2);
+        std::vector<std::string> ids;
+        const auto colon = text.find(':');
+        if (colon != std::string::npos) {
+            for (std::size_t at = 0; at < colon;) {
+                const auto end = std::min(colon, text.find(',', at));
+                const auto key = text.substr(at, end - at);
+                if (key.empty() || std::ranges::find(ids, key) != ids.end()) return std::nullopt;
+                ids.push_back(key);
+                at = end + 1;
+            }
+            text.erase(0, colon + 1);
+        }
         const std::size_t slash = text.find('/');
-        for (const char c : text.substr(0, slash)) done.push_back(c == '1');
+        for (const char c : text.substr(0, slash)) {
+            if (c != '1' && c != '0') return std::nullopt;
+            done.push_back(c == '1');
+        }
         if (slash != std::string::npos) {
             std::size_t at = slash + 1;
             while (at <= text.size()) {
                 const std::size_t comma = std::min(text.find(',', at), text.size());
-                progress.push_back(std::atoi(text.substr(at, comma - at).c_str()));
+                int count = 0;
+                const auto result = std::from_chars(text.data() + at, text.data() + comma, count);
+                if (result.ec != std::errc{} || result.ptr != text.data() + comma || count < 0) return std::nullopt;
+                progress.push_back(count);
                 at = comma + 1;
             }
         }
+        if (colon == std::string::npos) {
+            for (std::size_t n = 1; n <= done.size(); ++n) ids.push_back("step_" + std::to_string(n));
+        }
+        if (ids.size() != done.size() || (!progress.empty() && progress.size() != ids.size())) return std::nullopt;
         const auto stage = static_cast<QuestStage>(std::clamp<std::int64_t>(quests.Int(i, 1), 0, 2));
-        s.character.quests.Restore(quests.Text(i, 0), stage, done, progress, static_cast<std::uint32_t>(std::max<std::int64_t>(0, quests.Int(i, 3))));
+        s.character.quests.Restore(quests.Text(i, 0), stage, done, progress, static_cast<std::uint32_t>(std::max<std::int64_t>(0, quests.Int(i, 3))), ids);
     }
     game::RefreshQuests(s.character.quests); // catches up with quests added since it was saved
     game::UpdateObjectives(s.character);
     return s;
+}
+
+std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t characterId)
+{
+    // Read all tables from one snapshot. A failed query must never look like an empty bag.
+    std::optional<SavedCharacter> saved;
+    const bool ok = db.Transaction([&](Database& d) {
+        if (!d.Exec("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY").Ok()) return false;
+        saved = ReadCharacter(d, characterId);
+        return saved.has_value();
+    });
+    if (!ok) {
+        MV_ERROR("Could not load all data for character {}", characterId);
+        return std::nullopt;
+    }
+    return saved;
 }
 
 bool LogChat(Database& db, std::int64_t characterId, const std::string& name, int channel, const std::string& message)
@@ -496,7 +542,7 @@ bool SaveCharacter(Database& db, const SavedCharacter& s)
             params[3] = Str(double{s.position->y});
             params[4] = Str(double{s.position->z});
         }
-        if (!d.Exec("UPDATE characters SET xp = $2, pos_x = $3, pos_y = $4, pos_z = $5, yaw = $6, coins = $7, last_played = now() WHERE id = $1", params).Ok()) {
+        if (d.Exec("UPDATE characters SET xp = $2, pos_x = $3, pos_y = $4, pos_z = $5, yaw = $6, coins = $7, last_played = now() WHERE id = $1 RETURNING id", params).Rows() != 1) {
             return false;
         }
         // What they carry is small: replace it all.
@@ -535,9 +581,11 @@ bool SaveCharacter(Database& db, const SavedCharacter& s)
         }
         for (const Quest& quest : s.character.quests.All()) {
             // "1" or "0" per objective; then, if any of them count, "/" and the counts ("001/0,3,0").
-            std::string objectives, counts;
+            std::string ids, objectives, counts;
             bool counting = false;
             for (const QuestObjective& o : quest.objectives) {
+                if (o.id.empty()) return false;
+                ids += (ids.empty() ? "" : ",") + o.id;
                 objectives += o.done ? '1' : '0';
                 counts += (counts.empty() ? "" : ",") + std::to_string(o.progress);
                 counting = counting || o.progress > 0;
@@ -545,7 +593,7 @@ bool SaveCharacter(Database& db, const SavedCharacter& s)
             if (counting) objectives += "/" + counts;
             if (!d.Exec("INSERT INTO character_quests (character_id, quest, stage, objectives, completed_order) VALUES ($1, $2, $3, $4, $5) "
                         "ON CONFLICT (character_id, quest) DO UPDATE SET stage = $3, objectives = $4, completed_order = $5",
-                     {id, quest.id, Str(std::int64_t{static_cast<int>(quest.stage)}), objectives, Str(std::int64_t{quest.completedOrder})})
+                     {id, quest.id, Str(std::int64_t{static_cast<int>(quest.stage)}), ids + ":" + objectives, Str(std::int64_t{quest.completedOrder})})
                      .Ok()) {
                 return false;
             }

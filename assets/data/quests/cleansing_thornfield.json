@@ -12,7 +12,7 @@
     "completedText": "I walked the long trail west to Thornfield and laid ten of its risen dead to rest with shadow and bone. Morrigan was quietly proud.",
     "objectives": [
         {
-            "type": "kill",
+            "id": "step_1", "type": "kill",
             "creature": "zombie",
             "count": 10,
             "text": "Cleanse Thornfield Farm of 10 Risen Farmhands.",
@@ -23,7 +23,7 @@
             }
         },
         {
-            "type": "turn_in",
+            "id": "step_2", "type": "turn_in",
             "text": "Report back to Morrigan by the black tower."
         }
     ],

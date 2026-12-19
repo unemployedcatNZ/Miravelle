@@ -149,12 +149,15 @@ int main(int argc, char* argv[])
     // Anything that escapes the game (a shader that won't compile, no usable graphics driver) ends here: it's logged and
     // shown in a message box, so the player sees why the game closed instead of it just vanishing.
     int exitCode = 0;
+    bool exporting = false;
     try {
-        mv::MiravelleClient client(ParseOptions(argc, argv));
+        const auto options = ParseOptions(argc, argv);
+        exporting = !options.exportCollision.empty();
+        mv::MiravelleClient client(options);
         exitCode = client.Run();
     } catch (const std::exception& e) {
         MV_FATAL("Fatal error: {}", e.what());
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Miravelle", e.what(), nullptr);
+        if (!exporting) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Miravelle", e.what(), nullptr);
         exitCode = 1;
     }
 
