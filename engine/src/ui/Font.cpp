@@ -35,6 +35,10 @@ constexpr Range kRanges[] = {
 
 } // namespace
 
+// Decodes the UTF-8 character starting at s[i] and moves i past it. The lead byte gives the length and the top bits of
+// the code point; each following byte (10xxxxxx) adds six more bits. Anything malformed (a stray continuation byte, a
+// sequence cut short) becomes U+FFFD, the replacement character, and decoding carries on: bad text shows a box
+// rather than garbling the rest of the line or reading past its end.
 std::uint32_t Font::NextCodepoint(std::string_view s, std::size_t& i)
 {
     const auto byte = [&](std::size_t k) { return static_cast<unsigned char>(s[k]); };
@@ -61,6 +65,9 @@ std::uint32_t Font::NextCodepoint(std::string_view s, std::size_t& i)
     return cp;
 }
 
+// Loads a TrueType font at one size and bakes its characters into an atlas: a single greyscale texture holding every
+// glyph, so a whole line of text draws as quads sampling one texture. Each Font is one size; the UI loads the sizes
+// it needs.
 std::unique_ptr<Font> Font::Load(const std::string& path, float pixelHeight)
 {
     std::ifstream file(path, std::ios::binary);
@@ -77,6 +84,7 @@ std::unique_ptr<Font> Font::Load(const std::string& path, float pixelHeight)
         return nullptr;
     }
 
+    // The font's vertical measurements, from its own units into pixels at this size (descent is negative in the file).
     font->m_pixelHeight = pixelHeight;
     font->m_scale = stbtt_ScaleForPixelHeight(font->m_info.get(), pixelHeight);
     int ascent = 0, descent = 0, lineGap = 0;
@@ -95,6 +103,7 @@ std::unique_ptr<Font> Font::Load(const std::string& path, float pixelHeight)
     }
     packed.resize(static_cast<std::size_t>(total));
 
+    // Pack the glyphs into the smallest square atlas they fit in: try 256 x 256 and double until they do.
     int atlasSize = 256;
     std::vector<unsigned char> pixels;
     bool ok = false;
@@ -127,6 +136,8 @@ std::unique_ptr<Font> Font::Load(const std::string& path, float pixelHeight)
         return nullptr;
     }
 
+    // For each character: where it is in the atlas (as texture coordinates, 0 to 1), how it sits against the pen
+    // position, and how far to move the pen after it. A character the font lacks draws as '?'.
     const float inv = 1.0f / static_cast<float>(atlasSize);
     int offset = 0;
     for (const Range& r : kRanges) {
@@ -144,6 +155,8 @@ std::unique_ptr<Font> Font::Load(const std::string& path, float pixelHeight)
     }
     font->m_fallback = font->m_glyphs['?'];
 
+    // One byte a pixel (coverage only; the colour comes from the draw), so rows aren't 4-byte aligned: unpack
+    // alignment goes to 1 for the upload and back to GL's default after.
     glCreateTextures(GL_TEXTURE_2D, 1, &font->m_texture);
     glTextureStorage2D(font->m_texture, 1, GL_R8, atlasSize, atlasSize);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
@@ -170,6 +183,8 @@ const Font::Glyph& Font::Find(std::uint32_t codepoint) const
     return it != m_glyphs.end() ? it->second : m_fallback;
 }
 
+// Kerning: how much closer (or further) a particular pair sits, like "AV". Looking it up in the font is slow, and text is
+// measured every frame, so each pair is cached the first time it's asked for.
 float Font::Kerning(std::uint32_t left, std::uint32_t right) const
 {
     const std::uint64_t key = (static_cast<std::uint64_t>(left) << 32) | right;
@@ -196,6 +211,8 @@ float Font::Measure(std::string_view utf8) const
     return width;
 }
 
+// Which byte offset in the text a click at `x` pixels lands on, for placing the caret in a text box: past the middle of
+// a character counts as after it.
 std::size_t Font::OffsetAt(std::string_view utf8, float x) const
 {
     float pen = 0.0f;

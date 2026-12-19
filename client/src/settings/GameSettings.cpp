@@ -27,6 +27,8 @@ void Read(const std::string& value, bool& out)
     out = value == "1" || value == "true" || value == "yes" || value == "on";
 }
 
+// A number from the file, kept within the range the settings window allows, so a hand-edited file can't set something
+// silly (a field of view of 500). A value that isn't a number leaves the default in place.
 void Read(const std::string& value, float& out, float min, float max)
 {
     try {
@@ -38,6 +40,7 @@ void Read(const std::string& value, float& out, float min, float max)
 
 } // namespace
 
+// SDL's per-user folder for the game (AppData\Roaming\Miravelle\Miravelle on Windows), so settings survive updates.
 std::string GameSettings::DefaultPath()
 {
     std::string path;
@@ -48,6 +51,8 @@ std::string GameSettings::DefaultPath()
     return path + "settings.ini";
 }
 
+// Reads settings.ini: "key = value" lines, with [section] headers and # comments ignored. A key that's missing or
+// unknown keeps its default, so older and newer settings files both still load.
 void GameSettings::Load(const std::string& path)
 {
     std::ifstream file(path);

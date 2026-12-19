@@ -13,6 +13,10 @@
 
 namespace {
 
+// The command line. Most of these are developer shortcuts for testing and taking screenshots without clicking through
+// the game: start offline, jump to a place or a stage of a quest, open a window, fight the nearest creature, save a
+// screenshot after a few seconds and quit. A player starting the game normally passes none of them. Unknown
+// arguments are logged and ignored rather than stopping the game.
 mv::ClientOptions ParseOptions(int argc, char* argv[])
 {
     mv::ClientOptions options;
@@ -142,6 +146,8 @@ int main(int argc, char* argv[])
     mv::log::Init("client");
     MV_INFO("{} client v{}", mv::kGameName, mv::kVersion);
 
+    // Anything that escapes the game (a shader that won't compile, no usable graphics driver) ends here: it's logged and
+    // shown in a message box, so the player sees why the game closed instead of it just vanishing.
     int exitCode = 0;
     try {
         mv::MiravelleClient client(ParseOptions(argc, argv));

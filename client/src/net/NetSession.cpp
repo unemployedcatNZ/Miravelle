@@ -8,6 +8,10 @@ namespace mv {
 
 NetSession::~NetSession() { Shutdown(); }
 
+// The client's connection to the world server. It keeps trying to connect (and reconnect) in the background, so the
+// game is playable offline meanwhile and joins the moment the server answers. A Refused session (turned away, or a
+// server whose key has changed) stops trying until Start is called again.
+
 void NetSession::Start(const Settings& settings)
 {
     m_settings = settings;
@@ -20,6 +24,8 @@ void NetSession::Start(const Settings& settings)
     m_remotes.clear();
 }
 
+// Says goodbye if we're in the world, so the server can save and let the character go at once rather than waiting
+// for the connection to time out.
 void NetSession::Shutdown()
 {
     if (m_client.IsConnected() && m_status == Status::Joined) {
@@ -41,6 +47,9 @@ void NetSession::Connect(double localTime)
     }
 }
 
+// The first thing sent on joining. The ticket is the one the login server gave us: it proves which account and
+// character this is, so the world server never sees a password. The resume token, from the last Welcome, lets the
+// server hand back the same character if we dropped out briefly. The version lets it turn away an out-of-date game.
 void NetSession::SendHello(std::optional<glm::vec2> spawn)
 {
     net::Hello hello;
@@ -72,6 +81,7 @@ NetSession::Events NetSession::Poll(double localTime, std::optional<glm::vec2> s
         switch (event.type) {
         case net::NetEvent::Type::Connected:
             m_attempting = false;
+            // Trust on first use: remember this server's key, so a different server at the same address is caught.
             MV_INFO("Connected to {}:{}; joining", m_settings.host, m_settings.port);
             if (m_settings.known && m_client.ServerKey()) {
                 m_settings.known->Remember(m_settings.host, m_settings.port, *m_client.ServerKey());
@@ -91,6 +101,7 @@ NetSession::Events NetSession::Poll(double localTime, std::optional<glm::vec2> s
                 events.notices.push_back("This server isn't the one you played on before (its key has changed), so the game won't trust it.");
                 break;
             }
+            // Dropped while playing: forget everyone we could see (they'll be sent again) and try again shortly.
             if (m_status == Status::Joined) {
                 MV_WARN("Lost connection to the server");
                 events.notices.push_back("Lost connection to the server. Reconnecting...");
@@ -99,7 +110,7 @@ NetSession::Events NetSession::Poll(double localTime, std::optional<glm::vec2> s
                 m_remotes.clear();
                 m_clock.Reset();
                 m_nextAttempt = localTime + 1.0;
-            } else if (!m_toldUnreachable) {
+            } else if (!m_toldUnreachable) { // couldn't connect at all: say so once, then keep trying quietly
                 m_toldUnreachable = true;
                 MV_INFO("No answer from {}:{}; will keep trying", m_settings.host, m_settings.port);
                 events.notices.push_back("Can't reach the world server. Playing offline until it answers.");
@@ -113,6 +124,8 @@ NetSession::Events NetSession::Poll(double localTime, std::optional<glm::vec2> s
     return events;
 }
 
+// Decodes one message from the server and adds what it means to `events` for the game to act on. Messages are only
+// decoded, never trusted to be well formed: one that won't decode is dropped.
 void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double localTime, Events& events)
 {
     const auto type = net::PeekType(data);
@@ -148,6 +161,8 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
         break;
     }
     case net::MessageType::PlayerState: {
+        // Where the server has our own character; several can arrive in one poll, and only the newest matters (it's
+        // used to correct our prediction; see Predictor::Reconcile).
         net::PlayerState state;
         if (net::Decode(data, state) && (!events.playerState || state.lastSequence >= events.playerState->lastSequence)) {
             events.playerState = state;
@@ -155,6 +170,9 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
         break;
     }
     case net::MessageType::Snapshot: {
+        // Everyone else's positions as of a server tick. They're buffered rather than shown at once: other players are
+        // drawn a little in the past (kInterpolationDelay), smoothly between two snapshots, so they move evenly even when
+        // packets arrive unevenly. The tick also keeps our estimate of the server's clock up to date.
         net::Snapshot snapshot;
         if (!net::Decode(data, snapshot)) break;
         const double serverTime = snapshot.serverTick * m_tickSeconds;
@@ -167,6 +185,7 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
         break;
     }
     case net::MessageType::EntityEnter: {
+        // Someone has come into view (never ourselves; we're simulated locally).
         net::EntityEnter enter;
         if (!net::Decode(data, enter) || enter.state.id == m_playerId) break;
         Remote& remote = m_remotes[enter.state.id];
@@ -270,9 +289,12 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
     case net::MessageType::StartChop:
     case net::MessageType::StopChop:
     case net::MessageType::DevSetup:
-        break; // only servers receive these
+        break; // only servers receive these: listed so the compiler warns when a new message type isn't handled
     }
 }
+
+// Requests to the server. Each is only sent once we've joined: offline, the game applies the same rules itself.
+// They ask; the server decides, and its answer comes back as state or game events.
 
 void NetSession::OpenedReports()
 {
@@ -379,6 +401,9 @@ void NetSession::SendDevSetup(const game::DevSetup& setup)
     if (Joined()) m_client.Send(net::Channel::Reliable, net::Encode(net::DevSetupMessage{setup}));
 }
 
+// Movement goes on the unreliable channel, no more often than kSendInterval. Each send repeats every command the server
+// hasn't confirmed yet (up to kMaxCommandsPerInput), so a lost packet costs nothing: the next one carries the same
+// commands again, and the server skips any it has already run.
 void NetSession::SendMovement(double localTime, const std::deque<net::MoveCommand>& pending)
 {
     if (m_status != Status::Joined || pending.empty() || localTime - m_lastSend < kSendInterval) {
@@ -396,6 +421,7 @@ void NetSession::SendMovement(double localTime, const std::deque<net::MoveComman
 
 namespace mv {
 
+// Item requests name bag slots; out-of-range slots aren't even sent (the server checks again anyway).
 void NetSession::Equip(int bagSlot)
 {
     if (Joined() && bagSlot >= 0 && bagSlot < Inventory::kSlots) {

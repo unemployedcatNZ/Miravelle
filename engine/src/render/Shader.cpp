@@ -12,6 +12,8 @@ namespace mv {
 
 namespace {
 
+// Compiles one stage. A failure is thrown with the driver's log and the shader's name: our shaders are built into the
+// game, so a failure means a bug (or a driver that can't run us), and the message is what we'd need to fix it.
 GLuint Compile(GLenum stage, std::string_view source, std::string_view debugName)
 {
     const GLuint shader = glCreateShader(stage);
@@ -46,6 +48,7 @@ Shader::Shader(std::string_view vertexSource, std::string_view fragmentSource, s
     glAttachShader(m_program, vs);
     glAttachShader(m_program, fs);
     glLinkProgram(m_program);
+    // The program keeps what it needs once linked; the separate stages can go.
     glDeleteShader(vs);
     glDeleteShader(fs);
 
@@ -71,6 +74,9 @@ void Shader::Bind() const
     glUseProgram(m_program);
 }
 
+// Uniform locations are looked up once by name and cached: asking the driver every frame is slow. A name the shader
+// doesn't use (or that the compiler optimised away) gives -1, which GL quietly ignores when set; it's logged at debug
+// level, since that's usually a typo.
 int Shader::Location(std::string_view name)
 {
     auto it = m_locations.find(std::string(name));
@@ -86,6 +92,7 @@ int Shader::Location(std::string_view name)
     return location;
 }
 
+// glProgramUniform* sets a value on this program directly, without it having to be bound first.
 void Shader::Set(std::string_view name, int value) { glProgramUniform1i(m_program, Location(name), value); }
 void Shader::Set(std::string_view name, float value) { glProgramUniform1f(m_program, Location(name), value); }
 void Shader::Set(std::string_view name, const glm::vec2& value) { glProgramUniform2fv(m_program, Location(name), 1, glm::value_ptr(value)); }

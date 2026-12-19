@@ -6,6 +6,8 @@ namespace mv {
 
 namespace {
 
+// The text is UTF-8: a character takes one to four bytes. Every byte after the first in a character has the form
+// 10xxxxxx (a "continuation" byte), so the caret only ever stops on a byte that isn't one, never inside a character.
 bool IsContinuation(unsigned char c) { return (c & 0xC0) == 0x80; }
 
 bool IsSpace(char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; }
@@ -36,6 +38,7 @@ std::size_t TextField::NextBoundary(std::size_t from) const
     return i;
 }
 
+// The length limit counts characters, not bytes, so a name in an accented or non-Latin script isn't cut shorter.
 std::size_t TextField::CodepointCount() const
 {
     std::size_t n = 0;
@@ -59,6 +62,9 @@ void TextField::Clear()
     m_caret = 0;
 }
 
+// Inserts typed or pasted text at the caret, keeping only what's safe to show: whole characters (stray or cut-off byte
+// sequences are dropped), no control characters or line breaks (a pasted paragraph becomes one line), and no more than
+// the field's limit. Returns false if nothing was accepted.
 bool TextField::Insert(std::string_view utf8)
 {
     std::size_t count = CodepointCount();
@@ -66,6 +72,7 @@ bool TextField::Insert(std::string_view utf8)
     std::size_t i = 0;
     while (i < utf8.size() && count < m_maxCodepoints) {
         const unsigned char lead = static_cast<unsigned char>(utf8[i]);
+        // The first byte says how many bytes the character takes: 11110xxx four, 1110xxxx three, 110xxxxx two.
         std::size_t length = 1;
         if (lead >= 0xF0) length = 4;
         else if (lead >= 0xE0) length = 3;
@@ -125,6 +132,7 @@ void TextField::MoveLeft() { m_caret = PreviousBoundary(m_caret); }
 
 void TextField::MoveRight() { m_caret = NextBoundary(m_caret); }
 
+// Ctrl+Left: skip any spaces just before the caret, then the word before them, so the caret lands at its start.
 void TextField::MoveWordLeft()
 {
     while (m_caret > 0 && IsSpace(m_text[m_caret - 1])) {
@@ -135,6 +143,7 @@ void TextField::MoveWordLeft()
     }
 }
 
+// Ctrl+Right: the same the other way, landing at the end of the next word.
 void TextField::MoveWordRight()
 {
     while (m_caret < m_text.size() && IsSpace(m_text[m_caret])) {

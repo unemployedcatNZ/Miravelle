@@ -9,6 +9,17 @@
 
 namespace mv {
 
+// The 2D drawing layer for the whole interface. Everything (panels, buttons, text, icons, shadows) is a quad, and
+// quads are collected into one vertex list and drawn in as few draw calls as possible: a new batch only starts when
+// the texture or the clip rectangle changes.
+//
+// One shader draws every kind of quad; the per-vertex `shape` value says which:
+//   shape.x <= -2   an image (shape.y its corner radius, shape.zw its half size; borderColor carries its UV range)
+//   shape.x == -1   a glyph of text (the atlas holds coverage in its red channel)
+//   shape.x >= 0    a rounded rectangle: shape.xy its half size, z the corner radius, w the border width
+//                   (or, when w is negative, a soft shadow blurred by -w pixels)
+// Rectangles are drawn from their signed distance (negative inside, positive outside), which gives crisp anti-aliased
+// edges and corners at any size with no textures at all.
 namespace {
 
 constexpr const char* kVS = R"(#version 460 core
@@ -28,6 +39,7 @@ void main()
     vColor = aColor;
     vBorderColor = aBorderColor;
     vShape = aShape;
+    // From pixels (0,0 top left) to GL's -1..1 with y up.
     gl_Position = vec4(aPosition.x / uScreen.x * 2.0 - 1.0, 1.0 - aPosition.y / uScreen.y * 2.0, 0.0, 1.0);
 }
 )";
@@ -140,6 +152,9 @@ void Canvas::End()
     glEnable(GL_DEPTH_TEST);
 }
 
+// Draws everything queued so far in one call. The vertex buffer only grows (doubling), and is otherwise reused:
+// invalidating it first tells the driver we don't need last frame's contents, so it needn't wait for the GPU to
+// finish with them.
 void Canvas::Flush()
 {
     if (m_vertices.empty()) {
@@ -157,6 +172,7 @@ void Canvas::Flush()
     if (m_clips.empty()) {
         glDisable(GL_SCISSOR_TEST);
     } else {
+        // Clip rectangles are in UI pixels from the top; the scissor counts from the bottom of the window.
         const Clip& c = m_clips.back();
         glEnable(GL_SCISSOR_TEST);
         const int x = static_cast<int>(std::floor(c.min.x));
@@ -174,6 +190,7 @@ void Canvas::Flush()
     m_vertices.clear();
 }
 
+// Switching texture ends the current batch, so it pays to draw things sharing a texture (all of one font's text) together.
 void Canvas::UseTexture(unsigned texture)
 {
     if (texture != m_texture) {
@@ -197,7 +214,8 @@ void Canvas::Rect(glm::vec2 min, glm::vec2 max, const glm::vec4& color, float ra
     if (max.x <= min.x || max.y <= min.y) {
         return;
     }
-    // Shapes ignore the bound texture, so they can join any batch.
+    // Shapes ignore the bound texture, so they can join any batch. The UVs run from -half to +half: each pixel's
+    // position relative to the rectangle's centre, which is what the distance function wants.
     const glm::vec2 half = (max - min) * 0.5f;
     Quad(min, max, -half, half, color, borderColor, glm::vec4(half, radius, borderWidth));
 }
@@ -207,6 +225,7 @@ void Canvas::Shadow(glm::vec2 min, glm::vec2 max, const glm::vec4& color, float 
     if (max.x <= min.x || max.y <= min.y || blur <= 0.0f) {
         return;
     }
+    // The quad is grown by the blur on every side, so the shadow can fade out beyond the shape's edge.
     const glm::vec2 half = (max - min) * 0.5f;
     const glm::vec2 outer = half + blur;
     Quad(min - blur, max + blur, -outer, outer, color, glm::vec4(0.0f), glm::vec4(half, radius, -blur));
@@ -245,6 +264,8 @@ float Canvas::Text(const Font& font, glm::vec2 topLeft, std::string_view utf8, c
     return pen.x - startX;
 }
 
+// Text with a dark halo round it (for names over heads, readable against any background): the text drawn eight times
+// nudged in each direction in the halo colour, then once on top.
 float Canvas::TextHalo(const Font& font, glm::vec2 topLeft, std::string_view utf8, const glm::vec4& color, const glm::vec4& haloColor,
     float haloPixels)
 {
@@ -256,6 +277,7 @@ float Canvas::TextHalo(const Font& font, glm::vec2 topLeft, std::string_view utf
     return Text(font, topLeft, utf8, color);
 }
 
+// Text that must fit in `maxWidth`: if too long, cut it at a character boundary and end it with an ellipsis.
 float Canvas::TextFit(const Font& font, glm::vec2 topLeft, std::string_view utf8, const glm::vec4& color, float maxWidth)
 {
     if (font.Measure(utf8) <= maxWidth) {
@@ -277,6 +299,8 @@ float Canvas::TextFit(const Font& font, glm::vec2 topLeft, std::string_view utf8
     return Text(font, topLeft, shortened, color);
 }
 
+// Clips nest: a new clip is the overlap of itself and the one it's inside, so a scrolling list inside a window can't
+// draw outside either. Changing the clip ends the batch, since the scissor applies to a whole draw call.
 void Canvas::PushClip(glm::vec2 min, glm::vec2 max)
 {
     Flush();

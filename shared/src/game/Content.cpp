@@ -14,6 +14,12 @@
 #include <sstream>
 #include <system_error>
 
+// The game's content (quests, NPC dialogue, items, creatures) lives in JSON files under assets/data, one thing per
+// file, so it can be written and changed without touching code. This loads and checks it.
+//
+// Loading is all or nothing: every file is parsed and every cross-reference checked (does this quest's giver exist?
+// does that reward item?), and if anything is wrong, every problem is reported, each against its file and field, and
+// the content already in use is kept. A typo in one quest never leaves the game running half-loaded.
 namespace mv::game {
 
 using nlohmann::json;
@@ -578,6 +584,8 @@ bool ParseNpc(const std::string& text, const std::string& file, NpcDialogue& n, 
     return r.Ok();
 }
 
+// The checks that need everything loaded at once: ids unique, and every reference between files (quest givers,
+// required quests, reward and drop items, dialogue conditions) pointing at something that exists.
 void CheckContent(const Content& content, std::vector<std::string>& errors)
 {
     const SkillBook skills;
@@ -674,6 +682,7 @@ void CheckContent(const Content& content, std::vector<std::string>& errors)
     }
 }
 
+// Loads every content folder, and puts the result in use only if there were no errors at all.
 bool LoadContent(const std::filesystem::path& directory, std::vector<std::string>& errors)
 {
     const std::size_t before = errors.size();
@@ -707,6 +716,8 @@ bool LoadContent(const std::filesystem::path& directory, std::vector<std::string
     return true;
 }
 
+// The content version goes up with every change, so anything that caches content (the quest log's titles and texts)
+// can tell it's out of date.
 void SetContent(Content content)
 {
     Current() = std::move(content);
@@ -717,6 +728,8 @@ const Content& GetContent() { return Current(); }
 
 std::uint32_t ContentVersion() { return Version(); }
 
+// Watches the content folders, so a dev server can reload content as soon as a file is saved: no restart while
+// writing a quest. It compares a cheap signature of the files rather than reading them.
 ContentWatcher::ContentWatcher(std::filesystem::path directory)
     : m_directory(std::move(directory))
 {
@@ -747,6 +760,9 @@ std::uint64_t ContentWatcher::Signature() const
     return h;
 }
 
+// Rebuilds a character's quest log against the current content: titles, texts and objectives from the files, the
+// character's own progress (stage, objectives done) carried over by quest id. Quests added since are there, not
+// started; quests removed are dropped.
 void RefreshQuests(QuestLog& log)
 {
     QuestLog fresh;

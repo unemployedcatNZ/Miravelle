@@ -18,6 +18,9 @@ Database::~Database()
     if (m_conn) PQfinish(m_conn);
 }
 
+// Called before every query, so a database that restarts (or a dropped connection) heals itself: try resetting the
+// connection we have, and failing that make a fresh one. A query made while the database is down fails cleanly
+// instead of crashing the server.
 bool Database::EnsureConnected()
 {
     if (m_conn && PQstatus(m_conn) == CONNECTION_OK) return true;
@@ -44,6 +47,8 @@ bool Database::EnsureConnected()
 Database::Result Database::Exec(const std::string& sql, const std::vector<std::optional<std::string>>& params)
 {
     if (!EnsureConnected()) return Result(nullptr, "no database connection");
+    // Values always go as separate parameters ($1, $2...), never pasted into the SQL text, so nothing a player types
+    // (a name, an email) can change what the query does: no SQL injection. A missing value is sent as NULL.
     std::vector<const char*> values;
     for (const auto& p : params) values.push_back(p ? p->c_str() : nullptr);
     // Without parameters, several statements may be run at once (as table upgrades do).
@@ -58,6 +63,8 @@ Database::Result Database::Exec(const std::string& sql, const std::vector<std::o
     return Result(r, {});
 }
 
+// Runs `work` so that all of it happens or none of it does (a character saved with half its bag is worse than not
+// saved at all). It commits only if `work` returns true; on a false or any failure, everything is rolled back.
 bool Database::Transaction(const std::function<bool(Database&)>& work)
 {
     if (!Exec("BEGIN").Ok()) return false;
@@ -90,12 +97,15 @@ Database::Result::~Result()
     if (m_result) PQclear(m_result);
 }
 
+// The SQLSTATE of a failure (e.g. "23505" for a duplicate key), for telling "that name is taken" apart from a real error.
 std::string Database::Result::Code() const
 {
     const char* code = m_result ? PQresultErrorField(m_result, PG_DIAG_SQLSTATE) : nullptr;
     return code ? code : "";
 }
 
+// Reading values: Postgres sends everything as text, so numbers are parsed here, and a NULL or a failed query reads
+// as empty, zero or false rather than crashing.
 int Database::Result::Rows() const { return m_ok ? PQntuples(m_result) : 0; }
 bool Database::Result::IsNull(int row, int column) const { return !m_ok || PQgetisnull(m_result, row, column) != 0; }
 std::string Database::Result::Text(int row, int column) const { return IsNull(row, column) ? std::string() : PQgetvalue(m_result, row, column); }
@@ -104,6 +114,11 @@ double Database::Result::Real(int row, int column) const { return IsNull(row, co
 bool Database::Result::Bool(int row, int column) const { return !IsNull(row, column) && PQgetvalue(m_result, row, column)[0] == 't'; }
 
 // ---- Worker ----
+//
+// Queries can take milliseconds, and a game server must not stall its tick waiting on one. So database work runs on
+// a thread of its own: the server Posts a job, the worker runs it in turn (one at a time, in order, so a save can't
+// overtake an earlier one), and the job returns a Reply which is handed back and run on the server's own thread in
+// Poll. Only the worker ever touches the connection; only the server's thread touches game state.
 
 DatabaseWorker::DatabaseWorker(std::string connection) : m_db(std::move(connection)), m_thread([this] { Run(); }) {}
 
@@ -138,6 +153,7 @@ void DatabaseWorker::Poll()
     }
 }
 
+// On shutdown: wait (up to `seconds`) for queued work to finish, so last saves aren't lost, then run the replies.
 void DatabaseWorker::Drain(double seconds)
 {
     {

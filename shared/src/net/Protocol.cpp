@@ -4,6 +4,18 @@
 #include <cmath>
 #include <numbers>
 
+// The wire format of every message between the game, the login server and the world server.
+//
+// A message is its MessageType in one byte, then its fields in a fixed order, little-endian (ByteWriter/ByteReader).
+// Strings and lists carry their length first. Each message has an Encode and a Decode; they must write and read the
+// same fields in the same order, and any change to that order means a new kProtocolVersion, so old games are told
+// to update instead of misreading.
+//
+// Decode is written for input from someone who may be lying: a modified client, or anyone who can reach the server.
+// So every string has a length limit, every list a count limit checked *before* anything is allocated (a message
+// claiming a billion entries is refused, not obeyed), floats must be finite, and a message must be read exactly to
+// its end (Finish): too short or with bytes left over, it's rejected whole. A Decode that returns false leaves the
+// message unused.
 namespace mv::net {
 
 namespace {
@@ -11,6 +23,7 @@ namespace {
 constexpr std::size_t kMaxVersionLength = 32;
 constexpr std::size_t kMaxReasonLength = 512;
 
+// Starts a message: its type byte first.
 ByteWriter Begin(MessageType type)
 {
     ByteWriter w;
@@ -25,7 +38,11 @@ bool Open(std::span<const std::uint8_t> data, MessageType type, ByteReader& r)
     return r.Get<MessageType>() == type && r.Ok();
 }
 
+// A message decoded well only if nothing ran past the end and nothing was left over.
 bool Finish(const ByteReader& r) { return r.Ok() && r.AtEnd(); }
+
+// NaN or infinity in a position would spread through the simulation (and collision would never stop it), so they're
+// refused at the door.
 
 bool Finite(const glm::vec3& v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
 
@@ -56,6 +73,8 @@ std::uint16_t PackYaw(float yaw)
 
 float UnpackYaw(std::uint16_t packed) { return static_cast<float>(packed) / 65536.0f * 2.0f * std::numbers::pi_v<float>; }
 
+// Other characters, sent many times a second to everyone nearby, so packed small: the yaw in two bytes, speed in one,
+// and grounded and the current action sharing a byte of flags (bit 0 grounded, the rest the action).
 void PutEntity(ByteWriter& w, const EntityState& e)
 {
     w.Put(e.id);
@@ -81,6 +100,8 @@ bool GetEntity(ByteReader& r, EntityState& e)
 
 } // namespace
 
+// What kind of message this is, without decoding it, so the receiver can pick the right Decode. A type byte outside the
+// known range (from a newer game, or garbage) gives nothing.
 std::optional<MessageType> PeekType(std::span<const std::uint8_t> data)
 {
     if (data.empty() || data[0] < static_cast<std::uint8_t>(MessageType::Hello) || data[0] > static_cast<std::uint8_t>(MessageType::Last)) {
@@ -175,6 +196,7 @@ bool Decode(std::span<const std::uint8_t> data, Reject& m)
 std::vector<std::uint8_t> Encode(const Input& m)
 {
     ByteWriter w = Begin(MessageType::Input);
+    // The sender keeps to the same limit the receiver enforces, so an honest message is never refused for its size.
     const std::size_t count = std::min(m.commands.size(), kMaxCommandsPerInput);
     w.Put(static_cast<std::uint8_t>(count));
     for (std::size_t i = m.commands.size() - count; i < m.commands.size(); ++i) {

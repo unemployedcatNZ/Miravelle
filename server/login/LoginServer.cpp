@@ -12,9 +12,11 @@ namespace mv {
 
 namespace {
 
+// Slowing down password guessing: after this many wrong passwords for one email, logins for it are refused for a while.
 constexpr int kFailuresBeforeLock = 5;
 constexpr auto kLockTime = std::chrono::seconds(30);
 
+// Emails are compared without regard to case, so Foo@x.com and foo@x.com share one count of failed tries.
 std::string EmailKey(std::string email)
 {
     std::transform(email.begin(), email.end(), email.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -28,6 +30,9 @@ LoginServer::LoginServer(LoginConfig config, std::string databaseConnection, std
 {
 }
 
+// Database work runs on its own thread and hands its result back as a callback to run here. Each callback holds a
+// copy of m_alive and checks it first, so one that arrives after the server has gone does nothing instead of touching
+// freed memory.
 LoginServer::~LoginServer()
 {
     *m_alive = false;
@@ -57,6 +62,7 @@ void LoginServer::Refuse(std::uint32_t peer, std::string message)
     Send(peer, list);
 }
 
+// One step: handle what has arrived, run the database's finished replies, and send what they produced.
 void LoginServer::Tick()
 {
     std::vector<net::NetEvent> events;
@@ -111,6 +117,12 @@ void LoginServer::SendList(std::uint32_t peer, std::int64_t accountId, bool ok, 
     });
 }
 
+// One request from a player. The rules every request follows:
+//  - one at a time per connection (`busy`): a second request while the first is with the database is turned away, so
+//    nobody can flood the database or race two requests against each other;
+//  - everything but logging in needs a logged-in session, and works only on that session's own account (the account
+//    id comes from the session, never from the message), so nobody can touch another player's characters;
+//  - by the time a reply comes back the player may have gone, so each one checks the session is still there.
 void LoginServer::Handle(std::uint32_t peer, const std::vector<std::uint8_t>& data)
 {
     auto it = m_sessions.find(peer);
@@ -132,7 +144,7 @@ void LoginServer::Handle(std::uint32_t peer, const std::vector<std::uint8_t>& da
             Refuse(peer, "Your game is out of date. Please update it.");
             return;
         }
-        if (session.accountId != 0) return;
+        if (session.accountId != 0) return; // already logged in on this connection
         const std::string key = EmailKey(m.email);
         const auto now = std::chrono::steady_clock::now();
         Attempts& attempts = m_attempts[key];
@@ -150,6 +162,7 @@ void LoginServer::Handle(std::uint32_t peer, const std::vector<std::uint8_t>& da
                 if (it == m_sessions.end()) return;
                 if (result.accountId == 0) {
                     it->second.busy = false;
+                    // Only failed logins count towards the lock; a refused new account (email taken) isn't guessing.
                     if (!create) {
                         Attempts& a = m_attempts[key];
                         if (++a.failures >= kFailuresBeforeLock) {
@@ -210,6 +223,8 @@ void LoginServer::Handle(std::uint32_t peer, const std::vector<std::uint8_t>& da
         session.busy = true;
         const std::int64_t account = session.accountId;
         m_db.Post([this, alive, peer, account, m](Database& db) -> DatabaseWorker::Reply {
+            // A one-time ticket for this character, which the world server will check against the database. It's
+            // refused (empty) if the character isn't this account's.
             const std::string ticket = store::IssueTicket(db, account, m.id);
             return [this, alive, peer, ticket] {
                 if (!*alive) return;

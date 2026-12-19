@@ -7,6 +7,12 @@
 
 namespace mv {
 
+// What's solid in the world: the terrain (a height function) plus a list of shapes standing on it, each an upright box
+// (turned about the vertical) or an upright cylinder, with a bottom and top height. Characters are circles that move
+// across the ground, step up onto low shapes, and are pushed out of tall ones.
+//
+// The world is cut into a grid of cells, and each shape is listed in every cell its footprint touches, so a question
+// about one spot only looks at the few shapes near it rather than all ten thousand or so.
 CollisionWorld::CollisionWorld(GroundFunction ground, glm::vec2 minXZ, glm::vec2 maxXZ)
     : m_ground(std::move(ground))
     , m_min(minXZ)
@@ -82,6 +88,9 @@ void PutFloat(std::vector<std::uint8_t>& out, float v)
 
 } // namespace
 
+// The shapes as bytes, for the collision file the server loads (it has no renderer to build the scenery from). Format:
+// an 8-byte magic, the count, then each shape's floats and a cylinder flag. Switchable shapes (gates, which open and
+// close) are left out: they're added at run time by whoever owns them.
 std::vector<std::uint8_t> CollisionWorld::SaveShapes() const
 {
     std::vector<std::uint8_t> out(kShapeMagic, kShapeMagic + 8);
@@ -99,6 +108,7 @@ std::vector<std::uint8_t> CollisionWorld::SaveShapes() const
     return out;
 }
 
+// Reads that file back; any mismatch (wrong magic, a size that doesn't match the count) rejects the whole file.
 bool CollisionWorld::LoadShapes(std::span<const std::uint8_t> data)
 {
     constexpr std::size_t kShapeBytes = kFloatsPerShape * 4 + 1;
@@ -128,6 +138,8 @@ bool CollisionWorld::LoadShapes(std::span<const std::uint8_t> data)
     return true;
 }
 
+// A fingerprint of the shapes. Client and server compare theirs, since if they disagree about what's solid, the
+// client's prediction and the server's ruling will keep fighting (rubber-banding) wherever they differ.
 std::uint64_t CollisionWorld::ShapesHash() const
 {
     std::uint64_t h = 1469598103934665603ull; // FNV-1a
@@ -151,6 +163,9 @@ void CollisionWorld::Insert(std::uint32_t index, glm::vec2 bmin, glm::vec2 bmax)
     m_stamp.push_back(0);
 }
 
+// The shapes whose cells overlap a rectangle. A shape spanning several cells is in each one's list, so each query gets a
+// new number, and a shape is stamped with it once taken: anything already stamped this query is skipped. That avoids
+// duplicates without clearing a "seen" flag on every shape each time.
 void CollisionWorld::Gather(glm::vec2 bmin, glm::vec2 bmax, std::vector<std::uint32_t>& out) const
 {
     out.clear();
@@ -171,6 +186,8 @@ void CollisionWorld::Gather(glm::vec2 bmin, glm::vec2 bmax, std::vector<std::uin
     }
 }
 
+// Whether a point is within a shape's footprint (grown by `margin`). For a box, the point is turned into the box's
+// own frame (its distance along each of the box's axes) and compared with the half sizes.
 bool CollisionWorld::Contains(const Shape& s, glm::vec2 p, float margin)
 {
     const glm::vec2 d = p - s.center;
@@ -180,6 +197,8 @@ bool CollisionWorld::Contains(const Shape& s, glm::vec2 p, float margin)
     return std::abs(glm::dot(d, s.axisX)) <= s.halfExtents.x + margin && std::abs(glm::dot(d, s.axisZ)) <= s.halfExtents.y + margin;
 }
 
+// The height to stand at here: the terrain, or the top of the highest shape under this spot that's no more than a
+// step above our feet. So a character walks up onto a low step, a plinth or a bridge, but not onto a roof.
 float CollisionWorld::GroundHeight(float x, float z, float feetY, float stepHeight) const
 {
     float ground = m_ground(x, z);
@@ -194,6 +213,8 @@ float CollisionWorld::GroundHeight(float x, float z, float feetY, float stepHeig
     return ground;
 }
 
+// The highest anything solid reaches, so a ray going up can stop early. Worked out once (the terrain's part is a slow
+// sampling of the whole world) and redone only when shapes are added.
 float CollisionWorld::Ceiling() const
 {
     if (m_terrainCeiling < -1e29f) {
@@ -212,6 +233,9 @@ float CollisionWorld::Ceiling() const
     return m_ceiling;
 }
 
+// Where a ray first hits something solid: used to find the spot under the mouse, and to keep the camera from going
+// through hills and walls. Terrain is a function, not triangles, so there's nothing to intersect exactly; instead the
+// ray is stepped along until it's inside something, then the crossing is narrowed down between the last two steps.
 bool CollisionWorld::Raycast(const glm::vec3& origin, const glm::vec3& direction, float maxDistance, glm::vec3& hit, float* distance) const
 {
     const glm::vec3 dir = glm::normalize(direction);
@@ -270,6 +294,8 @@ bool CollisionWorld::Raycast(const glm::vec3& origin, const glm::vec3& direction
     return false;
 }
 
+// Pushes a character (a circle on the ground, `height` tall) out of anything it overlaps. Being pushed out of one shape
+// can push it into the next (in a corner, say), so it goes round a few times until nothing moves it.
 glm::vec2 CollisionWorld::ResolveCircle(glm::vec2 position, float radius, float feetY, float height, float stepHeight) const
 {
     Gather(position - glm::vec2(radius + 1.0f), position + glm::vec2(radius + 1.0f), m_scratch);
@@ -296,6 +322,8 @@ glm::vec2 CollisionWorld::ResolveCircle(glm::vec2 position, float radius, float 
                 continue;
             }
 
+            // A box: find the closest point of the box to the character's centre (in the box's own frame, clamp to its
+            // half sizes); if that's nearer than the radius, push out along the line between them.
             const float lx = glm::dot(d, s.axisX);
             const float lz = glm::dot(d, s.axisZ);
             const float cx = std::clamp(lx, -s.halfExtents.x, s.halfExtents.x);

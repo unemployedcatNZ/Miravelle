@@ -7,6 +7,9 @@
 namespace mv {
 
 namespace {
+// Every list of items ever loaded, newest last. Loading items again (SetItems) adds a new list instead of replacing the
+// old one, and a deque never moves what's already in it, so an ItemDef* handed out earlier stays valid for the life of
+// the program. Lookups always use the newest list. (It starts with one empty list, so there's always a back().)
 std::deque<std::vector<ItemDef>>& ItemLists()
 {
     static std::deque<std::vector<ItemDef>> lists(1);
@@ -26,6 +29,8 @@ void SetItems(std::vector<ItemDef> items) { ItemLists().push_back(std::move(item
 
 const std::vector<ItemDef>& AllItems() { return ItemLists().back(); }
 
+// Maps the icon names used in the item files to the icons the client knows how to draw. An unknown name is reported
+// as a failure, so content validation can catch a typo before the game runs.
 bool ParseItemIcon(const std::string& name, ItemIcon& icon)
 {
     static const std::pair<const char*, ItemIcon> kIcons[] = {
@@ -68,6 +73,7 @@ int Bank::Find(const std::string& item) const
     return -1;
 }
 
+// The bank is one array of kSlots, split into kTabs tabs of kTabSlots each: tab t is slots [t * kTabSlots, (t+1) * kTabSlots).
 int Bank::FirstFree(int tab) const
 {
     if (tab < 0 || tab >= kTabs) return -1;
@@ -84,6 +90,7 @@ int Bank::Used(int tab) const
     return used;
 }
 
+// How many tabs to show: up to the last one with anything in it (the first is always shown, even empty).
 int Bank::Tabs() const
 {
     int tabs = 1;
@@ -116,6 +123,9 @@ int Bank::Count(const std::string& item) const
     return at < 0 ? 0 : m_slots[static_cast<std::size_t>(at)].count;
 }
 
+// Puts up to `count` of an item in the bank and returns how many went in. Each item has one slot, wherever it is, and
+// stacks there up to kMaxStack. A new item goes in the chosen tab (or opens a new tab just after the last), and failing
+// that the first tab with room. Coins aren't banked: they live in the coin pouch.
 int Bank::Deposit(const std::string& item, int count, int tab)
 {
     const ItemDef* def = FindItem(item);
@@ -135,6 +145,7 @@ int Bank::Deposit(const std::string& item, int count, int tab)
     return fits;
 }
 
+// Takes up to `count` from a slot; when it's emptied the bank closes up the gap (and any tab that's now empty).
 int Bank::Take(int index, int count)
 {
     if (index < 0 || index >= kSlots || count <= 0) return 0;
@@ -174,6 +185,9 @@ bool Equipment::Wearing(const std::string& item) const
     return !item.empty() && std::find(m_items.begin(), m_items.end(), item) != m_items.end();
 }
 
+// Adds up to `count` of an item to the bag and returns how many fitted. Stackable items (ores, logs and the like) all
+// go in one slot, the one already holding them or else the first empty one; others take a slot each, so only as many as
+// there are empty slots fit.
 int Inventory::Add(const std::string& item, int count)
 {
     const ItemDef* def = FindItem(item);
@@ -208,6 +222,7 @@ int Inventory::Add(const std::string& item, int count)
     return added;
 }
 
+// Removes up to `count`, from the first slots holding the item onward, and returns how many were removed.
 int Inventory::Remove(const std::string& item, int count)
 {
     int removed = 0;

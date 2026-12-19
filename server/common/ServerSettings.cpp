@@ -18,6 +18,8 @@ std::string Trim(const std::string& s)
 
 } // namespace
 
+// The settings live in the user's own folder (AppData on Windows, ~/.config elsewhere), never in the repository: they
+// hold the database password, which must not be committed.
 std::filesystem::path ServerSettings::DefaultPath()
 {
 #ifdef _WIN32
@@ -35,6 +37,8 @@ std::filesystem::path ServerSettings::DefaultPath()
 #endif
 }
 
+// Reads a simple ini-style file: one "key = value" per line, blank lines and lines starting with # ignored. A missing
+// file is not an error; it just means nothing has been set yet.
 ServerSettings::ServerSettings(std::filesystem::path path) : m_path(std::move(path))
 {
     std::ifstream in(m_path);
@@ -55,6 +59,8 @@ std::optional<std::string> ServerSettings::Get(const std::string& key) const
     return it->second;
 }
 
+// Saves one value. The file is rewritten line by line rather than regenerated from m_values, so comments, ordering and
+// any keys this version doesn't know about survive: only the matching line changes (or one is added at the end).
 bool ServerSettings::Set(const std::string& key, const std::string& value)
 {
     std::vector<std::string> lines;
