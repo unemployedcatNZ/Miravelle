@@ -116,7 +116,8 @@ float DreadwoodAt(float x, float z)
 {
     const glm::vec2 p(x, z);
     const float inside = 1.0f - Smoothstep(kDreadwoodRadius - 35.0f, kDreadwoodRadius + 25.0f, glm::distance(p, kDreadwood));
-    const float town = Smoothstep(kDreadmereRadius + 6.0f, kDreadmereRadius + 30.0f, glm::distance(p, kDreadmere)); // Dreadmere's clearing
+    const float town = Smoothstep(kDreadmereRadius + 6.0f, kDreadmereRadius + 30.0f, glm::distance(p, kDreadmere)) * // Dreadmere's clearing,
+                       Smoothstep(28.0f, 46.0f, glm::distance(p, kDreadmereHall));                                    // its hall's ground too
     const float farm = Smoothstep(kFarmRadius + 25.0f, kFarmRadius + 55.0f, glm::distance(p, kFarm));
     return inside * town * farm;
 }
@@ -248,7 +249,8 @@ float Height(float x, float z)
         h = glm::mix(h, kFarmLevel + (Fbm(x * 0.07f + 6.0f, z * 0.07f, 2) - 0.5f) * 0.3f, yard);
         // Dreadmere's ground, levelled.
         const float town = 1.0f - Smoothstep(kDreadmereRadius + 2.0f, kDreadmereRadius + 26.0f, glm::distance(glm::vec2(x, z), kDreadmere));
-        h = glm::mix(h, kDreadmereLevel + (Fbm(x * 0.06f - 4.0f, z * 0.06f + 2.0f, 2) - 0.5f) * 0.3f, town);
+        const float hall = 1.0f - Smoothstep(26.0f, 42.0f, glm::distance(glm::vec2(x, z), kDreadmereHall));
+        h = glm::mix(h, kDreadmereLevel + (Fbm(x * 0.06f - 4.0f, z * 0.06f + 2.0f, 2) - 0.5f) * 0.3f, std::max(town, hall));
     }
     // Cliffs down to the sea.
     const float coast = CoastDistance(x, z);

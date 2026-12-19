@@ -127,6 +127,9 @@ const glm::vec2 kDreadmere = kDreadwood;
 constexpr float kDreadmereRadius = 60.0f; // its houses reach out to about here
 constexpr float kDreadmereLevel = 5.0f;
 constexpr float kDreadmereSquare = 14.0f; // the square's radius
+// Dreadmere's town hall, huge and crumbling, at the far (south) end of its main street, its doors facing up it.
+const glm::vec2 kDreadmereHall{kDreadmere.x, kDreadmere.y - 60.0f};
+constexpr float kHallHalfWidth = 14.0f, kHallHalfDepth = 10.0f;
 // Distance (m) to the middle of Dreadmere's nearest street, or to the edge of its square.
 float DreadmereStreetDistance(float x, float z);
 

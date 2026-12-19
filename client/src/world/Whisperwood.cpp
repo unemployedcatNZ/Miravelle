@@ -554,11 +554,203 @@ void SignText(PropBuilder& b, const char* text, const glm::vec3& left, glm::vec3
     }
 }
 
+
+// Dreadmere's town hall (mainland::kDreadmereHall): once the pride of the town, now a great stone shell going to ruin.
+// Two tall storeys of dark stone on a plinth, its doors facing up the main street (+Z) behind a portico of columns, one
+// of them fallen; a clock tower over the doors, its clock stopped and cracked, its spire broken and leaning; the walls
+// crumbling in jagged breaches, windows gaping black, and the back of the roof fallen in to the bare rafters.
+void TownHall(PropBuilder& b)
+{
+    const glm::vec2 C = kDreadmereHall;
+    const float hw = kHallHalfWidth, hd = kHallHalfDepth;
+    const float base = Ground(C.x, C.y);
+    constexpr float kPlinth = 0.8f, kWall = 10.0f, kThick = 0.8f;
+    auto P = [&](float x, float y, float z) { return glm::vec3(C.x + x, base + y, C.y + z); };
+    auto stone = [&](float shade = 1.0f) { return Lit(glm::vec3(0.19f, 0.185f, 0.2f) * shade * b.R(0.85f, 1.1f)); };
+    const glm::vec4 dark = Lit(glm::vec3(0.015f, 0.015f, 0.02f));
+    const glm::vec4 trim = Lit(glm::vec3(0.27f, 0.26f, 0.25f));
+    const glm::vec4 timber = Lit(glm::vec3(0.09f, 0.07f, 0.055f));
+
+    // The plinth, and broad steps up to the doors.
+    b.SolidBox(P(0.0f, kPlinth * 0.5f - 0.3f, 0.0f), {hw * 2.0f + 2.0f, kPlinth + 0.6f, hd * 2.0f + 2.0f}, stone(0.9f));
+    for (int i = 0; i < 3; ++i) {
+        const float h = kPlinth * static_cast<float>(3 - i) / 3.0f;
+        b.SolidBox(P(0.0f, h * 0.5f - 0.2f, hd + 1.0f + 0.9f * static_cast<float>(i) + 0.45f), {9.0f, h + 0.4f, 0.9f}, stone(0.95f));
+    }
+
+    // The walls, built up in columns of stone, each one as tall as it still stands. The breaches: where the walls
+    // have come down, deepest at their middles, ragged at their edges.
+    struct Breach { glm::vec2 at; float radius, depth; };
+    const Breach breaches[] = {{{-hw, 2.0f}, 6.0f, 8.0f}, {{hw - 3.0f, hd}, 4.0f, 4.5f}, {{4.0f, -hd}, 7.0f, 6.5f}, {{hw, -hd}, 3.0f, 5.0f}};
+    auto standing = [&](float x, float z) {
+        float h = kWall;
+        for (const Breach& br : breaches) {
+            const float d = glm::distance(glm::vec2(x, z), br.at);
+            if (d < br.radius) h = std::min(h, kWall - br.depth * (1.0f - (d / br.radius) * (d / br.radius)) - b.R(0.0f, 1.2f));
+        }
+        return std::max(h, 0.6f);
+    };
+    auto wall = [&](glm::vec2 a, glm::vec2 c, glm::vec2 outward, bool front) {
+        const float len = glm::distance(a, c);
+        const int n = static_cast<int>(std::round(len / 1.6f));
+        const glm::vec2 along = (c - a) / len;
+        const float yaw = std::atan2(along.x, along.y) - kPi * 0.5f; // a box's x along the wall
+        for (int i = 0; i < n; ++i) {
+            const float t = (static_cast<float>(i) + 0.5f) * len / static_cast<float>(n);
+            const glm::vec2 q = a + along * t;
+            const bool door = front && std::abs(q.x) < 2.2f;
+            const float h = standing(q.x, q.y);
+            const float seg = len / static_cast<float>(n) * 1.01f;
+            const float bottom = door ? 6.0f : 0.0f; // over the doors, the wall carries on above their arch
+            if (h > bottom + 0.2f) {
+                const float hh = h - bottom;
+                const glm::vec3 c3 = P(q.x, kPlinth + bottom + hh * 0.5f, q.y);
+                b.Mesh().AddBox(Transform(c3, {seg, hh, kThick}, yaw), stone());
+                if (!door) b.Collision().AddBox(c3, {seg, hh, kThick}, yaw);
+            }
+            // The cornice along the top where the wall stands whole; a band of trim between the storeys.
+            if (h >= kWall - 0.01f) b.Mesh().AddBox(Transform(P(q.x + outward.x * 0.15f, kPlinth + kWall + 0.2f, q.y + outward.y * 0.15f), {seg, 0.45f, kThick + 0.5f}, yaw), trim);
+            if (h > 5.2f && !door) b.Mesh().AddBox(Transform(P(q.x + outward.x * 0.1f, kPlinth + 5.0f, q.y + outward.y * 0.1f), {seg, 0.25f, kThick + 0.3f}, yaw), trim);
+            // Tall windows, gaping black, on every other column of both storeys (none on the corners).
+            if (!door && i % 2 == 1 && i > 0 && i < n - 1) {
+                for (const float wy : {2.6f, 7.4f}) {
+                    if (h < wy + 1.6f) continue;
+                    const glm::vec3 wc = P(q.x + outward.x * 0.05f, kPlinth + wy, q.y + outward.y * 0.05f);
+                    b.Mesh().AddBox(Transform(wc, {0.95f, 2.6f, kThick + 0.06f}, yaw), dark);
+                    b.Mesh().AddBox(Transform(wc + glm::vec3(0.0f, 1.45f, 0.0f), {1.25f, 0.3f, kThick + 0.16f}, yaw), trim); // the arch over it
+                    if (b.Chance(0.25f)) { // a board or two nailed across, long since come loose
+                        b.Mesh().AddBox(Transform(wc + glm::vec3(outward.x * 0.48f, 0.0f, outward.y * 0.48f), {1.3f, 0.16f, 0.06f}, yaw, 0.0f, b.R(-0.6f, 0.6f)), timber);
+                    }
+                }
+            }
+        }
+    };
+    wall({-hw, hd}, {hw, hd}, {0.0f, 1.0f}, true);
+    wall({hw, -hd}, {-hw, -hd}, {0.0f, -1.0f}, false);
+    wall({hw, hd}, {hw, -hd}, {1.0f, 0.0f}, false);
+    wall({-hw, -hd}, {-hw, hd}, {-1.0f, 0.0f}, false);
+    // Corner buttresses.
+    for (const float sx : {-1.0f, 1.0f}) {
+        for (const float sz : {-1.0f, 1.0f}) {
+            const float h = std::min(standing(sx * hw, sz * hd) + 1.0f, kWall + 0.8f);
+            b.SolidBox(P(sx * (hw + 0.3f), kPlinth + h * 0.5f, sz * (hd + 0.3f)), {1.8f, h, 1.8f}, stone(0.85f));
+        }
+    }
+    // The doorway: a great dark arch, one of its two doors hanging off its hinges, the other gone.
+    b.Mesh().AddBox(P(0.0f, kPlinth + 3.0f, hd), {4.4f, 6.0f, kThick - 0.1f}, dark);
+    b.Mesh().AddBox(P(0.0f, kPlinth + 6.2f, hd + 0.1f), {5.2f, 0.6f, kThick + 0.2f}, trim);
+    b.Mesh().AddBox(Transform(P(1.6f, kPlinth + 2.6f, hd + 0.9f), {0.18f, 5.0f, 2.0f}, 0.3f, 0.0f, 0.12f), timber);
+    // The floor within: cold flagstones strewn with fallen stone.
+    b.Mesh().AddBox(P(0.0f, kPlinth + 0.02f, 0.0f), {hw * 2.0f - 0.8f, 0.04f, hd * 2.0f - 0.8f}, Lit(glm::vec3(0.1f, 0.1f, 0.11f)));
+    for (int i = 0; i < 6; ++i) b.RubblePile(P(b.R(-hw + 2.0f, hw - 2.0f), kPlinth, b.R(-hd + 2.0f, hd - 3.0f)), b.R(1.0f, 2.2f), 8, 0.2f);
+
+    // The roof: its ridge along the hall, the front slope still on, the back fallen in; gables of stone at the ends.
+    const float pitch = 0.6f, rise = hd * std::tan(pitch), slant = hd / std::cos(pitch) + 0.6f;
+    const float roofBase = kPlinth + kWall + 0.4f;
+    const glm::vec4 slate = Lit(glm::vec3(0.1f, 0.1f, 0.12f));
+    for (int i = 0; i < 7; ++i) {
+        const float x = -hw + 2.0f + 4.0f * static_cast<float>(i);
+        for (const float side : {1.0f, -1.0f}) {
+            const glm::vec3 c = P(x, roofBase + rise * 0.5f, side * hd * 0.5f);
+            const bool holed = side < 0.0f ? (i >= 1 && i <= 4) : i == 5;
+            const bool overBreach = standing(x, side * hd) < kWall - 0.5f || std::abs(x) > hw - 1.0f && standing(side * hw, 0.0f) < kWall - 0.5f;
+            if (!holed && !overBreach) {
+                b.Mesh().AddBox(Transform(c, {4.05f, 0.35f, slant}, 0.0f, side * pitch), slate);
+            } else if (b.Chance(0.5f)) { // a ragged strip still clinging at the ridge
+                const glm::vec3 top = P(x, roofBase + rise - 0.9f, side * 1.3f);
+                b.Mesh().AddBox(Transform(top, {4.05f, 0.35f, 2.8f}, 0.0f, side * pitch + b.R(-0.15f, 0.15f)), slate);
+            }
+            // The rafters, bare where the slates have gone.
+            if (holed || overBreach) {
+                for (const float dx : {-1.0f, 1.0f}) {
+                    b.Beam(P(x + dx, roofBase + rise, 0.0f), P(x + dx, roofBase + (b.Chance(0.3f) ? rise * 0.4f : 0.0f), side * hd * (b.Chance(0.3f) ? 0.6f : 1.0f)), 0.22f, timber);
+                }
+            }
+        }
+    }
+    b.Beam(P(-hw, roofBase + rise, 0.0f), P(hw - 2.0f, roofBase + rise - 0.3f, 0.0f), 0.35f, timber); // the ridge beam, sagging
+    for (const float sx : {-1.0f, 1.0f}) { // the gables: stone stepped up to the ridge
+        for (int k = 0; k < 6; ++k) {
+            const float y = roofBase + rise * (static_cast<float>(k) + 0.5f) / 6.0f;
+            const float half = hd * (1.0f - (static_cast<float>(k) + 0.5f) / 6.0f) + 0.4f;
+            if (sx < 0.0f && k > 2) break; // the east gable came down with the wall below it
+            b.Mesh().AddBox(P(sx * hw, y, 0.0f), {kThick, rise / 6.0f + 0.02f, half * 2.0f}, stone());
+        }
+    }
+
+    // The clock tower over the doors, rising out of the front of the roof.
+    {
+        const float tw = 5.0f;
+        const glm::vec3 g = P(0.0f, kPlinth, hd - 2.5f);
+        b.Mesh().AddBox(g + glm::vec3(0.0f, 16.5f, 0.0f), {tw, 9.0f, tw}, stone()); // rising from the roof, 12 to 21 m
+        b.Mesh().AddBox(g + glm::vec3(0.0f, kWall + 6.0f, 0.0f), {tw + 0.5f, 0.4f, tw + 0.5f}, trim);
+        // The belfry: open arches on each face, a cracked bell still hanging in it.
+        const float belfry = 23.0f;
+        for (const float sx : {-1.0f, 1.0f}) {
+            for (const float sz : {-1.0f, 1.0f}) b.Mesh().AddBox(g + glm::vec3(sx * (tw * 0.5f - 0.5f), belfry, sz * (tw * 0.5f - 0.5f)), {1.0f, 4.0f, 1.0f}, stone());
+        }
+        b.Mesh().AddBox(g + glm::vec3(0.0f, belfry + 2.2f, 0.0f), {tw + 0.3f, 0.5f, tw + 0.3f}, trim);
+        b.Mesh().AddCone(Transform(g + glm::vec3(0.0f, belfry - 0.2f, 0.0f), {1.6f, 1.6f, 1.6f}), 10, Lit(glm::vec3(0.2f, 0.16f, 0.1f)));
+        // The spire, snapped part way up and leaning; its top lies in the street below.
+        b.Mesh().AddCone(Transform(g + glm::vec3(0.3f, belfry + 4.3f, 0.0f), {tw + 0.4f, 4.0f, tw + 0.4f}, kPi * 0.25f, 0.0f, -0.22f), 4, slate);
+        b.Mesh().AddCone(Transform(P(-7.0f, 0.9f, hd + 7.5f), {3.2f, 5.0f, 3.2f}, kPi * 0.25f, 1.45f, 0.3f), 4, slate);
+        b.Collision().AddCylinder({C.x - 7.0f, C.y + hd + 6.0f}, 1.6f, base - 0.5f, base + 2.5f);
+        b.RubblePile(P(-6.0f, 0.0f, hd + 5.0f), 2.0f, 10, 0.1f);
+        // The clock face, stopped, a piece of it fallen away.
+        const glm::vec3 face = g + glm::vec3(0.0f, kWall + 9.5f, tw * 0.5f + 0.05f);
+        b.Mesh().AddCylinder(Transform(face, {3.6f, 0.15f, 3.6f}, 0.0f, kPi * 0.5f), 20, Lit(glm::vec3(0.5f, 0.47f, 0.4f)));
+        b.Mesh().AddCylinder(Transform(face + glm::vec3(0.0f, 0.0f, 0.02f), {3.9f, 0.12f, 3.9f}, 0.0f, kPi * 0.5f), 20, trim);
+        b.Mesh().AddBox(Transform(face + glm::vec3(0.9f, -0.8f, 0.1f), {1.0f, 1.1f, 0.06f}, 0.0f, 0.0f, 0.5f), dark); // the hole
+        b.Mesh().AddBox(Transform(face + glm::vec3(0.0f, 0.55f, 0.12f), {0.12f, 1.1f, 0.05f}), dark);                    // the hands:
+        b.Mesh().AddBox(Transform(face + glm::vec3(0.45f, 0.25f, 0.12f), {0.1f, 1.0f, 0.05f}, 0.0f, 0.0f, -1.1f), dark); // stopped at a quarter past
+        for (int k = 0; k < 12; ++k) {
+            const float a = static_cast<float>(k) / 12.0f * 2.0f * kPi;
+            b.Mesh().AddBox(face + glm::vec3(std::sin(a) * 1.5f, std::cos(a) * 1.5f, 0.1f), {0.12f, 0.12f, 0.05f}, dark);
+        }
+    }
+
+    // The portico: columns before the doors, their entablature broken; one column fallen across the steps.
+    const float pz = hd + 1.6f;
+    for (const float px : {-6.5f, -3.4f, 3.4f, 6.5f}) {
+        const bool fallen = px > 6.0f, stump = px < -6.0f;
+        const glm::vec3 g = P(px, kPlinth, pz);
+        b.Mesh().AddBox(g + glm::vec3(0.0f, 0.2f, 0.0f), {1.4f, 0.4f, 1.4f}, trim);
+        if (fallen) {
+            b.Log(g + glm::vec3(0.4f, 0.4f, 0.3f), P(px + 1.8f, 0.6f, pz + 6.8f), 0.55f, stone(), 9);
+            b.Collision().AddBox(P(px + 1.0f, 0.5f, pz + 3.5f), {1.2f, 1.2f, 7.0f}, 0.26f);
+            continue;
+        }
+        const float h = stump ? 3.2f : 8.5f;
+        b.Mesh().AddCylinder(Transform(g + glm::vec3(0.0f, h * 0.5f + 0.4f, 0.0f), {1.0f, h, 1.0f}), 10, stone(1.1f));
+        b.Collision().AddCylinder({C.x + px, C.y + pz}, 0.5f, base, base + h);
+        if (!stump) b.Mesh().AddBox(g + glm::vec3(0.0f, h + 0.6f, 0.0f), {1.4f, 0.4f, 1.4f}, trim);
+    }
+    b.Mesh().AddBox(Transform(P(0.8f, kPlinth + 9.7f, pz), {11.5f, 0.9f, 1.6f}, 0.0f, 0.0f, 0.04f), trim); // what's left of the entablature
+    b.Mesh().AddBox(Transform(P(6.6f, kPlinth + 7.4f, pz), {3.2f, 0.8f, 1.5f}, 0.0f, 0.0f, -0.9f), trim);   // its end, broken off and hanging
+    // Tattered banners either side of the doors, and two lamps at the foot of the steps, one gone out.
+    for (const float sx : {-1.0f, 1.0f}) b.Banner(P(sx * 2.7f, kPlinth + 5.6f, hd + 0.5f), 3.2f, 0.0f, 0.6f);
+    GloomLamp(b, C + glm::vec2(-5.4f, hd + 4.4f), true);
+    GloomLamp(b, C + glm::vec2(5.4f, hd + 4.4f), false);
+    // Rubble where the walls have come down, and stone blocks strewn about.
+    for (const Breach& br : breaches) {
+        const glm::vec2 out = glm::abs(br.at.x) > hw - 0.5f ? glm::vec2(glm::sign(br.at.x), 0.0f) : glm::vec2(0.0f, glm::sign(br.at.y));
+        b.RubblePile(P(br.at.x + out.x * 2.2f, 0.0f, br.at.y + out.y * 2.2f), br.radius * 0.5f, 14, 0.15f);
+    }
+    for (int i = 0; i < 18; ++i) {
+        const float a = b.R(0.0f, 2.0f * kPi);
+        const glm::vec2 q = glm::vec2(std::cos(a) * (hw + b.R(2.0f, 6.0f)), std::sin(a) * (hd + b.R(2.0f, 6.0f)));
+        if (q.y > hd && std::abs(q.x) < 8.0f) continue; // keep the steps clear
+        b.Rock(P(q.x, 0.3f, q.y), b.R(0.4f, 1.0f), 0.1f, true);
+    }
+}
+
 } // namespace
 
 void Dreadwood(PropBuilder& b)
 {
-    const auto clearOfTown = [](glm::vec2 p, float margin) { return glm::distance(p, kDreadmere) > kDreadmereRadius + margin; };
+    const auto clearOfTown = [](glm::vec2 p, float margin) {
+        return glm::distance(p, kDreadmere) > kDreadmereRadius + margin && glm::distance(p, kDreadmereHall) > 26.0f + margin;
+    };
     const float reach = kDreadwoodRadius + 40.0f;
 
     // The trees, close-set: black twisted trees, tall dark pines, and dead ones standing bare among them.
@@ -771,6 +963,8 @@ void Dreadmere(PropBuilder& b)
     for (const Lot& lot : lots) {
         if (DreadmereStreetDistance(lot.at.x, lot.at.y) < 4.0f + lot.d * 0.5f) continue;
         if (glm::distance(lot.at, chapel) < 13.0f || glm::distance(lot.at, yard) < 16.0f) continue; // the chapel's ground
+        const glm::vec2 fromHall = glm::abs(lot.at - kDreadmereHall);
+        if (fromHall.x < kHallHalfWidth + 9.0f && fromHall.y < kHallHalfDepth + 13.0f) continue; // the town hall's
         bool crowded = false;
         for (const glm::vec2 o : built) crowded = crowded || glm::distance(o, lot.at) < 9.5f;
         if (crowded) continue;
@@ -873,7 +1067,8 @@ void Dreadmere(PropBuilder& b)
         const float a = b.R(0.0f, 2.0f * kPi), d = b.R(kDreadmereSquare + 2.0f, kDreadmereRadius);
         const glm::vec2 p = T + glm::vec2(std::cos(a), std::sin(a)) * d;
         if (DreadmereStreetDistance(p.x, p.y) < 3.6f) continue;
-        bool clear = glm::distance(p, chapel) > 9.0f && glm::distance(p, yard) > 13.0f;
+        const glm::vec2 fromHall = glm::abs(p - kDreadmereHall);
+        bool clear = glm::distance(p, chapel) > 9.0f && glm::distance(p, yard) > 13.0f && (fromHall.x > kHallHalfWidth + 4.0f || fromHall.y > kHallHalfDepth + 10.0f);
         for (const glm::vec2 o : built) clear = clear && glm::distance(o, p) > 6.0f;
         if (!clear) continue;
         const float roll = b.R(0.0f, 1.0f);
@@ -888,6 +1083,7 @@ void Dreadmere(PropBuilder& b)
         }
     }
     b.Cart(At(T + glm::vec2(10.0f, 10.0f)), 0.6f, 0.1f, true);
+    TownHall(b);
     b.MarketStall(At(T + glm::vec2(-9.0f, -8.0f)), kPi * 0.25f, false);
     b.MarketStall(At(T + glm::vec2(9.5f, 8.5f) + glm::vec2(-1.0f, -6.0f)), -kPi * 0.75f, false);
 }

@@ -1345,6 +1345,7 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         {kFarm, MapIcon::Village, "Thornfield Farm"},
         {kDreadwood + glm::vec2(0.0f, 150.0f), MapIcon::Camp, "The Dreadwood"},
         {kDreadmere, MapIcon::Village, "Dreadmere", true},
+        {kDreadmereHall, MapIcon::Castle, "Dreadmere Town Hall"},
         {kPark, MapIcon::Well, "The King's Garden"},
         {kPlazas[0], MapIcon::Market, "Market Cross"},
         {kMill, MapIcon::Village, "Silverrun Mill"},
