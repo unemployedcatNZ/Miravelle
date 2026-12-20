@@ -358,6 +358,33 @@ std::optional<SavedCharacter> RedeemTicket(Database& db, const std::string& tick
 
 namespace {
 
+// Reuse $1 for the character. Only parameter numbers enter the SQL text.
+// Each nonempty collection makes one request on the caller's transaction.
+class CharacterRows {
+public:
+    explicit CharacterRows(const std::string& id) : m_params{id} {}
+
+    void Add(std::initializer_list<std::string> fields)
+    {
+        if (!m_values.empty()) m_values += ',';
+        m_values += "($1";
+        for (const auto& field : fields) {
+            m_params.emplace_back(field);
+            m_values += ",$" + std::to_string(m_params.size());
+        }
+        m_values += ')';
+    }
+
+    bool Insert(Database& db, const std::string& columns, const std::string& conflict = {}) const
+    {
+        return m_values.empty() || db.Exec("INSERT INTO " + columns + " VALUES " + m_values + conflict, m_params).Ok();
+    }
+
+private:
+    std::string m_values;
+    std::vector<std::optional<std::string>> m_params;
+};
+
 enum class Location { Bag, Belt, Bank, Gear };
 struct Container {
     Location location;
@@ -673,34 +700,25 @@ bool SaveCharacter(Database& db, const SavedCharacter& s, bool leaving)
             const auto sql = std::format("DELETE FROM {} WHERE character_id = $1 RETURNING {}", container.table, container.columns);
             if (!ValidateRows(d.Exec(sql, {id}), container, check, nullptr)) return false;
         }
+        CharacterRows items(id), equipment(id), tools(id), deposits(id), skills(id), quests(id);
         for (int slot = 0; slot < Inventory::kSlots; ++slot) {
-            const Inventory::Slot& item = s.character.bag.Slots()[static_cast<std::size_t>(slot)];
-            if (item.item.empty()) continue;
-            if (!d.Exec("INSERT INTO character_items VALUES ($1, $2, $3, $4)", {id, Str(std::int64_t{slot}), item.item, Str(std::int64_t{item.count})}).Ok()) {
-                return false;
-            }
+            const auto& item = s.character.bag.Slots()[slot];
+            if (!item.item.empty()) items.Add({std::to_string(slot), item.item, std::to_string(item.count)});
         }
         for (int slot = 0; slot < kEquipSlots; ++slot) {
-            const std::string& item = s.character.gear.All()[static_cast<std::size_t>(slot)];
-            if (item.empty()) continue;
-            if (!d.Exec("INSERT INTO character_equipment VALUES ($1, $2, $3)", {id, Str(std::int64_t{slot}), item}).Ok()) return false;
+            const auto& item = s.character.gear.All()[slot];
+            if (!item.empty()) equipment.Add({std::to_string(slot), item});
         }
         for (int kind = 0; kind < kToolKinds; ++kind) {
-            const std::string& item = s.character.belt.All()[static_cast<std::size_t>(kind)];
-            if (item.empty()) continue;
-            if (!d.Exec("INSERT INTO character_toolbelt VALUES ($1, $2, $3)", {id, Str(std::int64_t{kind}), item}).Ok()) return false;
+            const auto& item = s.character.belt.All()[kind];
+            if (!item.empty()) tools.Add({std::to_string(kind), item});
         }
         for (int slot = 0; slot < Bank::kSlots; ++slot) {
-            const Bank::Slot& b = s.character.bank.At(slot);
-            if (b.item.empty()) continue;
-            if (!d.Exec("INSERT INTO character_bank VALUES ($1, $2, $3, $4)", {id, Str(std::int64_t{slot}), b.item, Str(std::int64_t{b.count})}).Ok()) return false;
+            const auto& item = s.character.bank.At(slot);
+            if (!item.item.empty()) deposits.Add({std::to_string(slot), item.item, std::to_string(item.count)});
         }
         for (const Skill& skill : s.character.skills.All()) {
-            if (!d.Exec("INSERT INTO character_skills VALUES ($1, $2, $3, $4) ON CONFLICT (character_id, skill) DO UPDATE SET unlocked = $3, xp = $4",
-                     {id, skill.id, skill.unlocked ? "true" : "false", Str(skill.xp.Total())})
-                     .Ok()) {
-                return false;
-            }
+            skills.Add({skill.id, skill.unlocked ? "true" : "false", Str(skill.xp.Total())});
         }
         for (const Quest& quest : s.character.quests.All()) {
             // "1" or "0" per objective; then, if any of them count, "/" and the counts ("001/0,3,0").
@@ -714,12 +732,18 @@ bool SaveCharacter(Database& db, const SavedCharacter& s, bool leaving)
                 counting = counting || o.progress > 0;
             }
             if (counting) objectives += "/" + counts;
-            if (!d.Exec("INSERT INTO character_quests (character_id, quest, stage, objectives, completed_order) VALUES ($1, $2, $3, $4, $5) "
-                        "ON CONFLICT (character_id, quest) DO UPDATE SET stage = $3, objectives = $4, completed_order = $5",
-                     {id, quest.id, Str(std::int64_t{static_cast<int>(quest.stage)}), ids + ":" + objectives, Str(std::int64_t{quest.completedOrder})})
-                     .Ok()) {
-                return false;
-            }
+            quests.Add({quest.id, std::to_string(static_cast<int>(quest.stage)), ids + ":" + objectives, std::to_string(quest.completedOrder)});
+        }
+        if (!items.Insert(d, "character_items (character_id, slot, item, count)") ||
+            !equipment.Insert(d, "character_equipment (character_id, slot, item)") ||
+            !tools.Insert(d, "character_toolbelt (character_id, kind, item)") ||
+            !deposits.Insert(d, "character_bank (character_id, slot, item, count)") ||
+            !skills.Insert(d, "character_skills (character_id, skill, unlocked, xp)",
+                " ON CONFLICT (character_id, skill) DO UPDATE SET unlocked = EXCLUDED.unlocked, xp = EXCLUDED.xp") ||
+            !quests.Insert(d, "character_quests (character_id, quest, stage, objectives, completed_order)",
+                " ON CONFLICT (character_id, quest) DO UPDATE SET stage = EXCLUDED.stage, objectives = EXCLUDED.objectives, "
+                "completed_order = EXCLUDED.completed_order")) {
+            return false;
         }
         // Never expose a deletable character before the entire final snapshot commits.
         return !leaving || ReleaseCharacter(d, s.id);

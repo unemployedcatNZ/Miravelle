@@ -22,6 +22,19 @@ A separate database session locks the target table. The test waits for the serve
 
 The test uses the real network, login, world, database worker and persistence code. It uses flat terrain near a teller and developer messages to grant deterministic items, XP and quest changes. The deposit and movement use normal game messages. Connection errors and failed save attempts are expected during the test. Look for the final `[ OK ] Forced logout crash` line and a zero exit code.
 
+## Character save batching (issue #10)
+
+Run `./scripts/test-database.ps1 -Preset release` after building the Release tests. The regular suite prints two `Save benchmark` lines and checks request counts. It saves one claimed character with empty containers, then with 28 bag slots, 480 bank slots, eight equipment slots and three tool slots occupied. The full fixture uses synthetic items so each bank slot can hold a distinct stack. Both fixtures include the same four skill and 42 quest definitions.
+
+| Character | Requests before → after | Median before → after | p95 before → after |
+| --- | ---: | ---: | ---: |
+| Empty | 54 → 10 | 8.570 → 1.993 ms | 9.963 → 3.127 ms |
+| Full | 573 → 14 | 76.144 → 13.031 ms | 90.438 → 20.995 ms |
+
+Each Windows Release run used fresh local PostgreSQL, one warm-up and 21 measured saves per fixture. Times cover `store::SaveCharacter` including validation, sequence advancement and transaction commit. They exclude the world queue and local journal. Request counts include BEGIN and COMMIT. A final logout adds one release request. Timings depend on host load, so tests enforce request limits only.
+
+Each populated table gets one parameterized insert. The four item containers still validate and remove old rows before insertion, including when the replacement is empty. Skills and quests update by ID. To test rollback, a constraint rejects the quest write after the earlier changes. The test checks that the full character and session sequence survived, retries the same sequence with only the last bag and bank slots occupied, then clears both on logout.
+
 ## Character deletion checks
 
 The regular database suite races admission and deletion using two PostgreSQL connections. It also tests two logins to the same account, rejection during reconnect grace and failed logout, successful deletion after commit, outstanding ticket invalidation and a fresh world taking over after the previous database session ends.

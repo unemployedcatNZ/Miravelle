@@ -57,6 +57,7 @@ Database::Result Database::Exec(const std::string& sql, const std::vector<std::o
     std::vector<const char*> values;
     for (const auto& p : params) values.push_back(p ? p->c_str() : nullptr);
     // Without parameters, several statements may be run at once (as table upgrades do).
+    ++m_queryCount;
     PGresult* r = values.empty() ? PQexec(m_conn, sql.c_str())
                                  : PQexecParams(m_conn, sql.c_str(), static_cast<int>(values.size()), nullptr, values.data(), nullptr, nullptr, 0);
     const ExecStatusType status = PQresultStatus(r);

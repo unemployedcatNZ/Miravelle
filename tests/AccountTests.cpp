@@ -10,6 +10,7 @@
 #include "miravelle/shared/net/Protocol.h"
 #include "miravelle/shared/net/Transport.h"
 
+#include <algorithm>
 #include <barrier>
 #include <chrono>
 #include <cstdlib>
@@ -288,6 +289,113 @@ MV_TEST("Accounts and characters are kept in the database")
     MV_CHECK(loaded && game::HoldingAxe(loaded->character) && !loaded->character.bag.Has("stone_axe"));
     MV_CHECK(!store::RedeemTicket(db, ticket));
     MV_CHECK(!store::RedeemTicket(db, std::string(64, '0')));
+}
+
+MV_TEST("Character saves round-trip empty, full and sparse slots and roll back a late quest failure")
+{
+    const auto connection = TestDatabase();
+    if (!connection) throw test::Skip{};
+    Database db(*connection);
+    MV_CHECK(ResetDatabase(db));
+    const auto account = store::CreateAccount(db, "batch@example.invalid", "batch test password").accountId;
+    const auto id = store::CreateCharacter(db, account, "Aldric", {}).characterId;
+    auto saved = store::LoadCharacter(db, id);
+    MV_CHECK(saved.has_value());
+    if (!saved) return;
+    auto& s = *saved;
+    MV_CHECK(store::ClaimCharacter(db, id, &s.session) == store::Admission::Claimed);
+    const auto empty = s;
+    const auto check = [&](const store::SavedCharacter& expected) {
+        const auto actual = store::LoadCharacter(db, id);
+        MV_CHECK(actual && actual->position == expected.position && actual->yaw == expected.yaw);
+        // Includes every slot index, item, count, skill, quest, objective ID and completion order.
+        MV_CHECK(actual && net::Encode(net::Progress{actual->character}) == net::Encode(net::Progress{expected.character}));
+    };
+    const auto measure = [&](const char* fixture, std::uint64_t maxRequests) {
+        ++s.sequence;
+        MV_CHECK(store::SaveCharacter(db, s)); // warm up and populate the tables
+        std::vector<double> times;
+        const auto before = db.QueryCount();
+        for (int i = 0; i < 21; ++i) {
+            ++s.sequence;
+            const auto start = std::chrono::steady_clock::now();
+            const bool ok = store::SaveCharacter(db, s);
+            times.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+            MV_CHECK(ok);
+        }
+        const auto queries = db.QueryCount() - before;
+        MV_CHECK(queries <= maxRequests * times.size());
+        std::sort(times.begin(), times.end());
+        std::printf("Save benchmark %s: %llu requests/save, median %.3f ms, p95 %.3f ms\n",
+            fixture, static_cast<unsigned long long>(queries / times.size()), times[10], times[19]);
+        check(s);
+    };
+    // BEGIN, claim, character update, four validated deletes, skills, quests, COMMIT.
+    measure("empty", 10);
+
+    // The live catalogue has fewer distinct items than bank slots.
+    const auto original = AllItems();
+    auto items = original;
+    auto& c = s.character;
+    for (int i = 0; i < Bank::kSlots; ++i) {
+        ItemDef def{};
+        def.id = "fixture_" + std::to_string(i);
+        def.stackable = true;
+        if (i < kEquipSlots) {
+            def.slot = static_cast<EquipSlot>(i);
+            c.gear.Set(def.slot, def.id);
+        }
+        if (i < kToolKinds) {
+            def.tool = static_cast<ToolKind>(i);
+            c.belt.Set(def.tool, def.id);
+        }
+        items.push_back(def);
+        c.bank.SetSlot(i, {def.id, Bank::kMaxStack - i});
+        if (i < Inventory::kSlots) c.bag.SetSlot(i, {def.id, i + 1});
+    }
+    SetItems(std::move(items));
+    s.position = glm::vec3(3.25f, 5, -12);
+    s.yaw = 1.25f;
+    c.coins = 9876543210LL;
+    c.experience = Experience(5000);
+    int xp = 100;
+    for (const auto& skill : c.skills.All()) {
+        auto* entry = c.skills.Find(skill.id);
+        entry->unlocked = true;
+        entry->xp = Experience(xp++);
+    }
+    c.quests.SetStage("report_for_duty", QuestStage::Complete);
+    c.quests.SetStage("holding_the_gate", QuestStage::Active);
+    for (int i = 0; i < 5; ++i) game::CreditKill(c, "goblin");
+    game::RefreshQuests(c.quests);
+    game::UpdateObjectives(c);
+    measure("full", 14); // At most one additional request per item container.
+    const auto objectives = db.Exec("SELECT objectives FROM character_quests WHERE quest = 'holding_the_gate'");
+    MV_CHECK(objectives.Rows() == 1 && objectives.Text(0, 0) == "step_1,step_2:00/5,0");
+    const auto full = s;
+
+    // Reject the final table after the other batches and the sequence update.
+    MV_CHECK(db.Exec("ALTER TABLE character_quests ADD CONSTRAINT reject_reset "
+                     "CHECK (quest <> 'report_for_duty' OR stage <> 0) NOT VALID").Ok());
+    s.character = empty.character;
+    c.bag.SetSlot(Inventory::kSlots - 1, {"logs", 8});
+    c.bank.SetSlot(Bank::kSlots - 1, {"logs", 9});
+    s.position.reset();
+    s.yaw = 0;
+    ++s.sequence;
+    MV_CHECK(!store::SaveCharacter(db, s, true));
+    check(full);
+    const auto claim = db.Exec("SELECT saved_sequence FROM character_sessions");
+    MV_CHECK(claim.Rows() == 1 && claim.Int(0, 0) == full.sequence);
+    MV_CHECK(db.Exec("ALTER TABLE character_quests DROP CONSTRAINT reject_reset").Ok());
+    MV_CHECK(store::SaveCharacter(db, s));
+    check(s);
+    s.character = empty.character;
+    ++s.sequence;
+    MV_CHECK(store::SaveCharacter(db, s, true));
+    check(empty);
+    MV_CHECK(db.Exec("SELECT character_id FROM character_sessions").Rows() == 0);
+    SetItems(original);
 }
 
 MV_TEST("Incompatible saved items prevent world entry and roll back replacement saves")

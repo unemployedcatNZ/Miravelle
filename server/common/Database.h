@@ -58,6 +58,9 @@ public:
         std::string m_error;
     };
 
+    // Number of SQL requests submitted on this worker, including transaction control.
+    std::uint64_t QueryCount() const { return m_queryCount; }
+
     // Runs one statement. Parameters are $1, $2... and are always sent separately from the SQL (no injection).
     Result Exec(const std::string& sql, const std::vector<std::optional<std::string>>& params = {});
     // Runs `work` in a transaction: committed if it returns true, rolled back otherwise.
@@ -66,6 +69,7 @@ public:
 private:
     std::string m_connection;
     PGconn* m_conn = nullptr;
+    std::uint64_t m_queryCount = 0;
     std::function<bool(Database&)> m_onReconnect;
     bool m_inTransaction = false;
     bool m_restoring = false;
