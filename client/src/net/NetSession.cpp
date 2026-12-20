@@ -69,6 +69,11 @@ NetSession::Events NetSession::Poll(double localTime, std::optional<glm::vec2> s
         return events;
     }
 
+    if (Joined() && localTime - m_lastPoll > 1.0) {
+        MV_WARN("Client game loop paused for {:.2f}s while online (ENet RTT {} ms)", localTime - m_lastPoll, PingMs());
+    }
+    m_lastPoll = localTime;
+
     // Not connected and not waiting on an attempt: try (again).
     if ((m_status == Status::Connecting || m_status == Status::Reconnecting) && !m_attempting && !m_client.IsConnected() &&
         localTime >= m_nextAttempt) {

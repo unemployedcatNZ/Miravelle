@@ -134,6 +134,7 @@ private:
     bool m_attempting = false;
     bool m_toldUnreachable = false;
     double m_nextAttempt = 0.0;
+    double m_lastPoll = 0.0;
     double m_lastSend = -1.0;
     std::uint32_t m_playerId = 0;
     std::uint64_t m_resumeToken = 0;

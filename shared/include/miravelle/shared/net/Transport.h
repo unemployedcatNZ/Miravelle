@@ -61,7 +61,8 @@ public:
     bool Listen(std::uint16_t port, std::size_t maxClients, std::optional<ServerIdentity> identity = std::nullopt);
 
     // Collects what happened since the last call. A client counts as Connected once the keys are swapped.
-    void Poll(std::vector<NetEvent>& out);
+    // Optionally wait up to waitMs for the first event, then drain immediately available events.
+    void Poll(std::vector<NetEvent>& out, std::uint32_t waitMs = 0);
     void Send(std::uint32_t peer, Channel channel, std::span<const std::uint8_t> data);
     // Sends anything queued, then ends the connection. No Disconnected event follows for this peer.
     void Disconnect(std::uint32_t peer);

@@ -5,8 +5,10 @@
 #include <enet/enet.h>
 #include <sodium.h>
 
+#include <chrono>
 #include <cstring>
 #include <mutex>
+#include <thread>
 #include <unordered_map>
 
 namespace mv::net {
@@ -214,12 +216,14 @@ bool NetServer::Listen(std::uint16_t port, std::size_t maxClients, std::optional
 
 const PublicKey& NetServer::Key() const { return m_impl->identity.publicKey; }
 
-void NetServer::Poll(std::vector<NetEvent>& out)
+void NetServer::Poll(std::vector<NetEvent>& out, std::uint32_t waitMs)
 {
     if (!m_impl->host) return;
     ENetEvent event;
     std::vector<std::uint8_t> plain;
-    while (enet_host_service(m_impl->host, &event, 0) > 0) {
+    int result;
+    while ((result = enet_host_service(m_impl->host, &event, waitMs)) > 0) {
+        waitMs = 0;
         switch (event.type) {
         case ENET_EVENT_TYPE_CONNECT: {
             const std::uint32_t id = m_impl->nextId++;
@@ -265,6 +269,7 @@ void NetServer::Poll(std::vector<NetEvent>& out)
             break;
         }
     }
+    if (result < 0) MV_WARN("Server network service failed");
 }
 
 void NetServer::Send(std::uint32_t peer, Channel channel, std::span<const std::uint8_t> data)
@@ -313,8 +318,44 @@ struct NetClient::Impl {
     std::optional<PublicKey> serverKey;
     bool mismatch = false;
 
+    // One owner thread handles all game events and session state. While it renders, the pump
+    // services only ENet. Never wait for socket readiness or join while holding the host lock.
+    mutable std::mutex hostMutex;
+    std::jthread pump;
+
+    void StartPump()
+    {
+        pump = std::jthread([this, socket = host->socket](std::stop_token stop) {
+            bool failed = false;
+            while (!stop.stop_requested()) {
+                // Incoming datagrams wake us immediately. The timeout services ENet timers when idle.
+                enet_uint32 condition = ENET_SOCKET_WAIT_RECEIVE;
+                int result = enet_socket_wait(socket, &condition, 20);
+                if (result >= 0) {
+                    std::lock_guard lock(hostMutex);
+                    // A null event leaves game messages queued until the owner calls Poll.
+                    result = enet_host_service(host, nullptr, 0);
+                }
+                if (result < 0) {
+                    if (!failed) MV_WARN("Client network service failed, retrying");
+                    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+                }
+                failed = result < 0;
+            }
+        });
+    }
+
+    void StopPump()
+    {
+        if (pump.joinable()) {
+            pump.request_stop();
+            pump.join();
+        }
+    }
+
     void Destroy()
     {
+        StopPump();
         if (host) enet_host_destroy(host);
         host = nullptr;
         peer = nullptr;
@@ -352,11 +393,15 @@ bool NetClient::Connect(const std::string& host, std::uint16_t port, std::option
         return false;
     }
     ConfigurePeer(m_impl->peer);
+    // Measure even the initial round trip independently of the next rendered frame.
+    enet_host_flush(m_impl->host);
+    m_impl->StartPump();
     return true;
 }
 
 void NetClient::Poll(std::vector<NetEvent>& out)
 {
+    std::unique_lock lock(m_impl->hostMutex);
     ENetEvent event;
     std::vector<std::uint8_t> plain;
     while (m_impl->host && enet_host_service(m_impl->host, &event, 0) > 0) {
@@ -382,9 +427,10 @@ void NetClient::Poll(std::vector<NetEvent>& out)
                 enet_packet_destroy(event.packet);
                 if (!ok) {
                     enet_peer_disconnect_now(m_impl->peer, 0);
+                    lock.unlock();
                     m_impl->Destroy();
                     out.push_back({NetEvent::Type::Disconnected, 0, {}});
-                    break;
+                    return;
                 }
                 s->ready = true;
                 m_impl->serverKey = serverKey;
@@ -400,8 +446,9 @@ void NetClient::Poll(std::vector<NetEvent>& out)
         }
         case ENET_EVENT_TYPE_DISCONNECT:
             out.push_back({NetEvent::Type::Disconnected, 0, {}});
+            lock.unlock();
             m_impl->Destroy();
-            break;
+            return;
         case ENET_EVENT_TYPE_NONE:
             break;
         }
@@ -410,6 +457,7 @@ void NetClient::Poll(std::vector<NetEvent>& out)
 
 void NetClient::Send(Channel channel, std::span<const std::uint8_t> data)
 {
+    std::lock_guard lock(m_impl->hostMutex);
     if (m_impl->peer && IsConnected()) {
         enet_peer_send(m_impl->peer, static_cast<enet_uint8>(channel), Seal(*m_impl->secure, channel, data));
     }
@@ -418,6 +466,7 @@ void NetClient::Send(Channel channel, std::span<const std::uint8_t> data)
 void NetClient::Disconnect()
 {
     if (!m_impl->host) return;
+    m_impl->StopPump();
     if (m_impl->peer && m_impl->connected) {
         enet_peer_disconnect(m_impl->peer, 0);
         // Give the server a moment to hear us go, so it doesn't wait for a timeout.
@@ -435,12 +484,17 @@ void NetClient::Disconnect()
 
 void NetClient::Flush()
 {
+    std::lock_guard lock(m_impl->hostMutex);
     if (m_impl->host) enet_host_flush(m_impl->host);
 }
 
 bool NetClient::IsConnected() const { return m_impl->connected && m_impl->secure && m_impl->secure->ready; }
 
-std::uint32_t NetClient::RoundTripMs() const { return m_impl->peer ? m_impl->peer->roundTripTime : 0; }
+std::uint32_t NetClient::RoundTripMs() const
+{
+    std::lock_guard lock(m_impl->hostMutex);
+    return m_impl->peer ? m_impl->peer->roundTripTime : 0;
+}
 
 std::optional<PublicKey> NetClient::ServerKey() const { return m_impl->serverKey; }
 

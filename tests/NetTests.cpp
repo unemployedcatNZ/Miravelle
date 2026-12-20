@@ -10,6 +10,8 @@
 #include "miravelle/shared/world/CollisionWorld.h"
 
 #include <chrono>
+#include <algorithm>
+#include <cstdio>
 #include <cmath>
 #include <functional>
 #include <limits>
@@ -411,4 +413,84 @@ MV_TEST("Two players see each other, and an outdated client is turned away")
     const auto rejected = Find<net::Reject>(ro, net::MessageType::Reject);
     MV_CHECK(rejected && rejected->reason == net::RejectReason::VersionMismatch);
     MV_CHECK(server.PlayerCount() == 2);
+}
+
+// Opt-in wall-clock check. Ordinary tests drive Tick manually and cannot measure network scheduling.
+int RunLoopbackCheck()
+{
+    using namespace std::chrono_literals;
+    using Clock = std::chrono::steady_clock;
+    ServerConfig config;
+    config.allowGuests = true;
+    config.port = 27598;
+    WorldServer world(config, FlatWorld(), Rules());
+    if (!world.Start()) return 1;
+    net::NetClient client;
+    if (!client.Connect("127.0.0.1", config.port)) return 1;
+    std::jthread server([&] { world.Run(); });
+    std::vector<net::NetEvent> events;
+    bool joined = false, lost = false;
+    int updates = 0;
+    bool confirmed = false;
+    const auto poll = [&] {
+        events.clear();
+        client.Poll(events);
+        for (const auto& event : events) {
+            if (event.type == net::NetEvent::Type::Connected) client.Send(net::Channel::Reliable, net::Encode(net::Hello{}));
+            if (event.type == net::NetEvent::Type::Disconnected) lost = true;
+            if (event.type != net::NetEvent::Type::Received) continue;
+            const auto type = net::PeekType(event.data);
+            if (type == net::MessageType::Welcome) joined = true;
+            if (type == net::MessageType::PlayerState) {
+                ++updates;
+                net::PlayerState state;
+                if (net::Decode(event.data, state) && state.lastSequence == 1) confirmed = true;
+            }
+        }
+    };
+    const auto started = Clock::now();
+    const auto deadline = started + 4s;
+    while (!joined && !lost && Clock::now() < deadline) {
+        poll();
+        std::this_thread::sleep_for(16ms);
+    }
+    std::printf("Join took %lld ms, initial ENet RTT %u ms\n",
+        static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - started).count()), client.RoundTripMs());
+    std::vector<std::uint32_t> samples;
+    if (joined) {
+        // Reliable, empty input generates ACKs without moving the player.
+        for (int i = 0; i < 120 && !lost; ++i) {
+            client.Send(net::Channel::Reliable, net::Encode(net::Input{}));
+            client.Flush();
+            std::this_thread::sleep_for(16ms);
+            poll();
+            if (i >= 40) samples.push_back(client.RoundTripMs());
+        }
+    }
+    if (!samples.empty()) {
+        std::sort(samples.begin(), samples.end());
+        std::printf("Loopback ENet RTT median %u ms, p95 %u ms (%zu samples)\n",
+            samples[samples.size() / 2], samples[samples.size() * 95 / 100], samples.size());
+    }
+    if (joined && !lost) {
+        // Simulate a blocked renderer longer than the transport timeout.
+        std::this_thread::sleep_for(std::chrono::milliseconds(net::kTimeoutMs) + 4s);
+        poll();
+        updates = 0;
+        // Require the server to acknowledge a new command. Old snapshots alone cannot pass.
+        net::Input input;
+        auto command = Walk({1.0f, 0.0f});
+        command.sequence = 1;
+        input.commands.push_back(command);
+        client.Send(net::Channel::Unreliable, net::Encode(input));
+        client.Flush();
+        for (int i = 0; i < 80 && !lost; ++i) {
+            std::this_thread::sleep_for(16ms);
+            poll();
+        }
+    }
+    world.Stop();
+    server.join();
+    std::printf("Joined %d, disconnected %d, fresh updates after pause %d\n", joined, lost, updates);
+    return joined && !lost && confirmed && world.ConnectedCount() == 1 ? 0 : 1;
 }

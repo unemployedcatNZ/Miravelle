@@ -104,6 +104,11 @@ After building, run `./scripts/test-database.ps1` for the complete suite. It use
 messages, prediction, interest management, quests, chopping, accounts, and real servers and clients talking over the
 network. When you run the executable directly, database tests use `MIRAVELLE_TEST_DATABASE` if supplied, otherwise `test_database` in `server.ini`. They are reported as skipped without a connection. **These tests empty tables. Use a disposable database only.**
 
+For a local latency and connection check, run `build/debug/bin/miravelle_tests.exe --loopback` with UDP port 27598 free.
+It starts a temporary guest world, reports the same smoothed ENet round-trip time as the HUD, pauses foreground polling
+for 12 seconds and verifies that a new movement command is acknowledged afterwards. It needs no database.
+The world still simulates at 20 Hz, so gameplay updates can arrive up to a tick after a packet is acknowledged.
+
 ## Build from a terminal
 
 ```powershell

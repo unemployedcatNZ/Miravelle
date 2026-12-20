@@ -136,7 +136,14 @@ void WorldServer::Run()
             // We fell behind (e.g. paused in a debugger); don't try to "catch up" in a burst.
             nextTick = now;
         }
-        std::this_thread::sleep_until(nextTick);
+        // Acknowledge packets as they arrive instead of making them wait up to a full tick.
+        // The simulation and all game event handling remain on their original fixed schedule.
+        auto remaining = nextTick - now;
+        while (remaining > Clock::duration::zero() && m_running.load()) {
+            const auto wait = std::chrono::ceil<std::chrono::milliseconds>(remaining);
+            m_net.Poll(m_events, static_cast<std::uint32_t>(wait.count()));
+            remaining = nextTick - Clock::now();
+        }
     }
 
     MV_INFO("World server stopped after {} ticks", m_tickCount);
@@ -172,11 +179,12 @@ void WorldServer::Tick()
     ++m_tickCount;
     m_time += tickSeconds;
 
-    m_events.clear();
+    // Run may already have collected packets between ticks. Tests can drive Tick directly.
     m_net.Poll(m_events);
     for (const net::NetEvent& event : m_events) {
         HandleEvent(event);
     }
+    m_events.clear();
 
     // Connections that never introduced themselves.
     for (auto it = m_awaitingHello.begin(); it != m_awaitingHello.end();) {

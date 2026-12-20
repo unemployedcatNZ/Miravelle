@@ -3,6 +3,7 @@
 #include "miravelle/shared/game/Content.h"
 
 #include <cstdio>
+#include <string_view>
 
 namespace mv::test {
 
@@ -24,7 +25,9 @@ void ReportFailure(const char* file, int line, const std::string& message)
 
 } // namespace mv::test
 
-int main()
+int RunLoopbackCheck();
+
+int main(int argc, char** argv)
 {
     using namespace mv::test;
     std::vector<std::string> errors;
@@ -33,6 +36,7 @@ int main()
         std::printf("The quest files have problems; tests can't run\n");
         return 1;
     }
+    if (argc == 2 && std::string_view(argv[1]) == "--loopback") return RunLoopbackCheck();
     int failedTests = 0, skipped = 0;
     for (const TestCase& test : Registry()) {
         const int before = g_failures;
