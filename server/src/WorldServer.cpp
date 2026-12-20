@@ -85,7 +85,7 @@ WorldServer::~WorldServer()
     m_net.Flush();
     // Everyone's progress is kept.
     for (const auto& [id, player] : m_players) {
-        Save(player);
+        Save(player, true);
     }
     *m_alive = false;
     if (m_db) {
@@ -111,6 +111,18 @@ bool WorldServer::Start()
     if (!m_net.Listen(m_config.port, m_config.maxPlayers + 16, m_config.identity, m_config.loopbackOnly)) {
         MV_ERROR("Couldn't open port {} (is another server already running?)", m_config.port);
         return false;
+    }
+    if (m_db) {
+        auto ready = std::make_shared<bool>(false);
+        m_db->Post([ready](Database& db) -> DatabaseWorker::Reply {
+            const bool ok = store::BeginWorld(db);
+            return [ready, ok] { *ready = ok; };
+        });
+        m_db->Drain(10);
+        if (!*ready) {
+            MV_ERROR("Could not claim the world database. Check migrations and other running world servers.");
+            return false;
+        }
     }
     MV_INFO("Listening on UDP port {} (protocol {}, world {} shapes, hash {:016x})", m_config.port, net::kProtocolVersion,
         m_world->ShapeCount(), m_worldHash);
@@ -402,8 +414,10 @@ void WorldServer::HandleHello(std::uint32_t peer, const net::Hello& hello)
         auto alive = m_alive;
         m_db->Post([this, alive, peer, ticket = hello.ticket](Database& db) -> DatabaseWorker::Reply {
             auto saved = store::RedeemTicket(db, ticket);
-            return [this, alive, peer, saved = std::move(saved)] {
-                if (*alive) ArriveWithTicket(peer, saved);
+            const auto admission = saved ? store::ClaimCharacter(db, saved->id) : store::Admission::Failed;
+            return [this, alive, peer, admission, saved = std::move(saved)] {
+                if (*alive) ArriveWithTicket(peer, saved, admission);
+                else if (admission == store::Admission::Claimed) m_saves.try_emplace(saved->id);
             };
         });
         return;
@@ -432,12 +446,17 @@ void WorldServer::HandleHello(std::uint32_t peer, const net::Hello& hello)
     Admit(peer, player, false);
 }
 
-void WorldServer::ArriveWithTicket(std::uint32_t peer, const std::optional<store::SavedCharacter>& saved)
+void WorldServer::ArriveWithTicket(std::uint32_t peer, const std::optional<store::SavedCharacter>& saved, store::Admission admission)
 {
+    // A new claim with no admitted player needs only a release. Retry it like a save.
+    const auto abandon = [&] {
+        if (admission == store::Admission::Claimed) m_saves.try_emplace(saved->id);
+    };
     if (!m_awaitingTicket.erase(peer)) {
-        return; // they left while we checked
+        abandon();
+        return;
     }
-    if (!saved) {
+    if (!saved || admission == store::Admission::Failed) {
         Reject(peer, net::RejectReason::LoginRequired, "Your login has expired. Please log in again.");
         return;
     }
@@ -457,11 +476,13 @@ void WorldServer::ArriveWithTicket(std::uint32_t peer, const std::optional<store
         }
     }
     // A ticket read can race a logout. Never admit a stale copy while its replacement is pending.
-    if (m_saves.contains(saved->id)) {
+    if (admission != store::Admission::Claimed || m_saves.contains(saved->id)) {
+        abandon();
         Reject(peer, net::RejectReason::LoginRequired, "Your character is still saving. Please log in again shortly.");
         return;
     }
     if (m_players.size() >= m_config.maxPlayers) {
+        abandon();
         Reject(peer, net::RejectReason::ServerFull, "The world is full. Please try again in a little while.");
         return;
     }
@@ -516,7 +537,7 @@ void WorldServer::Admit(std::uint32_t peer, Player& player, bool resumed)
     m_net.Send(peer, net::Channel::Reliable, net::Encode(net::MarketPrices{game::CurrentMarket().Prices()}));
 }
 
-void WorldServer::Save(const Player& player)
+void WorldServer::Save(const Player& player, bool leaving)
 {
     if (!m_db || player.characterId == 0) {
         return;
@@ -530,6 +551,7 @@ void WorldServer::Save(const Player& player)
     saved.role = player.role;
     // Coalesce autosaves and logout. Only the newest snapshot may be retried.
     auto& pending = m_saves[saved.id];
+    pending.leaving = leaving;
     // A successful in-flight write only covers changes up to its own snapshot.
     if (pending.writing && pending.replacementSince == Clock::time_point{}) pending.replacementSince = Clock::now();
     pending.latest = std::make_shared<const store::SavedCharacter>(std::move(saved));
@@ -542,12 +564,12 @@ void WorldServer::SubmitSaves()
         if (pending.retryAt > 0) ++m_metrics.retries;
         pending.replacementSince = {};
         pending.writing = true;
-        m_db->Post([this, snapshot = pending.latest](Database& db) -> DatabaseWorker::Reply {
-            const bool ok = store::SaveCharacter(db, *snapshot);
-            return [this, snapshot, ok] {
-                auto& entry = m_saves.at(snapshot->id);
+        m_db->Post([this, id, snapshot = pending.latest, leaving = pending.leaving](Database& db) -> DatabaseWorker::Reply {
+            const bool ok = snapshot ? store::SaveCharacter(db, *snapshot, leaving) : store::ReleaseCharacter(db, id);
+            return [this, id, snapshot, ok] {
+                auto& entry = m_saves.at(id);
                 if (ok && entry.latest == snapshot) {
-                    m_saves.erase(snapshot->id);
+                    m_saves.erase(id);
                     return;
                 }
                 entry.writing = false;
@@ -558,7 +580,7 @@ void WorldServer::SubmitSaves()
                 } else {
                     ++m_metrics.failed;
                     ++m_saveFailures;
-                    MV_ERROR("Save failed for character {}, retry in {}s ({} pending)", snapshot->id, entry.delay, m_saves.size());
+                    MV_ERROR("Save failed for character {}, retry in {}s ({} pending)", id, entry.delay, m_saves.size());
                     entry.retryAt = m_time + entry.delay;
                     entry.delay = std::min(30.0, entry.delay * 2);
                 }
@@ -1172,7 +1194,7 @@ void WorldServer::RemovePlayer(std::uint32_t id, const char* why)
         return;
     }
     MV_INFO("{} (player {}) left the world: {}", it->second.name, id, why);
-    Save(it->second);
+    Save(it->second, true);
     if (it->second.peer != 0) {
         m_peerToPlayer.erase(it->second.peer);
     }

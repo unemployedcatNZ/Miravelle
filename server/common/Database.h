@@ -12,6 +12,7 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 typedef struct pg_conn PGconn;
@@ -29,6 +30,8 @@ public:
 
     // Connects, or reconnects after the connection dropped. Returns false if the database can't be reached.
     bool EnsureConnected();
+    // Restore session state before a replacement connection can run a query.
+    void OnReconnect(std::function<bool(Database&)> check) { m_onReconnect = std::move(check); }
 
     class Result {
     public:
@@ -63,6 +66,9 @@ public:
 private:
     std::string m_connection;
     PGconn* m_conn = nullptr;
+    std::function<bool(Database&)> m_onReconnect;
+    bool m_inTransaction = false;
+    bool m_restoring = false;
 };
 
 // Runs database work on its own thread. Each job returns what to do with its result back on the game's thread,

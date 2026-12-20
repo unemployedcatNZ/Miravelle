@@ -150,6 +150,14 @@ const char* const kMigrations[] = {
         updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
     )sql",
+    // 11: a restrictive foreign key arbitrates concurrent admission and deletion.
+    R"sql(
+    CREATE TABLE character_sessions (
+        character_id BIGINT PRIMARY KEY REFERENCES characters(id) ON DELETE RESTRICT
+    );
+    CREATE TABLE world_generation (generation BIGINT NOT NULL);
+    INSERT INTO world_generation VALUES (0);
+    )sql",
 };
 
 std::string Lower(const std::string& s)
@@ -288,10 +296,49 @@ CreateResult CreateCharacter(Database& db, std::int64_t accountId, const std::st
     return {r.Int(0, 0), {}};
 }
 
-bool DeleteCharacter(Database& db, std::int64_t accountId, std::int64_t characterId)
+DeleteResult DeleteCharacter(Database& db, std::int64_t accountId, std::int64_t characterId)
 {
     const Database::Result r = db.Exec("DELETE FROM characters WHERE id = $1 AND account_id = $2 RETURNING id", {Str(characterId), Str(accountId)});
-    return r.Rows() == 1;
+    // PostgreSQL can report either restrict_violation or foreign_key_violation here.
+    if (r.Code() == "23001" || r.Code() == "23503") return DeleteResult::InUse;
+    return r.Rows() == 1 ? DeleteResult::Deleted : DeleteResult::Failed;
+}
+
+bool BeginWorld(Database& db)
+{
+    // Keep the single world writer lock for this worker's lifetime. A reconnect must
+    // rejoin the same generation, never clear sessions as a new server would.
+    std::int64_t expected = 0;
+    const bool ready = db.Transaction([&](Database& session) {
+        const auto lock = session.Exec("SELECT pg_try_advisory_lock(7340002)");
+        if (lock.Rows() != 1 || !lock.Bool(0, 0)) return false;
+        const auto generation = session.Exec("UPDATE world_generation SET generation = generation + 1 RETURNING generation");
+        if (generation.Rows() != 1) return false;
+        expected = generation.Int(0, 0);
+        // Only a fresh world, after acquiring ownership, can discard abandoned sessions.
+        return session.Exec("DELETE FROM character_sessions").Ok();
+    });
+    if (!ready) return false;
+    db.OnReconnect([expected](Database& connection) {
+        const auto owned = connection.Exec("SELECT pg_try_advisory_lock(7340002)");
+        if (owned.Rows() != 1 || !owned.Bool(0, 0)) return false;
+        const auto current = connection.Exec("SELECT generation FROM world_generation");
+        return current.Rows() == 1 && current.Int(0, 0) == expected;
+    });
+    return true;
+}
+
+Admission ClaimCharacter(Database& db, std::int64_t id)
+{
+    const auto result = db.Exec("INSERT INTO character_sessions(character_id) VALUES ($1) "
+                                "ON CONFLICT DO NOTHING RETURNING character_id", {Str(id)});
+    if (!result.Ok()) return Admission::Failed;
+    return result.Rows() == 1 ? Admission::Claimed : Admission::AlreadyHeld;
+}
+
+bool ReleaseCharacter(Database& db, std::int64_t id)
+{
+    return db.Exec("DELETE FROM character_sessions WHERE character_id = $1", {Str(id)}).Ok();
 }
 
 std::string IssueTicket(Database& db, std::int64_t accountId, std::int64_t characterId)
@@ -531,7 +578,7 @@ bool SetRole(Database& db, const std::string& characterName, game::Role role)
     return r.Ok() && r.Rows() == 1;
 }
 
-bool SaveCharacter(Database& db, const SavedCharacter& s)
+bool SaveCharacter(Database& db, const SavedCharacter& s, bool leaving)
 {
     const std::string id = Str(s.id);
     return db.Transaction([&](Database& d) {
@@ -598,7 +645,8 @@ bool SaveCharacter(Database& db, const SavedCharacter& s)
                 return false;
             }
         }
-        return true;
+        // Never expose a deletable character before the entire final snapshot commits.
+        return !leaving || ReleaseCharacter(d, s.id);
     });
 }
 

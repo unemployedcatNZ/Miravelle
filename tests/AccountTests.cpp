@@ -10,6 +10,7 @@
 #include "miravelle/shared/net/Protocol.h"
 #include "miravelle/shared/net/Transport.h"
 
+#include <barrier>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -221,9 +222,9 @@ MV_TEST("Accounts and characters are kept in the database")
 
     // Someone else can't touch them.
     const auto other = store::CreateAccount(db, "other@example.com", "a good password");
-    MV_CHECK(!store::DeleteCharacter(db, other.accountId, made.characterId));
+    MV_CHECK(store::DeleteCharacter(db, other.accountId, made.characterId) == store::DeleteResult::Failed);
     MV_CHECK(store::IssueTicket(db, other.accountId, made.characterId).empty());
-    MV_CHECK(store::DeleteCharacter(db, account.accountId, list[3].id));
+    MV_CHECK(store::DeleteCharacter(db, account.accountId, list[3].id) == store::DeleteResult::Deleted);
     MV_CHECK(store::ListCharacters(db, account.accountId).size() == 3);
 
     // Progress is saved and comes back.
@@ -288,6 +289,55 @@ MV_TEST("Accounts and characters are kept in the database")
     MV_CHECK(!store::RedeemTicket(db, std::string(64, '0')));
 }
 
+MV_TEST("Character admission and deletion have one winner, even across world restarts")
+{
+    const auto connection = TestDatabase();
+    if (!connection) throw test::Skip{};
+    Database login(*connection);
+    MV_CHECK(ResetDatabase(login));
+    const auto account = store::CreateAccount(login, "session@example.com", "a good password").accountId;
+    const auto create = [&] { return store::CreateCharacter(login, account, "Aldric", {}).characterId; };
+    const auto id = create();
+    MV_CHECK(id != 0);
+    {
+        Database owner(*connection);
+        MV_CHECK(store::BeginWorld(owner));
+        MV_CHECK(store::ClaimCharacter(owner, id) == store::Admission::Claimed);
+        MV_CHECK(store::ClaimCharacter(owner, id) == store::Admission::AlreadyHeld);
+        Database competitor(*connection);
+        MV_CHECK(!store::BeginWorld(competitor));
+        MV_CHECK(store::DeleteCharacter(login, account, id) == store::DeleteResult::InUse);
+        // Simulate the world disappearing without ever releasing its admission.
+    }
+    MV_CHECK(store::DeleteCharacter(login, account, id) == store::DeleteResult::InUse);
+    Database replacement(*connection);
+    MV_CHECK(store::BeginWorld(replacement));
+    MV_CHECK(store::DeleteCharacter(login, account, id) == store::DeleteResult::Deleted);
+    MV_CHECK(store::ClaimCharacter(replacement, id) == store::Admission::Failed);
+
+    // Race independent database connections at the exact boundary used by the servers.
+    for (int i = 0; i < 8; ++i) {
+        const auto candidate = create();
+        MV_CHECK(candidate != 0);
+        std::barrier ready(2);
+        store::Admission admission = store::Admission::Failed;
+        std::thread entering([&] {
+            ready.arrive_and_wait();
+            admission = store::ClaimCharacter(replacement, candidate);
+        });
+        ready.arrive_and_wait();
+        const auto deletion = store::DeleteCharacter(login, account, candidate);
+        entering.join();
+        if (admission == store::Admission::Claimed) {
+            MV_CHECK(deletion == store::DeleteResult::InUse);
+            MV_CHECK(store::ReleaseCharacter(replacement, candidate));
+            MV_CHECK(store::DeleteCharacter(login, account, candidate) == store::DeleteResult::Deleted);
+        } else {
+            MV_CHECK(admission == store::Admission::Failed && deletion == store::DeleteResult::Deleted);
+        }
+    }
+}
+
 MV_TEST("Log in, make a character, enter the world, and be saved on leaving")
 {
     const auto connection = TestDatabase();
@@ -335,7 +385,7 @@ MV_TEST("Log in, make a character, enter the world, and be saved on leaving")
     MV_CHECK(Pump(tickBoth, client, got, [&] { return Last<net::PlayTicket>(got, net::MessageType::PlayTicket).has_value(); }));
     const net::PlayTicket ticket = *Last<net::PlayTicket>(got, net::MessageType::PlayTicket);
     MV_CHECK(ticket.port == worldConfig.port && ticket.ticket.size() == 64);
-    client.Disconnect();
+    // Keep the login connection open while playing, as the client does.
 
     // Into the world with the ticket.
     net::NetClient player;
@@ -349,6 +399,39 @@ MV_TEST("Log in, make a character, enter the world, and be saved on leaving")
     const net::Welcome welcome = *Last<net::Welcome>(got, net::MessageType::Welcome);
     MV_CHECK(welcome.name == "Rhian" && welcome.state.position == Rules().spawn);
 
+    // A second authenticated login cannot remove this character, even during reconnect grace.
+    net::NetClient second;
+    std::vector<net::NetEvent> replies;
+    MV_CHECK(second.Connect("127.0.0.1", loginConfig.port, login.Key()));
+    MV_CHECK(Pump(tickBoth, second, replies, [&] { return second.IsConnected(); }));
+    const auto reply = [&] { return Last<net::CharacterList>(replies, net::MessageType::CharacterList); };
+    second.Send(net::Channel::Reliable, net::Encode(net::AccountRequest{net::kProtocolVersion, false, "hero@example.com", "the password"}));
+    MV_CHECK(Pump(tickBoth, second, replies, [&] { return reply().has_value(); }));
+    MV_CHECK(reply() && reply()->ok && reply()->characters.size() == 1);
+    const auto attemptDelete = [&](bool allowed) {
+        replies.clear();
+        second.Send(net::Channel::Reliable, net::Encode(net::DeleteCharacterRequest{id}));
+        MV_CHECK(Pump(tickBoth, second, replies, [&] { return reply().has_value(); }));
+        const auto result = reply();
+        MV_CHECK(result && result->ok == allowed && result->characters.empty() == allowed);
+        if (!allowed) MV_CHECK(result && result->message.find("still saving") != std::string::npos);
+    };
+    attemptDelete(false);
+    player.Disconnect();
+    MV_CHECK(Pump(tickBoth, second, replies, [&] { return world->ConnectedCount() == 0; }));
+    MV_CHECK(world->PlayerCount() == 1);
+    attemptDelete(false);
+    got.clear();
+    MV_CHECK(player.Connect("127.0.0.1", ticket.port));
+    MV_CHECK(Pump(tickBoth, player, got, [&] { return player.IsConnected(); }));
+    net::Hello resume;
+    resume.resumeToken = welcome.resumeToken;
+    player.Send(net::Channel::Reliable, net::Encode(resume));
+    MV_CHECK(Pump(tickBoth, player, got, [&] { return Last<net::Welcome>(got, net::MessageType::Welcome).has_value(); }));
+    const auto resumed = Last<net::Welcome>(got, net::MessageType::Welcome);
+    MV_CHECK(resumed && resumed->resumed);
+    attemptDelete(false);
+
     // Fail the logout save until we lift this constraint. The server must retain the snapshot.
     Database db(*connection);
     MV_CHECK(db.Exec("ALTER TABLE characters ADD CONSTRAINT test_outage CHECK (pos_x IS NULL)").Ok());
@@ -358,14 +441,21 @@ MV_TEST("Log in, make a character, enter the world, and be saved on leaving")
     MV_CHECK(world->PlayerCount() == 0);
     MV_CHECK(world->PendingSaves() == 1);
     MV_CHECK(Pump(tickBoth, player, got, [&] { return world->SaveFailures() > 0; }));
+    attemptDelete(false);
     MV_CHECK(db.Exec("ALTER TABLE characters DROP CONSTRAINT test_outage").Ok());
     MV_CHECK(Pump(tickBoth, player, got, [&] { return world->PendingSaves() == 0; }));
-    world.reset();
     const auto saved = store::LoadCharacter(db, id);
     MV_CHECK(saved && saved->position.has_value()); // saved on leaving
 
-    // The same ticket can't be used twice.
+    // The same ticket can't be used twice. A second unconsumed ticket must be revoked on deletion.
     MV_CHECK(!store::RedeemTicket(db, ticket.ticket));
+    if (!saved) return;
+    const auto unused = store::IssueTicket(db, saved->accountId, id);
+    MV_CHECK(!unused.empty());
+    attemptDelete(true);
+    MV_CHECK(!store::RedeemTicket(db, unused));
+    MV_CHECK(!store::SaveCharacter(db, *saved, true));
+    MV_CHECK(!store::LoadCharacter(db, id));
 }
 
 // Driven by test-database.ps1. The runner owns pg_ctl and acknowledges each transition
@@ -550,6 +640,8 @@ void ExerciseOutages(const std::string& connection)
     checkSaved(3, 4, 500, QuestStage::Complete, newer);
 
     Database logoutLock(connection);
+    RequireOutage(store::DeleteCharacter(logoutLock, account, id) == store::DeleteResult::InUse,
+        "Database restart or autosave lost the world claim");
     Block(logoutLock, "character_bank");
     const auto finalPosition = advance(900, 2, QuestStage::Complete, 3);
     RequireOutage(finalPosition.x > newer.x, "No movement after recovery");
@@ -561,6 +653,9 @@ void ExerciseOutages(const std::string& connection)
     wait([&] { return world.SaveFailures() > failures; }, "Logout failure missing");
     RequireOutage(world.PendingSaves() == 1, "Logout snapshot dropped");
     Transition("logout", true);
+    Database deletion(connection);
+    RequireOutage(store::DeleteCharacter(deletion, account, id) == store::DeleteResult::InUse,
+        "Pending logout was deletable after a database restart");
     // No ticks since the failure, so the retry cannot yet have run. Check transactional rollback.
     checkSaved(3, 4, 500, QuestStage::Complete, newer);
     wait([&] { return world.PendingSaves() == 0; }, "Logout retry never drained");

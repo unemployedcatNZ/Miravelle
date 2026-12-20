@@ -24,23 +24,28 @@ Database::~Database()
 bool Database::EnsureConnected()
 {
     if (m_conn && PQstatus(m_conn) == CONNECTION_OK) return true;
-    if (m_conn) {
-        PQreset(m_conn);
-        if (PQstatus(m_conn) == CONNECTION_OK) {
-            MV_INFO("Reconnected to the database");
-            return true;
-        }
-        PQfinish(m_conn);
-        m_conn = nullptr;
-    }
-    m_conn = PQconnectdb(m_connection.c_str());
+    // Do not let a later statement or COMMIT continue on a different session.
+    if (m_inTransaction || m_restoring) return false;
+    if (m_conn) PQreset(m_conn);
+    else m_conn = PQconnectdb(m_connection.c_str());
     if (PQstatus(m_conn) != CONNECTION_OK) {
         MV_ERROR("Couldn't connect to the database: {}", PQerrorMessage(m_conn));
         PQfinish(m_conn);
         m_conn = nullptr;
         return false;
     }
-    PQsetNoticeProcessor(m_conn, [](void*, const char*) {}, nullptr); // quiet "already exists, skipping" notices
+    PQsetNoticeProcessor(m_conn, [](void*, const char*) {}, nullptr);
+    if (m_onReconnect) {
+        m_restoring = true;
+        const bool ok = m_onReconnect(*this);
+        m_restoring = false;
+        if (!ok) {
+            MV_ERROR("Could not restore database session ownership");
+            PQfinish(m_conn);
+            m_conn = nullptr;
+            return false;
+        }
+    }
     return true;
 }
 
@@ -68,9 +73,11 @@ Database::Result Database::Exec(const std::string& sql, const std::vector<std::o
 bool Database::Transaction(const std::function<bool(Database&)>& work)
 {
     if (!Exec("BEGIN").Ok()) return false;
-    if (work(*this) && Exec("COMMIT").Ok()) return true;
-    Exec("ROLLBACK");
-    return false;
+    m_inTransaction = true;
+    const bool committed = work(*this) && Exec("COMMIT").Ok();
+    if (!committed) Exec("ROLLBACK");
+    m_inTransaction = false;
+    return committed;
 }
 
 Database::Result::Result(PGresult* result, std::string error) : m_result(result), m_ok(error.empty() && result), m_error(std::move(error)) {}

@@ -65,6 +65,10 @@ minute while you play, and when the server shuts down.
 
 Character reads use a single database snapshot. A query failure prevents entry. If a save fails, the world server keeps the latest snapshot in memory and retries after 1, 2, 4, 8, 16 and then 30 seconds between attempts. A character that has left cannot rejoin from stale data while a save is pending. Shutdown allows ten seconds for retry processing. A crash or persistent outage at shutdown can lose unconfirmed changes. Check the server log for failed or unconfirmed saves.
 
+**Character deletion and schema 11.** Stop both old servers cleanly before upgrading. Start the updated world and login servers together, with one world per database. No client protocol change is required. The world reserves a character before admission and keeps that reservation during reconnect grace and retries. An ordinary autosave leaves it in place. The final save and release commit together. Only then can deletion succeed, which also revokes unused tickets.
+
+PostgreSQL restarts preserve reservations. A newly started world takes exclusive ownership and clears abandoned reservations from the previous process. Do not start a replacement while the old world is recovering from an outage. A replaced world cannot resume writing to the database. This protects deletion ordering but does not recover pending snapshots lost in a world process crash (issue #8).
+
 **Upgrade together to protocol 32.** Deploy the client, both servers and quest files together. Back up the database before upgrading. The server reads positional quest progress from earlier versions and writes permanent objective IDs on the next save. Earlier servers cannot read the new format reliably. See [the quest guide](docs/QUESTS.md#objectives).
 
 Every connection is encrypted. The first time the client talks to a server it remembers that server's key (in

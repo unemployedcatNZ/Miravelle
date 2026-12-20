@@ -201,10 +201,13 @@ void LoginServer::Handle(std::uint32_t peer, const std::vector<std::uint8_t>& da
         session.busy = true;
         const std::int64_t account = session.accountId;
         m_db.Post([this, alive, peer, account, m](Database& db) -> DatabaseWorker::Reply {
-            const bool deleted = store::DeleteCharacter(db, account, m.id);
-            return [this, alive, peer, account, deleted] {
+            const auto result = store::DeleteCharacter(db, account, m.id);
+            return [this, alive, peer, account, result] {
                 if (!*alive || !m_sessions.contains(peer)) return;
-                SendList(peer, account, deleted, deleted ? "Character deleted." : "Couldn't delete that character.");
+                const bool deleted = result == store::DeleteResult::Deleted;
+                SendList(peer, account, deleted, result == store::DeleteResult::InUse
+                    ? "That character is online, reconnecting or still saving. Log out and wait a moment before deleting."
+                    : deleted ? "Character deleted." : "Couldn't delete that character.");
             };
         });
         break;

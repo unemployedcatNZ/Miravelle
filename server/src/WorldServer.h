@@ -125,10 +125,10 @@ private:
     void HandleEvent(const net::NetEvent& event);
     void HandleHello(std::uint32_t peer, const net::Hello& hello);
     // A login ticket came back from the database.
-    void ArriveWithTicket(std::uint32_t peer, const std::optional<store::SavedCharacter>& saved);
+    void ArriveWithTicket(std::uint32_t peer, const std::optional<store::SavedCharacter>& saved, store::Admission admission);
     // Gives this connection the character and tells the client everything about it.
     void Admit(std::uint32_t peer, Player& player, bool resumed);
-    void Save(const Player& player);
+    void Save(const Player& player, bool leaving = false);
     void SubmitSaves();
     using Clock = std::chrono::steady_clock;
     void RecordMetrics(Clock::time_point now, double tickMs);
@@ -139,6 +139,7 @@ private:
         Clock::time_point since = Clock::now();
         Clock::time_point replacementSince{};
         std::shared_ptr<const store::SavedCharacter> latest;
+        bool leaving = false;
         bool writing = false;
         double retryAt = 0;
         double delay = 1;

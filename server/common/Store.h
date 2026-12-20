@@ -42,7 +42,8 @@ struct CreateResult {
     std::string error;
 };
 CreateResult CreateCharacter(Database& db, std::int64_t accountId, const std::string& name, game::Appearance appearance);
-bool DeleteCharacter(Database& db, std::int64_t accountId, std::int64_t characterId);
+enum class DeleteResult { Deleted, InUse, Failed };
+DeleteResult DeleteCharacter(Database& db, std::int64_t accountId, std::int64_t characterId);
 
 // A one-time ticket that lets this account into the world as this character, for the next couple of minutes.
 // Only a hash of it is stored, so the database alone is no use to anyone wanting to log in.
@@ -61,7 +62,12 @@ struct SavedCharacter {
 // Uses up a ticket and loads its character. Nothing if the ticket is unknown, used or expired.
 std::optional<SavedCharacter> RedeemTicket(Database& db, const std::string& ticket);
 std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t characterId);
-bool SaveCharacter(Database& db, const SavedCharacter& saved);
+// One database-backed world. The session row outlives loss of the worker connection.
+bool BeginWorld(Database& db);
+enum class Admission { Claimed, AlreadyHeld, Failed };
+Admission ClaimCharacter(Database& db, std::int64_t id);
+bool ReleaseCharacter(Database& db, std::int64_t id);
+bool SaveCharacter(Database& db, const SavedCharacter& saved, bool leaving = false);
 // Keeps a line of chat in the database (characterId 0 for a guest).
 bool LogChat(Database& db, std::int64_t characterId, const std::string& name, int channel, const std::string& message);
 

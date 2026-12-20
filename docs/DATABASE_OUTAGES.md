@@ -21,6 +21,12 @@ A separate database session locks the target table. The test waits for the serve
 
 The test uses the real network, login, world, database worker and persistence code. It uses flat terrain near a teller and developer messages to grant deterministic items, XP and quest changes. The deposit and movement use normal game messages. Connection errors and failed save attempts are expected during the test. Look for the final `[ OK ] PostgreSQL restarts` line and a zero exit code.
 
+## Character deletion checks
+
+The regular database suite races admission and deletion using two PostgreSQL connections. It also tests two logins to the same account, rejection during reconnect grace and failed logout, successful deletion after commit, outstanding ticket invalidation and a fresh world taking over after the previous database session ends.
+
+The outage scenario additionally attempts deletion after the interrupted autosave recovers and immediately after restarting PostgreSQL during logout, before retry. Both must be rejected. The database foreign key from `character_sessions` to `characters` enforces the check even if both services act at once.
+
 ## Remaining loss windows
 
 - The world holds unsaved progress and pending retries in memory. A world process crash can lose all changes since the last committed snapshot. The default autosave period is 60 seconds of simulation time. Overload, queueing and outages can extend the wall-clock interval.
