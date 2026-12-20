@@ -6,6 +6,7 @@ add_library(miravelle_server_common STATIC
     ServerSettings.cpp
     Database.cpp
     Store.cpp
+    SaveJournal.cpp
 )
 add_library(Miravelle::ServerCommon ALIAS miravelle_server_common)
 target_include_directories(miravelle_server_common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

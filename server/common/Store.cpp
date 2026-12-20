@@ -159,6 +159,12 @@ const char* const kMigrations[] = {
     CREATE TABLE world_generation (generation BIGINT NOT NULL);
     INSERT INTO world_generation VALUES (0);
     )sql",
+    // 12: scope local recovery to one database and one admission of a character.
+    R"sql(
+    ALTER TABLE world_generation ADD COLUMN journal_id UUID NOT NULL DEFAULT gen_random_uuid();
+    ALTER TABLE character_sessions ADD COLUMN session_id UUID NOT NULL DEFAULT gen_random_uuid(),
+                                   ADD COLUMN saved_sequence BIGINT NOT NULL DEFAULT 0;
+    )sql",
 };
 
 std::string Lower(const std::string& s)
@@ -314,34 +320,11 @@ DeleteResult DeleteCharacter(Database& db, std::int64_t accountId, std::int64_t 
     return r.Rows() == 1 ? DeleteResult::Deleted : DeleteResult::Failed;
 }
 
-bool BeginWorld(Database& db)
-{
-    // Keep the single world writer lock for this worker's lifetime. A reconnect must
-    // rejoin the same generation, never clear sessions as a new server would.
-    std::int64_t expected = 0;
-    const bool ready = db.Transaction([&](Database& session) {
-        const auto lock = session.Exec("SELECT pg_try_advisory_lock(7340002)");
-        if (lock.Rows() != 1 || !lock.Bool(0, 0)) return false;
-        const auto generation = session.Exec("UPDATE world_generation SET generation = generation + 1 RETURNING generation");
-        if (generation.Rows() != 1) return false;
-        expected = generation.Int(0, 0);
-        // Only a fresh world, after acquiring ownership, can discard abandoned sessions.
-        return session.Exec("DELETE FROM character_sessions").Ok();
-    });
-    if (!ready) return false;
-    db.OnReconnect([expected](Database& connection) {
-        const auto owned = connection.Exec("SELECT pg_try_advisory_lock(7340002)");
-        if (owned.Rows() != 1 || !owned.Bool(0, 0)) return false;
-        const auto current = connection.Exec("SELECT generation FROM world_generation");
-        return current.Rows() == 1 && current.Int(0, 0) == expected;
-    });
-    return true;
-}
-
-Admission ClaimCharacter(Database& db, std::int64_t id)
+Admission ClaimCharacter(Database& db, std::int64_t id, std::string* session)
 {
     const auto result = db.Exec("INSERT INTO character_sessions(character_id) VALUES ($1) "
-                                "ON CONFLICT DO NOTHING RETURNING character_id", {Str(id)});
+                                "ON CONFLICT DO NOTHING RETURNING session_id", {Str(id)});
+    if (session && result.Rows() == 1) *session = result.Text(0, 0);
     if (!result.Ok()) return Admission::Failed;
     return result.Rows() == 1 ? Admission::Claimed : Admission::AlreadyHeld;
 }
@@ -664,6 +647,15 @@ bool SaveCharacter(Database& db, const SavedCharacter& s, bool leaving)
     if (!ValidSnapshot(s)) return false;
     const std::string id = Str(s.id);
     return db.Transaction([&](Database& d) {
+        if (!s.session.empty()) {
+            // A missing claim means a committed logout, deletion or superseded session.
+            // Repeated writes after a lost acknowledgement must be harmless too.
+            const auto claim = d.Exec("UPDATE character_sessions SET saved_sequence = $3 "
+                "WHERE character_id = $1 AND session_id = $2 AND saved_sequence < $3 RETURNING character_id",
+                {id, s.session, Str(s.sequence)});
+            if (!claim.Ok()) return false;
+            if (!claim.Rows()) return true;
+        }
         std::vector<std::optional<std::string>> params{id, Str(s.character.experience.Total()), std::nullopt, std::nullopt, std::nullopt, Str(double{s.yaw}),
             Str(s.character.coins)};
         if (s.position) {

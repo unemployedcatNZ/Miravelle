@@ -57,15 +57,15 @@ struct SavedCharacter {
     game::Character character = game::NewCharacter();
     std::optional<glm::vec3> position; // none: never been in the world
     float yaw = 0.0f;
+    std::string session;
+    std::int64_t sequence = 0;
     game::Role role = game::Role::Player;
 };
 // Uses up a ticket and loads its character. Nothing if the ticket is unknown, used or expired.
 std::optional<SavedCharacter> RedeemTicket(Database& db, const std::string& ticket);
 std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t characterId);
-// One database-backed world. The session row outlives loss of the worker connection.
-bool BeginWorld(Database& db);
 enum class Admission { Claimed, AlreadyHeld, Failed };
-Admission ClaimCharacter(Database& db, std::int64_t id);
+Admission ClaimCharacter(Database& db, std::int64_t id, std::string* session = nullptr);
 bool ReleaseCharacter(Database& db, std::int64_t id);
 bool SaveCharacter(Database& db, const SavedCharacter& saved, bool leaving = false);
 // Keeps a line of chat in the database (characterId 0 for a guest).

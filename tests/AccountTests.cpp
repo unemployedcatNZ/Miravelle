@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <functional>
 #include <stdexcept>
 #include <string_view>
@@ -356,6 +357,7 @@ MV_TEST("Incompatible saved items prevent world entry and roll back replacement 
         ServerConfig config;
         config.loopbackOnly = true;
         config.port = 27599;
+        config.journalRoot = std::filesystem::temp_directory_path() / "miravelle-test-saves";
         config.databaseConnection = *connection;
         WorldServer world(config, Flat(), Rules());
         MV_CHECK(world.Start());
@@ -425,17 +427,29 @@ MV_TEST("Character admission and deletion have one winner, even across world res
     MV_CHECK(id != 0);
     {
         Database owner(*connection);
-        MV_CHECK(store::BeginWorld(owner));
-        MV_CHECK(store::ClaimCharacter(owner, id) == store::Admission::Claimed);
+        SaveJournal journal;
+        MV_CHECK(journal.BeginWorld(owner, std::filesystem::temp_directory_path() / "miravelle-test-saves"));
+        auto current = store::LoadCharacter(owner, id);
+        MV_CHECK(current);
+        MV_CHECK(store::ClaimCharacter(owner, id, &current->session) == store::Admission::Claimed);
+        current->sequence = 2;
+        current->character.coins = 22;
+        MV_CHECK(store::SaveCharacter(owner, *current));
+        current->sequence = 1;
+        current->character.coins = 11;
+        MV_CHECK(store::SaveCharacter(owner, *current, true));
+        const auto after = store::LoadCharacter(owner, id);
+        MV_CHECK(after && after->character.coins == 22);
         MV_CHECK(store::ClaimCharacter(owner, id) == store::Admission::AlreadyHeld);
         Database competitor(*connection);
-        MV_CHECK(!store::BeginWorld(competitor));
+        MV_CHECK(!SaveJournal{}.BeginWorld(competitor, std::filesystem::temp_directory_path() / "miravelle-test-saves"));
         MV_CHECK(store::DeleteCharacter(login, account, id) == store::DeleteResult::InUse);
         // Simulate the world disappearing without ever releasing its admission.
     }
     MV_CHECK(store::DeleteCharacter(login, account, id) == store::DeleteResult::InUse);
     Database replacement(*connection);
-    MV_CHECK(store::BeginWorld(replacement));
+    SaveJournal journal;
+    MV_CHECK(journal.BeginWorld(replacement, std::filesystem::temp_directory_path() / "miravelle-test-saves"));
     MV_CHECK(store::DeleteCharacter(login, account, id) == store::DeleteResult::Deleted);
     MV_CHECK(store::ClaimCharacter(replacement, id) == store::Admission::Failed);
 
@@ -477,6 +491,7 @@ MV_TEST("Log in, make a character, enter the world, and be saved on leaving")
     MV_CHECK(login.Start());
     ServerConfig worldConfig;
     worldConfig.port = 27596;
+    worldConfig.journalRoot = std::filesystem::temp_directory_path() / "miravelle-test-saves";
     worldConfig.databaseConnection = *connection;
     auto world = std::make_unique<WorldServer>(worldConfig, Flat(), Rules());
     MV_CHECK(world->Start());
@@ -680,6 +695,7 @@ void ExerciseOutages(const std::string& connection)
     cfg.port = config.worldPort;
     cfg.loopbackOnly = true;
     cfg.allowSpawnRequests = true; // test-only XP, item and quest grants via DevSetup
+    cfg.journalRoot = "pending-saves";
     cfg.databaseConnection = connection;
     cfg.autosaveSeconds = 10;
     auto terrain = std::make_unique<CollisionWorld>([](float, float) { return 0.0f; },
@@ -791,11 +807,71 @@ void ExerciseOutages(const std::string& connection)
     wait([&] { return welcome() && progress(); }, "Re-entry after logout failed");
     RequireOutage(glm::distance(welcome()->state.position, finalPosition) < 0.001f, "Rejoined at a stale position");
     CheckProgress(progress()->character, 5, 4, 900, QuestStage::Complete);
+
+    Database crashLock(connection);
+    Block(crashLock, "character_bank");
+    const auto position = advance(1200, 1, QuestStage::Complete, 1);
+    std::ofstream("expected.txt") << std::setprecision(9) << position.x << ' ' << position.y << ' ' << position.z;
+    const auto before = world.SaveFailures();
+    player.Send(net::Channel::Reliable, net::Encode(net::Goodbye{}));
+    player.Flush();
+    wait([&] { return !world.PlayerCount() && Blocked(crashLock, "RowExclusiveLock"); }, "Crash save never reached bank");
+    Transition("crash", false);
+    wait([&] { return world.SaveFailures() > before; }, "Crash save failure missing");
+    RequireOutage(world.PendingSaves() == 1, "Missing pending save before termination");
+    Transition("crash", true); // The runner kills us here, without invoking destructors.
+    throw std::runtime_error("Expected forced termination");
+}
+
+void ExerciseRecovery(const std::string& connection)
+{
+    namespace fs = std::filesystem;
+    Database db(connection);
+    const auto row = db.Exec("SELECT current_setting('data_directory'), journal_id, id, account_id "
+        "FROM world_generation CROSS JOIN characters WHERE current_user = 'test_runner' "
+        "AND current_database() = 'postgres' AND inet_server_addr() = '127.0.0.1'::inet");
+    RequireOutage(row.Rows() == 1 && fs::equivalent(row.Text(0, 0), "data"), "Expected disposable recovery cluster");
+    const auto id = row.Int(0, 2);
+    ServerConfig cfg;
+    cfg.port = 27598;
+    cfg.loopbackOnly = true;
+    cfg.databaseConnection = connection;
+    cfg.journalRoot = "pending-saves";
+    const auto file = cfg.journalRoot / row.Text(0, 1) / (std::to_string(id) + ".save");
+    const auto restart = [&] {
+        WorldServer world(cfg, Flat(), Rules());
+        return world.Start();
+    };
+    RequireOutage(fs::copy_file(file, "snapshot.copy"), "No durable logout snapshot");
+    std::ofstream(file, std::ios::trunc) << "damaged";
+    RequireOutage(!restart() && fs::exists(file), "Damaged journal allowed entry or was discarded");
+    RequireOutage(store::DeleteCharacter(db, row.Int(0, 3), id) == store::DeleteResult::InUse,
+        "Failed recovery dropped deletion protection");
+    const auto restore = [&] { fs::copy_file("snapshot.copy", file, fs::copy_options::overwrite_existing); };
+    restore();
+    RequireOutage(restart() && !fs::exists(file), "World did not recover and drain the journal");
+    glm::vec3 position{};
+    std::ifstream expected("expected.txt");
+    expected >> position.x >> position.y >> position.z;
+    auto saved = store::LoadCharacter(db, id);
+    RequireOutage(expected && saved && saved->position && glm::distance(*saved->position, position) < 0.001f,
+        "Recovered position differs from logout");
+    CheckProgress(saved->character, 6, 4, 1200, QuestStage::Complete);
+    saved->character.coins = 1234;
+    RequireOutage(store::SaveCharacter(db, *saved), "Cannot advance recovered character");
+    restore(); // Simulate a committed file left behind after a lost acknowledgement.
+    RequireOutage(restart() && !fs::exists(file), "Repeated recovery did not drain");
+    saved = store::LoadCharacter(db, id);
+    RequireOutage(saved && saved->character.coins == 1234, "Replay overwrote newer progress");
+    RequireOutage(store::DeleteCharacter(db, row.Int(0, 3), id) == store::DeleteResult::Deleted, "Cannot delete after recovery");
+    restore();
+    RequireOutage(restart() && !fs::exists(file) && db.Exec("SELECT count(*) FROM characters").Int(0, 0) == 0,
+        "Replay resurrected a deleted character");
 }
 
 } // namespace
 
-int RunDatabaseOutages()
+int RunDatabaseOutages(bool recover)
 {
     try {
         char* value = nullptr;
@@ -804,6 +880,11 @@ int RunDatabaseOutages()
         const std::string connection = value ? value : "";
         std::free(value);
         RequireOutage(!connection.empty() && std::filesystem::exists("data/postmaster.pid"), "Use scripts/test-database.ps1");
+        if (recover) {
+            ExerciseRecovery(connection);
+            std::puts("[ OK ] Forced logout crash, damaged journal, repeated recovery, newer progress and deletion");
+            return 0;
+        }
         ExerciseOutages(connection);
         std::puts("[ OK ] PostgreSQL restarts during login, character load, autosave and logout");
         return 0;

@@ -67,6 +67,7 @@ void Serve(const std::string &connection, Database &db, const std::vector<game::
     ServerConfig cfg;
     cfg.port = port;
     cfg.loopbackOnly = true;
+    cfg.journalRoot = "pending-saves";
     cfg.databaseConnection = connection;
     cfg.autosaveSeconds = interval;
     cfg.allowGuests = true; // optional observer

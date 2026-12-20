@@ -61,7 +61,7 @@ The server handles combat, loot, equipment, banking, XP, quests, skills, gatheri
 | Account creation and login | ✅ Done | — | Email and password; passwords hashed with Argon2id. Five wrong passwords lock that email out for 30 seconds. |
 | Login server separate from world servers | ✅ Done | — | `MiravelleLogin.exe` checks who you are and hands you a one-time ticket (valid two minutes) for the world server. |
 | Database for characters | ✅ Done | — | PostgreSQL: experience, skills, bag, coins, quest progress and position. Reputation will join it when it exists. The servers update the tables themselves. |
-| Autosave and save on logout | ✅ Done | — | Every minute, on logout and on shutdown. Failed saves retry in memory with capped backoff. A crash or prolonged outage at shutdown can still lose unconfirmed progress. |
+| Autosave and save on logout | ✅ Done | — | Every minute, on logout and on shutdown. Failed saves retry with capped backoff. The world recovers journaled snapshots before admitting players. |
 | Character creation | ✅ Done | — | Name, build, skin tone and hair colour, with a preview. |
 | Character selection and deletion | ✅ Done | — | Up to four characters per account. |
 | Name rules and filtering | ✅ Done | — | Unique names of 3–16 letters; story characters' names and a starter list of offensive words are refused. The word list will need growing. |
@@ -321,7 +321,7 @@ The developer command-line options such as `--quest` and `--item` are a start, b
 
 ## 11. Suggested order
 
-1. **Closed alpha preparation.** Test concurrent players, database outages, backups, restore procedures, monitoring and deployment. Plan durable recovery for unconfirmed saves across process restarts.
+1. **Closed alpha preparation.** Test concurrent players, database outages, backups, restore procedures, monitoring and deployment. Rehearse recovery after forced termination.
 2. **Play through progression.** Review the tutorial, journey to the mainland, combat balance and quest rewards with new players.
 3. **Decisions and reputation.** Build one branching quest with lasting consequences before extending the system to factions and settlements.
 4. **Content and tools.** Expand the mainland and move more placement and spawn data into authoring tools.

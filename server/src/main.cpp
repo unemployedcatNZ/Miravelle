@@ -173,6 +173,7 @@ int main(int argc, char* argv[])
                 throw std::runtime_error("Couldn't reach or set up the database");
             }
             options.config.databaseConnection = *connection;
+            options.config.journalRoot = mv::ServerSettings::DefaultPath().parent_path() / "pending-saves";
         } else if (!options.config.allowGuests) {
             throw std::runtime_error("Without a database nobody could log in; use --dev for guests");
         }

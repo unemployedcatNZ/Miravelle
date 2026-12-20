@@ -42,6 +42,12 @@ Tick, RTT and Move percentiles are in milliseconds. Visible peers is the average
 
 A separate 75-second crowded run used the normal 60-second autosave interval. The server averaged 20.0 Hz. Tick p95 was 22.19 ms and tick p99 was 28.85 ms. Movement confirmation p95 was 49.3 ms and network RTT p95 was 8.0 ms. All 100 characters saved, all ten planned reconnects succeeded and there were no unexpected disconnects or movement queue drops. The server averaged 0.359 CPU cores and 39.74 Mbps outbound, with a peak working set of 30.2 MiB.
 
+## Save journal follow-up (issue #8)
+
+With the journal enabled, a single tick writing all 100 snapshots took 400 ms in a crowded run. The world now staggers the first autosave across the second half of the configured interval. Each character then saves at the full interval. Logout and shutdown still save immediately.
+
+A 22-second repeat with 100 players and a 15-second interval recorded 100 saves, 10 successful planned reconnects, no unexpected disconnects and no save failures. Tick p95 across all 446 ticks was 29.14 ms. Two ticks exceeded 50 ms, both before the first autosave. The longest tick was 115.89 ms. These short runs include other activity on the test host and do not isolate disk latency.
+
 ## Reproduce the test
 
 Run these commands from the repository root in PowerShell. Use a Release build with PostgreSQL 15 or newer, Python 3 and UDP port 27699 free. The script prints a timestamped output folder. Substitute that folder on the last line.

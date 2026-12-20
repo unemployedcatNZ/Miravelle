@@ -84,7 +84,7 @@ WorldServer::~WorldServer()
     }
     m_net.Flush();
     // Everyone's progress is kept.
-    for (const auto& [id, player] : m_players) {
+    for (auto& [id, player] : m_players) {
         Save(player, true);
     }
     *m_alive = false;
@@ -114,11 +114,11 @@ bool WorldServer::Start()
     }
     if (m_db) {
         auto ready = std::make_shared<bool>(false);
-        m_db->Post([ready](Database& db) -> DatabaseWorker::Reply {
-            const bool ok = store::BeginWorld(db);
+        m_db->Post([this, ready](Database& db) -> DatabaseWorker::Reply {
+            const bool ok = m_journal.BeginWorld(db, m_config.journalRoot);
             return [ready, ok] { *ready = ok; };
         });
-        m_db->Drain(10);
+        m_db->Drain(120);
         if (!*ready) {
             MV_ERROR("Could not claim the world database. Check migrations and other running world servers.");
             return false;
@@ -282,9 +282,10 @@ void WorldServer::Tick()
 
     if (m_db) {
         m_db->Poll();
-        if (m_time - m_lastAutosave >= m_config.autosaveSeconds) {
-            m_lastAutosave = m_time;
-            for (const auto& [id, player] : m_players) Save(player);
+        for (auto& [id, player] : m_players) {
+            if (!player.characterId || m_time < player.nextAutosave) continue;
+            Save(player);
+            player.nextAutosave += m_config.autosaveSeconds;
         }
         SubmitSaves();
     }
@@ -414,7 +415,7 @@ void WorldServer::HandleHello(std::uint32_t peer, const net::Hello& hello)
         auto alive = m_alive;
         m_db->Post([this, alive, peer, ticket = hello.ticket](Database& db) -> DatabaseWorker::Reply {
             auto saved = store::RedeemTicket(db, ticket);
-            const auto admission = saved ? store::ClaimCharacter(db, saved->id) : store::Admission::Failed;
+            const auto admission = saved ? store::ClaimCharacter(db, saved->id, &saved->session) : store::Admission::Failed;
             return [this, alive, peer, admission, saved = std::move(saved)] {
                 if (*alive) ArriveWithTicket(peer, saved, admission);
                 else if (admission == store::Admission::Claimed) m_saves.try_emplace(saved->id);
@@ -490,6 +491,7 @@ void WorldServer::ArriveWithTicket(std::uint32_t peer, const std::optional<store
     Player& player = m_players[id];
     player.id = id;
     player.characterId = saved->id;
+    player.session = saved->session;
     player.name = saved->name;
     player.appearance = saved->appearance.Pack();
     player.role = saved->role;
@@ -497,7 +499,10 @@ void WorldServer::ArriveWithTicket(std::uint32_t peer, const std::optional<store
     player.resumeToken = m_random() | 1;
     player.state.position = saved->position.value_or(m_rules.spawn); // new characters start at the beginning
     player.yaw = saved->position ? saved->yaw : 0.0f;
-    player.lastSaved = m_time;
+    // Spread disk flushes even when a whole group joins together. First save
+    // falls in the second half of the interval, then repeats at the normal rate.
+    const double phase = (id * 2654435761u) / 4294967296.0;
+    player.nextAutosave = m_time + (0.5 + 0.5 * phase) * m_config.autosaveSeconds;
     MV_INFO("{} (player {}, character {}) joined from {}", player.name, id, player.characterId, m_net.Address(peer));
     Admit(peer, player, false);
 }
@@ -537,13 +542,15 @@ void WorldServer::Admit(std::uint32_t peer, Player& player, bool resumed)
     m_net.Send(peer, net::Channel::Reliable, net::Encode(net::MarketPrices{game::CurrentMarket().Prices()}));
 }
 
-void WorldServer::Save(const Player& player, bool leaving)
+void WorldServer::Save(Player& player, bool leaving)
 {
     if (!m_db || player.characterId == 0) {
         return;
     }
     store::SavedCharacter saved;
     saved.id = player.characterId;
+    saved.session = player.session;
+    saved.sequence = ++player.saveSequence;
     saved.name = player.name;
     saved.character = player.character;
     saved.position = player.state.position;
@@ -555,12 +562,24 @@ void WorldServer::Save(const Player& player, bool leaving)
     // A successful in-flight write only covers changes up to its own snapshot.
     if (pending.writing && pending.replacementSince == Clock::time_point{}) pending.replacementSince = Clock::now();
     pending.latest = std::make_shared<const store::SavedCharacter>(std::move(saved));
+    // Publish replacements immediately, even during an older write or retry backoff.
+    pending.durable = m_journal.Write(*pending.latest);
 }
 
 void WorldServer::SubmitSaves()
 {
     for (auto& [id, pending] : m_saves) {
         if (pending.writing || pending.retryAt > m_time) continue;
+        if (pending.latest && !pending.durable) {
+            pending.durable = m_journal.Write(*pending.latest);
+            if (!pending.durable) {
+                ++m_metrics.failed;
+                ++m_saveFailures;
+                pending.retryAt = m_time + pending.delay;
+                pending.delay = std::min(30.0, pending.delay * 2);
+                continue;
+            }
+        }
         if (pending.retryAt > 0) ++m_metrics.retries;
         pending.replacementSince = {};
         pending.writing = true;
@@ -569,6 +588,7 @@ void WorldServer::SubmitSaves()
             return [this, id, snapshot, ok] {
                 auto& entry = m_saves.at(id);
                 if (ok && entry.latest == snapshot) {
+                    if (snapshot) m_journal.Confirm(id);
                     m_saves.erase(id);
                     return;
                 }

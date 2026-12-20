@@ -56,7 +56,7 @@ try {
             }
         }
         try {
-            foreach ($phase in 'login','load','autosave','logout') {
+            foreach ($phase in 'login','load','autosave','logout','crash') {
                 Wait-OutageSignal "$phase.stop"
                 Write-Host "Interrupting $phase in the disposable cluster"
                 & "$PgBin\pg_ctl.exe" -D $data -m fast -w stop
@@ -64,17 +64,26 @@ try {
                 $started = $false
                 New-Item -ItemType File -Path "$dir\$phase.down" | Out-Null
                 Wait-OutageSignal "$phase.start"
+                if ($phase -eq 'crash') {
+                    # Kill only the synthetic test process, while its disposable cluster is down.
+                    $probe.Kill()
+                    $probe.WaitForExit()
+                }
                 Start-TestCluster
                 $started = $true
+                if ($phase -eq 'crash') {
+                    $probe = Start-Process -FilePath $test -ArgumentList '--recover' -WorkingDirectory $dir -PassThru -WindowStyle Hidden -RedirectStandardOutput "$dir\recover.log" -RedirectStandardError "$dir\recover.err"
+                    break
+                }
                 New-Item -ItemType File -Path "$dir\$phase.up" | Out-Null
             }
             if (!$probe.WaitForExit(60000) -or $probe.ExitCode -ne 0) { throw "Outage tests failed" }
         } finally {
             if (!$probe.HasExited) { $probe.Kill(); $probe.WaitForExit() }
             if ($probe.ExitCode -eq 0) {
-                Get-Content "$dir\out.log" -Tail 1
+                Get-Content "$dir\recover.log" -Tail 1
             } else {
-                Get-Content "$dir\out.log","$dir\err.log"
+                Get-Content "$dir\out.log","$dir\err.log","$dir\recover.log","$dir\recover.err" -ErrorAction SilentlyContinue
             }
         }
     }

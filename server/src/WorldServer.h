@@ -2,6 +2,7 @@
 
 #include "Database.h"
 #include "Store.h"
+#include "SaveJournal.h"
 #include "WorldMetrics.h"
 
 #include "miravelle/shared/game/Content.h"
@@ -41,6 +42,7 @@ struct ServerConfig {
     bool allowGuests = false;
     // The database, for login tickets and saving characters. Empty: no database, so guests only.
     std::string databaseConnection;
+    std::filesystem::path journalRoot;
     // The server's identity key; without one a new key is made each run.
     std::optional<net::ServerIdentity> identity;
     bool loopbackOnly = false;
@@ -113,9 +115,11 @@ private:
         game::Cooking cook;
         game::GroundItems ground; // what they've dropped (only they see it; not saved)
         game::Fighter fighter;
+        std::string session;
+        std::int64_t saveSequence = 0;
         std::int64_t characterId = 0; // 0: a guest, never saved
         game::Role role = game::Role::Player;
-        double lastSaved = 0.0;
+        double nextAutosave = 0.0;
         // Chat flood control: a few lines at once, then one every kChatRefillSeconds.
         double chatTokens = 4.0;
         double chatRefilledAt = 0.0;
@@ -128,7 +132,7 @@ private:
     void ArriveWithTicket(std::uint32_t peer, const std::optional<store::SavedCharacter>& saved, store::Admission admission);
     // Gives this connection the character and tells the client everything about it.
     void Admit(std::uint32_t peer, Player& player, bool resumed);
-    void Save(const Player& player, bool leaving = false);
+    void Save(Player& player, bool leaving = false);
     void SubmitSaves();
     using Clock = std::chrono::steady_clock;
     void RecordMetrics(Clock::time_point now, double tickMs);
@@ -139,6 +143,7 @@ private:
         Clock::time_point since = Clock::now();
         Clock::time_point replacementSince{};
         std::shared_ptr<const store::SavedCharacter> latest;
+        bool durable = false;
         bool leaving = false;
         bool writing = false;
         double retryAt = 0;
@@ -186,9 +191,9 @@ private:
     std::uint32_t m_nextPlayerId = 1;
     std::vector<net::NetEvent> m_events;
     std::unordered_set<std::uint32_t> m_awaitingTicket; // connections whose ticket the database is checking
+    SaveJournal m_journal;
     std::unique_ptr<DatabaseWorker> m_db;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true); // database replies check this first
-    double m_lastAutosave = 0.0;
     std::unique_ptr<game::ContentWatcher> m_contentWatcher; // developer servers: reload quests when their files change
     double m_lastContentCheck = 0.0;
     void ReloadContentIfChanged();
