@@ -26,6 +26,7 @@ void ReportFailure(const char* file, int line, const std::string& message)
 } // namespace mv::test
 
 int RunLoopbackCheck();
+int RunDatabaseOutages();
 
 int main(int argc, char** argv)
 {
@@ -37,6 +38,7 @@ int main(int argc, char** argv)
         return 1;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--loopback") return RunLoopbackCheck();
+    if (argc == 2 && std::string_view(argv[1]) == "--outages") return RunDatabaseOutages();
     int failedTests = 0, skipped = 0;
     for (const TestCase& test : Registry()) {
         const int before = g_failures;

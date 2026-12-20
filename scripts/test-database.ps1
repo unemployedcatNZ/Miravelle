@@ -2,6 +2,7 @@
 param(
     [ValidateSet('debug','release')] [string]$Preset = 'debug',
     [string]$PgBin,
+    [switch]$OutagesOnly,
     [scriptblock]$Workload
 )
 $ErrorActionPreference = 'Stop'
@@ -27,15 +28,55 @@ try {
     $listener.Start()
     $port = $listener.LocalEndpoint.Port
     $listener.Stop()
-    & "$PgBin\pg_ctl.exe" -D $data -l "$dir\postgres.log" -o "-h 127.0.0.1 -p $port" -w start
-    if ($LASTEXITCODE) { throw "PostgreSQL startup failed. See $dir\postgres.log" }
+    function Start-TestCluster {
+        & "$PgBin\pg_ctl.exe" -D $data -l "$dir\postgres.log" -o "-h 127.0.0.1 -p $port" -w start
+        if ($LASTEXITCODE) { throw "PostgreSQL startup failed. See $dir\postgres.log" }
+    }
+    Start-TestCluster
     $started = $true
     $env:MIRAVELLE_TEST_DATABASE = "host=127.0.0.1 port=$port dbname=postgres user=test_runner password=$secret"
     if ($Workload) {
         & $Workload $PgBin $port $secret
     } else {
-        & $test
-        if ($LASTEXITCODE) { throw "Tests failed" }
+        if (!$OutagesOnly) {
+            & $test
+            if ($LASTEXITCODE) { throw "Tests failed" }
+        }
+
+        # Only this parent process controls pg_ctl, always against the cluster created above.
+        # The test signals once it has observed the intended query blocked on a table lock.
+        $env:MIRAVELLE_TEST_DATABASE = "host=127.0.0.1 port=$port dbname=postgres user=test_runner password=$secret connect_timeout=2"
+        $probe = Start-Process -FilePath $test -ArgumentList '--outages' -WorkingDirectory $dir -PassThru -WindowStyle Hidden -RedirectStandardOutput "$dir\out.log" -RedirectStandardError "$dir\err.log"
+        function Wait-OutageSignal([string]$name) {
+            $deadline = [DateTime]::UtcNow.AddSeconds(60)
+            while (!(Test-Path -LiteralPath "$dir\$name")) {
+                if ($probe.HasExited) { throw "Outage test exited before $name" }
+                if ([DateTime]::UtcNow -ge $deadline) { throw "Timed out waiting for $name" }
+                Start-Sleep -Milliseconds 50
+            }
+        }
+        try {
+            foreach ($phase in 'login','load','autosave','logout') {
+                Wait-OutageSignal "$phase.stop"
+                Write-Host "Interrupting $phase in the disposable cluster"
+                & "$PgBin\pg_ctl.exe" -D $data -m fast -w stop
+                if ($LASTEXITCODE) { throw "Could not stop test cluster" }
+                $started = $false
+                New-Item -ItemType File -Path "$dir\$phase.down" | Out-Null
+                Wait-OutageSignal "$phase.start"
+                Start-TestCluster
+                $started = $true
+                New-Item -ItemType File -Path "$dir\$phase.up" | Out-Null
+            }
+            if (!$probe.WaitForExit(60000) -or $probe.ExitCode -ne 0) { throw "Outage tests failed" }
+        } finally {
+            if (!$probe.HasExited) { $probe.Kill(); $probe.WaitForExit() }
+            if ($probe.ExitCode -eq 0) {
+                Get-Content "$dir\out.log" -Tail 1
+            } else {
+                Get-Content "$dir\out.log","$dir\err.log"
+            }
+        }
     }
 } finally {
     $env:MIRAVELLE_TEST_DATABASE = $previous

@@ -41,7 +41,7 @@ LoginServer::~LoginServer()
 
 bool LoginServer::Start()
 {
-    if (!m_net.Listen(m_config.port, m_config.maxClients, m_identity)) {
+    if (!m_net.Listen(m_config.port, m_config.maxClients, m_identity, m_config.loopbackOnly)) {
         MV_ERROR("Couldn't listen on port {}", m_config.port);
         return false;
     }

@@ -22,6 +22,7 @@ struct LoginConfig {
     std::size_t maxClients = 256;
     std::string worldHost = "127.0.0.1"; // given to players with their ticket
     std::uint16_t worldPort = net::kDefaultPort;
+    bool loopbackOnly = false;
 };
 
 class LoginServer {

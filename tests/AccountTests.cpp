@@ -12,7 +12,10 @@
 
 #include <chrono>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <functional>
+#include <stdexcept>
 #include <thread>
 
 using namespace mv;
@@ -362,4 +365,230 @@ MV_TEST("Log in, make a character, enter the world, and be saved on leaving")
 
     // The same ticket can't be used twice.
     MV_CHECK(!store::RedeemTicket(db, ticket.ticket));
+}
+
+// Driven by test-database.ps1. The runner owns pg_ctl and acknowledges each transition
+// in its private working directory. No process control or fault injection in the servers.
+namespace {
+
+void RequireOutage(bool ok, const std::string& what)
+{
+    if (!ok) throw std::runtime_error(what);
+}
+
+void Transition(const std::string& phase, bool start)
+{
+    std::ofstream signal(phase + (start ? ".start" : ".stop"));
+    signal.close();
+    RequireOutage(signal.good(), "Cannot signal " + phase);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(90);
+    while (!std::filesystem::exists(phase + (start ? ".up" : ".down"))) {
+        RequireOutage(std::chrono::steady_clock::now() < deadline, "No response for " + phase);
+        std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    }
+}
+
+void Block(Database& db, const std::string& table)
+{
+    RequireOutage(db.Exec("BEGIN").Ok() && db.Exec("LOCK TABLE " + table + " IN ACCESS EXCLUSIVE MODE").Ok(),
+        "Cannot lock " + table);
+}
+
+// Wait for a real reader/writer on our locked relation. A fixed sleep could miss the query.
+bool Blocked(Database& db, const std::string& mode)
+{
+    const auto r = db.Exec("SELECT 1 FROM pg_locks w JOIN pg_locks holder USING (database, relation) "
+                           "WHERE holder.pid = pg_backend_pid() AND holder.mode = 'AccessExclusiveLock' "
+                           "AND NOT w.granted AND w.mode = $1", {mode});
+    RequireOutage(r.Ok(), "Cannot inspect lock waiters");
+    return r.Rows() > 0;
+}
+
+void CheckProgress(const game::Character& c, int bag, int bank, int xp, QuestStage stage)
+{
+    RequireOutage(c.bag.Count("logs") == bag, "Inventory mismatch");
+    RequireOutage(c.bank.Count("logs") == bank, "Bank mismatch");
+    RequireOutage(c.experience.Total() == xp, "XP mismatch");
+    RequireOutage(c.quests.Stage("many_kinds_of_hero") == stage && game::HasBank(c), "Quest mismatch");
+}
+
+void ExerciseOutages(const std::string& connection)
+{
+    Database seed(connection);
+    const auto cluster = seed.Exec("SELECT current_setting('data_directory') WHERE current_user = 'test_runner' "
+                                   "AND current_database() = 'postgres' AND inet_server_addr() = '127.0.0.1'::inet");
+    RequireOutage(cluster.Rows() == 1 && std::filesystem::equivalent(cluster.Text(0, 0), "data"),
+        "Expected the runner's disposable cluster");
+    RequireOutage(ResetDatabase(seed), "Cannot prepare outage database");
+    const std::string email = "outage@example.com", password = "outage test password";
+    const auto account = store::CreateAccount(seed, email, password).accountId;
+    const auto id = store::CreateCharacter(seed, account, "Aldric", {}).characterId;
+    auto initial = store::LoadCharacter(seed, id);
+    const auto* teller = game::FindNpc("teller_agatha");
+    RequireOutage(initial.has_value() && teller, "Cannot create test character");
+    initial->position = glm::vec3(teller->position.x, 0, teller->position.y);
+    initial->character.quests.SetStage(game::kBankQuest, QuestStage::Complete);
+    initial->character.bag.Add("logs", 1);
+    initial->character.bank.Deposit("logs", 2, 0);
+    RequireOutage(store::SaveCharacter(seed, *initial), "Cannot seed progress");
+
+    std::vector<net::NetEvent> got;
+    LoginConfig config;
+    config.loopbackOnly = true;
+    config.port = 27597;
+    config.worldPort = 27598;
+    LoginServer login(config, connection);
+    net::NetClient client;
+    const auto loginTick = [&] { login.Tick(); };
+    RequireOutage(login.Start() && client.Connect("127.0.0.1", config.port, login.Key()) &&
+        Pump(loginTick, client, got, [&] { return client.IsConnected(); }), "Login connection failed");
+    const auto request = net::Encode(net::AccountRequest{net::kProtocolVersion, false, email, password});
+    const auto listed = [&] { return Last<net::CharacterList>(got, net::MessageType::CharacterList); };
+    Block(seed, "accounts");
+    client.Send(net::Channel::Reliable, request);
+    RequireOutage(Pump(loginTick, client, got, [&] { return Blocked(seed, "AccessShareLock"); }), "Login never blocked");
+    Transition("login", false);
+    RequireOutage(Pump(loginTick, client, got, [&] { return listed().has_value(); }) &&
+        !listed()->ok && listed()->characters.empty(), "Interrupted login succeeded");
+    Transition("login", true);
+    got.clear();
+    client.Send(net::Channel::Reliable, request);
+    RequireOutage(Pump(loginTick, client, got, [&] { return listed().has_value(); }) &&
+        listed()->ok && listed()->characters.size() == 1 && listed()->characters.front().id == id, "Login did not recover");
+    client.Send(net::Channel::Reliable, net::Encode(net::PlayRequest{id}));
+    const auto ticket = [&] { return Last<net::PlayTicket>(got, net::MessageType::PlayTicket); };
+    RequireOutage(Pump(loginTick, client, got, [&] { return ticket().has_value(); }), "Ticket missing");
+    const auto firstTicket = ticket()->ticket;
+    client.Disconnect();
+
+    ServerConfig cfg;
+    cfg.port = config.worldPort;
+    cfg.loopbackOnly = true;
+    cfg.allowSpawnRequests = true; // test-only XP, item and quest grants via DevSetup
+    cfg.databaseConnection = connection;
+    cfg.autosaveSeconds = 10;
+    auto terrain = std::make_unique<CollisionWorld>([](float, float) { return 0.0f; },
+        teller->position - glm::vec2(200), teller->position + glm::vec2(200));
+    WorldServer world(cfg, std::move(terrain), Rules());
+    RequireOutage(world.Start(), "World start failed");
+    net::NetClient player;
+    const auto tick = [&] { world.Tick(); };
+    const auto wait = [&](const std::function<bool()>& done, const char* reason) {
+        RequireOutage(Pump(tick, player, got, done), reason);
+    };
+    const auto enter = [&](const std::string& token) {
+        got.clear();
+        RequireOutage(!token.empty() && player.Connect("127.0.0.1", cfg.port), "World connection failed");
+        wait([&] { return player.IsConnected(); }, "World handshake failed");
+        net::Hello hello;
+        hello.ticket = token;
+        player.Send(net::Channel::Reliable, net::Encode(hello));
+    };
+    const auto welcome = [&] { return Last<net::Welcome>(got, net::MessageType::Welcome); };
+    const auto progress = [&] { return Last<net::Progress>(got, net::MessageType::Progress); };
+    Database readLock(connection);
+    Block(readLock, "character_bank");
+    enter(firstTicket);
+    wait([&] { return Blocked(readLock, "AccessShareLock"); }, "Load never reached bank");
+    Transition("load", false);
+    wait([&] { return Last<net::Reject>(got, net::MessageType::Reject).has_value(); }, "Partial load was not rejected");
+    RequireOutage(!welcome() && !progress() && world.PlayerCount() == 0, "Incomplete character admitted");
+    player.Disconnect();
+    Transition("load", true);
+    Database autoLock(connection);
+    enter(store::IssueTicket(autoLock, account, id));
+    wait([&] { return welcome() && progress(); }, "Character load did not recover");
+    CheckProgress(progress()->character, 1, 2, 0, QuestStage::NotStarted);
+    RequireOutage(glm::distance(welcome()->state.position, *initial->position) < 0.001f, "Initial position lost");
+
+    const auto advance = [&](int xp, int logs, QuestStage stage, std::uint32_t sequence) {
+        got.clear();
+        net::DevSetupMessage grant;
+        grant.setup.xp = xp;
+        grant.setup.items.emplace_back("logs", logs);
+        grant.setup.quests.emplace_back("many_kinds_of_hero", stage);
+        player.Send(net::Channel::Reliable, net::Encode(grant));
+        net::MoveCommand step;
+        step.sequence = sequence;
+        step.direction = {1, 0};
+        step.speed = 4;
+        step.deltaSeconds = 0.05f;
+        player.Send(net::Channel::Reliable, net::Encode(net::Input{{step}}));
+        const auto state = [&] { return Last<net::PlayerState>(got, net::MessageType::PlayerState); };
+        wait([&] { return progress() && progress()->character.experience.Total() == xp &&
+            state() && state()->lastSequence == sequence; }, "Progress or movement was not acknowledged");
+        return state()->state.position;
+    };
+    const auto checkSaved = [&](int bag, int bank, int xp, QuestStage stage, glm::vec3 position) {
+        Database reader(connection);
+        const auto saved = store::LoadCharacter(reader, id);
+        RequireOutage(saved && saved->position && glm::distance(*saved->position, position) < 0.001f,
+            "Missing or stale position");
+        CheckProgress(saved->character, bag, bank, xp, stage);
+    };
+
+    Block(autoLock, "character_bank");
+    const auto older = advance(100, 1, QuestStage::Active, 1);
+    RequireOutage(game::NearTeller({older.x, older.z}), "Player left the test bank");
+    CheckProgress(progress()->character, 2, 2, 100, QuestStage::Active);
+    wait([&] { return world.PendingSaves() && Blocked(autoLock, "RowExclusiveLock"); }, "Autosave never reached bank");
+    Transition("autosave", false);
+    wait([&] { return world.SaveFailures() > 0; }, "Autosave failure missing");
+    RequireOutage(world.PendingSaves() == 1 && world.ConnectedCount() == 1, "Lost player or pending save");
+    // Keep playing without PostgreSQL. The new autosave must supersede the failed snapshot.
+    got.clear();
+    player.Send(net::Channel::Reliable, net::Encode(net::BankDepositAll{}));
+    wait([&] { return progress() && progress()->character.bank.Count("logs") == 4; }, "Deposit failed offline");
+    const auto newer = advance(500, 3, QuestStage::Complete, 2);
+    RequireOutage(newer.x > older.x, "No movement during outage");
+    CheckProgress(progress()->character, 3, 4, 500, QuestStage::Complete);
+    for (int i = 0; i < cfg.tickRate * 11; ++i) tick();
+    RequireOutage(world.PendingSaves() == 1, "New snapshot did not coalesce");
+    Transition("autosave", true);
+    wait([&] { return world.PendingSaves() == 0; }, "Autosave retry never drained");
+    checkSaved(3, 4, 500, QuestStage::Complete, newer);
+
+    Database logoutLock(connection);
+    Block(logoutLock, "character_bank");
+    const auto finalPosition = advance(900, 2, QuestStage::Complete, 3);
+    RequireOutage(finalPosition.x > newer.x, "No movement after recovery");
+    const auto failures = world.SaveFailures();
+    player.Send(net::Channel::Reliable, net::Encode(net::Goodbye{}));
+    player.Flush();
+    wait([&] { return world.PlayerCount() == 0 && Blocked(logoutLock, "RowExclusiveLock"); }, "Logout never reached bank");
+    Transition("logout", false);
+    wait([&] { return world.SaveFailures() > failures; }, "Logout failure missing");
+    RequireOutage(world.PendingSaves() == 1, "Logout snapshot dropped");
+    Transition("logout", true);
+    // No ticks since the failure, so the retry cannot yet have run. Check transactional rollback.
+    checkSaved(3, 4, 500, QuestStage::Complete, newer);
+    wait([&] { return world.PendingSaves() == 0; }, "Logout retry never drained");
+    for (int i = 0; i < cfg.tickRate * 31; ++i) tick();
+    checkSaved(5, 4, 900, QuestStage::Complete, finalPosition);
+    Database recovered(connection);
+    player.Disconnect();
+    enter(store::IssueTicket(recovered, account, id));
+    wait([&] { return welcome() && progress(); }, "Re-entry after logout failed");
+    RequireOutage(glm::distance(welcome()->state.position, finalPosition) < 0.001f, "Rejoined at a stale position");
+    CheckProgress(progress()->character, 5, 4, 900, QuestStage::Complete);
+}
+
+} // namespace
+
+int RunDatabaseOutages()
+{
+    try {
+        char* value = nullptr;
+        std::size_t length = 0;
+        _dupenv_s(&value, &length, "MIRAVELLE_TEST_DATABASE");
+        const std::string connection = value ? value : "";
+        std::free(value);
+        RequireOutage(!connection.empty() && std::filesystem::exists("data/postmaster.pid"), "Use scripts/test-database.ps1");
+        ExerciseOutages(connection);
+        std::puts("[ OK ] PostgreSQL restarts during login, character load, autosave and logout");
+        return 0;
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "[FAIL] PostgreSQL outage test: %s\n", e.what());
+        return 1;
+    }
 }

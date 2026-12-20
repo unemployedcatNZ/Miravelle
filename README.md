@@ -98,6 +98,9 @@ The join check covers collision, trees and rocks. The Release build script also 
 
 ## Tests
 
+The isolated suite includes [PostgreSQL outage and recovery checks](docs/DATABASE_OUTAGES.md).
+Use `./scripts/test-database.ps1 -Preset release -OutagesOnly` to run just the four interruptions.
+
 After building, run `./scripts/test-database.ps1` for the complete suite. It uses the local PostgreSQL installation to create a temporary cluster on a loopback port, runs migrations and tests, then stops and removes the cluster. It overrides the test connection for that process. Pass `-PgBin 'C:\path\to\PostgreSQL\bin'` for a custom installation or `-Preset release` for the Release binary. Windows CI runs the Debug build and this script on pushes and pull requests.
 
 `build/debug/bin/miravelle_tests.exe` runs the automated tests: movement, collision, pathfinding, experience, network
