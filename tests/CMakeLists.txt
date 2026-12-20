@@ -17,3 +17,9 @@ miravelle_configure_target(miravelle_tests)
 target_compile_definitions(miravelle_tests PRIVATE MV_DATA_DIR="${CMAKE_SOURCE_DIR}/assets/data" MV_WORLD_FILE="${CMAKE_SOURCE_DIR}/assets/world/velthymyr.collision")
 
 add_test(NAME miravelle_tests COMMAND miravelle_tests)
+
+# Explicit opt-in. The load driver needs a fresh database and is never part of ordinary CTest.
+add_executable(miravelle_load EXCLUDE_FROM_ALL LoadTest.cpp)
+target_link_libraries(miravelle_load PRIVATE Miravelle::ServerCore)
+target_compile_definitions(miravelle_load PRIVATE MV_ASSETS="${CMAKE_SOURCE_DIR}/assets")
+miravelle_configure_target(miravelle_load)

@@ -56,9 +56,13 @@ public:
     NetServer(const NetServer&) = delete;
     NetServer& operator=(const NetServer&) = delete;
 
-    // Listens on all network interfaces. Returns false if the port is taken.
+    // Listens on all network interfaces by default. Returns false if the port is taken.
     // Without an identity, a new one is made up (fine for tests; clients will see a different key each run).
-    bool Listen(std::uint16_t port, std::size_t maxClients, std::optional<ServerIdentity> identity = std::nullopt);
+    bool Listen(std::uint16_t port, std::size_t maxClients, std::optional<ServerIdentity> identity = std::nullopt,
+        bool loopbackOnly = false);
+    // Cumulative UDP payload bytes, including ENet overhead. Counters wrap at 2^32.
+    std::uint32_t BytesSent() const;
+    std::uint32_t BytesReceived() const;
 
     // Collects what happened since the last call. A client counts as Connected once the keys are swapped.
     // Optionally wait up to waitMs for the first event, then drain immediately available events.

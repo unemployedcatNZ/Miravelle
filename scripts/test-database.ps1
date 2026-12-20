@@ -1,7 +1,8 @@
 # Run all tests against a fresh loopback-only PostgreSQL cluster. Never uses server.ini.
 param(
     [ValidateSet('debug','release')] [string]$Preset = 'debug',
-    [string]$PgBin
+    [string]$PgBin,
+    [scriptblock]$Workload
 )
 $ErrorActionPreference = 'Stop'
 if (!$PgBin) {
@@ -9,7 +10,7 @@ if (!$PgBin) {
         Sort-Object FullName -Descending | Select-Object -First 1).DirectoryName
 }
 $test = Join-Path $PSScriptRoot "..\build\$Preset\bin\miravelle_tests.exe"
-if (!(Test-Path $test)) { throw "Build $Preset first" }
+if (!$Workload -and !(Test-Path $test)) { throw "Build $Preset first" }
 $root = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
 $dir = Join-Path $root ("miravelle-" + [guid]::NewGuid().ToString('N'))
 $data = Join-Path $dir 'data'
@@ -30,8 +31,12 @@ try {
     if ($LASTEXITCODE) { throw "PostgreSQL startup failed. See $dir\postgres.log" }
     $started = $true
     $env:MIRAVELLE_TEST_DATABASE = "host=127.0.0.1 port=$port dbname=postgres user=test_runner password=$secret"
-    & $test
-    if ($LASTEXITCODE) { throw "Tests failed" }
+    if ($Workload) {
+        & $Workload $PgBin $port $secret
+    } else {
+        & $test
+        if ($LASTEXITCODE) { throw "Tests failed" }
+    }
 } finally {
     $env:MIRAVELLE_TEST_DATABASE = $previous
     if ($started) {

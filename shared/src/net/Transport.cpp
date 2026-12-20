@@ -204,15 +204,19 @@ NetServer::~NetServer()
     }
 }
 
-bool NetServer::Listen(std::uint16_t port, std::size_t maxClients, std::optional<ServerIdentity> identity)
+bool NetServer::Listen(std::uint16_t port, std::size_t maxClients, std::optional<ServerIdentity> identity, bool loopbackOnly)
 {
     m_impl->identity = identity ? *identity : ServerIdentity::Generate();
     ENetAddress address{};
     address.host = ENET_HOST_ANY;
+    if (loopbackOnly && enet_address_set_host_ip(&address, "127.0.0.1") != 0) return false;
     address.port = port;
     m_impl->host = enet_host_create(&address, maxClients, kChannelCount, 0, 0);
     return m_impl->host != nullptr;
 }
+
+std::uint32_t NetServer::BytesSent() const { return m_impl->host ? m_impl->host->totalSentData : 0; }
+std::uint32_t NetServer::BytesReceived() const { return m_impl->host ? m_impl->host->totalReceivedData : 0; }
 
 const PublicKey& NetServer::Key() const { return m_impl->identity.publicKey; }
 

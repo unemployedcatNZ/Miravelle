@@ -15,6 +15,7 @@
 #include <atomic>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <map>
 #include <memory>
 #include <random>
@@ -40,6 +41,7 @@ struct ServerConfig {
     std::string databaseConnection;
     // The server's identity key; without one a new key is made each run.
     std::optional<net::ServerIdentity> identity;
+    bool loopbackOnly = false;
     double autosaveSeconds = 60.0;
     // Quest and NPC files, reloaded whenever they change (developer servers only). Empty: never reloaded.
     std::string watchContent;
@@ -57,7 +59,14 @@ public:
     bool Start();
 
     // Runs the fixed-rate simulation loop until Stop() is called.
-    void Run();
+    // Optional observer runs on the world thread after each tick, outside the timed work.
+    void Run(const std::function<void(double tickMs)>& observe = {});
+    struct Activity {
+        std::uint32_t sent, received;
+        int moving = 0, fighting = 0, gathering = 0;
+        std::size_t visiblePairs = 0;
+    };
+    Activity MeasureActivity() const;
 
     // Safe to call from a signal handler or another thread.
     void Stop() { m_running.store(false); }

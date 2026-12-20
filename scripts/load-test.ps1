@@ -1,0 +1,51 @@
+# Run from the project root with a Release miravelle_load build. Results are unique per run.
+param(
+    [ValidateRange(10,200)] [int[]]$Players = @(25,50,100,150,200),
+    [ValidateSet('crowded','dispersed')] [string[]]$Layouts = @('crowded','dispersed'),
+    [ValidateRange(10,120)] [int]$Autosave = 15,
+    [ValidateRange(15,240)] [int]$Seconds = 22,
+    [string]$PgBin
+)
+$ErrorActionPreference = 'Stop'
+if ($Seconds -lt $Autosave + 5) { throw 'Allow at least five seconds after autosave' }
+$exe = (Resolve-Path "$PSScriptRoot\..\build\release\bin\miravelle_load.exe").Path
+$results = Join-Path (Split-Path $PSScriptRoot) ("build\load\" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+Write-Host "Results in $results"
+& "$PSScriptRoot\test-database.ps1" -Preset release -PgBin $PgBin -Workload {
+    param($bin,$dbPort,$password)
+    foreach ($n in $Players) {
+        foreach ($layout in $Layouts) {
+            $dbName = "mvload_$layout$n"
+            $folder = Join-Path $results "$layout-$n"
+            New-Item -ItemType Directory -Path $folder | Out-Null
+            $oldPassword = $env:PGPASSWORD
+            $oldConnection = $env:MIRAVELLE_LOAD_DATABASE
+            try {
+                $env:PGPASSWORD = $password
+                & "$bin\createdb.exe" -h 127.0.0.1 -p $dbPort -U test_runner $dbName
+                if ($LASTEXITCODE) { throw 'Cannot create isolated load database' }
+                $env:PGPASSWORD = $oldPassword
+                $env:MIRAVELLE_LOAD_DATABASE = "host=127.0.0.1 port=$dbPort dbname=$dbName user=test_runner password=$password"
+                Write-Host "$layout $n players, $Seconds seconds"
+                $world = Start-Process $exe -WorkingDirectory $folder -WindowStyle Hidden -PassThru -ArgumentList "world $n $layout $Autosave" -RedirectStandardOutput "$folder\world.log" -RedirectStandardError "$folder\world.err"
+                try {
+                    for ($i=0; $i -lt 150 -and !(Test-Path "$folder\ready"); $i++) {
+                        if ($world.HasExited) { throw "World stopped. See $folder\world.err" }
+                        Start-Sleep -Milliseconds 100
+                    }
+                    if (!(Test-Path "$folder\ready")) { throw 'World startup timed out' }
+                    $bots = Start-Process $exe -WorkingDirectory $folder -WindowStyle Hidden -PassThru -Wait -ArgumentList "drive $n $layout $Seconds" -RedirectStandardOutput "$folder\clients.log" -RedirectStandardError "$folder\clients.err"
+                    if (Test-Path "$folder\clients.csv") { Get-Content "$folder\clients.csv" }
+                    if ($bots.ExitCode) { throw "Client run failed. See $folder\clients.err" }
+                } finally {
+                    Set-Content -LiteralPath "$folder\stop" -Value done
+                    if (!$world.WaitForExit(30000)) { throw 'Test world failed to drain' }
+                }
+                if ($world.ExitCode) { throw "World failed. See $folder\world.err" }
+            } finally {
+                $env:PGPASSWORD = $oldPassword
+                $env:MIRAVELLE_LOAD_DATABASE = $oldConnection
+            }
+        }
+    }
+}

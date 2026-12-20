@@ -9,11 +9,13 @@
 .EXAMPLE
     ./scripts/build.ps1                 # Debug build
     ./scripts/build.ps1 -Preset release # Release build
+    ./scripts/build.ps1 -Preset release -LoadTest # Build the local world load test only
     ./scripts/build.ps1 -Clean          # Wipe the build folder first
 #>
 param(
     [ValidateSet('debug', 'release')]
     [string]$Preset = 'debug',
+    [switch]$LoadTest,
     [switch]$CheckWorld,
     [switch]$Clean
 )
@@ -55,6 +57,12 @@ if (-not (Test-Path (Join-Path $buildDir 'CMakeCache.txt'))) {
     if ($LASTEXITCODE -ne 0) { throw "CMake configure failed ($LASTEXITCODE)" }
 }
 
+if ($LoadTest) {
+    cmake --build --preset $Preset --target miravelle_load
+    if ($LASTEXITCODE -ne 0) { throw "Load test build failed ($LASTEXITCODE)" }
+    Write-Host "Load driver built in $buildDir\bin"
+    return
+}
 cmake --build --preset $Preset
 if ($LASTEXITCODE -ne 0) { throw "Build failed ($LASTEXITCODE)" }
 

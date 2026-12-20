@@ -108,7 +108,7 @@ WorldServer::~WorldServer()
 
 bool WorldServer::Start()
 {
-    if (!m_net.Listen(m_config.port, m_config.maxPlayers + 16, m_config.identity)) {
+    if (!m_net.Listen(m_config.port, m_config.maxPlayers + 16, m_config.identity, m_config.loopbackOnly)) {
         MV_ERROR("Couldn't open port {} (is another server already running?)", m_config.port);
         return false;
     }
@@ -117,7 +117,20 @@ bool WorldServer::Start()
     return true;
 }
 
-void WorldServer::Run()
+WorldServer::Activity WorldServer::MeasureActivity() const
+{
+    Activity stats{m_net.BytesSent(), m_net.BytesReceived()};
+    for (const auto& [id, player] : m_players) {
+        if (!player.peer) continue;
+        stats.visiblePairs += player.known.size();
+        if (EntityOf(player).speed > 0.1f) ++stats.moving;
+        if (player.fighter.swinging) ++stats.fighting;
+        if (player.chop.tree >= 0) ++stats.gathering;
+    }
+    return stats;
+}
+
+void WorldServer::Run(const std::function<void(double)>& observe)
 {
     using Clock = std::chrono::steady_clock;
 
@@ -128,7 +141,9 @@ void WorldServer::Run()
 
     auto nextTick = Clock::now();
     while (m_running.load()) {
+        const auto start = Clock::now();
         Tick();
+        if (observe) observe(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
 
         nextTick += tickInterval;
         const auto now = Clock::now();

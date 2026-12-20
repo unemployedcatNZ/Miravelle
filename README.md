@@ -109,6 +109,11 @@ It starts a temporary guest world, reports the same smoothed ENet round-trip tim
 for 12 seconds and verifies that a new movement command is acknowledged afterwards. It needs no database.
 The world still simulates at 20 Hz, so gameplay updates can arrive up to a tick after a packet is acknowledged.
 
+## World server load test
+
+For the local concurrent-player benchmark, see [the results and instructions](docs/LOAD_TEST.md).
+The opt-in Release target uses a disposable PostgreSQL cluster and a world bound to 127.0.0.1 on UDP port 27699.
+
 ## Build from a terminal
 
 ```powershell
