@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AutosaveSchedule.h"
 #include "Database.h"
 #include "Store.h"
 #include "SaveJournal.h"
@@ -69,6 +70,7 @@ public:
         std::uint32_t sent, received;
         int moving = 0, fighting = 0, gathering = 0;
         std::size_t visiblePairs = 0;
+        std::size_t autosaves = 0, dbJobs = 0;
     };
     Activity MeasureActivity() const;
 
@@ -119,7 +121,7 @@ private:
         std::int64_t saveSequence = 0;
         std::int64_t characterId = 0; // 0: a guest, never saved
         game::Role role = game::Role::Player;
-        double nextAutosave = 0.0;
+        std::uint64_t nextAutosave = 0;
         // Chat flood control: a few lines at once, then one every kChatRefillSeconds.
         double chatTokens = 4.0;
         double chatRefilledAt = 0.0;
@@ -137,6 +139,7 @@ private:
     using Clock = std::chrono::steady_clock;
     void RecordMetrics(Clock::time_point now, double tickMs);
     WorldMetrics m_metrics;
+    std::size_t m_autosavesThisTick = 0, m_dbJobs = 0;
     Clock::time_point m_windowStart;
     std::string m_previousAlerts = "none";
     struct PendingSave {
@@ -172,6 +175,7 @@ private:
     std::string CleanName(const std::string& requested, std::uint32_t id) const;
 
     ServerConfig m_config;
+    AutosaveSchedule m_autosaves;
     std::unique_ptr<CollisionWorld> m_world;
     net::WorldRules m_rules;
     std::uint64_t m_worldHash = 0;

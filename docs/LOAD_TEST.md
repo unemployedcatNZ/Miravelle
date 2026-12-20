@@ -44,9 +44,27 @@ A separate 75-second crowded run used the normal 60-second autosave interval. Th
 
 ## Save journal follow-up (issue #8)
 
-With the journal enabled, a single tick writing all 100 snapshots took 400 ms in a crowded run. The world now staggers the first autosave across the second half of the configured interval. Each character then saves at the full interval. Logout and shutdown still save immediately.
+With the journal enabled, a single tick writing all 100 snapshots took 400 ms in a crowded run. The initial fix in issue #8 staggered the first autosave across the second half of the configured interval. Each character then saves at the full interval. Logout and shutdown still save immediately.
 
 A 22-second repeat with 100 players and a 15-second interval recorded 100 saves, 10 successful planned reconnects, no unexpected disconnects and no save failures. Tick p95 across all 446 ticks was 29.14 ms. Two ticks exceeded 50 ms, both before the first autosave. The longest tick was 115.89 ms. These short runs include other activity on the test host and do not isolate disk latency.
+
+## Full-interval autosaves (issue #9)
+
+The world now assigns each persistent character a recurring simulation tick across the whole interval. It chooses a least-used tick and keeps that reservation through reconnects. At 20 Hz the default 60 seconds provides 1,200 slots. Fractional periods round down to a whole tick with a minimum of one. Logout and shutdown journal the latest snapshot immediately. Pending writes retain the existing ordering and retry rules.
+
+These Windows Release traces used 100 crowded players, a 15-second interval and a 22-second workload. The first two runs were recorded during issue #8. All three use the same load-summary window from the first to the last tick at 100 players. The earlier figures above used every tick.
+
+| Schedule | Peak pending characters | Peak DB jobs after initial 5 s | Tick p95 | Slowest tick | Ticks over 50 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Synchronized | 100 | 99 | 60.57 ms | 399.93 ms | 42 |
+| Second half (#8) | 2 | 1 | 29.24 ms | 115.89 ms | 2 |
+| Full interval (#9) | 1 | 0 | 55.63 ms | 113.99 ms | 32 |
+
+DB jobs are the maximum `db_peak` across complete monitoring windows after the first one. The initial windows included login and peaked at 100, 100 and 86 jobs respectively. An end-of-tick sample of zero means the worker had already drained by the sample. Pending characters include work awaiting confirmation on the simulation thread.
+
+All 100 characters saved before shutdown and all ten reconnects succeeded in each run. Every complete 300-tick window in the new run contained 100 scheduled saves, with at most one per tick. The queue was smaller, but p95 was worse than the earlier half-interval run. Journal writes still flush on the simulation thread and these local tests do not isolate host contention.
+
+A 40-second repeat used the same settings. All 473 rolling windows of 300 ticks contained exactly 100 autosaves. Pending saves and post-login worker jobs both peaked at one. All characters saved, all reconnects succeeded and no unexpected disconnects occurred. Tick p95 was 46.34 ms, but 30 ticks exceeded budget. The longest tick (308.78 ms) included a single autosave. Profiling journal flush latency separately from simulation time would help explain these stalls.
 
 ## Reproduce the test
 
@@ -70,6 +88,7 @@ For a longer run with the normal one-minute save interval, use `./scripts/load-t
 ## Reading the data
 
 - **Tick** measures wall time in `WorldServer::Tick`, including simulation and outgoing updates. The 20 Hz target allows 50 ms per tick. Network servicing between ticks and measurement overhead are outside that duration, so also check achieved Hz. Tick and server resource statistics span the first to last tick at the target count, including intervening reconnects.
+- **Save queue** uses the same first-to-last full-player window as tick time. `peak_pending` counts characters awaiting confirmation, including retries. `peak_db_jobs` samples queued and running database jobs of all kinds at tick end, matching [world monitoring](MONITORING.md). `peak_autosaves` counts the most scheduled snapshots taken in one tick, excluding retries and final saves. The last two fields are blank for older traces.
 - **RTT** is the client's smoothed ENet round trip, sampled when a new movement sequence is confirmed. **Move** measures elapsed time from sending the latest command acknowledged by a player-state packet until processing that acknowledgement, including client polling. These samples include the join ramp. They exclude commands that never receive an acknowledgement. Each queue drop is an occasion on which the server discarded over two seconds of queued movement for one character.
 - **CPU** is world process user plus kernel time divided by elapsed time, in logical cores. **Peak MiB** is the largest sampled process working set. **Out/In** are aggregate server UDP payload rates including ENet overhead, excluding IP/UDP headers. The driver and database compete for host resources but are excluded from the process counters.
 - Results describe short local runs. They do not establish sustained capacity, WAN latency or player experience on other machines. The driver sends one command per movement packet and skips rendering and most client-side snapshot processing. Normal clients also resend unconfirmed inputs. Timing under overload includes contention on this host.

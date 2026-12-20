@@ -25,6 +25,7 @@ constexpr double kMaxQueuedSeconds = 2.0;
 WorldServer::WorldServer(const ServerConfig& config, std::unique_ptr<CollisionWorld> world, const net::WorldRules& rules,
     std::vector<game::TreeInfo> trees)
     : m_config(config)
+    , m_autosaves(config.autosaveSeconds, config.tickRate)
     , m_world(std::move(world))
     , m_rules(rules)
     , m_random(std::random_device{}())
@@ -132,6 +133,8 @@ bool WorldServer::Start()
 WorldServer::Activity WorldServer::MeasureActivity() const
 {
     Activity stats{m_net.BytesSent(), m_net.BytesReceived()};
+    stats.autosaves = m_autosavesThisTick;
+    stats.dbJobs = m_dbJobs;
     for (const auto& [id, player] : m_players) {
         if (!player.peer) continue;
         stats.visiblePairs += player.known.size();
@@ -145,13 +148,13 @@ WorldServer::Activity WorldServer::MeasureActivity() const
 void WorldServer::RecordMetrics(Clock::time_point now, double tickMs)
 {
     const double budgetMs = 1000.0 / m_config.tickRate;
-    const auto jobs = m_db ? m_db->Pending() : 0;
+    m_dbJobs = m_db ? m_db->Pending() : 0;
     double oldest = 0;
     for (const auto& [id, save] : m_saves) {
         oldest = std::max(oldest, std::chrono::duration<double>(now - save.since).count());
     }
     auto& w = m_metrics;
-    w.Record(tickMs, budgetMs, jobs, oldest);
+    w.Record(tickMs, budgetMs, m_dbJobs, oldest);
     const double seconds = std::chrono::duration<double>(now - m_windowStart).count();
     if (seconds < 5.0) return;
 
@@ -171,7 +174,7 @@ void WorldServer::RecordMetrics(Clock::time_point now, double tickMs)
         "save_failures={} save_retries={} retries_per_s={:.2f}",
         alerts, seconds, ConnectedCount(), w.disconnects, w.logouts, w.replacements,
         percentile(50), percentile(95), w.ticks, w.ticks / seconds, w.totalMs / w.ticks, w.maxMs, w.overruns,
-        jobs, w.dbPeak, PendingSaves(), oldest, w.oldestPeak, w.failed, w.retries, w.retries / seconds);
+        m_dbJobs, w.dbPeak, PendingSaves(), oldest, w.oldestPeak, w.failed, w.retries, w.retries / seconds);
     if (!warning && m_previousAlerts != "none") MV_INFO("world_recovered previous_alerts={}", m_previousAlerts);
     m_previousAlerts = alerts;
     w = {};
@@ -241,6 +244,7 @@ void WorldServer::Tick()
 {
     const double tickSeconds = 1.0 / m_config.tickRate;
     ++m_tickCount;
+    m_autosavesThisTick = 0;
     m_time += tickSeconds;
 
     // Run may already have collected packets between ticks. Tests can drive Tick directly.
@@ -283,9 +287,10 @@ void WorldServer::Tick()
     if (m_db) {
         m_db->Poll();
         for (auto& [id, player] : m_players) {
-            if (!player.characterId || m_time < player.nextAutosave) continue;
+            if (!player.characterId || m_tickCount < player.nextAutosave) continue;
             Save(player);
-            player.nextAutosave += m_config.autosaveSeconds;
+            ++m_autosavesThisTick;
+            player.nextAutosave += m_autosaves.Period();
         }
         SubmitSaves();
     }
@@ -499,10 +504,7 @@ void WorldServer::ArriveWithTicket(std::uint32_t peer, const std::optional<store
     player.resumeToken = m_random() | 1;
     player.state.position = saved->position.value_or(m_rules.spawn); // new characters start at the beginning
     player.yaw = saved->position ? saved->yaw : 0.0f;
-    // Spread disk flushes even when a whole group joins together. First save
-    // falls in the second half of the interval, then repeats at the normal rate.
-    const double phase = (id * 2654435761u) / 4294967296.0;
-    player.nextAutosave = m_time + (0.5 + 0.5 * phase) * m_config.autosaveSeconds;
+    player.nextAutosave = m_autosaves.Reserve(m_tickCount);
     MV_INFO("{} (player {}, character {}) joined from {}", player.name, id, player.characterId, m_net.Address(peer));
     Admit(peer, player, false);
 }
@@ -1215,6 +1217,7 @@ void WorldServer::RemovePlayer(std::uint32_t id, const char* why)
     }
     MV_INFO("{} (player {}) left the world: {}", it->second.name, id, why);
     Save(it->second, true);
+    if (it->second.characterId) m_autosaves.Release(it->second.nextAutosave);
     if (it->second.peer != 0) {
         m_peerToPlayer.erase(it->second.peer);
     }

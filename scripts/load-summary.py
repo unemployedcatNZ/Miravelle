@@ -40,6 +40,10 @@ def summarise(folder):
     result["neighbors"] = round(statistics.mean(r["visible"] / max(1, r["online"]) for r in rows), 1)
     for key in ("moving", "fighting", "gathering", "pending", "failures"):
         result["peak_" + key] = int(max(r[key] for r in rows))
+    result["tick_max"] = round(max(r["tick_ms"] for r in rows), 2)
+    # Older runs include pending character counts but no per-tick worker samples.
+    for key in ("autosaves", "db_jobs"):
+        result["peak_" + key] = int(max(r[key] for r in rows)) if key in rows[0] else None
     log = (folder / "world.log").read_text(errors="replace")
     result["queue_drops"] = log.count("of movement at once")
     result["sea_resets"] = log.count("fell into the sea")

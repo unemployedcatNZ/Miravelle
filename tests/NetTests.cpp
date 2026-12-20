@@ -72,6 +72,45 @@ net::WorldRules Rules()
 
 } // namespace
 
+MV_TEST("Autosaves fill the interval without aligning simultaneous or late arrivals")
+{
+    AutosaveSchedule schedule(15, 20);
+    MV_CHECK(schedule.Period() == 300);
+    std::vector<int> slots(schedule.Period());
+    std::vector<std::uint64_t> deadlines;
+    for (int i = 0; i < 300; ++i) {
+        const std::uint64_t now = i < 100 ? 37 : 37 + i;
+        const auto deadline = schedule.Reserve(now);
+        MV_CHECK(deadline > now && deadline <= now + 300);
+        MV_CHECK(++slots[deadline % 300] == 1);
+        deadlines.push_back(deadline);
+        if (i == 99) {
+            for (int quarter = 0; quarter < 4; ++quarter) {
+                const auto first = slots.begin() + quarter * 75;
+                MV_CHECK(std::count(first, first + 75, 1) >= 23);
+            }
+        }
+    }
+    // A departing player frees the same slot after any number of autosaves.
+    schedule.Release(deadlines[42] + 3 * schedule.Period());
+    MV_CHECK(schedule.Reserve(5000) % 300 == deadlines[42] % 300);
+}
+
+MV_TEST("Short autosave periods balance multiple characters per tick without extending the deadline")
+{
+    AutosaveSchedule schedule(0.19, 20);
+    MV_CHECK(schedule.Period() == 3);
+    int slots[3]{};
+    for (int i = 0; i < 12; ++i) {
+        const auto deadline = schedule.Reserve(12);
+        MV_CHECK(deadline >= 13 && deadline <= 15);
+        ++slots[deadline % 3];
+    }
+    for (int load : slots) MV_CHECK(load == 4);
+    AutosaveSchedule singleTick(0.01, 20);
+    MV_CHECK(singleTick.Reserve(77) == 78);
+}
+
 MV_TEST("World monitoring separates slow ticks, network latency, backlog and save errors")
 {
     WorldMetrics window;

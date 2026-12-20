@@ -77,7 +77,7 @@ void Serve(const std::string &connection, Database &db, const std::vector<game::
     Require(world.Start(), "Cannot start test world");
     std::ofstream out("ticks.csv");
     Require(out.good(), "Cannot open tick log");
-    out << "sec,tick_ms,online,moving,fighting,gathering,visible,sent,received,cpu_sec,rss_mib,pending,failures\n";
+    out << "sec,tick_ms,online,moving,fighting,gathering,visible,sent,received,cpu_sec,rss_mib,pending,failures,autosaves,db_jobs\n";
     const auto start = Clock::now();
     std::ofstream("ready") << port;
     world.Run([&](double tick) {
@@ -87,7 +87,8 @@ void Serve(const std::string &connection, Database &db, const std::vector<game::
         const double elapsed = Seconds(start);
         out << elapsed << ',' << tick << ',' << world.ConnectedCount() << ',' << a.moving << ',' << a.fighting << ',' << a.gathering << ','
             << a.visiblePairs << ',' << a.sent << ',' << a.received << ',' << CpuSeconds() << ','
-            << double(memory.WorkingSetSize) / 1048576.0 << ',' << world.PendingSaves() << ',' << world.SaveFailures() << '\n';
+            << double(memory.WorkingSetSize) / 1048576.0 << ',' << world.PendingSaves() << ',' << world.SaveFailures()
+            << ',' << a.autosaves << ',' << a.dbJobs << '\n';
         if (elapsed > 300 || std::filesystem::exists("stop")) world.Stop();
     });
     Require(world.SaveFailures() == (slowSave ? 1u : 0u), "Unexpected save failure count");
