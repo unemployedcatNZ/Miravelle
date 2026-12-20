@@ -289,6 +289,130 @@ MV_TEST("Accounts and characters are kept in the database")
     MV_CHECK(!store::RedeemTicket(db, std::string(64, '0')));
 }
 
+MV_TEST("Incompatible saved items prevent world entry and roll back replacement saves")
+{
+    const auto connection = TestDatabase();
+    if (!connection) throw test::Skip{};
+    Database db(*connection);
+    MV_CHECK(ResetDatabase(db));
+    const auto account = store::CreateAccount(db, "items@example.com", "a good password").accountId;
+    const auto id = store::CreateCharacter(db, account, "Aldric", {}).characterId;
+    const auto saved = store::LoadCharacter(db, id);
+    MV_CHECK(saved.has_value());
+    if (!saved) return;
+
+    // The tables belong to this fixture alone. Compare exact contents across failed saves.
+    const auto contents = [&] {
+        const auto rows = db.Exec(R"(SELECT jsonb_build_array(
+            (SELECT jsonb_agg(t ORDER BY slot) FROM character_items t),
+            (SELECT jsonb_agg(t ORDER BY slot) FROM character_bank t),
+            (SELECT jsonb_agg(t ORDER BY slot) FROM character_equipment t),
+            (SELECT jsonb_agg(t ORDER BY kind) FROM character_toolbelt t),
+            (SELECT jsonb_agg(t ORDER BY id) FROM characters t)))");
+        MV_CHECK(rows.Rows() == 1);
+        return rows.Text(0, 0);
+    };
+    const auto seed = [&] {
+        MV_CHECK(db.Exec("DELETE FROM character_items; DELETE FROM character_bank; "
+                         "DELETE FROM character_equipment; DELETE FROM character_toolbelt").Ok());
+        MV_CHECK(db.Exec("INSERT INTO character_items VALUES ($1, 3, 'logs', 4)", {std::to_string(id)}).Ok());
+        MV_CHECK(db.Exec("INSERT INTO character_bank VALUES ($1, 7, 'stone_axe', 6)", {std::to_string(id)}).Ok());
+        MV_CHECK(db.Exec("INSERT INTO character_equipment VALUES ($1, 5, 'stone_axe')", {std::to_string(id)}).Ok());
+        MV_CHECK(db.Exec("INSERT INTO character_toolbelt VALUES ($1, 1, 'stone_pickaxe')", {std::to_string(id)}).Ok());
+    };
+    for (const char* change : {
+        "UPDATE character_items SET item='missing'",
+        "UPDATE character_items SET slot=-1",
+        "UPDATE character_items SET item='stone_axe'",
+        "UPDATE character_items SET item='coins'",
+        "UPDATE character_bank SET slot=480",
+        "UPDATE character_bank SET count=0",
+        "UPDATE character_bank SET count=2000000001",
+        "UPDATE character_bank SET item='missing'",
+        "UPDATE character_equipment SET item='missing'",
+        "UPDATE character_equipment SET slot=0",
+        "UPDATE character_equipment SET slot=8, item='logs'",
+        "UPDATE character_toolbelt SET item='missing'",
+        "UPDATE character_toolbelt SET kind=0",
+        "UPDATE character_toolbelt SET kind=3, item='logs'"}) {
+        seed();
+        MV_CHECK(db.Exec(change).Ok());
+        const auto before = contents();
+        MV_CHECK(!store::LoadCharacter(db, id));
+        MV_CHECK(!store::SaveCharacter(db, *saved));
+        MV_CHECK(before == contents());
+    }
+    seed();
+    const auto good = contents();
+    auto invalid = *saved;
+    invalid.character.bag.SetSlot(0, {"stone_axe", 2});
+    MV_CHECK(!store::SaveCharacter(db, invalid));
+    MV_CHECK(contents() == good);
+
+    // An unrecognised ID on a real ticket must not result in a welcome or a logout save.
+    MV_CHECK(db.Exec("UPDATE character_items SET item='old_logs'").Ok());
+    const auto original = contents();
+    {
+        ServerConfig config;
+        config.loopbackOnly = true;
+        config.port = 27599;
+        config.databaseConnection = *connection;
+        WorldServer world(config, Flat(), Rules());
+        MV_CHECK(world.Start());
+        net::NetClient player;
+        std::vector<net::NetEvent> events;
+        const auto tick = [&] { world.Tick(); };
+        MV_CHECK(player.Connect("127.0.0.1", config.port));
+        MV_CHECK(Pump(tick, player, events, [&] { return player.IsConnected(); }));
+        net::Hello hello;
+        hello.ticket = store::IssueTicket(db, account, id);
+        MV_CHECK(!hello.ticket.empty());
+        player.Send(net::Channel::Reliable, net::Encode(hello));
+        const auto refused = [&] { return Last<net::Reject>(events, net::MessageType::Reject); };
+        MV_CHECK(Pump(tick, player, events, [&] { return refused().has_value(); }));
+        MV_CHECK(refused() && refused()->message.find("retry") != std::string::npos);
+        MV_CHECK(!Last<net::Welcome>(events, net::MessageType::Welcome));
+        MV_CHECK(world.PlayerCount() == 0 && world.PendingSaves() == 0);
+    }
+    MV_CHECK(contents() == original);
+    MV_CHECK(db.Exec("SELECT character_id FROM character_sessions").Rows() == 0);
+
+    // Install an explicit compatibility mapping only for this test, after the world worker stops.
+    const auto current = AllItems();
+    auto repaired = current;
+    for (auto& item : repaired) {
+        if (item.id == "logs") item.legacyIds.push_back("old_logs");
+        if (item.id == "stone_axe") item.legacyIds.push_back("old_axe");
+        if (item.id == "stone_pickaxe") item.legacyIds.push_back("old_pick");
+    }
+    SetItems(repaired);
+    MV_CHECK(db.Exec("UPDATE character_bank SET item='old_axe'; UPDATE character_equipment SET item='old_axe'; "
+                     "UPDATE character_toolbelt SET item='old_pick'").Ok());
+    const auto previews = store::ListCharacters(db, account);
+    MV_CHECK(previews.size() == 1 && game::UnpackGear(previews.front().gear).hand == game::GearHand::Axe);
+    const auto unmigrated = contents();
+    const auto recovered = store::RedeemTicket(db, store::IssueTicket(db, account, id));
+    MV_CHECK(recovered && contents() == unmigrated);
+    if (recovered) {
+        MV_CHECK(recovered->character.bag.Slots()[3].item == "logs" && recovered->character.bag.Count("logs") == 4);
+        MV_CHECK(recovered->character.bank.At(7).item == "stone_axe" && recovered->character.bank.Count("stone_axe") == 6);
+        MV_CHECK(recovered->character.gear.In(EquipSlot::MainHand) == "stone_axe");
+        MV_CHECK(recovered->character.belt.In(ToolKind::Pickaxe) == "stone_pickaxe");
+        // Two old stacks cannot silently become a single stack.
+        MV_CHECK(db.Exec("INSERT INTO character_bank VALUES ($1, 8, 'stone_axe', 2)", {std::to_string(id)}).Ok());
+        const auto conflict = contents();
+        MV_CHECK(!store::LoadCharacter(db, id) && !store::SaveCharacter(db, *recovered));
+        MV_CHECK(contents() == conflict);
+        MV_CHECK(db.Exec("DELETE FROM character_bank WHERE slot=8").Ok());
+        MV_CHECK(store::SaveCharacter(db, *recovered));
+        MV_CHECK(store::SaveCharacter(db, *recovered));
+    }
+    SetItems(current);
+    const auto reloaded = store::LoadCharacter(db, id);
+    MV_CHECK(reloaded && reloaded->character.bag.Count("logs") == 4 && reloaded->character.bank.Count("stone_axe") == 6);
+    MV_CHECK(reloaded && reloaded->character.gear.Wearing("stone_axe") && reloaded->character.belt.Has("stone_pickaxe"));
+}
+
 MV_TEST("Character admission and deletion have one winner, even across world restarts")
 {
     const auto connection = TestDatabase();

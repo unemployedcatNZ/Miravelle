@@ -359,11 +359,12 @@ bool ParseItem(const std::string& text, const std::string& file, ItemDef& item, 
     json o;
     if (!Parse(text, r, o)) return false;
     if (!r.Object(o, "", {"id", "name", "description", "icon", "stackable", "slot", "damage", "armour", "heals", "currency", "tool",
-            "toolTier", "value"})) {
+            "toolTier", "value", "legacyIds"})) {
         return false;
     }
     item = {};
     item.id = r.String(o, "", "id", true);
+    item.legacyIds = r.Strings(o, "", "legacyIds", false);
     item.name = r.String(o, "", "name", true);
     item.description = r.String(o, "", "description", true);
     const std::string icon = r.String(o, "", "icon", true);
@@ -607,6 +608,15 @@ void CheckContent(const Content& content, std::vector<std::string>& errors)
     std::set<std::string> itemIds;
     for (const ItemDef& item : content.items) {
         if (!itemIds.insert(item.id).second) errors.push_back("items/" + item.id + ".json: id: another item already uses \"" + item.id + "\"");
+    }
+
+    // Reserve canonical IDs first so neither file ordering nor a rename chain can change the result.
+    for (const ItemDef& item : content.items) {
+        for (const auto& old : item.legacyIds) {
+            if (old.empty() || !itemIds.insert(old).second) {
+                errors.push_back("items/" + item.id + ".json: legacyIds: empty, repeated or already in use: " + old);
+            }
+        }
     }
 
     std::set<std::string> ids;

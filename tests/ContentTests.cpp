@@ -205,6 +205,31 @@ MV_TEST("Items come from their data files, each with a value")
     MV_CHECK(FindItem("cooked_trout") && FindItem("cooked_trout")->heals == 8);
 }
 
+MV_TEST("Retired item IDs must map directly to one current definition")
+{
+    std::vector<std::string> errors;
+    ItemDef item;
+    MV_CHECK(game::ParseItem(R"({"id":"logs","legacyIds":["old_logs"],"name":"Logs","description":"Wood","icon":"logs","value":4})",
+        "items/logs.json", item, errors));
+    MV_CHECK(item.legacyIds == std::vector<std::string>{"old_logs"});
+    game::Content content;
+    content.items.push_back(item);
+    game::CheckContent(content, errors);
+    MV_CHECK(errors.empty());
+    item.id = "other";
+    content.items.push_back(item);
+    game::CheckContent(content, errors);
+    MV_CHECK(Mentions(errors, "legacyIds"));
+    errors.clear();
+    content.items.back().legacyIds = {"logs"};
+    game::CheckContent(content, errors);
+    MV_CHECK(Mentions(errors, "legacyIds"));
+    errors.clear();
+    content.items.back().legacyIds = {"a", "a"};
+    game::CheckContent(content, errors);
+    MV_CHECK(Mentions(errors, "legacyIds"));
+}
+
 MV_TEST("An item file with a mistake is reported")
 {
     std::vector<std::string> errors;

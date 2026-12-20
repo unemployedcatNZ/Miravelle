@@ -39,6 +39,8 @@ struct ItemDef {
     ToolKind tool = ToolKind::Count;  // a tool: goes on the toolbelt (Count: not a tool)
     int toolTier = 0;                 // better tools have higher tiers, and replace worse ones on the belt
     int value = 0;                    // what one is worth, in coins, before the market moves it (see game::Market)
+    // Retired IDs accepted only when reading saved characters. Gameplay uses id.
+    std::vector<std::string> legacyIds;
     bool Tool() const { return tool != ToolKind::Count; }
     bool Equippable() const { return slot != EquipSlot::Count; }
     bool Edible() const { return heals > 0; }

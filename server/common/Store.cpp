@@ -12,6 +12,7 @@
 #include <cctype>
 #include <format>
 #include <map>
+#include <set>
 
 namespace mv::store {
 
@@ -174,6 +175,15 @@ std::string HashTicket(const std::string& ticket)
     return net::ToHex(hash);
 }
 
+const ItemDef* StoredItem(const std::string& id)
+{
+    if (const auto* def = FindItem(id)) return def;
+    for (const auto& def : AllItems()) {
+        if (std::find(def.legacyIds.begin(), def.legacyIds.end(), id) != def.legacyIds.end()) return &def;
+    }
+    return nullptr;
+}
+
 std::string Str(std::int64_t v) { return std::to_string(v); }
 std::string Str(double v) { return std::format("{:.9g}", v); }
 
@@ -269,7 +279,7 @@ std::vector<CharacterSummary> ListCharacters(Database& db, std::int64_t accountI
         {Str(accountId)});
     std::map<std::int64_t, game::Character> worn;
     for (int i = 0; i < gear.Rows(); ++i) {
-        if (const ItemDef* def = FindItem(gear.Text(i, 1)); def && def->Equippable()) worn[gear.Int(i, 0)].gear.Set(def->slot, def->id);
+        if (const ItemDef* def = StoredItem(gear.Text(i, 1)); def && def->Equippable()) worn[gear.Int(i, 0)].gear.Set(def->slot, def->id);
     }
     for (CharacterSummary& s : list) {
         if (const auto it = worn.find(s.id); it != worn.end()) s.gear = game::PackGear(it->second);
@@ -363,6 +373,101 @@ std::optional<SavedCharacter> RedeemTicket(Database& db, const std::string& tick
     return LoadCharacter(db, r.Int(0, 0));
 }
 
+namespace {
+
+enum class Location { Bag, Belt, Bank, Gear };
+struct Container {
+    Location location;
+    const char* table;
+    const char* columns;
+    int size;
+};
+constexpr Container bag{Location::Bag, "character_items", "slot, item, count", Inventory::kSlots};
+constexpr Container belt{Location::Belt, "character_toolbelt", "kind, item, 1", kToolKinds};
+constexpr Container bank{Location::Bank, "character_bank", "slot, item, count", Bank::kSlots};
+constexpr Container gear{Location::Gear, "character_equipment", "slot, item, 1", kEquipSlots};
+
+// A renamed ID may be read from storage, but only canonical IDs may be written.
+struct ItemCheck {
+    std::int64_t character;
+    bool fromDatabase;
+    std::set<std::string> bagStacks, bankStacks;
+
+    const ItemDef* Check(const Container& container, int slot, const std::string& item, int count)
+    {
+        const auto fail = [&](const char* reason) -> const ItemDef* {
+            MV_ERROR("Character {} {} {} slot {} item '{}' count {}: {}. Check the item definition and legacyIds before retrying.",
+                character, fromDatabase ? "stored" : "outgoing", container.table, slot, item, count, reason);
+            return nullptr;
+        };
+        if (slot < 0 || slot >= container.size) return fail("slot out of range");
+        if (count <= 0) return fail("invalid count");
+        const auto* def = fromDatabase ? StoredItem(item) : FindItem(item);
+        if (!def) return fail("unknown item ID");
+        if (def->currency) return fail("currency belongs in the coin pouch");
+        switch (container.location) {
+        case Location::Bag:
+            if (!def->stackable && count != 1) return fail("non-stackable item has multiple units");
+            if (def->stackable && !bagStacks.insert(def->id).second) return fail("duplicate bag stack");
+            break;
+        case Location::Bank:
+            if (count > Bank::kMaxStack) return fail("bank stack exceeds limit");
+            if (!bankStacks.insert(def->id).second) return fail("duplicate bank stack");
+            break;
+        case Location::Gear:
+            if (!def->Equippable() || static_cast<int>(def->slot) != slot) return fail("incompatible equipment slot");
+            break;
+        case Location::Belt:
+            if (!def->Tool() || static_cast<int>(def->tool) != slot) return fail("incompatible tool kind");
+            break;
+        }
+        return def;
+    }
+};
+
+bool ValidateRows(const Database::Result& rows, const Container& container, ItemCheck& check, game::Character* destination)
+{
+    if (!rows.Ok()) return false;
+    for (int i = 0; i < rows.Rows(); ++i) {
+        const int slot = static_cast<int>(rows.Int(i, 0)), count = static_cast<int>(rows.Int(i, 2));
+        const auto* def = check.Check(container, slot, rows.Text(i, 1), count);
+        if (!def) return false;
+        if (!destination) continue;
+        switch (container.location) {
+        case Location::Bag: destination->bag.SetSlot(slot, {def->id, count}); break;
+        case Location::Bank: destination->bank.SetSlot(slot, {def->id, count}); break;
+        case Location::Belt: destination->belt.Set(def->tool, def->id); break;
+        case Location::Gear: destination->gear.Set(def->slot, def->id); break;
+        }
+    }
+    return true;
+}
+
+bool ValidSnapshot(const SavedCharacter& saved)
+{
+    ItemCheck check{saved.id, false, {}, {}};
+    const auto& c = saved.character;
+    for (int i = 0; i < Inventory::kSlots; ++i) {
+        const auto& s = c.bag.Slots()[i];
+        if ((!s.item.empty() || s.count) && !check.Check(bag, i, s.item, s.count)) return false;
+    }
+    for (int i = 0; i < Bank::kSlots; ++i) {
+        const auto& s = c.bank.At(i);
+        if ((!s.item.empty() || s.count) && !check.Check(bank, i, s.item, s.count)) return false;
+    }
+    for (int i = 0; i < kEquipSlots; ++i) {
+        const auto& item = c.gear.All()[i];
+        if (!item.empty() && !check.Check(gear, i, item, 1)) return false;
+    }
+    for (int i = 0; i < kToolKinds; ++i) {
+        const auto& item = c.belt.All()[i];
+        if (!item.empty() && !check.Check(belt, i, item, 1)) return false;
+    }
+    return true;
+}
+
+} // namespace
+
 static std::optional<SavedCharacter> ReadCharacter(Database& db, std::int64_t characterId)
 {
     const std::string id = Str(characterId);
@@ -381,34 +486,10 @@ static std::optional<SavedCharacter> ReadCharacter(Database& db, std::int64_t ch
     s.role = static_cast<game::Role>(std::clamp<std::int64_t>(r.Int(0, 8), 0, game::kHighestRole));
     s.character.coins = std::max<std::int64_t>(0, r.Int(0, 9));
 
-    const Database::Result items = db.Exec("SELECT slot, item, count FROM character_items WHERE character_id = $1", {id});
-    if (!items.Ok()) return std::nullopt;
-    for (int i = 0; i < items.Rows(); ++i) {
-        const auto slot = static_cast<int>(items.Int(i, 0));
-        if (slot >= 0 && slot < Inventory::kSlots && FindItem(items.Text(i, 1))) {
-            s.character.bag.SetSlot(slot, {items.Text(i, 1), static_cast<int>(items.Int(i, 2))});
-        }
-    }
-    const Database::Result belt = db.Exec("SELECT kind, item FROM character_toolbelt WHERE character_id = $1", {id});
-    if (!belt.Ok()) return std::nullopt;
-    for (int i = 0; i < belt.Rows(); ++i) {
-        const ItemDef* def = FindItem(belt.Text(i, 1));
-        if (def && def->Tool() && static_cast<int>(def->tool) == belt.Int(i, 0)) s.character.belt.Set(def->tool, def->id);
-    }
-    const Database::Result bank = db.Exec("SELECT slot, item, count FROM character_bank WHERE character_id = $1", {id});
-    if (!bank.Ok()) return std::nullopt;
-    for (int i = 0; i < bank.Rows(); ++i) {
-        const int slot = static_cast<int>(bank.Int(i, 0)), count = static_cast<int>(bank.Int(i, 2));
-        if (slot >= 0 && slot < Bank::kSlots && count > 0 && FindItem(bank.Text(i, 1))) s.character.bank.SetSlot(slot, {bank.Text(i, 1), count});
-    }
-    const Database::Result gear = db.Exec("SELECT slot, item FROM character_equipment WHERE character_id = $1", {id});
-    if (!gear.Ok()) return std::nullopt;
-    for (int i = 0; i < gear.Rows(); ++i) {
-        const auto slot = static_cast<int>(gear.Int(i, 0));
-        const ItemDef* def = FindItem(gear.Text(i, 1));
-        if (def && static_cast<int>(def->slot) == slot) {
-            s.character.gear.Set(def->slot, def->id);
-        }
+    ItemCheck check{characterId, true, {}, {}};
+    for (const auto& container : {bag, belt, bank, gear}) {
+        const auto sql = std::format("SELECT {} FROM {} WHERE character_id = $1", container.columns, container.table);
+        if (!ValidateRows(db.Exec(sql, {id}), container, check, &s.character)) return std::nullopt;
     }
     const Database::Result skills = db.Exec("SELECT skill, unlocked, xp FROM character_skills WHERE character_id = $1", {id});
     if (!skills.Ok()) return std::nullopt;
@@ -580,6 +661,7 @@ bool SetRole(Database& db, const std::string& characterName, game::Role role)
 
 bool SaveCharacter(Database& db, const SavedCharacter& s, bool leaving)
 {
+    if (!ValidSnapshot(s)) return false;
     const std::string id = Str(s.id);
     return db.Transaction([&](Database& d) {
         std::vector<std::optional<std::string>> params{id, Str(s.character.experience.Total()), std::nullopt, std::nullopt, std::nullopt, Str(double{s.yaw}),
@@ -592,8 +674,13 @@ bool SaveCharacter(Database& db, const SavedCharacter& s, bool leaving)
         if (d.Exec("UPDATE characters SET xp = $2, pos_x = $3, pos_y = $4, pos_z = $5, yaw = $6, coins = $7, last_played = now() WHERE id = $1 RETURNING id", params).Rows() != 1) {
             return false;
         }
-        // What they carry is small: replace it all.
-        if (!d.Exec("DELETE FROM character_items WHERE character_id = $1", {id}).Ok()) return false;
+        // Validate the rows being replaced without an extra round trip. Any incompatible
+        // row rolls back this transaction, including all earlier deletes and the XP update.
+        ItemCheck check{s.id, true, {}, {}};
+        for (const auto& container : {bag, belt, bank, gear}) {
+            const auto sql = std::format("DELETE FROM {} WHERE character_id = $1 RETURNING {}", container.table, container.columns);
+            if (!ValidateRows(d.Exec(sql, {id}), container, check, nullptr)) return false;
+        }
         for (int slot = 0; slot < Inventory::kSlots; ++slot) {
             const Inventory::Slot& item = s.character.bag.Slots()[static_cast<std::size_t>(slot)];
             if (item.item.empty()) continue;
@@ -601,19 +688,16 @@ bool SaveCharacter(Database& db, const SavedCharacter& s, bool leaving)
                 return false;
             }
         }
-        if (!d.Exec("DELETE FROM character_equipment WHERE character_id = $1", {id}).Ok()) return false;
         for (int slot = 0; slot < kEquipSlots; ++slot) {
             const std::string& item = s.character.gear.All()[static_cast<std::size_t>(slot)];
             if (item.empty()) continue;
             if (!d.Exec("INSERT INTO character_equipment VALUES ($1, $2, $3)", {id, Str(std::int64_t{slot}), item}).Ok()) return false;
         }
-        if (!d.Exec("DELETE FROM character_toolbelt WHERE character_id = $1", {id}).Ok()) return false;
         for (int kind = 0; kind < kToolKinds; ++kind) {
             const std::string& item = s.character.belt.All()[static_cast<std::size_t>(kind)];
             if (item.empty()) continue;
             if (!d.Exec("INSERT INTO character_toolbelt VALUES ($1, $2, $3)", {id, Str(std::int64_t{kind}), item}).Ok()) return false;
         }
-        if (!d.Exec("DELETE FROM character_bank WHERE character_id = $1", {id}).Ok()) return false;
         for (int slot = 0; slot < Bank::kSlots; ++slot) {
             const Bank::Slot& b = s.character.bank.At(slot);
             if (b.item.empty()) continue;

@@ -80,6 +80,16 @@ if (!$fixture) { $Archive = (Resolve-Path -LiteralPath $Archive).Path }
             if ($LASTEXITCODE) { throw 'Synthetic account verification failed' }
         }
         $elapsed.Stop()
+        if ($fixture) {
+            # Only the disposable synthetic restore is changed. The archive stays untouched.
+            $null = & "$bin\psql.exe" @argsDb -X -v ON_ERROR_STOP=1 -d backup_restore -c "UPDATE character_bank SET item='retired_fixture_item'"
+            if ($LASTEXITCODE) { throw 'Could not prepare incompatible restore fixture' }
+            $diagnostic = & $probe --restore-check
+            if ($LASTEXITCODE -ne 1 -or !($diagnostic -match 'character_bank.*retired_fixture_item')) {
+                throw 'Restore check missed the incompatible bank item or did not identify the affected row'
+            }
+            Write-Host '[ OK ] Restore check rejected an incompatible bank item and identified its row'
+        }
         $point = ([DateTimeOffset]$meta.startedUtc).UtcDateTime.ToString('o')
         Write-Host "Recovery point bound (UTC) $point, bytes $($meta.bytes), restore $restoreMs ms, verified $($elapsed.ElapsedMilliseconds) ms"
     } finally {

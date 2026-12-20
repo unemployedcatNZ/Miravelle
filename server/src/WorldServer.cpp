@@ -457,7 +457,7 @@ void WorldServer::ArriveWithTicket(std::uint32_t peer, const std::optional<store
         return;
     }
     if (!saved || admission == store::Admission::Failed) {
-        Reject(peer, net::RejectReason::LoginRequired, "Your login has expired. Please log in again.");
+        Reject(peer, net::RejectReason::LoginRequired, "Couldn't load your character. Sign in and retry. If this continues, contact support.");
         return;
     }
     // Already in the world (another computer, or a connection that hasn't timed out)? This one takes over.

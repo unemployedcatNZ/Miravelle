@@ -11,7 +11,7 @@ Build `miravelle_tests` first. The following commands use a new temporary cluste
 ./scripts/test-restore.ps1 -Preset release -Scheduled
 ```
 
-The rehearsal creates an account and character, takes a custom-format dump, drops the synthetic source and restores into a different empty database. It verifies the SHA-256 digest and checks password acceptance and rejection, character selection, one-use ticket handling, position, XP, inventory, bank contents, a completed quest and an active quest with five kills. Existing login tickets are excluded. It also simulates a missing bank table, checks failure logging and tests retention. Windows CI runs the direct rehearsal with the Debug binary.
+The rehearsal creates an account and character, takes a custom-format dump, drops the synthetic source and restores into a different empty database. It verifies the SHA-256 digest and checks password acceptance and rejection, character selection, one-use ticket handling, position, XP, inventory, bank contents, a completed quest and an active quest with five kills. Existing login tickets are excluded. After a successful check the rehearsal also changes a bank item in the disposable synthetic copy and verifies that the checker rejects it and identifies the bad row. It also simulates a missing bank table, checks failure logging and tests retention. Windows CI runs the direct rehearsal with the Debug binary.
 
 ## Enable backups when ready
 
@@ -41,7 +41,7 @@ Check daily for a current `OK` entry, a matching archive pair and a zero task re
 ## Recover into a new database
 
 1. Stop both game servers and preserve the original database and logs. Select a known-good pair from before the incident. Use only trusted archives. The digest checks for accidental corruption and does not authenticate the source.
-2. Run `./scripts/test-restore.ps1 -Archive $archive` with the selected dump path. This mode verifies the digest, restores to a disposable cluster, counts accounts and loads each character through the game code. It needs no player password. Check counts against your records. The rehearsal discards the temporary restore.
+2. Run `./scripts/test-restore.ps1 -Archive $archive` with the selected dump path. This mode verifies the digest, restores to a disposable cluster, counts accounts and loads each character through the game code. It needs no player password. Check counts against your records. If the checker reports an incompatible item, stop and follow the [item repair guide](ITEM_MIGRATIONS.md) before switching servers. The rehearsal discards the temporary restore.
 3. Provision the target PostgreSQL server and application role if needed. As an operator with permission to create databases, create a new, unused database and restore as the application role. Substitute the correct host, port, role and fresh database name. Stop on any error.
 
 ```powershell
