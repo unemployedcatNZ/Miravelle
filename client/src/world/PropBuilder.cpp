@@ -727,8 +727,9 @@ void PropBuilder::MarketStall(const glm::vec3& base, float yaw, bool collapsed)
 {
     const glm::mat4 L = glm::rotate(glm::translate(glm::mat4(1.0f), base), yaw, glm::vec3(0, 1, 0));
     const glm::vec4 wood = WoodColor(collapsed ? 0.5f : 0.1f);
-    const glm::vec3 stripeA = Chance(0.5f) ? glm::vec3(0.30f, 0.05f, 0.04f) : glm::vec3(0.10f, 0.16f, 0.22f);
-    const glm::vec3 stripeB = kCanvas;
+    // Weathered sage or terracotta dye alternating with undyed linen.
+    static const glm::vec3 dyes[] = {{0.115f, 0.16f, 0.085f}, {0.29f, 0.105f, 0.055f}};
+    const glm::vec3 fabric[] = {dyes[Chance(0.5f) ? 0 : 1], kCanvas};
 
     // Counter
     m_mb.AddBox(L * Transform({0, 0.5f, 0.6f}, {3.0f, 1.0f, 0.9f}), wood);
@@ -741,11 +742,11 @@ void PropBuilder::MarketStall(const glm::vec3& base, float yaw, bool collapsed)
     // Striped awning, sloping toward the front.
     for (int i = 0; i < 6; ++i) {
         const float x = -1.5f + 0.25f + static_cast<float>(i) * 0.5f;
-        const glm::vec3 color = (i % 2 == 0) ? stripeA : stripeB;
+        const glm::vec4 color = Lit(fabric[i % 2] * (collapsed ? 0.6f : 1.0f));
         if (collapsed) {
-            m_mb.AddBox(L * Transform({x, 1.2f - x * 0.25f, 0.2f}, {0.5f, 0.05f, 2.2f}, 0.0f, 0.25f, 0.35f), Lit(color * 0.6f));
+            m_mb.AddBox(L * Transform({x, 1.2f - x * 0.25f, 0.2f}, {0.5f, 0.05f, 2.2f}, 0.0f, 0.25f, 0.35f), color);
         } else {
-            m_mb.AddBox(L * Transform({x, 2.6f, 0.1f}, {0.5f, 0.05f, 2.3f}, 0.0f, 0.2f), Lit(color));
+            m_mb.AddBox(L * Transform({x, 2.6f, 0.1f}, {0.5f, 0.05f, 2.3f}, 0.0f, 0.2f), color);
         }
     }
     // Wares left behind.
