@@ -5,6 +5,11 @@ out/
 # vcpkg local install folder
 vcpkg_installed/
 
+# PostgreSQL backup archives and manifests
+*.dump
+*.dump.json
+*.dump.partial
+
 # Logs written by client/server at runtime
 logs/
 *.log

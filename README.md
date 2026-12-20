@@ -96,6 +96,11 @@ build/debug/bin/Miravelle.exe --export-collision assets/world/velthymyr.collisio
 
 The join check covers collision, trees and rocks. The Release build script also runs the client exporter in a separate build folder and compares both files byte for byte with the tracked assets. A mismatch fails the build and leaves the new files for review. The export requires a desktop with working OpenGL. Use `./scripts/build.ps1 -CheckWorld` for the same check in Debug.
 
+## Database backups
+
+See [backup scheduling and recovery](docs/BACKUPS.md) for the optional Windows task, permissions, retention and restore procedure.
+Run `./scripts/test-restore.ps1 -Preset release` after building to rehearse with a synthetic account in an isolated cluster.
+
 ## Tests
 
 The isolated suite includes [PostgreSQL outage and recovery checks](docs/DATABASE_OUTAGES.md).

@@ -36,7 +36,7 @@ try {
     $started = $true
     $env:MIRAVELLE_TEST_DATABASE = "host=127.0.0.1 port=$port dbname=postgres user=test_runner password=$secret"
     if ($Workload) {
-        & $Workload $PgBin $port $secret
+        & $Workload $PgBin $port $secret $dir
     } else {
         if (!$OutagesOnly) {
             & $test

@@ -27,6 +27,7 @@ void ReportFailure(const char* file, int line, const std::string& message)
 
 int RunLoopbackCheck();
 int RunDatabaseOutages();
+int RunBackupCheck(std::string_view mode);
 
 int main(int argc, char** argv)
 {
@@ -39,6 +40,10 @@ int main(int argc, char** argv)
     }
     if (argc == 2 && std::string_view(argv[1]) == "--loopback") return RunLoopbackCheck();
     if (argc == 2 && std::string_view(argv[1]) == "--outages") return RunDatabaseOutages();
+    if (argc == 2) {
+        const std::string_view mode(argv[1]);
+        if (mode == "--backup-seed" || mode == "--backup-check" || mode == "--restore-check") return RunBackupCheck(mode);
+    }
     int failedTests = 0, skipped = 0;
     for (const TestCase& test : Registry()) {
         const int before = g_failures;
