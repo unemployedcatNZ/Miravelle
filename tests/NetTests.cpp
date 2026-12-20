@@ -72,6 +72,23 @@ net::WorldRules Rules()
 
 } // namespace
 
+MV_TEST("World monitoring separates slow ticks, network latency, backlog and save errors")
+{
+    WorldMetrics window;
+    for (int i = 0; i < 100; ++i) window.Record(i < 4 ? 51 : 50, 50, i == 0 ? 20 : 0, 0);
+    MV_CHECK(window.overruns == 4 && window.maxMs == 51 && window.dbPeak == 20);
+    MV_CHECK(window.Alerts(50, 149) == "none");
+    MV_CHECK(window.Alerts(50, 150) == "rtt");
+    window.Record(100, 50, 1, 5);
+    window.Record(1, 50, 0, 0);
+    ++window.failed;
+    MV_CHECK(window.Alerts(50, 150) == "tick,rtt,backlog,save");
+    window = {};
+    for (int i = 0; i < 100; ++i) window.Record(i < 5 ? 51 : 10, 50, 0, 0);
+    MV_CHECK(window.Alerts(50, 0) == "tick");
+    MV_CHECK(window.failed == 0 && window.oldestPeak == 0 && window.dbPeak == 0);
+}
+
 MV_TEST("Messages survive encoding and decoding")
 {
     net::Hello hello;

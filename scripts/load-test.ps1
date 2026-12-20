@@ -4,9 +4,18 @@ param(
     [ValidateSet('crowded','dispersed')] [string[]]$Layouts = @('crowded','dispersed'),
     [ValidateRange(10,120)] [int]$Autosave = 15,
     [ValidateRange(15,240)] [int]$Seconds = 22,
+    [switch]$VerifyMonitoring,
     [string]$PgBin
 )
 $ErrorActionPreference = 'Stop'
+$worldMode = 'world'
+if ($VerifyMonitoring) {
+    $worldMode = 'slow-save'
+    $Players = @(10)
+    $Layouts = @('crowded')
+    $Autosave = 10
+    $Seconds = 28
+}
 if ($Seconds -lt $Autosave + 5) { throw 'Allow at least five seconds after autosave' }
 $exe = (Resolve-Path "$PSScriptRoot\..\build\release\bin\miravelle_load.exe").Path
 $results = Join-Path (Split-Path $PSScriptRoot) ("build\load\" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
@@ -27,7 +36,7 @@ Write-Host "Results in $results"
                 $env:PGPASSWORD = $oldPassword
                 $env:MIRAVELLE_LOAD_DATABASE = "host=127.0.0.1 port=$dbPort dbname=$dbName user=test_runner password=$password"
                 Write-Host "$layout $n players, $Seconds seconds"
-                $world = Start-Process $exe -WorkingDirectory $folder -WindowStyle Hidden -PassThru -ArgumentList "world $n $layout $Autosave" -RedirectStandardOutput "$folder\world.log" -RedirectStandardError "$folder\world.err"
+                $world = Start-Process $exe -WorkingDirectory $folder -WindowStyle Hidden -PassThru -ArgumentList "$worldMode $n $layout $Autosave" -RedirectStandardOutput "$folder\world.log" -RedirectStandardError "$folder\world.err"
                 try {
                     for ($i=0; $i -lt 150 -and !(Test-Path "$folder\ready"); $i++) {
                         if ($world.HasExited) { throw "World stopped. See $folder\world.err" }
@@ -42,6 +51,20 @@ Write-Host "Results in $results"
                     if (!$world.WaitForExit(30000)) { throw 'Test world failed to drain' }
                 }
                 if ($world.ExitCode) { throw "World failed. See $folder\world.err" }
+                if ($VerifyMonitoring) {
+                    $log = Get-Content "$folder\world.log"
+                    $metrics = $log | Where-Object { $_ -match 'world_metrics ' }
+                    foreach ($pattern in @('alerts=\S*backlog', 'alerts=\S*save', 'save_failures=1\b',
+                                          'save_retries=1\b', 'retries_per_s=0\.(?!00)\d{2}\b', 'db_peak=[1-9]',
+                                          'players=10\b', '(disconnects|replacements)=1\b')) {
+                        if (!($metrics -match $pattern)) { throw "Missing $pattern in $folder\world.log" }
+                    }
+                    if (!($log -match 'world_recovered previous_alerts=.*save') -or
+                        !($metrics[-1] -match 'alerts=none .*db_jobs=0 .*pending_saves=0 ')) {
+                        throw "Monitoring did not recover. See $folder\world.log"
+                    }
+                    Write-Host "Verified backlog, failed save, retry and recovery in $folder\world.log"
+                }
             } finally {
                 $env:PGPASSWORD = $oldPassword
                 $env:MIRAVELLE_LOAD_DATABASE = $oldConnection

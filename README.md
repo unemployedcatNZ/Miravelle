@@ -109,6 +109,11 @@ It starts a temporary guest world, reports the same smoothed ENet round-trip tim
 for 12 seconds and verifies that a new movement command is acknowledged afterwards. It needs no database.
 The world still simulates at 20 Hz, so gameplay updates can arrive up to a tick after a packet is acknowledged.
 
+## World server monitoring
+
+The server logs five-second summaries of tick performance, connections, round-trip latency and database work.
+See [World server monitoring](docs/MONITORING.md) for alert thresholds and a repeatable slowdown test.
+
 ## World server load test
 
 For the local concurrent-player benchmark, see [the results and instructions](docs/LOAD_TEST.md).

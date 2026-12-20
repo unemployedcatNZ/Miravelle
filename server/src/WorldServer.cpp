@@ -130,20 +130,57 @@ WorldServer::Activity WorldServer::MeasureActivity() const
     return stats;
 }
 
+void WorldServer::RecordMetrics(Clock::time_point now, double tickMs)
+{
+    const double budgetMs = 1000.0 / m_config.tickRate;
+    const auto jobs = m_db ? m_db->Pending() : 0;
+    double oldest = 0;
+    for (const auto& [id, save] : m_saves) {
+        oldest = std::max(oldest, std::chrono::duration<double>(now - save.since).count());
+    }
+    auto& w = m_metrics;
+    w.Record(tickMs, budgetMs, jobs, oldest);
+    const double seconds = std::chrono::duration<double>(now - m_windowStart).count();
+    if (seconds < 5.0) return;
+
+    std::vector<std::uint32_t> rtt;
+    rtt.reserve(ConnectedCount());
+    for (const auto& [peer, id] : m_peerToPlayer) rtt.push_back(m_net.RoundTripMs(peer));
+    std::sort(rtt.begin(), rtt.end());
+    const auto percentile = [&](std::size_t p) {
+        return rtt.empty() ? 0u : rtt[(rtt.size() * p - 1) / 100];
+    };
+    const auto alerts = w.Alerts(budgetMs, percentile(95));
+    const bool warning = alerts != "none";
+    spdlog::log(warning ? spdlog::level::warn : spdlog::level::info,
+        "world_metrics alerts={} window_s={:.2f} players={} disconnects={} logouts={} replacements={} "
+        "rtt_p50_ms={} rtt_p95_ms={} ticks={} hz={:.2f} tick_avg_ms={:.2f} tick_max_ms={:.2f} overruns={} "
+        "db_jobs={} db_peak={} pending_saves={} oldest_s={:.2f} oldest_peak_s={:.2f} "
+        "save_failures={} save_retries={} retries_per_s={:.2f}",
+        alerts, seconds, ConnectedCount(), w.disconnects, w.logouts, w.replacements,
+        percentile(50), percentile(95), w.ticks, w.ticks / seconds, w.totalMs / w.ticks, w.maxMs, w.overruns,
+        jobs, w.dbPeak, PendingSaves(), oldest, w.oldestPeak, w.failed, w.retries, w.retries / seconds);
+    if (!warning && m_previousAlerts != "none") MV_INFO("world_recovered previous_alerts={}", m_previousAlerts);
+    m_previousAlerts = alerts;
+    w = {};
+    m_windowStart = now;
+}
+
 void WorldServer::Run(const std::function<void(double)>& observe)
 {
-    using Clock = std::chrono::steady_clock;
-
     const auto tickInterval = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / m_config.tickRate));
 
     m_running.store(true);
     MV_INFO("World server running at {} ticks/second. Press Ctrl+C to stop.", m_config.tickRate);
 
-    auto nextTick = Clock::now();
+    auto nextTick = m_windowStart = Clock::now();
     while (m_running.load()) {
         const auto start = Clock::now();
         Tick();
-        if (observe) observe(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
+        const auto end = Clock::now();
+        const double tickMs = std::chrono::duration<double, std::milli>(end - start).count();
+        RecordMetrics(end, tickMs);
+        if (observe) observe(tickMs);
 
         nextTick += tickInterval;
         const auto now = Clock::now();
@@ -267,6 +304,7 @@ void WorldServer::HandleEvent(const net::NetEvent& event)
             break;
         }
         Player& player = m_players.at(it->second);
+        ++m_metrics.disconnects;
         m_peerToPlayer.erase(it);
         // Keep the character for a while: if the player reconnects, they carry on where they were.
         player.peer = 0;
@@ -320,6 +358,7 @@ void WorldServer::HandleEvent(const net::NetEvent& event)
             HandleReports(*player, *type, event.data);
         } else if (*type == net::MessageType::Goodbye && player) {
             const std::uint32_t id = player->id;
+            ++m_metrics.logouts;
             m_peerToPlayer.erase(event.peer);
             m_net.Disconnect(event.peer);
             RemovePlayer(id, "logged out");
@@ -347,6 +386,7 @@ void WorldServer::HandleHello(std::uint32_t peer, const net::Hello& hello)
         for (auto& [id, p] : m_players) {
             if (p.resumeToken == hello.resumeToken) {
                 if (p.peer != 0) { // the old connection hasn't timed out yet; this one replaces it
+                    ++m_metrics.replacements;
                     m_peerToPlayer.erase(p.peer);
                     m_net.Disconnect(p.peer);
                 }
@@ -406,6 +446,7 @@ void WorldServer::ArriveWithTicket(std::uint32_t peer, const std::optional<store
         if (p.characterId == saved->id) {
             if (p.peer != 0) {
                 m_net.Send(p.peer, net::Channel::Reliable, net::Encode(net::Goodbye{"You logged in somewhere else."}));
+                ++m_metrics.replacements;
                 m_peerToPlayer.erase(p.peer);
                 m_net.Disconnect(p.peer);
             }
@@ -488,13 +529,18 @@ void WorldServer::Save(const Player& player)
     saved.yaw = player.yaw;
     saved.role = player.role;
     // Coalesce autosaves and logout. Only the newest snapshot may be retried.
-    m_saves[saved.id].latest = std::make_shared<const store::SavedCharacter>(std::move(saved));
+    auto& pending = m_saves[saved.id];
+    // A successful in-flight write only covers changes up to its own snapshot.
+    if (pending.writing && pending.replacementSince == Clock::time_point{}) pending.replacementSince = Clock::now();
+    pending.latest = std::make_shared<const store::SavedCharacter>(std::move(saved));
 }
 
 void WorldServer::SubmitSaves()
 {
     for (auto& [id, pending] : m_saves) {
         if (pending.writing || pending.retryAt > m_time) continue;
+        if (pending.retryAt > 0) ++m_metrics.retries;
+        pending.replacementSince = {};
         pending.writing = true;
         m_db->Post([this, snapshot = pending.latest](Database& db) -> DatabaseWorker::Reply {
             const bool ok = store::SaveCharacter(db, *snapshot);
@@ -506,8 +552,11 @@ void WorldServer::SubmitSaves()
                 }
                 entry.writing = false;
                 if (ok) {
+                    entry.since = entry.replacementSince;
+                    entry.retryAt = 0;
                     entry.delay = 1;
                 } else {
+                    ++m_metrics.failed;
                     ++m_saveFailures;
                     MV_ERROR("Save failed for character {}, retry in {}s ({} pending)", snapshot->id, entry.delay, m_saves.size());
                     entry.retryAt = m_time + entry.delay;

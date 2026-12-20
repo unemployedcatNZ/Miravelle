@@ -2,6 +2,7 @@
 
 #include "Database.h"
 #include "Store.h"
+#include "WorldMetrics.h"
 
 #include "miravelle/shared/game/Content.h"
 #include "miravelle/shared/game/Game.h"
@@ -13,6 +14,7 @@
 #include "miravelle/shared/game/Combat.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -128,7 +130,14 @@ private:
     void Admit(std::uint32_t peer, Player& player, bool resumed);
     void Save(const Player& player);
     void SubmitSaves();
+    using Clock = std::chrono::steady_clock;
+    void RecordMetrics(Clock::time_point now, double tickMs);
+    WorldMetrics m_metrics;
+    Clock::time_point m_windowStart;
+    std::string m_previousAlerts = "none";
     struct PendingSave {
+        Clock::time_point since = Clock::now();
+        Clock::time_point replacementSince{};
         std::shared_ptr<const store::SavedCharacter> latest;
         bool writing = false;
         double retryAt = 0;

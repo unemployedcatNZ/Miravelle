@@ -44,9 +44,24 @@ double CpuSeconds() {
     return double(ticks(kernel) + ticks(user)) / 1e7;
 }
 
-void Serve(const std::string &connection, Database &db, const std::vector<game::TreeInfo> &trees, int interval) {
+void Serve(const std::string &connection, Database &db, const std::vector<game::TreeInfo> &trees, int interval, bool slowSave) {
     Require(db.Exec("SELECT 1 WHERE to_regclass('public.characters') IS NULL").Rows() == 1, "Expected a fresh database");
     Require(store::Migrate(db), "Migration failed");
+    if (slowSave) {
+        // A sequence advances even when the first transaction rolls back. Only the first save stalls and fails.
+        Require(db.Exec("CREATE SEQUENCE save_probe").Ok() &&
+                    db.Exec(R"(CREATE FUNCTION stall_save() RETURNS trigger LANGUAGE plpgsql AS $$
+                        BEGIN
+                            IF nextval('save_probe') = 1 THEN
+                                PERFORM pg_sleep(6);
+                                RAISE EXCEPTION 'intentional monitoring test';
+                            END IF;
+                            RETURN NEW;
+                        END; $$)").Ok() &&
+                    db.Exec("CREATE TRIGGER save_probe BEFORE UPDATE OF last_played ON characters "
+                            "FOR EACH ROW EXECUTE FUNCTION stall_save()").Ok(),
+                "Cannot install monitoring probe");
+    }
     auto map = std::make_unique<CollisionWorld>(tutorial::TerrainHeight, tutorial::kWorldMin, tutorial::kWorldMax);
     Require(map->LoadShapes(Read("velthymyr.collision")), "Invalid collision file");
     ServerConfig cfg;
@@ -74,7 +89,7 @@ void Serve(const std::string &connection, Database &db, const std::vector<game::
             << double(memory.WorkingSetSize) / 1048576.0 << ',' << world.PendingSaves() << ',' << world.SaveFailures() << '\n';
         if (elapsed > 300 || std::filesystem::exists("stop")) world.Stop();
     });
-    Require(world.SaveFailures() == 0, "Save failure");
+    Require(world.SaveFailures() == (slowSave ? 1u : 0u), "Unexpected save failure count");
 }
 
 struct Player {
@@ -288,9 +303,10 @@ int main(int argc, char **argv) {
         Require(game::LoadTrees(Read("velthymyr.trees"), trees), "Invalid trees");
         const int count = std::stoi(argv[2]), seconds = std::stoi(argv[4]);
         Require(count >= 10 && count <= 200 && seconds >= 10 && seconds <= 240, "Invalid workload");
-        if (std::string(argv[1]) == "world")
-            Serve(connection, db, trees, seconds);
-        else if (std::string(argv[1]) == "drive")
+        const std::string mode(argv[1]);
+        if (mode == "world" || mode == "slow-save")
+            Serve(connection, db, trees, seconds, mode == "slow-save");
+        else if (mode == "drive")
             Drive(db, trees, count, std::string(argv[3]) == "crowded", seconds);
         else
             throw std::runtime_error("Expected world or drive mode");
