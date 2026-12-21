@@ -71,7 +71,12 @@ public:
         bool leaving, retry;
         SaveJournal::Timing timing;
     };
+    struct SaveAttempt {
+        bool leaving, success;
+        DatabaseWorker::Timing timing;
+    };
     struct TickProfile {
+        std::vector<SaveAttempt> saves; // replies delivered this tick
         std::vector<JournalAttempt> journal;
         double simulation = 0, visibility = 0, assembly = 0, delivery = 0; // milliseconds
     };

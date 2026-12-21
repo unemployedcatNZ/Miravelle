@@ -2,6 +2,7 @@
 
 // A connection to the PostgreSQL database, and a background thread to use it from, so the game never waits on it.
 
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
@@ -85,7 +86,12 @@ public:
     explicit DatabaseWorker(std::string connection);
     ~DatabaseWorker(); // finishes queued jobs first
 
-    void Post(Job job);
+    struct Timing {
+        std::size_t ahead; // queued jobs plus the running job, excluding this one
+        std::chrono::steady_clock::time_point posted, started, finished;
+    };
+    // Supply a fresh object per job. Read it only from the reply after Poll synchronizes with the worker.
+    void Post(Job job, std::shared_ptr<Timing> timing = {});
     // Runs the replies of finished jobs. Call from the game's thread.
     void Poll();
     // Waits (up to `seconds`) for every queued job to finish, then runs their replies.

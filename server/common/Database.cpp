@@ -141,10 +141,21 @@ DatabaseWorker::~DatabaseWorker()
     m_thread.join();
 }
 
-void DatabaseWorker::Post(Job job)
+void DatabaseWorker::Post(Job job, std::shared_ptr<Timing> timing)
 {
     {
         std::lock_guard lock(m_mutex);
+        if (timing) {
+            using Clock = std::chrono::steady_clock;
+            timing->ahead = m_jobs.size() + (m_busy ? 1 : 0);
+            timing->posted = Clock::now();
+            job = [work = std::move(job), timing](Database& db) {
+                timing->started = Clock::now();
+                auto reply = work(db);
+                timing->finished = Clock::now();
+                return reply;
+            };
+        }
         m_jobs.push_back(std::move(job));
     }
     m_wake.notify_one();

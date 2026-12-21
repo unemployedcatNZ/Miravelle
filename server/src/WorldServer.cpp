@@ -654,9 +654,12 @@ void WorldServer::SubmitSaves()
         if (pending.retryAt > 0) ++m_metrics.retries;
         pending.replacementSince = {};
         pending.writing = true;
-        m_db->Post([this, id, snapshot = pending.latest, leaving = pending.leaving](Database& db) -> DatabaseWorker::Reply {
+        // Time only character writes. Session releases without snapshots still contribute to queue depth.
+        auto timing = m_config.profileTicks && pending.latest ? std::make_shared<DatabaseWorker::Timing>() : nullptr;
+        m_db->Post([this, id, snapshot = pending.latest, leaving = pending.leaving, timing](Database& db) -> DatabaseWorker::Reply {
             const bool ok = snapshot ? store::SaveCharacter(db, *snapshot, leaving) : store::ReleaseCharacter(db, id);
-            return [this, id, snapshot, ok] {
+            return [this, id, snapshot, ok, leaving, timing] {
+                if (timing) m_profile.saves.push_back({leaving, ok, *timing});
                 auto& entry = m_saves.at(id);
                 if (ok && entry.latest == snapshot) {
                     if (snapshot) m_journal.Confirm(id);
@@ -676,7 +679,7 @@ void WorldServer::SubmitSaves()
                     entry.delay = std::min(30.0, entry.delay * 2);
                 }
             };
-        });
+        }, timing);
     }
 }
 

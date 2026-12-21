@@ -5,12 +5,17 @@ param(
     [ValidateRange(10,120)] [int]$Autosave = 15,
     [ValidateRange(15,240)] [int]$Seconds = 22,
     [switch]$Journal,
+    [ValidateSet('empty','populated')] [string]$SaveProfile,
     [switch]$VerifyMonitoring,
     [string]$PgBin
 )
 $ErrorActionPreference = 'Stop'
 $worldMode = 'world'
 $driver = 'drive'
+if ($SaveProfile) {
+    if ($VerifyMonitoring -or $Journal) { throw 'Run save profiles separately from other probes' }
+    $driver = "burst-$SaveProfile"
+}
 if ($Journal) {
     if ($VerifyMonitoring) { throw 'Use a separate run for journal profiling' }
     $driver = 'burst'

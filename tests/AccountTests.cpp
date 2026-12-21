@@ -1346,6 +1346,33 @@ void ExerciseRecovery(const std::string& connection)
 
 } // namespace
 
+MV_TEST("Database timings count running and queued work ahead of each save")
+{
+    DatabaseWorker worker("");
+    std::barrier gate(2);
+    worker.Post([&](Database&) -> DatabaseWorker::Reply {
+        gate.arrive_and_wait();
+        gate.arrive_and_wait();
+        return {};
+    });
+    gate.arrive_and_wait();
+    auto first = std::make_shared<DatabaseWorker::Timing>();
+    auto second = std::make_shared<DatabaseWorker::Timing>();
+    int replies = 0;
+    const auto job = [&](Database&) -> DatabaseWorker::Reply { return [&] { ++replies; }; };
+    worker.Post(job, first);
+    worker.Post(job, second);
+    const auto released = std::chrono::steady_clock::now();
+    gate.arrive_and_wait();
+    worker.Drain(5);
+    MV_CHECK(replies == 2);
+    if (replies != 2) return;
+    MV_CHECK(first->ahead == 1 && second->ahead == 2);
+    MV_CHECK(first->posted <= second->posted && second->posted <= released);
+    MV_CHECK(released <= first->started && first->started <= first->finished);
+    MV_CHECK(first->finished <= second->started && second->started <= second->finished);
+}
+
 MV_TEST("Database jobs pin quest and item definitions together across publications")
 {
     const auto original = game::GetContent();

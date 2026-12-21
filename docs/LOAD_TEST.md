@@ -1,5 +1,9 @@
 # World server capacity
 
+## Database save profiling (issue #12)
+
+The [save queue benchmark](SAVE_QUEUE.md) compares empty and populated banks and quest logs. It measures worker queue depth, queue wait, write duration and logout drain. Use `-SaveProfile` for these tests.
+
 ## Save journal profiling (issue #41)
 
 Use the [journal benchmark and writer requirements](SAVE_JOURNAL.md) to separate local file publication stalls from database work. The load driver adds a tick number to `ticks.csv` and records one row per publication attempt in `journal.csv`. The normal load summary excludes teardown, so use the journal summary for logout bursts.
