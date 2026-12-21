@@ -74,6 +74,7 @@ public:
     struct SaveAttempt {
         bool leaving, success;
         DatabaseWorker::Timing timing;
+        std::shared_ptr<const store::SavedCharacter> finalSnapshot; // profiling only, for post-shutdown verification
     };
     struct TickProfile {
         std::vector<SaveAttempt> saves; // replies delivered this tick

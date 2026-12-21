@@ -661,7 +661,7 @@ void WorldServer::SubmitSaves()
         m_db->Post([this, id, snapshot = pending.latest, history = pending.history, leaving = pending.leaving, timing](Database& db) -> DatabaseWorker::Reply {
             const bool ok = snapshot ? history->Write(db, snapshot, leaving) : store::ReleaseCharacter(db, id);
             return [this, id, snapshot, ok, leaving, timing] {
-                if (timing) m_profile.saves.push_back({leaving, ok, *timing});
+                if (timing) m_profile.saves.push_back({leaving, ok, *timing, leaving && ok ? snapshot : nullptr});
                 auto& entry = m_saves.at(id);
                 if (ok && entry.latest == snapshot) {
                     if (snapshot) m_journal.Confirm(id);

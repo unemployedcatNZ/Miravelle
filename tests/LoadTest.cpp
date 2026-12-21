@@ -13,6 +13,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <map>
 #include <random>
 #include <stdexcept>
 #include <thread>
@@ -45,7 +46,7 @@ double CpuSeconds() {
     return double(ticks(kernel) + ticks(user)) / 1e7;
 }
 
-void Serve(const std::string &connection, Database &db, const std::vector<game::TreeInfo> &trees, int interval, bool slowSave, int count) {
+void Serve(const std::string &connection, Database &db, const std::vector<game::TreeInfo> &trees, int interval, bool slowSave, int count, int duration, bool endurance) {
     Require(db.Exec("SELECT 1 WHERE to_regclass('public.characters') IS NULL").Rows() == 1, "Expected a fresh database");
     Require(store::Migrate(db), "Migration failed");
     if (slowSave) {
@@ -84,13 +85,15 @@ void Serve(const std::string &connection, Database &db, const std::vector<game::
     Require(out.good() && journal.good() && saves.good(), "Cannot open profile logs");
     journal << "tick,kind,retry,bytes,serialize_ms,write_ms,flush_ms,close_ms,replace_ms,total_ms,failed\n";
     saves << "reply_tick,kind,ahead,posted_ms,wait_ms,write_ms,success\n" << std::fixed << std::setprecision(6);
+    std::map<std::int64_t, std::shared_ptr<const store::SavedCharacter>> expected;
     int tickId = 0, logoutSaves = 0;
-    out << "sec,tick_ms,online,moving,fighting,gathering,visible,sent,received,cpu_sec,rss_mib,pending,failures,autosaves,db_jobs,simulation_ms,visibility_ms,assembly_ms,delivery_ms,tick\n";
+    out << "sec,tick_ms,online,moving,fighting,gathering,visible,sent,received,cpu_sec,rss_mib,pending,failures,autosaves,db_jobs,simulation_ms,visibility_ms,assembly_ms,delivery_ms,tick,private_mib\n";
     const auto start = Clock::now();
+    if (endurance) std::ofstream("world-start") << GetTickCount64();
     std::ofstream("ready") << port;
     world.Run([&](double tick) {
-        PROCESS_MEMORY_COUNTERS memory{};
-        Require(GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory)), "Memory counter failed");
+        PROCESS_MEMORY_COUNTERS_EX memory{};
+        Require(GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory), sizeof(memory)), "Memory counter failed");
         const auto a = world.MeasureActivity();
         const auto& profile = world.LastProfile();
         const double elapsed = Seconds(start);
@@ -98,7 +101,7 @@ void Serve(const std::string &connection, Database &db, const std::vector<game::
             << a.visiblePairs << ',' << a.sent << ',' << a.received << ',' << CpuSeconds() << ','
             << double(memory.WorkingSetSize) / 1048576.0 << ',' << world.PendingSaves() << ',' << world.SaveFailures()
             << ',' << a.autosaves << ',' << a.dbJobs << ',' << profile.simulation << ',' << profile.visibility
-            << ',' << profile.assembly << ',' << profile.delivery << ',' << ++tickId << '\n';
+            << ',' << profile.assembly << ',' << profile.delivery << ',' << ++tickId << ',' << double(memory.PrivateUsage) / 1048576.0 << '\n';
         for (const auto& attempt : profile.journal) {
             const auto& t = attempt.timing;
             journal << tickId << ',' << (attempt.leaving ? "logout" : "autosave") << ',' << attempt.retry << ',' << t.bytes
@@ -112,15 +115,40 @@ void Serve(const std::string &connection, Database &db, const std::vector<game::
                   << Ms(t.posted - start).count() << ',' << Ms(t.started - t.posted).count() << ','
                   << Ms(t.finished - t.started).count() << ',' << save.success << '\n';
             if (save.leaving && save.success) ++logoutSaves;
+            if (endurance && save.finalSnapshot) expected.emplace(save.finalSnapshot->id, save.finalSnapshot);
         }
         if (!profile.saves.empty() && logoutSaves == count && world.PendingSaves() == 0 && world.ConnectedCount() == 0) {
             Require(saves.flush().good(), "Could not flush save timings");
             std::ofstream("drained") << "done";
         }
-        if (elapsed > 300 || std::filesystem::exists("stop")) world.Stop();
+        if (elapsed > duration + 90 || std::filesystem::exists("stop")) world.Stop();
     });
     Require(out.flush().good() && journal.flush().good() && saves.flush().good(), "Could not write profile logs");
     Require(world.SaveFailures() == (slowSave ? 1u : 0u), "Unexpected save failure count");
+    if (endurance) {
+        Require(world.Shutdown().Clean(), "World failed to drain");
+        Require(expected.size() == static_cast<std::size_t>(count), "Missing final snapshots");
+        // Use a fresh connection after the world worker has drained. Never export credentials or snapshots.
+        Database reader(connection);
+        int gathered = 0;
+        for (const auto& [id, final] : expected) {
+            const auto saved = store::LoadCharacter(reader, id);
+            Require(saved && saved->position && final->position && glm::distance(*saved->position, *final->position) < 0.001f
+                    && std::abs(saved->yaw - final->yaw) < 0.0001f
+                    && net::Encode(net::Progress{saved->character}) == net::Encode(net::Progress{final->character}),
+                    "Stored progress differs from logout snapshot");
+            if (saved->character.bag.Has("logs")) ++gathered;
+        }
+        Require(gathered > 0, "No gathered logs persisted");
+        const auto sessions = reader.Exec("SELECT count(*) FROM character_sessions");
+        Require(sessions.Rows() == 1 && sessions.Int(0, 0) == 0, "Outstanding sessions after shutdown");
+        for (const auto& entry : std::filesystem::recursive_directory_iterator(cfg.journalRoot))
+            Require(entry.path().extension() != ".save", "Outstanding journal after shutdown");
+        std::ofstream result("verified.csv");
+        result << "verified,gatherers,sessions,pending,autosave_s,duration_s\n" << expected.size() << ',' << gathered
+               << ",0,0," << interval << ',' << duration << '\n';
+        Require(result.flush().good(), "Cannot write verification results");
+    }
 }
 
 struct Player {
@@ -128,8 +156,8 @@ struct Player {
     std::string ticket;
     std::uint64_t token = 0;
     std::uint32_t seq = 0, ack = 0, target = 0;
-    int tree = -1;
-    bool fighter = false, online = false, reconnected = false;
+    int tree = -1, resumes = 0;
+    bool fighter = false, online = false;
     glm::vec2 center{}, pos{}, prey{};
     float radius = 0, phase = 0;
     std::uint32_t requested = 0, active = 0;
@@ -139,7 +167,7 @@ struct Player {
     std::array<Clock::time_point, 256> sent{};
 };
 
-void Seed(Database &db, std::vector<Player> &players, const std::vector<game::TreeInfo> &trees, bool crowded, bool populated) {
+void Seed(Database &db, std::vector<Player> &players, const std::vector<game::TreeInfo> &trees, bool crowded, bool populated, bool endurance) {
     const auto account =
         db.Exec("INSERT INTO accounts(email,email_key,password_hash) VALUES ('load@invalid','load@invalid','disabled') RETURNING id");
     Require(account.Rows() == 1, "Could not seed test account");
@@ -173,10 +201,17 @@ void Seed(Database &db, std::vector<Player> &players, const std::vector<game::Tr
         }
         Require(tutorial::TerrainHeight(p.pos.x, p.pos.y) > tutorial::kSeaLevel + 1.0f, "Invalid underwater spawn");
         const auto name = "Ranger" + std::to_string(i + 1);
+        auto owner = account.Int(0, 0);
+        if (endurance && i > 0) {
+            const auto user = db.Exec("INSERT INTO accounts(email,email_key,password_hash) VALUES ($1,lower($1),'disabled') RETURNING id",
+                                      {name + "@invalid"});
+            Require(user.Rows() == 1, "Cannot isolate load account");
+            owner = user.Int(0, 0);
+        }
         const auto look = game::Appearance{bool(i % 2), i % 5, i % 6}.Pack();
         const auto row = db.Exec("INSERT INTO characters(account_id,name,name_key,appearance,pos_x,pos_y,pos_z) "
                                  "VALUES ($1,$2,lower($2),$3,$4,$5,$6) RETURNING id",
-                                 {account.Text(0, 0), name, std::to_string(look), std::to_string(p.pos.x),
+                                 {std::to_string(owner), name, std::to_string(look), std::to_string(p.pos.x),
                                   std::to_string(tutorial::TerrainHeight(p.pos.x, p.pos.y)), std::to_string(p.pos.y)});
         Require(row.Rows() == 1, "Character seed failed");
         if (p.tree >= 0)
@@ -191,7 +226,7 @@ void Seed(Database &db, std::vector<Player> &players, const std::vector<game::Tr
                 && db.Exec("INSERT INTO character_quests(character_id,quest,stage,objectives) VALUES ($1,'logs_for_carla',2,'1')", {id}).Ok(),
                 "Journal character seed failed");
         }
-        p.ticket = store::IssueTicket(db, account.Int(0, 0), row.Int(0, 0));
+        p.ticket = store::IssueTicket(db, owner, row.Int(0, 0));
         Require(!p.ticket.empty(), "Ticket issue failed");
     }
 }
@@ -239,8 +274,9 @@ void Act(Player &p, double now) {
 void Drive(Database &db, const std::vector<game::TreeInfo> &trees, int count, bool crowded, int duration, const std::string& mode) {
     const bool burst = mode != "drive";
     std::vector<Player> players(count);
-    Seed(db, players, trees, crowded, burst && mode != "burst-empty");
-    if (mode == "burst-populated") {
+    const bool endurance = mode == "endurance";
+    Seed(db, players, trees, crowded, burst && mode != "burst-empty", endurance);
+    if (mode == "burst-populated" || endurance) {
         Require(db.Exec("INSERT INTO character_quests(character_id,quest,stage,objectives,completed_order) "
                         "SELECT id, quest, 2, '1', n FROM characters CROSS JOIN unnest(ARRAY['report_for_duty','help_carla',"
                         "'logs_for_carla','help_chum','kill_pig','meet_father_joshua','speak_up','meet_father_abraham',"
@@ -255,6 +291,13 @@ void Drive(Database &db, const std::vector<game::TreeInfo> &trees, int count, bo
     samples << "sec,player,rtt_ms,move_ms\n";
     int joins = 0, lost = 0, resumed = 0, planned = 0;
     std::vector<net::NetEvent> events;
+    std::ofstream connections("connections.csv");
+    connections << "sec,player,event\n";
+    ULONGLONG origin = 0;
+    if (endurance) {
+        Require(bool(std::ifstream("world-start") >> origin), "Missing world start timestamp");
+        std::ofstream("driver-offset") << (GetTickCount64() - origin) / 1000.0;
+    }
     const auto start = Clock::now();
     for (auto &p : players)
         Require(p.client.Connect("127.0.0.1", port), "Connect failed");
@@ -266,6 +309,7 @@ void Drive(Database &db, const std::vector<game::TreeInfo> &trees, int count, bo
             p.client.Poll(events);
             for (const auto &e : events) {
                 if (e.type == net::NetEvent::Type::Disconnected) {
+                    connections << now << ',' << i << ",lost\n";
                     ++lost;
                     p.online = false;
                     continue;
@@ -281,8 +325,10 @@ void Drive(Database &db, const std::vector<game::TreeInfo> &trees, int count, bo
                 if (type == net::MessageType::Welcome) {
                     net::Welcome w;
                     Require(net::Decode(e.data, w), "Welcome decode failed");
-                    if (w.resumed)
+                    if (w.resumed) {
+                        connections << now << ',' << i << ",resumed\n";
                         ++resumed;
+                    }
                     else
                         ++joins;
                     p.token = w.resumeToken;
@@ -320,9 +366,13 @@ void Drive(Database &db, const std::vector<game::TreeInfo> &trees, int count, bo
                 }
             }
             if (!p.online) continue;
-            if (i % 10 == 5 && !p.reconnected && now > duration * (0.33 + 0.18 * i / count)) {
+            const double wave = 20.0 + 45.0 * p.resumes + 10.0 * i / count;
+            const bool reconnect = endurance ? (wave < duration - 10 && now >= wave)
+                                              : (!p.resumes && now > duration * (0.33 + 0.18 * i / count));
+            if (i % 10 == 5 && reconnect) {
+                connections << now << ',' << i << ",planned\n";
+                ++p.resumes;
                 ++planned;
-                p.reconnected = true;
                 p.online = false;
                 p.client.Disconnect();
                 Require(p.client.Connect("127.0.0.1", port), "Reconnect failed");
@@ -363,7 +413,7 @@ void Drive(Database &db, const std::vector<game::TreeInfo> &trees, int count, bo
         if (mode != "burst") {
             const auto rows = db.Exec("SELECT (SELECT count(*) FROM character_bank), "
                                       "(SELECT count(*) FROM character_quests WHERE stage > 0)");
-            const bool populated = mode == "burst-populated";
+            const bool populated = mode == "burst-populated" || endurance;
             Require(rows.Rows() == 1 && rows.Int(0, 0) == (populated ? 8 : 0) * count
                     && rows.Int(0, 1) == (populated ? 12 : 0) * count, "Saved fixture mismatch");
             std::ofstream result("drain.csv");
@@ -391,7 +441,7 @@ void Drive(Database &db, const std::vector<game::TreeInfo> &trees, int count, bo
 
 int main(int argc, char **argv) {
     try {
-        Require(argc == 5, "Use scripts/load-test.ps1");
+        Require(argc == 5 || argc == 7, "Use scripts/load-test.ps1");
         char *value = nullptr;
         std::size_t size = 0;
         _dupenv_s(&value, &size, "MIRAVELLE_LOAD_DATABASE");
@@ -407,11 +457,12 @@ int main(int argc, char **argv) {
         std::vector<game::TreeInfo> trees;
         Require(game::LoadTrees(Read("velthymyr.trees"), trees), "Invalid trees");
         const int count = std::stoi(argv[2]), seconds = std::stoi(argv[4]);
-        Require(count >= 10 && count <= 200 && seconds >= 10 && seconds <= 240, "Invalid workload");
+        Require(count >= 10 && count <= 200 && seconds >= 10 && seconds <= 7200, "Invalid workload");
         const std::string mode(argv[1]);
         if (mode == "world" || mode == "slow-save")
-            Serve(connection, db, trees, seconds, mode == "slow-save", count);
-        else if (mode == "drive" || mode == "burst" || mode == "burst-empty" || mode == "burst-populated")
+            Serve(connection, db, trees, seconds, mode == "slow-save", count, argc == 7 ? std::stoi(argv[5]) : 240,
+                  argc == 7 && std::string(argv[6]) == "endurance");
+        else if (mode == "drive" || mode == "endurance" || mode == "burst" || mode == "burst-empty" || mode == "burst-populated")
             Drive(db, trees, count, std::string(argv[3]) == "crowded", seconds, mode);
         else
             throw std::runtime_error("Expected world or drive mode");

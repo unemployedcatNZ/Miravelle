@@ -3,7 +3,8 @@ param(
     [ValidateRange(10,200)] [int[]]$Players = @(25,50,100,150,200),
     [ValidateSet('crowded','dispersed')] [string[]]$Layouts = @('crowded','dispersed'),
     [ValidateRange(10,120)] [int]$Autosave = 15,
-    [ValidateRange(15,240)] [int]$Seconds = 22,
+    [ValidateRange(15,7200)] [int]$Seconds = 22,
+    [switch]$Endurance,
     [switch]$Journal,
     [ValidateSet('empty','populated')] [string]$SaveProfile,
     [switch]$VerifyMonitoring,
@@ -12,6 +13,14 @@ param(
 $ErrorActionPreference = 'Stop'
 $worldMode = 'world'
 $driver = 'drive'
+if ($Endurance) {
+    if ($SaveProfile -or $Journal -or $VerifyMonitoring) { throw 'Run endurance separately from other probes' }
+    if (!$PSBoundParameters.ContainsKey('Players')) { $Players = @(100,200) }
+    if (!$PSBoundParameters.ContainsKey('Seconds')) { $Seconds = 900 }
+    if (!$PSBoundParameters.ContainsKey('Autosave')) { $Autosave = 60 }
+    if ($Seconds -lt 120 -or $Seconds -lt 2 * $Autosave) { throw 'Allow at least 120 seconds and two autosave intervals' }
+    $driver = 'endurance'
+}
 if ($SaveProfile) {
     if ($VerifyMonitoring -or $Journal) { throw 'Run save profiles separately from other probes' }
     $driver = "burst-$SaveProfile"
@@ -27,6 +36,7 @@ if ($VerifyMonitoring) {
     $Autosave = 10
     $Seconds = 28
 }
+if (!$Endurance -and $Seconds -gt 240) { throw 'Use -Endurance for longer runs' }
 if ($Seconds -lt $Autosave + 5) { throw 'Allow at least five seconds after autosave' }
 $exe = (Resolve-Path "$PSScriptRoot\..\build\release\bin\miravelle_load.exe").Path
 $results = Join-Path (Split-Path $PSScriptRoot) ("build\load\" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
@@ -47,7 +57,7 @@ Write-Host "Results in $results"
                 $env:PGPASSWORD = $oldPassword
                 $env:MIRAVELLE_LOAD_DATABASE = "host=127.0.0.1 port=$dbPort dbname=$dbName user=test_runner password=$password"
                 Write-Host "$layout $n players, $Seconds seconds"
-                $world = Start-Process $exe -WorkingDirectory $folder -WindowStyle Hidden -PassThru -ArgumentList "$worldMode $n $layout $Autosave" -RedirectStandardOutput "$folder\world.log" -RedirectStandardError "$folder\world.err"
+                $world = Start-Process $exe -WorkingDirectory $folder -WindowStyle Hidden -PassThru -ArgumentList "$worldMode $n $layout $Autosave $Seconds $driver" -RedirectStandardOutput "$folder\world.log" -RedirectStandardError "$folder\world.err"
                 try {
                     for ($i=0; $i -lt 150 -and !(Test-Path "$folder\ready"); $i++) {
                         if ($world.HasExited) { throw "World stopped. See $folder\world.err" }
@@ -59,9 +69,10 @@ Write-Host "Results in $results"
                     if ($bots.ExitCode) { throw "Client run failed. See $folder\clients.err" }
                 } finally {
                     Set-Content -LiteralPath "$folder\stop" -Value done
-                    if (!$world.WaitForExit(30000)) { throw 'Test world failed to drain' }
+                    if (!$world.WaitForExit(60000)) { throw 'Test world failed to drain' }
                 }
                 if ($world.ExitCode) { throw "World failed. See $folder\world.err" }
+                if ($Endurance) { Get-Content "$folder\verified.csv" }
                 if ($VerifyMonitoring) {
                     $log = Get-Content "$folder\world.log"
                     $metrics = $log | Where-Object { $_ -match 'world_metrics ' }

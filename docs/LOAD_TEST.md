@@ -1,5 +1,10 @@
 # World server capacity
 
+## Multiplayer endurance (issue #52)
+
+Use the [endurance profile and results](ENDURANCE.md) to compare time windows, repeated reconnects,
+logout bursts and saved progress after shutdown at 100 and 200 players.
+
 ## Database save profiling (issue #12)
 
 The [save queue benchmark](SAVE_QUEUE.md) compares empty and populated banks and quest logs. It measures worker queue depth, queue wait, write duration and logout drain. Use `-SaveProfile` for these tests.
