@@ -81,6 +81,7 @@ MiravelleClient::~MiravelleClient() = default;
 
 void MiravelleClient::OnStart()
 {
+    if (m_options.offline) m_net.StartOffline();
     // Quests and NPC lines, from data files (the server has its own copy and decides what happens).
     {
         std::vector<std::string> errors;
@@ -241,7 +242,7 @@ void MiravelleClient::OnStart()
         if (m_npcs[static_cast<std::size_t>(i)].id == m_options.talkTo) TalkTo(i);
     }
     if (!m_options.ask.empty() && m_dialogue->Ask(m_options.ask)) m_dialogue->Advance(); // shown whole
-    if (m_options.openStaff && m_options.offline) {
+    if (m_options.openStaff && PlayingOffline()) {
         m_characterRole = game::Role::Admin; // to look at the window; the server never takes the client's word for it
         m_offlineReports = {
             {3, "Bram", "Grimsby", game::ReportCategory::Spam, game::ReportStatus::Open,
@@ -1592,6 +1593,12 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
         m_accountScreen->HandleEvent(event, CursorPixels());
         return;
     }
+    if (WorldPaused()) {
+        if ((event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && event.key.key == SDLK_ESCAPE) ||
+            (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT &&
+                ui::Inside(CursorPixels(), m_returnMin, m_returnMax))) LogOutToCharacters();
+        return;
+    }
     // While the map is open it gets first say over input.
     if (m_worldMap->IsOpen() && m_worldMap->HandleEvent(event, window.PixelScale())) {
         return;
@@ -1742,7 +1749,7 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
     case SDL_EVENT_MOUSE_BUTTON_UP:
         if (event.button.button == SDL_BUTTON_RIGHT) {
             window.SetMouseCaptured(false);
-            if (m_rightDragged < 6.0f && m_mode == CameraMode::Player && !m_dialogue->Contains(m_rightDownPixel) && !m_menuBar->Contains(m_rightDownPixel)) {
+            if (m_rightDragged >= 0.0f && m_rightDragged < 6.0f && m_mode == CameraMode::Player && !m_dialogue->Contains(m_rightDownPixel) && !m_menuBar->Contains(m_rightDownPixel)) {
                 if (const std::uint32_t creature = PickCreature(m_rightDownPixel, true); creature != 0) {
                     AttackCreature(creature);
                 } else if (const std::uint32_t corpse = PickCreature(m_rightDownPixel, false);
@@ -1854,7 +1861,7 @@ void MiravelleClient::UpdateChat()
         m_chat->AddLine("", game::OnMainland(m_character) ? "Press Enter to chat." : "Press Enter to chat. Everyone on the island hears what you say.",
             ChatBox::Kind::System, m_time);
     }
-    if (!m_options.say.empty() && (m_net.Joined() || m_options.offline) && m_time > 3.0f) {
+    if (!m_options.say.empty() && m_net.CanPlay() && m_time > 3.0f) {
         m_chat->Submit(std::exchange(m_options.say, {})); // as if typed, commands and all
     }
     std::optional<std::string> sent = m_chat->TakeSent();
@@ -2000,6 +2007,19 @@ void MiravelleClient::ReloadContentIfChanged()
 void MiravelleClient::OnUpdate(float deltaSeconds)
 {
     m_time += deltaSeconds;
+    if (!m_inAccountScreens && !PlayingOffline()) {
+        m_login.Poll(LocalClock()); // keep character selection available during a world outage
+        UpdateNetwork(deltaSeconds);
+        if (WorldPaused()) {
+            // Guest connections can be pending before the first gameplay frame.
+            if (m_net.GetStatus() == NetSession::Status::Connecting) {
+                m_orbitCamera.Update(m_player.position + glm::vec3(0, 1.62f, 0), deltaSeconds, &tutorial::TerrainHeight);
+            }
+            GetWindow().SetTextInput(false);
+            UpdateTitle(deltaSeconds);
+            return;
+        }
+    }
     ReloadContentIfChanged();
     UpdateCreatures(deltaSeconds);
     UpdateSpellEffects(deltaSeconds);
@@ -2028,8 +2048,6 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
         UpdateTitle(deltaSeconds);
         return;
     }
-    UpdateNetwork(deltaSeconds);
-    m_login.Poll(LocalClock()); // keeps the login alive while we play (for Log Out)
     if (m_mode == CameraMode::Player) {
         UpdatePlayer(deltaSeconds);
     } else {
@@ -2368,6 +2386,8 @@ void MiravelleClient::OnRender()
     if (m_inAccountScreens) {
         RenderCharacterFaces();
         m_accountScreen->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_time);
+    } else if (WorldPaused()) {
+        DrawConnectionStatus(view.width, view.height);
     } else if (m_worldMap->IsOpen()) {
         m_worldMap->Draw(*m_canvas, view.width, view.height, m_playerYaw, destination, m_time);
     } else {

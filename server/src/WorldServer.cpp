@@ -413,6 +413,9 @@ void WorldServer::HandleHello(std::uint32_t peer, const net::Hello& hello)
                 return;
             }
         }
+        // A resume is never a request to create a new guest or redeem a spent ticket.
+        Reject(peer, net::RejectReason::LoginRequired, "Your session expired. Please join again.");
+        return;
     }
 
     if (!hello.ticket.empty() && m_db) {

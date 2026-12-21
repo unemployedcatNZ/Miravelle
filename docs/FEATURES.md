@@ -46,7 +46,7 @@ An MMORPG is only playable once many players share one world that the server con
 | Interpolating other players | ✅ Done | — | Other players are drawn about 0.125 s in the past, gliding between server updates. NPCs don't move yet, so they aren't networked. |
 | Interest management | ✅ Done | — | You hear about characters within 100 m and lose them beyond 120 m. A grid keeps the search cheap. |
 | Version check on connect | ✅ Done | — | A client with a different protocol version is turned away with a message to update. |
-| Disconnect, timeout and reconnect handling | ✅ Done | — | The client keeps retrying. A dropped character stays in the world for 60 seconds, and reconnecting picks it up where it was. Logging out removes it at once. Mid-fight and mid-trade rules come with combat and trading. |
+| Disconnect, timeout and reconnect handling | ✅ Done | — | Controls pause during connection loss. The world keeps a dropped character for 60 seconds by default. Resume restores server progress and clears local actions. Esc returns to character selection or login. Offline play is explicit. |
 | Server browser or choice of worlds | ⬜ Not started | P1 | The login server currently directs players to one configured world. |
 | Keeping client and server worlds in step | ✅ Done | — | Release builds compare fresh collision and resource exports with both tracked files. Joining clients also check a combined fingerprint. |
 

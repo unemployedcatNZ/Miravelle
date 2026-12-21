@@ -76,6 +76,7 @@ public:
     void SetNecroGear(bool robes, bool hood, bool staff) { m_robesOn = robes; m_hoodOn = hood; m_boneStaffOn = staff; }
     // Casting a spell: the free hand thrust out, a ball of light gathered in it, for a moment.
     void StartCast() { m_spellTime = 0.0f; }
+    void CancelCast() { m_spellTime = 10.0f; }
     static constexpr float kSpellCastSeconds = 0.7f;
     void SetHoldingSword(bool holding) { m_holdingSword = holding; }
     void SetSwingingSword(bool sword) { m_swingSword = sword; }

@@ -39,7 +39,7 @@ void MiravelleClient::StartNetwork()
     m_rules.spawn = m_scene->spawnPosition;
     m_rules.killHeight = tutorial::kSeaLevel + 1.0f;
     m_worldHash = m_treeField.WorldHash(m_scene->collision->ShapesHash());
-    if (m_options.offline) {
+    if (PlayingOffline()) {
         MV_INFO("Playing offline");
         return;
     }
@@ -82,27 +82,77 @@ void MiravelleClient::ShowAccountScreens(std::string message, bool problem, bool
     m_inAccountScreens = true;
     m_net.Shutdown();
     if (!keepLogin) m_login.Close();
+    ClearWorldActions();
+    m_character = game::NewCharacter();
+    m_characterRole = game::Role::Player;
+    Respawn();
+    if (!keepLogin) m_accountScreen->ShowLogin(std::move(message), problem);
+}
+
+void MiravelleClient::ClearWorldActions()
+{
+    GetWindow().SetMouseCaptured(false);
+    SDL_SetCursor(SDL_GetDefaultCursor());
+    m_cursorKind = 0;
+    m_rightDragged = -1.0f; // ignore the release of a pre-disconnect press
+    m_holdingMove = m_jumpQueued = m_snappingNorth = false;
+    m_destination.reset();
+    m_route.clear();
+    m_clickMarker = {};
+    m_predictor.Reset();
+    m_drawOffset = {};
     m_logoutMenu->Close();
     m_remoteCharacters.clear();
+    m_creatureViews.clear();
+    m_goblinModels.clear();
+    m_ground.items.clear();
+    m_lootWindow->Hide();
+    m_lootTarget = m_pickUpTarget = m_hoveredCreature = m_hoveredCorpse = 0;
+    m_examineTarget.clear();
+    m_selectedNpc = -1;
+    m_selectedPlayer = 0;
+    m_playerModel.SetTalking(false);
+    m_globalCooldown = 0;
+    m_spellCooldowns.clear();
+    m_swinging = false;
+    m_playerModel.SetSwingingSword(false);
+    m_playerModel.SetSwingingPickaxe(false);
+    m_playerModel.CancelCast();
+    m_bolts.clear();
+    m_bursts.clear();
+    m_floaters.clear();
+    m_speech.clear();
+    m_creatureSpeech.clear();
+    m_banners.clear();
+    m_bannerTime = 0;
+    m_messages.clear();
+    m_progressText.clear();
+    m_progressTime = 1000.0f;
+    m_chat->Close();
+    m_chat->TakeSent();
+    StopSmelting(false);
+    StopFishing(false);
+    StopCooking(false);
     StopChopping(false);
     m_dialogue->Close();
     m_talkingTo = m_talkTarget = m_chopTarget = m_gateTarget = -1;
     m_attackTarget = m_attacking = m_selected = 0;
     m_gatesSynced = false;
     m_journal->Close();
+    m_journal->TakeAbandoned();
+    m_reportWindow->TakeSubmitted();
+    m_staffWindow->TakeUpdate();
+    m_staffWindow->TakeRefresh();
     m_reportWindow->Close();
     m_staffWindow->Close();
     m_reportsFetched = false;
+    m_bagWindow->CloseMenu();
     m_bagWindow->Close();
     m_bankWindow->Close();
     m_skillsWindow->Close();
     m_characterWindow->Close();
     m_settingsWindow->Close();
     if (m_worldMap->IsOpen()) ToggleWorldMap();
-    m_character = game::NewCharacter();
-    m_characterRole = game::Role::Player;
-    Respawn();
-    if (!keepLogin) m_accountScreen->ShowLogin(std::move(message), problem);
 }
 
 void MiravelleClient::SetPlayerLook(const game::Appearance& look)
@@ -234,11 +284,14 @@ bool MiravelleClient::ExportCollision(const std::string& path) const
 void MiravelleClient::UpdateNetwork(float deltaSeconds)
 {
     const double now = LocalClock();
+    const auto beforePoll = m_net.GetStatus();
     NetSession::Events events = m_net.Poll(now, glm::vec2(m_player.position.x, m_player.position.z));
-    if (events.loginRequired && !m_options.guest) {
-        ShowAccountScreens(m_net.RefusedReason(), true);
-        return;
+    if (events.lostConnection || (beforePoll != m_net.GetStatus() && m_net.GetStatus() == NetSession::Status::Refused)) {
+        ClearWorldActions();
     }
+    // A final packet and a disconnect can arrive in the same poll. Never
+    // reopen a window or replay movement from the interrupted connection.
+    if (!m_net.Joined()) return;
     for (std::string& notice : events.notices) {
         ShowMessage(std::move(notice), m_net.GetStatus() == NetSession::Status::Refused ? glm::vec4(1.0f, 0.6f, 0.5f, 1.0f) : kNoticeColor);
     }
@@ -262,13 +315,7 @@ void MiravelleClient::UpdateNetwork(float deltaSeconds)
         }
         m_predictor.Reset(welcome.lastSequence);
         m_drawOffset = glm::vec3(0.0f);
-        // Whatever we were chopping offline, start again with the server (it decides what comes of it).
-        const int tree = m_choppingTree >= 0 ? m_choppingTree : m_chopTarget;
-        StopChopping(false);
-        m_chopTarget = tree;
-        m_talkingTo = -1;
-        m_dialogue->Close();
-        if (!m_devSetup.Empty()) {
+        if (!welcome.resumed && !m_devSetup.Empty()) {
             m_net.SendDevSetup(m_devSetup); // only --dev servers accept these
         }
     }
@@ -344,7 +391,8 @@ void MiravelleClient::UpdateNetwork(float deltaSeconds)
 
 void MiravelleClient::MovePlayer(const MoveInput& input, float deltaSeconds)
 {
-    if (!m_net.Joined()) {
+    if (WorldPaused()) return;
+    if (PlayingOffline()) {
         StepCharacter(m_player, input, *m_scene->collision, deltaSeconds, m_motor);
         // Fell off the cliffs into the sea: back to the start.
         if (m_player.position.y < m_rules.killHeight) {
@@ -528,33 +576,40 @@ void MiravelleClient::DrawSpeechBubbles(int screenWidth, int screenHeight)
 
 void MiravelleClient::DrawConnectionStatus(int screenWidth, int screenHeight)
 {
-    if (!m_hudFont || m_options.offline || m_inAccountScreens) {
+    if (!m_hudFont || PlayingOffline() || m_inAccountScreens) {
         return;
     }
-    std::string text;
-    glm::vec4 dot;
-    switch (m_net.GetStatus()) {
-    case NetSession::Status::Joined:
-        text = std::format("Online  {} ms", m_net.PingMs());
-        dot = {0.45f, 0.85f, 0.4f, 1.0f};
-        break;
-    case NetSession::Status::Connecting:
-        text = "Offline (looking for the server)";
-        dot = {0.6f, 0.6f, 0.6f, 1.0f};
-        break;
-    case NetSession::Status::Reconnecting:
-        text = "Reconnecting...";
-        dot = {0.95f, 0.7f, 0.25f, 1.0f};
-        break;
-    case NetSession::Status::Refused:
-        text = "Can't join: " + m_net.RefusedReason();
-        dot = {0.95f, 0.35f, 0.3f, 1.0f};
-        break;
-    case NetSession::Status::Offline:
-        text = "Offline";
-        dot = {0.6f, 0.6f, 0.6f, 1.0f};
-        break;
+    if (WorldPaused()) {
+        const auto status = m_net.GetStatus();
+        const std::string title = status == NetSession::Status::Refused ? "Unable to continue" :
+            status == NetSession::Status::Synchronizing ? "Loading character..." :
+            status == NetSession::Status::Reconnecting ? "Reconnecting..." : "Connecting to the world...";
+        const std::string detail = status == NetSession::Status::Refused ? m_net.RefusedReason() :
+            "Waiting for the server. Your controls are paused.";
+        const glm::vec2 centre(screenWidth * 0.5f, screenHeight * 0.5f);
+        const float width = std::min(480.0f, screenWidth - 24.0f);
+        const auto lines = ChatBox::WrapText(*m_hudFont, detail, width - 40.0f);
+        const float line = m_hudFont->LineHeight();
+        const glm::vec2 half(width * 0.5f, 76.0f + lines.size() * line * 0.5f);
+        m_canvas->Begin(screenWidth, screenHeight);
+        m_canvas->Rect({0, 0}, centre * 2.0f, ui::kBackdrop);
+        ui::Panel(*m_canvas, centre - half, centre + half);
+        float y = centre.y - half.y + 34.0f;
+        ui::TextCentred(*m_canvas, *m_hudFont, {centre.x, y}, title, ui::kGold);
+        y += 32.0f;
+        for (const auto& row : lines) {
+            ui::TextCentred(*m_canvas, *m_hudFont, {centre.x, y}, row, ui::kText);
+            y += line;
+        }
+        m_returnMin = {centre.x - 138.0f, centre.y + half.y - 62.0f};
+        m_returnMax = m_returnMin + glm::vec2(276, 40);
+        ui::Button(*m_canvas, *m_hudFont, m_returnMin, m_returnMax,
+            m_login.Connected() ? "Character selection (Esc)" : "Return to login (Esc)", CursorPixels());
+        m_canvas->End();
+        return;
     }
+    const auto text = std::format("Online  {} ms", m_net.PingMs());
+    const glm::vec4 dot{0.45f, 0.85f, 0.4f, 1.0f};
     // Under the minimap, below where the waypoint line goes.
     m_canvas->Begin(screenWidth, screenHeight);
     const glm::vec2 mapMin = m_minimap->ScreenMin(screenWidth);

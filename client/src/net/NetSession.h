@@ -19,9 +19,11 @@ namespace mv {
 class NetSession {
 public:
     enum class Status {
-        Offline,      // not using a server (--offline), or gave up
+        Idle,         // no character selected
+        Offline,      // explicit local play
         Connecting,   // trying to reach the server
-        Joined,       // in the world
+        Synchronizing, // admitted, waiting for authoritative character progress
+        Joined,       // ready for gameplay
         Reconnecting, // lost the connection; trying to get back to the same character
         Refused,      // the server turned us away (e.g. the game needs updating); not retrying
     };
@@ -49,7 +51,6 @@ public:
         std::optional<net::PlayerState> playerState; // the newest word on where the server has us
         std::vector<std::string> notices;            // things to tell the player
         bool lostConnection = false;
-        bool loginRequired = false; // the world wants a (new) login: back to the login screen
         std::optional<game::Character> progress;     // the newest word on our character
         game::Events gameEvents;                     // what happened, oldest first
         std::optional<std::vector<std::uint32_t>> felledTrees; // which trees are down (on joining)
@@ -65,6 +66,7 @@ public:
 
     // Starts connecting. `spawn` is where we'd like to start (only developer servers honour it).
     void Start(const Settings& settings);
+    void StartOffline() { Shutdown(); m_status = Status::Offline; }
     // Says goodbye to the server (so it removes our character now) and disconnects.
     void Shutdown();
 
@@ -109,6 +111,8 @@ public:
     void SendDevSetup(const game::DevSetup& setup);
 
     Status GetStatus() const { return m_status; }
+    bool PlayingOffline() const { return m_status == Status::Offline; }
+    bool CanPlay() const { return PlayingOffline() || Joined(); }
     bool Joined() const { return m_status == Status::Joined; }
     std::uint32_t PlayerId() const { return m_playerId; }
     std::uint32_t PingMs() const { return m_client.RoundTripMs(); }
@@ -129,7 +133,8 @@ private:
 
     Settings m_settings;
     net::NetClient m_client;
-    Status m_status = Status::Offline;
+    Status m_status = Status::Idle;
+    std::optional<net::Welcome> m_pendingWelcome;
     bool m_everJoined = false;
     bool m_attempting = false;
     bool m_toldUnreachable = false;

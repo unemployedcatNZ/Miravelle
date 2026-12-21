@@ -427,6 +427,38 @@ MV_TEST("A client joins a real server, moves, and is confirmed")
     MV_CHECK(server.PlayerCount() == 0);
 }
 
+MV_TEST("An expired resume token cannot silently create a new guest")
+{
+    ServerConfig config;
+    config.allowGuests = true;
+    config.loopbackOnly = true;
+    config.port = 27611;
+    config.resumeGraceSeconds = 0.25;
+    WorldServer world(config, FlatWorld(), Rules());
+    MV_CHECK(world.Start());
+    net::NetClient client;
+    std::vector<net::NetEvent> received;
+    net::Hello hello;
+    const auto connect = [&] {
+        received.clear();
+        MV_CHECK(client.Connect("127.0.0.1", config.port));
+        MV_CHECK(PumpUntil(world, client, received, [&] { return client.IsConnected(); }));
+        client.Send(net::Channel::Reliable, net::Encode(hello));
+    };
+    connect();
+    MV_CHECK(PumpUntil(world, client, received, [&] { return Find<net::Welcome>(received, net::MessageType::Welcome).has_value(); }));
+    const auto welcome = Find<net::Welcome>(received, net::MessageType::Welcome);
+    if (!welcome) return;
+    hello.resumeToken = welcome->resumeToken;
+    client.Disconnect();
+    MV_CHECK(PumpUntil(world, client, received, [&] { return world.PlayerCount() == 0; }));
+    connect();
+    MV_CHECK(PumpUntil(world, client, received, [&] { return Find<net::Reject>(received, net::MessageType::Reject).has_value(); }));
+    const auto rejection = Find<net::Reject>(received, net::MessageType::Reject);
+    MV_CHECK(rejection && rejection->reason == net::RejectReason::LoginRequired);
+    MV_CHECK(!Find<net::Welcome>(received, net::MessageType::Welcome) && world.PlayerCount() == 0);
+}
+
 MV_TEST("Two players see each other, and an outdated client is turned away")
 {
     ServerConfig config;

@@ -973,7 +973,7 @@ void MiravelleClient::OpenBank(int teller)
 
 void MiravelleClient::DepositFirstForTesting()
 {
-    if (!m_options.depositFirst || !m_bankWindow->IsOpen() || (!m_options.offline && (!m_net.Joined() || !game::HasBank(m_character)))) return;
+    if (!m_options.depositFirst || !m_bankWindow->IsOpen() || (!PlayingOffline() && (!m_net.Joined() || !game::HasBank(m_character)))) return;
     {
         m_options.depositFirst = false;
         for (int i = 0; i < Inventory::kSlots; ++i) {

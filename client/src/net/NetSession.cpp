@@ -8,13 +8,15 @@ namespace mv {
 
 NetSession::~NetSession() { Shutdown(); }
 
-// The client's connection to the world server. It keeps trying to connect (and reconnect) in the background, so the
-// game is playable offline meanwhile and joins the moment the server answers. A Refused session (turned away, or a
-// server whose key has changed) stops trying until Start is called again.
+// A dropped world connection retries in the background. Gameplay stays suspended
+// until the server has supplied both Welcome and the character snapshot.
 
 void NetSession::Start(const Settings& settings)
 {
+    Shutdown();
     m_settings = settings;
+    m_lastSend = -1.0;
+    m_playerId = 0;
     m_status = Status::Connecting;
     m_nextAttempt = 0.0;
     m_everJoined = false; // a new character: nothing to carry on from
@@ -28,13 +30,15 @@ void NetSession::Start(const Settings& settings)
 // for the connection to time out.
 void NetSession::Shutdown()
 {
-    if (m_client.IsConnected() && m_status == Status::Joined) {
+    if (m_client.IsConnected() && (Joined() || m_status == Status::Synchronizing)) {
         m_client.Send(net::Channel::Reliable, net::Encode(net::Goodbye{"Logging out"}));
     }
     m_client.Disconnect();
-    if (m_status != Status::Refused) {
-        m_status = Status::Offline;
-    }
+    m_status = Status::Idle;
+    m_attempting = false;
+    m_pendingWelcome.reset();
+    m_clock.Reset();
+    m_remotes.clear();
 }
 
 void NetSession::Connect(double localTime)
@@ -65,7 +69,7 @@ void NetSession::SendHello(std::optional<glm::vec2> spawn)
 NetSession::Events NetSession::Poll(double localTime, std::optional<glm::vec2> spawn)
 {
     Events events;
-    if (m_status == Status::Offline || m_status == Status::Refused) {
+    if (m_status == Status::Idle || PlayingOffline() || m_status == Status::Refused) {
         return events;
     }
 
@@ -107,7 +111,8 @@ NetSession::Events NetSession::Poll(double localTime, std::optional<glm::vec2> s
                 break;
             }
             // Dropped while playing: forget everyone we could see (they'll be sent again) and try again shortly.
-            if (m_status == Status::Joined) {
+            if (Joined() || m_status == Status::Synchronizing) {
+                m_pendingWelcome.reset();
                 MV_WARN("Lost connection to the server");
                 events.notices.push_back("Lost connection to the server. Reconnecting...");
                 events.lostConnection = true;
@@ -118,11 +123,11 @@ NetSession::Events NetSession::Poll(double localTime, std::optional<glm::vec2> s
             } else if (!m_toldUnreachable) { // couldn't connect at all: say so once, then keep trying quietly
                 m_toldUnreachable = true;
                 MV_INFO("No answer from {}:{}; will keep trying", m_settings.host, m_settings.port);
-                events.notices.push_back("Can't reach the world server. Playing offline until it answers.");
+                events.notices.push_back("Can't reach the world server. Trying again...");
             }
             break;
         case net::NetEvent::Type::Received:
-            HandleMessage(event.data, localTime, events);
+            if (m_status != Status::Refused) HandleMessage(event.data, localTime, events);
             break;
         }
     }
@@ -141,17 +146,20 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
     case net::MessageType::Welcome: {
         net::Welcome welcome;
         if (!net::Decode(data, welcome)) break;
-        const bool back = m_everJoined;
-        m_status = Status::Joined;
-        m_everJoined = true;
+        if (m_resumeToken != 0 && !welcome.resumed) {
+            m_status = Status::Refused;
+            m_refusedReason = "Your session expired. Please join again.";
+            m_client.Send(net::Channel::Reliable, net::Encode(net::Goodbye{"Session expired"}));
+            m_client.Disconnect();
+            break;
+        }
+        m_status = Status::Synchronizing;
         m_playerId = welcome.playerId;
         m_resumeToken = welcome.resumeToken;
         m_tickSeconds = 1.0 / std::max<int>(1, welcome.tickRate);
         m_remotes.clear();
         MV_INFO("Joined the world as {} (player {}){}", welcome.name, welcome.playerId, welcome.resumed ? ", carrying on where we were" : "");
-        events.notices.push_back(back ? (welcome.resumed ? "Reconnected." : "Reconnected, but the server had already let your character go.")
-                                      : "Connected to the world server.");
-        events.welcome = std::move(welcome);
+        m_pendingWelcome = std::move(welcome);
         break;
     }
     case net::MessageType::Reject: {
@@ -160,7 +168,6 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
         MV_WARN("The server turned us away: {}", reject.message);
         m_status = Status::Refused;
         m_refusedReason = reject.message;
-        events.loginRequired = reject.reason == net::RejectReason::LoginRequired;
         events.notices.push_back(reject.message);
         m_client.Disconnect();
         break;
@@ -213,16 +220,30 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
         net::Goodbye bye;
         if (net::Decode(data, bye)) {
             MV_WARN("The server said goodbye: {}", bye.reason);
-            events.notices.push_back(bye.reason);
+            m_status = Status::Refused;
+            m_refusedReason = bye.reason;
+            m_client.Disconnect();
         }
         break;
     }
     case net::MessageType::Progress: {
         net::Progress progress;
         if (net::Decode(data, progress)) {
-            events.progress = std::move(progress.character);
+            if (m_status == Status::Synchronizing && m_pendingWelcome) {
+                events.notices.push_back(m_everJoined ? "Reconnected." : "Connected to the world server.");
+                events.welcome = std::move(m_pendingWelcome);
+                m_pendingWelcome.reset();
+                m_status = Status::Joined;
+                m_everJoined = true;
+            }
+            if (Joined()) events.progress = std::move(progress.character);
         } else {
             MV_WARN("Couldn't read our character from the server");
+            if (m_status == Status::Synchronizing) {
+                Shutdown();
+                m_status = Status::Refused;
+                m_refusedReason = "Couldn't load your character. Please try again.";
+            }
         }
         break;
     }

@@ -22,6 +22,13 @@ public:
 
     void Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 anchor, glm::vec2 mouse, const Bank& bank, float time);
 
+    void Close()
+    {
+        SidePanel::Close();
+        m_pressed = m_menuSlot = -1;
+        m_dragging = false;
+    }
+
     // What the player asked the bank to do.
     struct Action {
         enum class Kind { Withdraw, Move, DepositAll } kind = Kind::Withdraw;

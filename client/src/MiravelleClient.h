@@ -218,7 +218,10 @@ private:
     // Shows what the game rules say happened: messages, banners, rewards, trees falling.
     void ApplyGameEvents(const game::Events& events);
     // Offline only: runs the rules here, as the server would.
-    bool PlayingOffline() const { return !m_net.Joined(); }
+    bool PlayingOffline() const { return m_net.PlayingOffline(); }
+    bool WorldPaused() const { return !m_net.CanPlay(); }
+    void ClearWorldActions();
+    glm::vec2 m_returnMin{}, m_returnMax{};
     void ToggleBag();
     void ToggleSkills();
     void ToggleCharacter();

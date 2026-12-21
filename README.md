@@ -63,6 +63,8 @@ Start the login server and the world server, then the client (or use **Servers +
 login screen: make an account, make a character, and enter the world. Your character is saved when you leave, every
 minute while you play, and when the server shuts down.
 
+If the world connection drops, the client pauses controls and retries. The world keeps your character for 60 seconds by default and can continue resolving combat. On resume, the server supplies your position and progress. Unconfirmed actions are discarded locally, so check your inventory before repeating an interrupted transaction. Press **Esc** or use the return button for character selection, or sign in again if the login connection also dropped. Only `--offline` starts local play.
+
 Character reads use a single database snapshot. A query failure prevents entry. The world journals each snapshot before submitting it to PostgreSQL. Failed saves retry after 1, 2, 4, 8, 16 and then 30 seconds between attempts. A character that has left cannot rejoin from stale data while a save is pending. Shutdown allows ten seconds for retry processing. Restart the world under the same Windows account to replay unconfirmed saves. See [recovery and remaining loss windows](docs/DATABASE_OUTAGES.md).
 
 **Item compatibility.** Keep saved item IDs stable. For an intentional rename, follow the [item migration and repair guide](docs/ITEM_MIGRATIONS.md). Incompatible rows block entry and replacement saves until the data or definition is repaired.
@@ -117,6 +119,8 @@ After building, run `./scripts/test-database.ps1` for the complete suite. It use
 `build/debug/bin/miravelle_tests.exe` runs the automated tests: movement, collision, pathfinding, experience, network
 messages, prediction, interest management, quests, chopping, accounts, and real servers and clients talking over the
 network. When you run the executable directly, database tests use `MIRAVELLE_TEST_DATABASE` if supplied, otherwise `test_database` in `server.ini`. They are reported as skipped without a connection. **These tests empty tables. Use a disposable database only.**
+
+Reconnect tests use loopback UDP ports 27609–27611. They interrupt gathering, dialogue, banking and attacks before the reply, delay character progress after admission, and cover both resume and refusal. A separate world test lets the grace period expire with guest access enabled.
 
 For a local latency and connection check, run `build/debug/bin/miravelle_tests.exe --loopback` with UDP port 27598 free.
 It starts a temporary guest world, reports the same smoothed ENet round-trip time as the HUD, pauses foreground polling
