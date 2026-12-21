@@ -378,10 +378,8 @@ void WorldServer::HandleEvent(const net::NetEvent& event)
         player.peer = 0;
         player.queue.clear();
         player.action = net::Action::None;
-        player.chop = {};
-        player.smelt = {};
-        player.fish = {};
-        player.cook = {};
+        player.Activities().Interrupt(game::ActivityChange::Reset);
+        player.moving = false;
         player.lingerUntil = m_time + m_config.resumeGraceSeconds;
         MV_INFO("{} (player {}) lost connection; keeping them for {:.0f}s", player.name, player.id, m_config.resumeGraceSeconds);
         break;
@@ -583,10 +581,8 @@ void WorldServer::Admit(std::uint32_t peer, Player& player, bool resumed)
     player.timeBudget = kStartingTimeBudget;
     player.respawned = false;
     player.action = net::Action::None;
-    player.chop = {};
-    player.smelt = {};
-    player.fish = {};
-    player.cook = {};
+    player.Activities().Interrupt(game::ActivityChange::Reset);
+    player.moving = false;
     player.known.clear(); // a new connection knows nobody yet
     m_peerToPlayer[peer] = player.id;
 
@@ -698,14 +694,12 @@ void WorldServer::HandleGameplay(Player& player, net::MessageType type, const st
     case net::MessageType::StartChop: {
         net::StartChop chop;
         if (!net::Decode(data, chop)) return;
+        player.Activities().Interrupt(game::ActivityChange::BeginWork);
         game::StartChopping(player.character, player.chop, m_trees, chop.tree, position, events);
         break;
     }
     case net::MessageType::StopChop:
         player.chop = {};
-        player.smelt = {};
-        player.fish = {};
-        player.cook = {};
         return;
     case net::MessageType::UseGate: {
         net::UseGate use;
@@ -726,9 +720,7 @@ void WorldServer::HandleGameplay(Player& player, net::MessageType type, const st
     case net::MessageType::Attack: {
         net::Attack attack;
         if (!net::Decode(data, attack)) return;
-        player.chop = {}; // one thing at a time
-        player.fish = {};
-        player.cook = {};
+        player.Activities().Interrupt(game::ActivityChange::BeginCombat);
         m_creatures.StartAttack(player.fighter, attack.creature, events);
         break;
     }
@@ -738,9 +730,7 @@ void WorldServer::HandleGameplay(Player& player, net::MessageType type, const st
     case net::MessageType::CastSpell: {
         net::CastSpell m;
         if (!net::Decode(data, m) || m.spell == 0 || m.spell >= game::kSpellCount) return;
-        player.chop = {};
-        player.fish = {};
-        player.cook = {};
+        player.Activities().Interrupt(game::ActivityChange::BeginCombat);
         m_creatures.Cast(player.character, player.fighter, static_cast<game::Spell>(m.spell), m.target, events);
         break;
     }
@@ -803,31 +793,33 @@ void WorldServer::HandleGameplay(Player& player, net::MessageType type, const st
         game::Eat(player.character, player.fighter, m.bagSlot, events);
         break;
     }
-    case net::MessageType::StartSmelt:
-        player.chop = {};
-        player.smelt = {};
+    case net::MessageType::StartSmelt: {
+        net::StartSmelt request;
+        if (!net::Decode(data, request)) return;
+        player.Activities().Interrupt(game::ActivityChange::BeginWork);
         game::StartSmelting(player.character, player.smelt, position, events);
         break;
+    }
     case net::MessageType::StopSmelt:
         player.smelt = {};
         return;
-    case net::MessageType::StartFish:
-        player.chop = {};
-        player.smelt = {};
-        player.fish = {};
-        player.cook = {};
+    case net::MessageType::StartFish: {
+        net::StartFish request;
+        if (!net::Decode(data, request)) return;
+        player.Activities().Interrupt(game::ActivityChange::BeginWork);
         game::StartFishing(player.character, player.fish, position, events);
         break;
+    }
     case net::MessageType::StopFish:
         player.fish = {};
         return;
-    case net::MessageType::StartCook:
-        player.chop = {};
-        player.smelt = {};
-        player.fish = {};
-        player.cook = {};
+    case net::MessageType::StartCook: {
+        net::StartCook request;
+        if (!net::Decode(data, request)) return;
+        player.Activities().Interrupt(game::ActivityChange::BeginWork);
         game::StartCooking(player.character, player.cook, position, events);
         break;
+    }
     case net::MessageType::StopCook:
         player.cook = {};
         return;
@@ -1062,6 +1054,37 @@ void WorldServer::UpdateGameplay(double tickSeconds)
 {
     game::Events world;
     m_trees.Update(static_cast<float>(tickSeconds), world);
+    // Fighting: everyone who's here takes part (creatures can go for anyone near them).
+    std::vector<game::CreatureWorld::Combatant> fighters;
+    std::vector<game::Events> fighterEvents(m_players.size());
+    std::vector<Player*> fighterPlayers;
+    for (auto& [id, player] : m_players) {
+        if (player.peer == 0) continue;
+        game::CreatureWorld::Combatant c;
+        c.id = id;
+        c.position = {player.state.position.x, player.state.position.z};
+        c.character = &player.character;
+        c.fighter = &player.fighter;
+        c.own = &fighterEvents[fighters.size()];
+        fighters.push_back(c);
+        fighterPlayers.push_back(&player);
+    }
+    m_creatures.Update(static_cast<float>(tickSeconds), fighters, m_gameRandom, world);
+    for (std::size_t i = 0; i < fighters.size(); ++i) {
+        Player& player = *fighterPlayers[i];
+        if (fighters[i].died) {
+            // Wakes up back at the start.
+            player.state.position = m_rules.spawn;
+            player.state.velocity = glm::vec3(0.0f);
+            player.queue.clear();
+            player.respawned = true;
+            player.Activities().Interrupt(game::ActivityChange::Reset);
+            MV_INFO("{} was killed; back to the start", player.name);
+        }
+        SendEvents(player, fighterEvents[i]);
+    }
+
+    // Resolve deaths before a work timer can pay out on this tick.
     for (auto& [id, player] : m_players) {
         if (player.ground.Update(static_cast<float>(tickSeconds)) && player.peer != 0) {
             m_net.Send(player.peer, net::Channel::Reliable, net::Encode(net::GroundState{player.ground.items}));
@@ -1091,36 +1114,6 @@ void WorldServer::UpdateGameplay(double tickSeconds)
             static_cast<float>(tickSeconds), m_gameRandom, own, world);
         SendEvents(player, own);
     }
-    // Fighting: everyone who's here takes part (creatures can go for anyone near them).
-    std::vector<game::CreatureWorld::Combatant> fighters;
-    std::vector<game::Events> fighterEvents(m_players.size());
-    std::vector<Player*> fighterPlayers;
-    for (auto& [id, player] : m_players) {
-        if (player.peer == 0) continue;
-        game::CreatureWorld::Combatant c;
-        c.id = id;
-        c.position = {player.state.position.x, player.state.position.z};
-        c.character = &player.character;
-        c.fighter = &player.fighter;
-        c.own = &fighterEvents[fighters.size()];
-        fighters.push_back(c);
-        fighterPlayers.push_back(&player);
-    }
-    m_creatures.Update(static_cast<float>(tickSeconds), fighters, m_gameRandom, world);
-    for (std::size_t i = 0; i < fighters.size(); ++i) {
-        Player& player = *fighterPlayers[i];
-        if (fighters[i].died) {
-            // Wakes up back at the start.
-            player.state.position = m_rules.spawn;
-            player.state.velocity = glm::vec3(0.0f);
-            player.queue.clear();
-            player.respawned = true;
-            player.chop = {};
-            MV_INFO("{} was killed; back to the start", player.name);
-        }
-        SendEvents(player, fighterEvents[i]);
-    }
-
     for (auto& [id, player] : m_players) {
         const bool mining = player.chop.tree >= 0 && m_trees.Info(static_cast<std::uint32_t>(player.chop.tree)).rock;
         player.action = mining                  ? net::Action::Mining
@@ -1176,8 +1169,17 @@ void WorldServer::RunCommands(Player& player)
         const net::MoveCommand command = player.queue.front();
         player.queue.pop_front();
         player.timeBudget -= command.deltaSeconds;
+        // A held direction can be the tail of the approach to the work site.
+        const bool moving = glm::length(command.direction) > 0.0f;
+        if ((moving && !player.moving) || command.jump) {
+            game::Events stopped;
+            player.Activities().Interrupt(game::ActivityChange::Move, &stopped);
+            SendEvents(player, stopped);
+        }
+        player.moving = moving;
         if (net::SimulateMove(player.state, command, *m_world, m_rules)) {
             player.respawned = true;
+            player.Activities().Interrupt(game::ActivityChange::Reset);
             MV_INFO("{} fell into the sea; back to the start", player.name);
         }
         player.lastRun = command.sequence;
@@ -1189,6 +1191,7 @@ void WorldServer::RunCommands(Player& player)
         player.state.position = glm::vec3(to->x, m_world->GroundHeight(to->x, to->y, 1000.0f, 0.0f), to->y);
         player.state.velocity = glm::vec3(0.0f);
         player.respawned = true;
+        player.Activities().Interrupt(game::ActivityChange::Reset);
     }
 }
 

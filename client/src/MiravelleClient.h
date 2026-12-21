@@ -23,7 +23,7 @@
 #include "world/MineableRock.h"
 #include "world/GateModel.h"
 #include "world/Pigs.h"
-#include "miravelle/shared/game/Combat.h"
+#include "miravelle/shared/game/Activities.h"
 #include "audio/Music.h"
 #include "audio/SoundEffects.h"
 #include "settings/GameSettings.h"
@@ -213,6 +213,7 @@ private:
     void SetGates(const std::vector<std::uint32_t>& open, bool snap);
     void UpdateGates(float deltaSeconds);
     void StartChopping(int tree);
+    void InterruptActivities(game::ActivityChange change);
     void StopChopping(bool tellServer = true); // false: the rules already stopped us
     void UpdateGathering(float deltaSeconds);
     // Shows what the game rules say happened: messages, banners, rewards, trees falling.

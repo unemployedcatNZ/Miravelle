@@ -2,7 +2,7 @@
 #include "miravelle/shared/game/Reports.h"
 #include "TestFramework.h"
 
-#include "miravelle/shared/game/Combat.h"
+#include "miravelle/shared/game/Activities.h"
 
 #include "WorldServer.h"
 
@@ -595,6 +595,94 @@ std::unique_ptr<CollisionWorld> Flat()
 }
 
 } // namespace
+
+MV_TEST("Activity transitions cancel work before payout and preserve compatible combat")
+{
+    using Change = game::ActivityChange;
+    struct Case {
+        Change change;
+        bool attack;
+        bool spell;
+    };
+    for (const Case row : {Case{Change::BeginWork, false, false}, Case{Change::BeginCombat, true, true},
+             Case{Change::Move, true, true}, Case{Change::Navigate, false, true}, Case{Change::Reset, false, false}}) {
+        game::Character c = game::NewCharacter();
+        c.bag.Add("stone", 1);
+        c.bag.Add("raw_trout", 1);
+        game::Chopping chop{0, 1.0f, 3};
+        game::Smelting smelt{true, game::kSmeltSeconds - 0.01f};
+        game::Fishing fish{true, game::kFishSeconds - 0.01f};
+        game::Cooking cook{true, game::kCookSeconds - 0.01f};
+        game::Fighter fighter;
+        fighter.target = fighter.queuedTarget = 42;
+        fighter.swinging = true;
+        fighter.queued = game::Spell::ShadowBlast;
+        fighter.mana = 7;
+        game::Events events;
+        game::ActivityState{chop, smelt, fish, cook, fighter}.Interrupt(row.change, &events);
+        MV_CHECK(chop.tree == -1 && chop.blows == 0 && chop.time == 0.0f);
+        MV_CHECK(!smelt.active && !fish.active && !cook.active && smelt.time == 0 && fish.time == 0 && cook.time == 0);
+        MV_CHECK(events.size() == 4 && fighter.mana == 7);
+        MV_CHECK(fighter.target == (row.attack ? 42u : 0u) && fighter.swinging == row.attack);
+        MV_CHECK(fighter.queued == (row.spell ? game::Spell::ShadowBlast : game::Spell::None));
+        MV_CHECK(fighter.queuedTarget == (row.spell ? 42u : 0u));
+        events.clear();
+        game::TreeField trees = OneTree();
+        game::Events world;
+        std::mt19937 random(7);
+        game::UpdateChopping(c, chop, trees, {4.2f, 0.0f}, 5.0f, random, events, world);
+        game::UpdateFishing(c, fish, game::FishingSpotNear(tutorial::kJettyEnd), 5.0f, random, events);
+        game::UpdateCooking(c, cook, game::CookingSpot(), 5.0f, events);
+        game::UpdateSmelting(c, smelt, game::kSmelterPosition, 5.0f, events);
+        MV_CHECK(world.empty() && trees.Standing(0) && c.bag.Count("raw_trout") == 1 && !c.bag.Has("cooked_trout"));
+        MV_CHECK(events.empty() && c.bag.Has("stone") && !c.bag.Has("stone_bar"));
+    }
+}
+
+MV_TEST("Server scopes StopChop and interrupts smelting even on failed starts")
+{
+    ServerConfig config;
+    config.loopbackOnly = config.allowGuests = config.allowSpawnRequests = true;
+    config.port = 27614;
+    WorldServer server(config, Flat(), net::WorldRules{}, {});
+    MV_CHECK(server.Start());
+    TestClient smith;
+    Join(server, smith, config.port, game::kSmelterPosition + glm::vec2(-2.0f, 0.0f));
+    const auto send = [&](const auto& message) { smith.net.Send(net::Channel::Reliable, net::Encode(message)); };
+    game::DevSetup dev;
+    dev.items = {{"stone", 3}};
+    send(net::DevSetupMessage{dev});
+    MV_CHECK(Pump(server, {&smith}, [&] {
+        const auto c = smith.Character();
+        return c && c->bag.Count("stone") == 3;
+    }));
+    for (const auto& conflict : {net::Encode(net::Attack{99999}), net::Encode(net::CastSpell{1, 99999}), net::Encode(net::StartChop{99999})}) {
+        send(net::StartSmelt{});
+        smith.net.Send(net::Channel::Reliable, conflict);
+        Pump(server, {&smith}, [] { return false; }, config.tickRate * 4);
+        const auto c = smith.Character();
+        MV_CHECK(c && c->bag.Count("stone") == 3 && !c->bag.Has("stone_bar"));
+    }
+    // A single step still within reach interrupts work. A turn in place does not.
+    net::MoveCommand step;
+    step.sequence = 1;
+    step.deltaSeconds = 0.02f;
+    step.speed = 2.0f;
+    step.direction = {1.0f, 0.0f};
+    send(net::StartSmelt{});
+    send(net::Input{{step}});
+    MV_CHECK(Pump(server, {&smith}, [&] { return Has(smith.Events(), game::EventType::SmeltStopped); }));
+    step.sequence++;
+    step.direction = {0.0f, 0.0f};
+    step.yaw = 1.0f;
+    send(net::StartSmelt{});
+    send(net::Input{{step}});
+    send(net::StopChop{});
+    MV_CHECK(Pump(server, {&smith}, [&] {
+        const auto c = smith.Character();
+        return c && c->bag.Count("stone_bar") == 1;
+    }));
+}
 
 MV_TEST("An observer sees chopping stop on disconnect and resume only after a fresh request")
 {

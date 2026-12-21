@@ -114,10 +114,8 @@ void MiravelleClient::ClearWorldActions()
     m_playerModel.SetTalking(false);
     m_globalCooldown = 0;
     m_spellCooldowns.clear();
-    m_swinging = false;
     m_playerModel.SetSwingingSword(false);
     m_playerModel.SetSwingingPickaxe(false);
-    m_playerModel.CancelCast();
     m_bolts.clear();
     m_bursts.clear();
     m_floaters.clear();
@@ -130,13 +128,10 @@ void MiravelleClient::ClearWorldActions()
     m_progressTime = 1000.0f;
     m_chat->Close();
     m_chat->TakeSent();
-    StopSmelting(false);
-    StopFishing(false);
-    StopCooking(false);
-    StopChopping(false);
+    InterruptActivities(game::ActivityChange::Reset);
     m_dialogue->Close();
-    m_talkingTo = m_talkTarget = m_chopTarget = m_gateTarget = -1;
-    m_attackTarget = m_attacking = m_selected = 0;
+    m_talkingTo = m_talkTarget = m_gateTarget = -1;
+    m_selected = 0;
     m_gatesSynced = false;
     m_journal->Close();
     m_journal->TakeAbandoned();
@@ -398,6 +393,9 @@ void MiravelleClient::UpdateNetwork(float deltaSeconds)
 void MiravelleClient::MovePlayer(const MoveInput& input, float deltaSeconds)
 {
     if (WorldPaused()) return;
+    if ((input.jump || glm::length(input.direction) > 0.0f) && (m_choppingTree >= 0 || m_smelting || m_fishing || m_cooking)) {
+        InterruptActivities(game::ActivityChange::Move);
+    }
     if (PlayingOffline()) {
         StepCharacter(m_player, input, *m_scene->collision, deltaSeconds, m_motor);
         // Fell off the cliffs into the sea: back to the start.

@@ -71,16 +71,28 @@ int MiravelleClient::PickTree(glm::vec2 pixel) const
     return best;
 }
 
+void MiravelleClient::InterruptActivities(game::ActivityChange change)
+{
+    const bool tellServer = change != game::ActivityChange::Reset;
+    game::ActivityState{m_chop, m_smelt, m_fish, m_cook, m_fighter}.Interrupt(change);
+    // Keep the destination while approaching a work site. Explicit clicks replace it.
+    const bool clearApproach = change != game::ActivityChange::Move;
+    if (clearApproach || m_choppingTree >= 0) StopChopping(tellServer);
+    if (clearApproach || m_smelting) StopSmelting(tellServer);
+    if (clearApproach || m_fishing) StopFishing(tellServer);
+    if (clearApproach || m_cooking) StopCooking(tellServer);
+    if (game::ActivityState::StopsAttack(change)) StopAttacking(tellServer);
+    if (game::ActivityState::StopsSpell(change)) m_playerModel.CancelCast();
+}
+
 void MiravelleClient::GoChop(int tree)
 {
-    StopCooking();
-    StopFishing();
+    InterruptActivities(game::ActivityChange::Navigate);
     const bool rock = IsRock(tree);
     if (rock ? !game::HasPickaxe(m_character) : !game::HasAxe(m_character)) {
         ShowMessage(rock ? "You need a pickaxe to mine this rock." : "You need an axe to chop down this tree.", kWarningColor);
         return;
     }
-    StopChopping();
     const glm::vec3 base = GatherBase(tree);
     const float radius = GatherRadius(tree);
     const glm::vec2 here(m_player.position.x, m_player.position.z);
@@ -189,6 +201,7 @@ void MiravelleClient::UpdateGates(float deltaSeconds)
 
 void MiravelleClient::StartChopping(int tree)
 {
+    InterruptActivities(game::ActivityChange::BeginWork);
     const glm::vec3 base = GatherBase(tree);
     m_chopTarget = -1;
     m_choppingTree = tree;
@@ -380,7 +393,7 @@ void MiravelleClient::ApplyGameEvents(const game::Events& events)
             m_sounds.Play(Sound::Hurt);
             break;
         case game::EventType::PlayerDied:
-            StopAttacking(false);
+            InterruptActivities(game::ActivityChange::Reset);
             ShowMessage("You were killed by the " + e.text + ".", kWarningColor);
             ShowBanner("You died", "Back to the castle", "You wake up where you started, none the worse.");
             break;
@@ -523,8 +536,7 @@ std::uint32_t MiravelleClient::PickGroundItem(glm::vec2 pixel) const
 
 void MiravelleClient::GoPickUp(std::uint32_t id)
 {
-    StopCooking();
-    StopFishing();
+    InterruptActivities(game::ActivityChange::Navigate);
     const game::GroundItem* g = m_ground.Find(id);
     if (!g) return;
     m_pickUpTarget = id;
@@ -620,13 +632,11 @@ bool MiravelleClient::PickSmelter(glm::vec2 pixel) const
 
 void MiravelleClient::GoSmelt()
 {
-    StopCooking();
-    StopFishing();
+    InterruptActivities(game::ActivityChange::Navigate);
     if (!m_character.bag.Has("stone")) {
         ShowMessage("You have no stone to smelt.", kWarningColor);
         return;
     }
-    StopChopping();
     const glm::vec2 here(m_player.position.x, m_player.position.z);
     if (glm::distance(here, game::kSmelterPosition) - game::kSmelterRadius <= game::kSmeltReach) {
         StartSmelting();
@@ -640,6 +650,7 @@ void MiravelleClient::GoSmelt()
 
 void MiravelleClient::StartSmelting()
 {
+    InterruptActivities(game::ActivityChange::BeginWork);
     m_smeltTarget = false;
     m_smelting = true;
     m_destination.reset();
@@ -701,7 +712,7 @@ std::optional<glm::vec2> MiravelleClient::PickWater(glm::vec2 pixel) const
 
 void MiravelleClient::GoFish(glm::vec2 water)
 {
-    StopCooking();
+    InterruptActivities(game::ActivityChange::Navigate);
     if (!m_character.skills.Find("fishing") || !m_character.skills.Find("fishing")->unlocked) {
         ShowMessage("You don't know how to fish yet. Tobin at the lake could teach you.", kWarningColor);
         return;
@@ -710,8 +721,6 @@ void MiravelleClient::GoFish(glm::vec2 water)
         ShowMessage("You need a fishing rod.", kWarningColor);
         return;
     }
-    StopChopping();
-    StopSmelting();
     // Over to the bank by where they clicked (unless they're already standing there), then cast.
     const glm::vec2 here(m_player.position.x, m_player.position.z);
     const glm::vec2 spot = game::FishingSpotNear(water);
@@ -725,6 +734,7 @@ void MiravelleClient::GoFish(glm::vec2 water)
 
 void MiravelleClient::StartFishing()
 {
+    InterruptActivities(game::ActivityChange::BeginWork);
     m_fishTarget = false;
     m_fishing = true;
     m_destination.reset();
@@ -783,6 +793,7 @@ bool MiravelleClient::PickFire(glm::vec2 pixel) const
 
 void MiravelleClient::GoCook()
 {
+    InterruptActivities(game::ActivityChange::Navigate);
     const auto* skill = m_character.skills.Find("cooking");
     if (!skill || !skill->unlocked) {
         ShowMessage("You don't know how to cook yet. Rona by the fire could teach you.", kWarningColor);
@@ -792,9 +803,6 @@ void MiravelleClient::GoCook()
         ShowMessage("You have nothing to cook.", kWarningColor);
         return;
     }
-    StopChopping();
-    StopSmelting();
-    StopFishing();
     const glm::vec2 here(m_player.position.x, m_player.position.z);
     if (glm::distance(here, tutorial::FishermansFire()) <= game::kCookReach) {
         StartCooking();
@@ -807,6 +815,7 @@ void MiravelleClient::GoCook()
 
 void MiravelleClient::StartCooking()
 {
+    InterruptActivities(game::ActivityChange::BeginWork);
     m_cookTarget = false;
     m_cooking = true;
     m_destination.reset();
@@ -881,12 +890,9 @@ const game::Examinable* MiravelleClient::PickExaminable(glm::vec2 pixel) const
 
 void MiravelleClient::GoExamine(const std::string& id)
 {
+    InterruptActivities(game::ActivityChange::Navigate);
     const game::Examinable* e = game::FindExaminable(id);
     if (!e) return;
-    StopChopping();
-    StopSmelting();
-    StopFishing();
-    StopCooking();
     const glm::vec2 here(m_player.position.x, m_player.position.z);
     if (glm::distance(here, e->position) <= game::kExamineReach) {
         ExamineNow(id);

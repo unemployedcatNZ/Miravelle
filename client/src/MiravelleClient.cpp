@@ -277,6 +277,7 @@ void MiravelleClient::Respawn()
 
 void MiravelleClient::FaceSpawn()
 {
+    InterruptActivities(game::ActivityChange::Reset);
     m_playerYaw = glm::radians(90.0f - m_scene->spawnYawDegrees); // character yaw: 0 faces +Z
     m_orbitCamera.SetYawDegrees(m_scene->spawnYawDegrees);
     m_destination.reset();
@@ -1414,6 +1415,7 @@ bool MiravelleClient::MoveToCursor(bool showMarker)
     // Clicking the minimap walks toward that spot on the map.
     if (auto onMap = m_minimap->ScreenToWorld(pixel, window.PixelWidth(), window.PixelHeight(), {m_player.position.x, m_player.position.z})) {
         const glm::vec2 t = *onMap;
+        InterruptActivities(game::ActivityChange::Navigate);
         m_talkTarget = -1;
         SetDestination(glm::vec3(t.x, m_scene->collision->GroundHeight(t.x, t.y, 1000.0f, 0.0f), t.y), showMarker);
         return true;
@@ -1435,7 +1437,6 @@ bool MiravelleClient::MoveToCursor(bool showMarker)
             m_talkTarget = -1;
             m_gateTarget = -1;
             m_pickUpTarget = 0;
-            StopAttacking();
             GoSmelt();
             return true;
         }
@@ -1443,7 +1444,6 @@ bool MiravelleClient::MoveToCursor(bool showMarker)
             m_talkTarget = -1;
             m_gateTarget = -1;
             m_pickUpTarget = 0;
-            StopAttacking();
             GoFish(*water);
             return true;
         }
@@ -1451,7 +1451,6 @@ bool MiravelleClient::MoveToCursor(bool showMarker)
             m_talkTarget = -1;
             m_gateTarget = -1;
             m_pickUpTarget = 0;
-            StopAttacking();
             GoExamine(thing->id);
             return true;
         }
@@ -1459,40 +1458,31 @@ bool MiravelleClient::MoveToCursor(bool showMarker)
             m_talkTarget = -1;
             m_gateTarget = -1;
             m_pickUpTarget = 0;
-            StopAttacking();
             GoCook();
             return true;
         }
         if (const std::uint32_t item = PickGroundItem(pixel); item != 0) {
             m_talkTarget = -1;
             m_gateTarget = -1;
-            StopChopping();
-            StopAttacking();
             GoPickUp(item);
             return true;
         }
         if (const int tree = PickTree(pixel); tree >= 0) {
             m_talkTarget = -1;
             m_gateTarget = -1;
-            StopAttacking();
             GoChop(tree);
             return true;
         }
         if (const int gate = PickGate(pixel); gate >= 0) {
             m_talkTarget = -1;
-            StopChopping();
-            StopAttacking();
+            InterruptActivities(game::ActivityChange::Navigate);
             GoUseGate(gate);
             return true;
         }
     }
     m_gateTarget = -1;
     m_pickUpTarget = 0;
-    StopAttacking();
-    StopChopping(); // walking off somewhere else
-    StopSmelting();
-    StopFishing();
-    StopCooking();
+    InterruptActivities(game::ActivityChange::Navigate);
     m_examineTarget.clear();
     if (auto hit = PickWorld(pixel)) {
         if (showMarker) {
@@ -1761,9 +1751,8 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
                     LootCorpse(corpse);
                 } else if (const int npc = PickNpc(m_rightDownPixel); npc >= 0) {
                     SelectNpc(npc);
-                    StopAttacking();
+                    InterruptActivities(game::ActivityChange::Navigate);
                     m_gateTarget = -1;
-                    StopChopping();
                     TalkTo(npc);
                 }
             }
@@ -2028,9 +2017,6 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
     UpdateSpellEffects(deltaSeconds);
     UpdateGates(deltaSeconds);
     UpdateGroundItems(deltaSeconds);
-    UpdateSmelting(deltaSeconds);
-    UpdateFishing(deltaSeconds);
-    UpdateCooking(deltaSeconds);
     UpdateExamining();
     // A selected person is let go once you've walked well away from them (or they've gone).
     if (m_selectedNpc >= 0 && m_selectedNpc < static_cast<int>(m_npcs.size())) {
@@ -2062,6 +2048,9 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
     m_waypointMarker.Update(deltaSeconds);
     UpdateNpcs(deltaSeconds);
     UpdateRemoteCharacters(deltaSeconds);
+    UpdateSmelting(deltaSeconds);
+    UpdateFishing(deltaSeconds);
+    UpdateCooking(deltaSeconds);
     UpdateGathering(deltaSeconds);
 
     m_worldMap->Update(deltaSeconds, {m_player.position.x, m_player.position.z});

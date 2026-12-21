@@ -13,7 +13,7 @@
 #include "miravelle/shared/net/Transport.h"
 #include "miravelle/shared/world/CollisionWorld.h"
 #include "miravelle/shared/world/Gates.h"
-#include "miravelle/shared/game/Combat.h"
+#include "miravelle/shared/game/Activities.h"
 
 #include <atomic>
 #include <chrono>
@@ -130,6 +130,8 @@ private:
         game::Cooking cook;
         game::GroundItems ground; // what they've dropped (only they see it; not saved)
         game::Fighter fighter;
+        game::ActivityState Activities() { return {chop, smelt, fish, cook, fighter}; }
+        bool moving = false;
         std::string session;
         std::int64_t saveSequence = 0;
         std::int64_t characterId = 0; // 0: a guest, never saved

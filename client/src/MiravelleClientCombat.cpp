@@ -625,15 +625,13 @@ void MiravelleClient::SelectNpc(int npc)
 
 void MiravelleClient::AttackCreature(std::uint32_t id)
 {
-    StopCooking();
-    StopFishing();
+    InterruptActivities(game::ActivityChange::BeginCombat);
     const auto it = m_creatureViews.find(id);
     if (it == m_creatureViews.end() || (it->second.flags & net::kCreatureDead)) return;
     m_selected = id;
     m_selectedNpc = -1;
     m_attackTarget = id;
     m_chaseTimer = 0.0f;
-    StopChopping();
     m_talkTarget = -1;
     m_gateTarget = -1;
     if (PlayingOffline()) {
@@ -650,8 +648,7 @@ void MiravelleClient::LootCorpse(std::uint32_t creature)
     const auto it = m_creatureViews.find(creature);
     if (it == m_creatureViews.end()) return;
     SelectCreature(creature);
-    StopAttacking();
-    StopChopping();
+    InterruptActivities(game::ActivityChange::Navigate);
     m_talkTarget = -1;
     m_gateTarget = -1;
     const glm::vec2 here(m_player.position.x, m_player.position.z), at = it->second.shown;
@@ -710,16 +707,12 @@ void MiravelleClient::ShowLoot(std::uint32_t creature, std::vector<game::LootIte
 void MiravelleClient::StopAttacking(bool tellServer)
 {
     const bool was = m_attackTarget != 0 || m_attacking != 0;
-    m_attackTarget = 0;
+    m_attackTarget = m_attacking = 0;
+    m_swinging = false;
     if (!was) return;
     if (m_choppingTree < 0) m_playerModel.SetChopping(false);
-    if (!tellServer) return;
-    if (PlayingOffline()) {
-        game::CreatureWorld::StopAttack(m_fighter);
-        m_attacking = 0;
-    } else {
-        m_net.StopAttack();
-    }
+    if (PlayingOffline()) game::CreatureWorld::StopAttack(m_fighter);
+    else if (tellServer) m_net.StopAttack();
 }
 
 void MiravelleClient::UpdateCursor(bool overUi, bool overNpc)
@@ -1063,6 +1056,7 @@ void MiravelleClient::CastSlot(int slot)
         }
         if (glm::length(d) > 0.01f) m_playerYaw = std::atan2(d.x, d.y);
     }
+    InterruptActivities(game::ActivityChange::BeginCombat);
     const auto cd = static_cast<std::size_t>(spell);
     const bool ready = m_globalCooldown <= 0.0f && (cd >= m_spellCooldowns.size() || m_spellCooldowns[cd] <= 0.0f) && m_mana >= def.mana;
     if (PlayingOffline()) {
