@@ -852,6 +852,23 @@ MV_TEST("Dreadmere residents are present and have dialogue after the crossing")
     }
 }
 
+MV_TEST("Tobin stands on the jetty above the lake")
+{
+    std::ifstream in(MV_WORLD_FILE, std::ios::binary);
+    MV_CHECK(in.good());
+    const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    CollisionWorld world(tutorial::TerrainHeight, tutorial::kWorldMin, tutorial::kWorldMax);
+    MV_CHECK(world.LoadShapes(bytes));
+
+    const glm::vec2 p = game::FindNpc("tobin")->position;
+    const float water = tutorial::LakeWaterLevel();
+    const float deck = world.GroundHeight(p.x, p.y, water + 1.0f, 0.0f);
+    MV_CHECK(deck > water);
+    // A player on the planks must collide with Tobin, not walk through him.
+    const glm::vec2 pushed = world.ResolveCircle(p, 0.25f, deck, 1.8f, 0.3f);
+    MV_CHECK(glm::distance(p, pushed) > 0.5f);
+}
+
 MV_TEST("Nobody on the mainland stands inside a wall or building")
 {
     std::ifstream in(MV_WORLD_FILE, std::ios::binary);

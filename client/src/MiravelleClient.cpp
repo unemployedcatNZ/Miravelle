@@ -364,7 +364,9 @@ void MiravelleClient::SpawnNpcs()
         npc.id = def->id;
         npc.name = def->name;
         // On whatever they stand on near the ground (steps, a floor), not on a roof over their heads.
-        const float near = tutorial::TerrainHeight(def->position.x, def->position.y) + 3.0f;
+        // The jetty is more than three metres above the lake bed. Probe from above the water for Tobin.
+        const float near = npc.id == "tobin" ? tutorial::LakeWaterLevel() + 1.0f
+                                             : tutorial::TerrainHeight(def->position.x, def->position.y) + 3.0f;
         npc.position = glm::vec3(def->position.x, m_scene->collision->GroundHeight(def->position.x, def->position.y, near, 0.0f), def->position.y);
         npc.yaw = npc.restingYaw = def->restingYaw;
         npc.level = def->level;
