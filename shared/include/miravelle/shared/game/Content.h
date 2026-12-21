@@ -152,7 +152,7 @@ struct Content {
     std::vector<QuestDef> quests; // in file name order
     std::vector<NpcDialogue> npcs;
     std::vector<CreatureDef> creatures;
-    std::vector<ItemDef> items; // put in use (SetItems) when the content is loaded
+    std::vector<ItemDef> items;
 
     const QuestDef* FindQuest(const std::string& id) const;
     const CreatureDef* FindCreature(const std::string& id) const;
@@ -172,7 +172,17 @@ void CheckContent(const Content& content, std::vector<std::string>& errors);
 bool LoadContent(const std::filesystem::path& directory, std::vector<std::string>& errors);
 // Uses this content directly (tests).
 void SetContent(Content content);
-// The content in use. Empty until LoadContent succeeds.
+// Pin a single revision for all lookups in a background operation. Scopes nest
+// on the same thread. Only the simulation thread publishes, between updates.
+class ContentReadScope {
+public:
+    ContentReadScope();
+    ~ContentReadScope();
+    ContentReadScope(const ContentReadScope&) = delete;
+    ContentReadScope& operator=(const ContentReadScope&) = delete;
+};
+
+// References and definition pointers are borrowed for the current update or read scope.
 const Content& GetContent();
 // Changes each time new content is put in use.
 std::uint32_t ContentVersion();

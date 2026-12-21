@@ -8,6 +8,9 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <atomic>
+#include <memory>
+#include <mutex>
 #include <fstream>
 #include <initializer_list>
 #include <set>
@@ -252,16 +255,36 @@ std::vector<std::filesystem::path> JsonFiles(const std::filesystem::path& dir)
     return files;
 }
 
-Content& Current()
+// The simulation publishes complete, immutable catalogues. Readers only take the
+// mutex to acquire a new revision, never while querying PostgreSQL or parsing files.
+struct Publication {
+    std::mutex mutex;
+    std::shared_ptr<const Content> data = std::make_shared<const Content>();
+    std::atomic<std::uint32_t> version{0};
+};
+
+Publication& Published()
 {
-    static Content content;
-    return content;
+    static Publication publication;
+    return publication;
 }
 
-std::uint32_t& Version()
+struct ContentReader {
+    std::shared_ptr<const Content> data;
+    std::uint32_t version = 0;
+    unsigned depth = 0;
+};
+
+ContentReader& Current()
 {
-    static std::uint32_t version = 0;
-    return version;
+    thread_local ContentReader reader;
+    auto& live = Published();
+    if (!reader.depth && (!reader.data || reader.version != live.version.load())) {
+        std::lock_guard lock(live.mutex);
+        reader.data = live.data;
+        reader.version = live.version.load();
+    }
+    return reader;
 }
 
 } // namespace
@@ -726,22 +749,27 @@ bool LoadContent(const std::filesystem::path& directory, std::vector<std::string
     load("creatures", content.creatures, &ParseCreature);
     if (errors.size() == before) CheckContent(content, errors);
     if (errors.size() != before) return false;
-    if (!content.items.empty()) SetItems(content.items);
     SetContent(std::move(content));
     return true;
 }
 
-// The content version goes up with every change, so anything that caches content (the quest log's titles and texts)
-// can tell it's out of date.
 void SetContent(Content content)
 {
-    Current() = std::move(content);
-    ++Version();
+    // Quest-only fixtures and development folders inherit the current catalogue.
+    if (content.items.empty()) content.items = GetContent().items;
+    auto next = std::make_shared<const Content>(std::move(content));
+    auto& live = Published();
+    std::lock_guard lock(live.mutex);
+    live.data = std::move(next);
+    ++live.version;
 }
 
-const Content& GetContent() { return Current(); }
+ContentReadScope::ContentReadScope() { ++Current().depth; }
+ContentReadScope::~ContentReadScope() { --Current().depth; }
 
-std::uint32_t ContentVersion() { return Version(); }
+const Content& GetContent() { return *Current().data; }
+
+std::uint32_t ContentVersion() { return Current().version; }
 
 // Watches the content folders, so a dev server can reload content as soon as a file is saved: no restart while
 // writing a quest. It compares a cheap signature of the files rather than reading them.

@@ -1223,7 +1223,40 @@ void ExerciseRecovery(const std::string& connection)
 
 } // namespace
 
-MV_TEST("A ticket login survives a rejected quest edit and uses a valid reload before admission")
+MV_TEST("Database jobs pin quest and item definitions together across publications")
+{
+    const auto original = game::GetContent();
+    std::barrier sync(2);
+    DatabaseWorker worker(""); // no queries needed for this synchronization check
+    for (int i = 0; i < 8; ++i) {
+        auto next = game::GetContent();
+        const auto version = game::ContentVersion();
+        const auto title = next.quests.front().title;
+        const auto name = next.items.front().name;
+        next.quests.front().title += "!";
+        next.items.front().name += "!";
+        worker.Post([&sync, title, name, version](Database&) -> DatabaseWorker::Reply {
+            const auto& data = game::GetContent();
+            const auto* item = FindItem(data.items.front().id);
+            sync.arrive_and_wait();
+            sync.arrive_and_wait();
+            game::ContentReadScope nested;
+            const bool stable = game::ContentVersion() == version && &game::GetContent() == &data &&
+                game::GetContent().quests.front().title == title && item && item->name == name &&
+                FindItem(item->id) == item && AllItems().front().name == name;
+            return [stable] { MV_CHECK(stable); };
+        });
+        sync.arrive_and_wait();
+        game::SetContent(std::move(next));
+        sync.arrive_and_wait();
+        worker.Drain(5);
+        MV_CHECK(worker.Pending() == 0);
+        MV_CHECK(game::GetContent().quests.front().title == title + "!" && AllItems().front().name == name + "!");
+    }
+    game::SetContent(original);
+}
+
+MV_TEST("Existing and joining players see the same objectives across rejected and valid reloads")
 {
     const auto connection = TestDatabase();
     if (!connection) throw test::Skip{};
@@ -1248,16 +1281,21 @@ MV_TEST("A ticket login survives a rejected quest edit and uses a valid reload b
     Database db(*connection);
     MV_CHECK(ResetDatabase(db));
     const auto account = store::CreateAccount(db, "reload@example.com", "reload password").accountId;
-    const auto id = store::CreateCharacter(db, account, "Aldric", {}).characterId;
-    auto saved = store::LoadCharacter(db, id);
-    MV_CHECK(saved.has_value());
-    if (!saved) return;
-    game::Events events;
-    game::FinishConversation(saved->character, "kyron", events);
-    MV_CHECK(saved->character.quests.Stage("report_for_duty") == QuestStage::Active);
-    const auto at = game::FindNpc("kylia")->position;
-    saved->position = glm::vec3(at.x, 0, at.y);
-    MV_CHECK(store::SaveCharacter(db, *saved));
+    std::vector<std::int64_t> ids;
+    for (const auto name : {"Aldric", "Bryn", "Cadoc"}) {
+        const auto id = store::CreateCharacter(db, account, name, {}).characterId;
+        ids.push_back(id);
+        auto saved = store::LoadCharacter(db, id);
+        MV_CHECK(saved.has_value());
+        if (!saved) return;
+        game::Events events;
+        game::FinishConversation(saved->character, "kyron", events);
+        MV_CHECK(saved->character.quests.Stage("report_for_duty") == QuestStage::Active);
+        MV_CHECK(saved->character.bag.Add("logs", 1) == 1);
+        const auto at = game::FindNpc("kylia")->position;
+        saved->position = glm::vec3(at.x, 0, at.y);
+        MV_CHECK(store::SaveCharacter(db, *saved));
+    }
 
     ServerConfig config;
     config.port = 27613;
@@ -1268,51 +1306,115 @@ MV_TEST("A ticket login survives a rejected quest edit and uses a valid reload b
     WorldServer world(config, Flat(), Rules());
     MV_CHECK(world.Start());
     const auto tick = [&] { world.Tick(); };
-    // Establish the watcher's initial signature before submitting the ticket.
-    for (int i = 0; i <= config.tickRate; ++i) tick();
-    net::NetClient client;
-    std::vector<net::NetEvent> got;
-    MV_CHECK(client.Connect("127.0.0.1", config.port));
-    MV_CHECK(Pump(tick, client, got, [&] { return client.IsConnected(); }));
-    net::Hello hello;
-    hello.ticket = store::IssueTicket(db, account, id);
-    MV_CHECK(!hello.ticket.empty());
+    const auto watch = [&] {
+        for (int i = 0; i <= config.tickRate; ++i) tick();
+    };
+    watch(); // establish the initial signature
+    fs::create_directory(dir / "items");
+    const auto logs = dir / "items/logs.json";
+    net::NetClient clients[3];
+    std::vector<net::NetEvent> packets[3];
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        auto& client = clients[i];
+        auto& got = packets[i];
+        MV_CHECK(client.Connect("127.0.0.1", config.port));
+        MV_CHECK(Pump(tick, client, got, [&] { return client.IsConnected(); }));
+        net::Hello hello;
+        hello.ticket = store::IssueTicket(db, account, ids[i]);
+        MV_CHECK(!hello.ticket.empty());
+        Database lock(*connection);
+        if (i) Block(lock, "character_quests");
+        client.Send(net::Channel::Reliable, net::Encode(hello));
+        if (i) {
+            // The first character is already playing. Hold each later login between
+            // its inventory and quest reads while the real directory watcher runs.
+            const bool readingQuests = Pump(tick, client, got, [&] { return Blocked(lock, "AccessShareLock"); });
+            MV_CHECK(readingQuests);
+            if (!readingQuests) return;
+            const auto before = game::ContentVersion();
+            const auto oldName = FindItem("logs")->name;
+            const auto newName = i == 1 ? "Oak" : "Birch";
+            std::ofstream(logs) << R"({"id":"logs","name":")" << newName << R"(","description":"Wood.","icon":"logs","stackable":true,"value":4})";
+            std::ofstream(file) << "{";
+            watch();
+            MV_CHECK(game::ContentVersion() == before && game::GetContent().FindQuest("report_for_duty"));
+            MV_CHECK(FindItem("logs") && FindItem("logs")->name == oldName);
 
-    // Pause the worker at the quest read, before it accesses the quest definitions.
-    // The separate lock connection unwinds before world shutdown even on failure.
+            // The first edit requires two logs, the second only one. Each player has one.
+            std::ofstream(file) << R"({
+                "id":"report_for_duty","title":"Reloaded","location":"Castle","giver":"kyron","turnIn":"kylia",
+                "description":"Report in.","completedText":"Reported.","rewards":{"xp":137},
+                "objectives":[{"id":"wood","type":"have_item","text":"Bring logs.","item":"logs","count":)" << (3 - i) << R"(},
+                              {"id":"step_1","type":"turn_in","text":"Speak with Kylia."}],
+                "dialogue":{"offer":["Report in."],"active":["Bring logs."],"turnIn":["Welcome."]}
+            })";
+            watch();
+            MV_CHECK(game::ContentVersion() == before + 1 && world.PlayerCount() == i);
+            MV_CHECK(FindItem("logs") && FindItem("logs")->name == newName);
+            MV_CHECK(lock.Exec("COMMIT").Ok());
+        }
+
+        for (std::size_t n = 0; n <= i; ++n) {
+            const auto progress = [&] { return Last<net::Progress>(packets[n], net::MessageType::Progress); };
+            MV_CHECK(Pump(tick, clients[n], packets[n], [&] { return progress().has_value(); }));
+            if (n == i) MV_CHECK(Last<net::Welcome>(packets[n], net::MessageType::Welcome));
+            const auto state = progress();
+            if (!state) return;
+            const auto* quest = state->character.quests.Find("report_for_duty");
+            MV_CHECK(quest && quest->stage == QuestStage::Active);
+            if (i) {
+                MV_CHECK(quest && quest->objectives.size() == 2 && quest->objectives[0].id == "wood" &&
+                    quest->objectives[0].done == (i == 2));
+            }
+            packets[n].clear();
+        }
+    }
+
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        clients[i].Send(net::Channel::Reliable, net::Encode(net::FinishTalk{"kylia"}));
+        const auto progress = [&] { return Last<net::Progress>(packets[i], net::MessageType::Progress); };
+        MV_CHECK(Pump(tick, clients[i], packets[i], [&] { return progress().has_value(); }));
+        const auto completed = progress();
+        MV_CHECK(completed && completed->character.quests.Stage("report_for_duty") == QuestStage::Complete);
+        MV_CHECK(completed && completed->character.experience.Total() == 137);
+    }
+    // A previously valid stack becomes incompatible after it has already been
+    // read. Refuse admission and release the claim without writing the character.
+    const auto extra = store::CreateCharacter(db, account, "Dilys", {}).characterId;
+    auto stacked = store::LoadCharacter(db, extra);
+    MV_CHECK(stacked.has_value());
+    if (!stacked) return;
+    stacked->character.bag.SetSlot(0, {"logs", 2});
+    MV_CHECK(store::SaveCharacter(db, *stacked));
+    net::NetClient late;
+    std::vector<net::NetEvent> got;
+    MV_CHECK(late.Connect("127.0.0.1", config.port));
+    MV_CHECK(Pump(tick, late, got, [&] { return late.IsConnected(); }));
+    net::Hello hello;
+    hello.ticket = store::IssueTicket(db, account, extra);
     Database lock(*connection);
     Block(lock, "character_quests");
-    client.Send(net::Channel::Reliable, net::Encode(hello));
-    const bool readingQuests = Pump(tick, client, got, [&] { return Blocked(lock, "AccessShareLock"); });
-    MV_CHECK(readingQuests);
-    if (!readingQuests) return;
-    const auto before = game::ContentVersion();
-    std::ofstream(file) << "{";
-    for (int i = 0; i <= config.tickRate; ++i) tick();
-    MV_CHECK(game::ContentVersion() == before && game::GetContent().FindQuest("report_for_duty"));
-    std::ofstream(file) << R"({
-        "id":"report_for_duty","title":"Reloaded","location":"Castle","giver":"kyron","turnIn":"kylia",
-        "description":"Report in.","completedText":"Reported.","rewards":{"xp":137},
-        "objectives":[{"id":"step_1","type":"turn_in","text":"Speak with Kylia."}],
-        "dialogue":{"offer":["Report in."],"turnIn":["Welcome."]}
-    })";
-    for (int i = 0; i <= config.tickRate; ++i) tick();
-    MV_CHECK(game::ContentVersion() == before + 1 && world.PlayerCount() == 0);
+    late.Send(net::Channel::Reliable, net::Encode(hello));
+    const bool blocked = Pump(tick, late, got, [&] { return Blocked(lock, "AccessShareLock"); });
+    MV_CHECK(blocked);
+    if (!blocked) return;
+    std::ofstream(logs) << R"({"id":"logs","name":"Birch","description":"Wood.","icon":"logs","stackable":false,"value":4})";
+    watch();
+    MV_CHECK(FindItem("logs") && !FindItem("logs")->stackable);
     MV_CHECK(lock.Exec("COMMIT").Ok());
-
-    const auto progress = [&] { return Last<net::Progress>(got, net::MessageType::Progress); };
-    MV_CHECK(Pump(tick, client, got, [&] { return progress().has_value(); }));
-    MV_CHECK(Last<net::Welcome>(got, net::MessageType::Welcome));
-    MV_CHECK(progress() && progress()->character.quests.Stage("report_for_duty") == QuestStage::Active);
-    got.clear();
-    client.Send(net::Channel::Reliable, net::Encode(net::FinishTalk{"kylia"}));
-    MV_CHECK(Pump(tick, client, got, [&] { return progress().has_value(); }));
-    const auto completed = progress();
-    MV_CHECK(completed && completed->character.quests.Stage("report_for_duty") == QuestStage::Complete);
-    MV_CHECK(completed && completed->character.experience.Total() == 137);
+    MV_CHECK(Pump(tick, late, got, [&] {
+        return Last<net::Reject>(got, net::MessageType::Reject).has_value() && world.PendingSaves() == 0;
+    }));
+    MV_CHECK(!Last<net::Welcome>(got, net::MessageType::Welcome) && world.PlayerCount() == ids.size());
+    MV_CHECK(db.Exec("SELECT 1 FROM character_sessions WHERE character_id=$1", {std::to_string(extra)}).Rows() == 0);
     MV_CHECK(world.Shutdown().Clean());
-    const auto persisted = store::LoadCharacter(db, id);
-    MV_CHECK(persisted && persisted->character.experience.Total() == 137);
+    game::SetContent(restore.original);
+    const auto untouched = store::LoadCharacter(db, extra);
+    MV_CHECK(untouched && untouched->character.bag.Count("logs") == 2);
+    for (const auto id : ids) {
+        const auto persisted = store::LoadCharacter(db, id);
+        MV_CHECK(persisted && persisted->character.experience.Total() == 137 && persisted->character.bag.Count("logs") == 1);
+    }
 }
 
 // Pair real ticket-backed clients with the separate process controlled by test-shutdown.ps1.

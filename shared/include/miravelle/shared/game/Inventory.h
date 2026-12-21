@@ -49,9 +49,10 @@ struct ItemDef {
 };
 
 // Every item in the game, by id. Returns nullptr for an unknown id. Items come from assets/data/items/<id>.json,
-// loaded with the rest of the content (game::LoadContent); there are none until then.
+// loaded with the rest of the content. Borrowed until the next reload or end of the
+// current ContentReadScope. Keep item IDs, not pointers, across updates.
 const ItemDef* FindItem(const std::string& id);
-// Puts a list of items in use (LoadContent does this). Earlier lists are kept, so pointers to them stay good.
+// Replace the catalogue alongside the other definitions in a new revision (tests).
 void SetItems(std::vector<ItemDef> items);
 const std::vector<ItemDef>& AllItems();
 // "stone_axe" -> ItemIcon::StoneAxe; false if there's no such icon.

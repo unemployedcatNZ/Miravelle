@@ -1,6 +1,7 @@
 #include "Database.h"
 
 #include "miravelle/shared/Log.h"
+#include "miravelle/shared/game/Content.h"
 
 #include <libpq-fe.h>
 
@@ -189,6 +190,9 @@ void DatabaseWorker::Run()
             m_jobs.pop_front();
             m_busy = true;
         }
+        // Character construction, item validation and quest restoration must see
+        // the same revision even if the world reloads between database queries.
+        game::ContentReadScope content;
         Reply reply = job(m_db);
         {
             std::lock_guard lock(m_mutex);

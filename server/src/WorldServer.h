@@ -144,7 +144,8 @@ private:
     void HandleEvent(const net::NetEvent& event);
     void HandleHello(std::uint32_t peer, const net::Hello& hello);
     // A login ticket came back from the database.
-    void ArriveWithTicket(std::uint32_t peer, const std::optional<store::SavedCharacter>& saved, store::Admission admission);
+    void ArriveWithTicket(std::uint32_t peer, const std::optional<store::SavedCharacter>& saved, store::Admission admission,
+        std::uint32_t loadedVersion);
     // Gives this connection the character and tells the client everything about it.
     void Admit(std::uint32_t peer, Player& player, bool resumed);
     void Save(Player& player, bool leaving = false);

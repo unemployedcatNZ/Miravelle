@@ -67,6 +67,8 @@ std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t character
 enum class Admission { Claimed, AlreadyHeld, Failed };
 Admission ClaimCharacter(Database& db, std::int64_t id, std::string* session = nullptr);
 bool ReleaseCharacter(Database& db, std::int64_t id);
+// Also used before admitting a character loaded under an earlier item catalogue.
+bool ValidCharacterItems(const SavedCharacter& saved);
 bool SaveCharacter(Database& db, const SavedCharacter& saved, bool leaving = false);
 // Keeps a line of chat in the database (characterId 0 for a guest).
 bool LogChat(Database& db, std::int64_t characterId, const std::string& name, int channel, const std::string& message);

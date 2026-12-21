@@ -474,8 +474,8 @@ void WorldServer::HandleHello(std::uint32_t peer, const net::Hello& hello)
         m_db->Post([this, alive, peer, ticket = hello.ticket](Database& db) -> DatabaseWorker::Reply {
             auto saved = store::RedeemTicket(db, ticket);
             const auto admission = saved ? store::ClaimCharacter(db, saved->id, &saved->session) : store::Admission::Failed;
-            return [this, alive, peer, admission, saved = std::move(saved)] {
-                if (*alive) ArriveWithTicket(peer, saved, admission);
+            return [this, alive, peer, admission, saved = std::move(saved), version = game::ContentVersion()] {
+                if (*alive) ArriveWithTicket(peer, saved, admission, version);
                 else if (admission == store::Admission::Claimed) m_saves.try_emplace(saved->id);
             };
         });
@@ -505,7 +505,8 @@ void WorldServer::HandleHello(std::uint32_t peer, const net::Hello& hello)
     Admit(peer, player, false);
 }
 
-void WorldServer::ArriveWithTicket(std::uint32_t peer, const std::optional<store::SavedCharacter>& saved, store::Admission admission)
+void WorldServer::ArriveWithTicket(std::uint32_t peer, const std::optional<store::SavedCharacter>& saved, store::Admission admission,
+    std::uint32_t loadedVersion)
 {
     // A new claim with no admitted player needs only a release. Retry it like a save.
     const auto abandon = [&] {
@@ -545,6 +546,14 @@ void WorldServer::ArriveWithTicket(std::uint32_t peer, const std::optional<store
         Reject(peer, net::RejectReason::ServerFull, "The world is full. Please try again in a little while.");
         return;
     }
+    // A reload may have finished after the worker started reading. Never send
+    // inventory the live world cannot interpret or overwrite it on logout.
+    const bool reloaded = loadedVersion != game::ContentVersion();
+    if (reloaded && !store::ValidCharacterItems(*saved)) {
+        abandon();
+        Reject(peer, net::RejectReason::LoginRequired, "Item definitions changed while signing in. Please retry.");
+        return;
+    }
     const std::uint32_t id = m_nextPlayerId++;
     Player& player = m_players[id];
     player.id = id;
@@ -554,6 +563,10 @@ void WorldServer::ArriveWithTicket(std::uint32_t peer, const std::optional<store
     player.appearance = saved->appearance.Pack();
     player.role = saved->role;
     player.character = saved->character;
+    if (reloaded) {
+        game::RefreshQuests(player.character.quests);
+        game::UpdateObjectives(player.character);
+    }
     player.resumeToken = m_random() | 1;
     player.state.position = saved->position.value_or(m_rules.spawn); // new characters start at the beginning
     player.yaw = saved->position ? saved->yaw : 0.0f;

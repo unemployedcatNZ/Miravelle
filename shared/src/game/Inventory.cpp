@@ -1,33 +1,27 @@
 #include "miravelle/shared/game/Inventory.h"
+#include "miravelle/shared/game/Content.h"
 
 #include <algorithm>
-#include <deque>
 #include <vector>
 
 namespace mv {
 
-namespace {
-// Every list of items ever loaded, newest last. Loading items again (SetItems) adds a new list instead of replacing the
-// old one, and a deque never moves what's already in it, so an ItemDef* handed out earlier stays valid for the life of
-// the program. Lookups always use the newest list. (It starts with one empty list, so there's always a back().)
-std::deque<std::vector<ItemDef>>& ItemLists()
-{
-    static std::deque<std::vector<ItemDef>> lists(1);
-    return lists;
-}
-} // namespace
-
 const ItemDef* FindItem(const std::string& id)
 {
-    for (const ItemDef& item : ItemLists().back()) {
+    for (const ItemDef& item : AllItems()) {
         if (item.id == id) return &item;
     }
     return nullptr;
 }
 
-void SetItems(std::vector<ItemDef> items) { ItemLists().push_back(std::move(items)); }
+void SetItems(std::vector<ItemDef> items)
+{
+    auto content = game::GetContent();
+    content.items = std::move(items);
+    game::SetContent(std::move(content));
+}
 
-const std::vector<ItemDef>& AllItems() { return ItemLists().back(); }
+const std::vector<ItemDef>& AllItems() { return game::GetContent().items; }
 
 // Maps the icon names used in the item files to the icons the client knows how to draw. An unknown name is reported
 // as a failure, so content validation can catch a typo before the game runs.

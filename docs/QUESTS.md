@@ -16,6 +16,11 @@ Start the game as usual (`MiravelleLogin`, `MiravelleServer --dev`, then `Mirave
 server and the game read the files in `assets/data` directly, and **reload them within a second of you saving**.
 The game shows "Quests reloaded." when it picks up a change.
 
+Each database job reads one revision of quests, NPCs, creatures and items. If the world reloads while a character
+is signing in, the server checks their inventory against the new items and refreshes objectives before entry.
+If an item is incompatible, the server refuses that login and leaves the stored inventory intact. Restore the item
+definition or follow [the item migration guide](ITEM_MIGRATIONS.md) before trying again.
+
 If a file has a mistake, nothing breaks: the old quests stay in use, the game shows "The quest files have a problem",
 and the log says exactly what and where, for example:
 

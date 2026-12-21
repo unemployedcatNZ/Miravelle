@@ -269,6 +269,7 @@ AccountResult Login(Database& db, const std::string& email, const std::string& p
 
 std::optional<std::vector<CharacterSummary>> ListCharacters(Database& db, std::int64_t accountId)
 {
+    game::ContentReadScope content;
     std::vector<CharacterSummary> list;
     const Database::Result r = db.Exec("SELECT id, name, appearance, xp FROM characters WHERE account_id = $1 ORDER BY created_at, id", {Str(accountId)});
     if (!r.Ok()) {
@@ -461,7 +462,9 @@ bool ValidateRows(const Database::Result& rows, const Container& container, Item
     return true;
 }
 
-bool ValidSnapshot(const SavedCharacter& saved)
+} // namespace
+
+bool ValidCharacterItems(const SavedCharacter& saved)
 {
     ItemCheck check{saved.id, false, {}, {}};
     const auto& c = saved.character;
@@ -483,8 +486,6 @@ bool ValidSnapshot(const SavedCharacter& saved)
     }
     return true;
 }
-
-} // namespace
 
 static std::optional<SavedCharacter> ReadCharacter(Database& db, std::int64_t characterId)
 {
@@ -566,6 +567,7 @@ static std::optional<SavedCharacter> ReadCharacter(Database& db, std::int64_t ch
 
 std::optional<SavedCharacter> LoadCharacter(Database& db, std::int64_t characterId)
 {
+    game::ContentReadScope content;
     // Read all tables from one snapshot. A failed query must never look like an empty bag.
     std::optional<SavedCharacter> saved;
     const bool ok = db.Transaction([&](Database& d) {
@@ -679,7 +681,8 @@ bool SetRole(Database& db, const std::string& characterName, game::Role role)
 
 bool SaveCharacter(Database& db, const SavedCharacter& s, bool leaving)
 {
-    if (!ValidSnapshot(s)) return false;
+    game::ContentReadScope content;
+    if (!ValidCharacterItems(s)) return false;
     const std::string id = Str(s.id);
     return db.Transaction([&](Database& d) {
         if (!s.session.empty()) {

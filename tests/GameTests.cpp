@@ -567,13 +567,14 @@ struct TestClient {
     }
 };
 
-bool Pump(WorldServer& server, std::vector<TestClient*> clients, const std::function<bool()>& done, int maxTicks = 400)
+bool Pump(WorldServer& server, std::vector<TestClient*> clients, const std::function<bool()>& done, int maxTicks = 400,
+    std::chrono::milliseconds interval = std::chrono::milliseconds(3))
 {
     for (int i = 0; i < maxTicks; ++i) {
         server.Tick();
         for (TestClient* c : clients) c->net.Poll(c->received);
         if (done()) return true;
-        std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        std::this_thread::sleep_for(interval);
     }
     return false;
 }
@@ -630,9 +631,12 @@ MV_TEST("An observer sees chopping stop on disconnect and resume only after a fr
     cutter.net.Send(net::Channel::Reliable, net::Encode(net::StartChop{0}));
     // Drop before even the earliest possible blow, regardless of the random seed.
     const int firstBlow = static_cast<int>(game::kChopSeconds * game::kBlowFraction * config.tickRate);
-    MV_CHECK(Pump(server, {&cutter, &watcher}, [&] { return observed(net::Action::Chopping); }, firstBlow / 2));
+    // Pace the first swing in real time so the network pump has time to deliver
+    // the action on Debug builds without advancing the simulation past the blow.
+    const auto interval = std::chrono::milliseconds(1000 / config.tickRate);
+    MV_CHECK(Pump(server, {&cutter, &watcher}, [&] { return observed(net::Action::Chopping); }, firstBlow / 2, interval));
     cutter.net.Disconnect();
-    MV_CHECK(Pump(server, {&watcher}, [&] { return server.ConnectedCount() == 1; }, firstBlow / 2));
+    MV_CHECK(Pump(server, {&watcher}, [&] { return server.ConnectedCount() == 1; }, firstBlow / 2, interval));
     MV_CHECK(server.PlayerCount() == 2);
     watcher.received.clear();
     MV_CHECK(Pump(server, {&watcher}, [&] { return observed(net::Action::None); }));
