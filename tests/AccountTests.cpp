@@ -1,3 +1,4 @@
+#include "TestDatabase.h"
 #include "TestFramework.h"
 #include "ui/AccountScreen.h"
 
@@ -29,31 +30,8 @@ using namespace mv;
 
 namespace {
 
-// The test database, from server.ini. Tests that need it are skipped (and say so) on a computer without one.
-std::optional<std::string> TestDatabase()
-{
-    static const std::optional<std::string> connection = [] {
-        char* overrideConnection = nullptr;
-        std::size_t length = 0;
-        _dupenv_s(&overrideConnection, &length, "MIRAVELLE_TEST_DATABASE");
-        if (overrideConnection) {
-            std::optional<std::string> value(overrideConnection);
-            std::free(overrideConnection);
-            return value;
-        }
-        auto c = ServerSettings().Get("test_database");
-        if (!c) std::printf("  (no test_database in server.ini: skipping database tests)\n");
-        return c;
-    }();
-    return connection;
-}
-
-// A clean, up-to-date test database.
-bool ResetDatabase(Database& db)
-{
-    return db.EnsureConnected() && store::Migrate(db) &&
-           db.Exec("TRUNCATE login_tickets, character_equipment, character_quests, character_skills, character_items, characters, accounts RESTART IDENTITY CASCADE").Ok();
-}
+using test::ResetDatabase;
+using test::TestDatabase;
 
 std::unique_ptr<CollisionWorld> Flat()
 {
