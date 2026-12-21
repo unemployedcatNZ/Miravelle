@@ -32,7 +32,8 @@ namespace mv {
 struct ServerConfig {
     int tickRate = net::kTickRate; // simulation updates per second
     std::uint16_t port = net::kDefaultPort;
-    std::size_t maxPlayers = 200;
+    std::size_t maxPlayers = 100;
+    bool profileTicks = false; // detailed timing for the load driver
     // Developer servers only (--dev): let clients choose where they start, for the client's --spawn option.
     bool allowSpawnRequests = false;
     // A character whose connection drops stays in the world this long, so the player can reconnect to it.
@@ -66,6 +67,10 @@ public:
     // Runs the fixed-rate simulation loop until Stop() is called.
     // Optional observer runs on the world thread after each tick, outside the timed work.
     void Run(const std::function<void(double tickMs)>& observe = {});
+    struct TickProfile {
+        double simulation = 0, visibility = 0, assembly = 0, delivery = 0; // milliseconds
+    };
+    const TickProfile& LastProfile() const { return m_profile; }
     struct Activity {
         std::uint32_t sent, received;
         int moving = 0, fighting = 0, gathering = 0;
@@ -183,6 +188,7 @@ private:
     std::string CleanName(const std::string& requested, std::uint32_t id) const;
 
     ServerConfig m_config;
+    TickProfile m_profile;
     AutosaveSchedule m_autosaves;
     std::unique_ptr<CollisionWorld> m_world;
     net::WorldRules m_rules;

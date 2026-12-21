@@ -44,7 +44,7 @@ double CpuSeconds() {
     return double(ticks(kernel) + ticks(user)) / 1e7;
 }
 
-void Serve(const std::string &connection, Database &db, const std::vector<game::TreeInfo> &trees, int interval, bool slowSave) {
+void Serve(const std::string &connection, Database &db, const std::vector<game::TreeInfo> &trees, int interval, bool slowSave, int count) {
     Require(db.Exec("SELECT 1 WHERE to_regclass('public.characters') IS NULL").Rows() == 1, "Expected a fresh database");
     Require(store::Migrate(db), "Migration failed");
     if (slowSave) {
@@ -66,6 +66,8 @@ void Serve(const std::string &connection, Database &db, const std::vector<game::
     Require(map->LoadShapes(Read("velthymyr.collision")), "Invalid collision file");
     ServerConfig cfg;
     cfg.port = port;
+    cfg.maxPlayers = std::max<std::size_t>(cfg.maxPlayers, count); // explicit overload scenarios
+    cfg.profileTicks = true;
     cfg.loopbackOnly = true;
     cfg.journalRoot = "pending-saves";
     cfg.databaseConnection = connection;
@@ -77,18 +79,20 @@ void Serve(const std::string &connection, Database &db, const std::vector<game::
     Require(world.Start(), "Cannot start test world");
     std::ofstream out("ticks.csv");
     Require(out.good(), "Cannot open tick log");
-    out << "sec,tick_ms,online,moving,fighting,gathering,visible,sent,received,cpu_sec,rss_mib,pending,failures,autosaves,db_jobs\n";
+    out << "sec,tick_ms,online,moving,fighting,gathering,visible,sent,received,cpu_sec,rss_mib,pending,failures,autosaves,db_jobs,simulation_ms,visibility_ms,assembly_ms,delivery_ms\n";
     const auto start = Clock::now();
     std::ofstream("ready") << port;
     world.Run([&](double tick) {
         PROCESS_MEMORY_COUNTERS memory{};
         Require(GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory)), "Memory counter failed");
         const auto a = world.MeasureActivity();
+        const auto& profile = world.LastProfile();
         const double elapsed = Seconds(start);
         out << elapsed << ',' << tick << ',' << world.ConnectedCount() << ',' << a.moving << ',' << a.fighting << ',' << a.gathering << ','
             << a.visiblePairs << ',' << a.sent << ',' << a.received << ',' << CpuSeconds() << ','
             << double(memory.WorkingSetSize) / 1048576.0 << ',' << world.PendingSaves() << ',' << world.SaveFailures()
-            << ',' << a.autosaves << ',' << a.dbJobs << '\n';
+            << ',' << a.autosaves << ',' << a.dbJobs << ',' << profile.simulation << ',' << profile.visibility
+            << ',' << profile.assembly << ',' << profile.delivery << '\n';
         if (elapsed > 300 || std::filesystem::exists("stop")) world.Stop();
     });
     Require(world.SaveFailures() == (slowSave ? 1u : 0u), "Unexpected save failure count");
@@ -103,6 +107,9 @@ struct Player {
     bool fighter = false, online = false, reconnected = false;
     glm::vec2 center{}, pos{}, prey{};
     float radius = 0, phase = 0;
+    std::uint32_t requested = 0, active = 0;
+    int attacks = 0;
+    Clock::time_point attackSent{};
     double nextMove = 0, nextAction = 0;
     std::array<Clock::time_point, 256> sent{};
 };
@@ -162,9 +169,19 @@ void Act(Player &p, double now) {
             p.nextAction = now + 6;
         }
     } else if (p.fighter) {
-        if (p.target && now >= p.nextAction) {
-            p.client.Send(net::Channel::Reliable, net::Encode(net::Attack{p.target}));
-            p.nextAction = now + 2;
+        // Require a fresh idle -> target transition. A repeated target in an old
+        // combat update must not count as acknowledgement of another attack.
+        if (now >= p.nextAction) {
+            if (p.active) {
+                p.client.Send(net::Channel::Reliable, net::Encode(net::StopAttack{}));
+                p.nextAction = now + 0.25;
+            } else if (p.target) {
+                p.requested = p.target;
+                p.attackSent = Clock::now();
+                ++p.attacks;
+                p.client.Send(net::Channel::Reliable, net::Encode(net::Attack{p.target}));
+                p.nextAction = now + 2;
+            }
         }
         if (p.target && glm::distance(p.pos, p.prey) > 1.1f) direction = glm::normalize(p.prey - p.pos);
     } else {
@@ -188,7 +205,9 @@ void Drive(Database &db, const std::vector<game::TreeInfo> &trees, int count, bo
     std::vector<Player> players(count);
     Seed(db, players, trees, crowded);
     std::ofstream samples("latency.csv");
-    Require(samples.good(), "Cannot open latency log");
+    std::ofstream attacks("attacks.csv");
+    Require(samples.good() && attacks.good(), "Cannot open latency logs");
+    attacks << "sec,player,attack_ms\n";
     samples << "sec,player,rtt_ms,move_ms\n";
     int joins = 0, lost = 0, resumed = 0, planned = 0;
     std::vector<net::NetEvent> events;
@@ -239,6 +258,11 @@ void Drive(Database &db, const std::vector<game::TreeInfo> &trees, int count, bo
                 } else if (p.fighter && type == net::MessageType::Creatures) {
                     net::Creatures view;
                     Require(net::Decode(e.data, view), "Creature decode failed");
+                    p.active = view.target;
+                    if (p.requested && p.active == p.requested) {
+                        attacks << now << ',' << i << ',' << Seconds(p.attackSent) * 1000 << '\n';
+                        p.requested = 0;
+                    }
                     p.target = 0;
                     float nearest = 15;
                     for (const auto &c : view.creatures) {
@@ -266,9 +290,11 @@ void Drive(Database &db, const std::vector<game::TreeInfo> &trees, int count, bo
     const auto saved = db.Exec("SELECT count(*) FROM characters WHERE last_played IS NOT NULL");
     const auto logs = db.Exec("SELECT count(*) FROM character_items WHERE item='logs'");
     Require(saved.Rows() == 1 && logs.Rows() == 1, "Could not verify autosave");
-    std::ofstream("clients.csv") << "players,joined,planned,resumed,lost,saved,with_logs,seconds\n"
+    int sentAttacks = 0;
+    for (const auto& p : players) sentAttacks += p.attacks;
+    std::ofstream("clients.csv") << "players,joined,planned,resumed,lost,saved,with_logs,seconds,attacks_sent\n"
                                  << count << ',' << joins << ',' << planned << ',' << resumed << ',' << lost << ',' << saved.Int(0, 0)
-                                 << ',' << logs.Int(0, 0) << ',' << Seconds(start) << '\n';
+                                 << ',' << logs.Int(0, 0) << ',' << Seconds(start) << ',' << sentAttacks << '\n';
     std::ofstream("stop") << "done";
     // Drain server shutdown notifications concurrently before the clients leave scope.
     const auto shutdown = Clock::now();
@@ -307,7 +333,7 @@ int main(int argc, char **argv) {
         Require(count >= 10 && count <= 200 && seconds >= 10 && seconds <= 240, "Invalid workload");
         const std::string mode(argv[1]);
         if (mode == "world" || mode == "slow-save")
-            Serve(connection, db, trees, seconds, mode == "slow-save");
+            Serve(connection, db, trees, seconds, mode == "slow-save", count);
         else if (mode == "drive")
             Drive(db, trees, count, std::string(argv[3]) == "crowded", seconds);
         else

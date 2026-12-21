@@ -325,6 +325,16 @@ MV_TEST("Players only hear about characters near them")
     auto change = net::UpdateInterest(1, positions[1], grid, positions, known);
     MV_CHECK(change.entered.size() == 1 && known.contains(2) && !known.contains(1) && !known.contains(3));
 
+    // Recheck a known neighbour once per tick, even without movement.
+    int checks = 0;
+    const auto visible = [&](std::uint32_t) { ++checks; return true; };
+    change = net::UpdateInterest(1, positions[1], grid, positions, known, visible);
+    MV_CHECK(checks == 1 && change.entered.empty() && change.left.empty());
+    change = net::UpdateInterest(1, positions[1], grid, positions, known, [](std::uint32_t) { return false; });
+    MV_CHECK(change.left.size() == 1 && change.left.front() == 2 && known.empty());
+    change = net::UpdateInterest(1, positions[1], grid, positions, known, visible);
+    MV_CHECK(change.entered.size() == 1 && change.entered.front() == 2);
+
     // 2 walks to 110 m: still in view (under the leave radius). 3 is at 110 but was never in view: stays out.
     positions[2] = {110, 0};
     grid.Clear();
@@ -344,6 +354,9 @@ MV_TEST("A client joins a real server, moves, and is confirmed")
 {
     ServerConfig config;
     config.allowGuests = true;
+    MV_CHECK(config.maxPlayers == 100);
+    config.maxPlayers = 1;
+    config.loopbackOnly = true;
     config.port = 27591;
     WorldServer server(config, FlatWorld(), Rules());
     MV_CHECK(server.Start());
@@ -405,6 +418,17 @@ MV_TEST("A client joins a real server, moves, and is confirmed")
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     MV_CHECK(server.ConnectedCount() == 0 && server.PlayerCount() == 1);
+
+    // A character in reconnect grace still owns the last slot.
+    net::NetClient extra;
+    received.clear();
+    MV_CHECK(extra.Connect("127.0.0.1", config.port));
+    MV_CHECK(PumpUntil(server, extra, received, [&] { return extra.IsConnected(); }));
+    extra.Send(net::Channel::Reliable, net::Encode(net::Hello{}));
+    MV_CHECK(PumpUntil(server, extra, received, [&] { return Find<net::Reject>(received, net::MessageType::Reject).has_value(); }));
+    const auto full = Find<net::Reject>(received, net::MessageType::Reject);
+    MV_CHECK(full && full->reason == net::RejectReason::ServerFull);
+    MV_CHECK(server.PlayerCount() == 1 && server.ConnectedCount() == 0);
 
     net::NetClient again;
     MV_CHECK(again.Connect("127.0.0.1", config.port));
@@ -501,6 +525,20 @@ MV_TEST("Two players see each other, and an outdated client is turned away")
     const auto rejected = Find<net::Reject>(ro, net::MessageType::Reject);
     MV_CHECK(rejected && rejected->reason == net::RejectReason::VersionMismatch);
     MV_CHECK(server.PlayerCount() == 2);
+
+    // Reusing the tick's snapshot storage must never leak a previous viewer's entities.
+    const auto checkView = [&](net::NetClient& viewer, float otherX) {
+        std::vector<net::NetEvent> packets;
+        const auto snapshot = [&] { return Find<net::Snapshot>(packets, net::MessageType::Snapshot); };
+        MV_CHECK(PumpUntil(server, viewer, packets, [&] {
+            const auto current = snapshot();
+            return current && !current->entities.empty();
+        }));
+        const auto current = snapshot();
+        MV_CHECK(current && current->entities.size() == 1 && std::abs(current->entities.front().position.x - otherX) < 0.01f);
+    };
+    checkView(a, 30.0f);
+    checkView(b, 20.0f);
 }
 
 // Opt-in wall-clock check. Ordinary tests drive Tick manually and cannot measure network scheduling.

@@ -48,6 +48,18 @@ def summarise(folder):
     result["queue_drops"] = log.count("of movement at once")
     result["sea_resets"] = log.count("fell into the sea")
     result["samples"] = len(samples)
+    for stage in ("simulation", "visibility", "assembly", "delivery"):
+        key = stage + "_ms"
+        if key in rows[0]:
+            result.update(percentiles(rows, key, stage))
+    if "attacks_sent" in clients:
+        attacks = list(read_csv(folder / "attacks.csv"))
+        result["attack_samples"] = len(attacks)
+        result["attack_unconfirmed"] = result["attacks_sent"] - len(attacks)
+        if attacks:
+            result.update(percentiles(attacks, "attack_ms", "attack"))
+        else:
+            result.update(attack_p50=None, attack_p95=None, attack_p99=None)
     return result
 
 
@@ -57,6 +69,6 @@ if __name__ == "__main__":
     results = sorted((summarise(f) for f in folders), key=lambda r: (r["players"], r["layout"]))
     if not results:
         sys.exit("No completed scenarios")
-    writer = csv.DictWriter(sys.stdout, fieldnames=results[0], lineterminator="\n")
+    writer = csv.DictWriter(sys.stdout, fieldnames=dict.fromkeys(key for row in results for key in row), lineterminator="\n")
     writer.writeheader()
     writer.writerows(results)

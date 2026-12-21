@@ -93,7 +93,7 @@ Every connection is encrypted. The first time the client talks to a server it re
 | Login server | `--world-host <host>`, `--world-port <port>` | Where to send players (default `127.0.0.1:27500`) |
 | Login server | `--set-role <character> <player\|mod\|admin>` | Make a character a Mod or Admin (or a player again), then stop. Takes effect the next time they enter the world |
 | Server | `--port <port>` | Listen on another UDP port (default 27500) |
-| Server | `--max-players <n>` | Cap the number of characters in the world |
+| Server | `--max-players <n>` | Override the [100-character alpha cap](docs/LOAD_TEST.md), including characters in reconnect grace |
 | Server | `--dev` | Developer server: lets guests in, and accepts the client's developer options (`--spawn`, `--quest`, `--item`, `--xp`) |
 | Server | `--no-database` | With `--dev`, run without a database (guests only) |
 

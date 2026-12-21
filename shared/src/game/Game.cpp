@@ -527,13 +527,27 @@ int PhaseOf(const Character& c, const PhasedArea& area)
     return area.needsComplete ? stage == QuestStage::Complete : stage != QuestStage::NotStarted;
 }
 
-bool SamePhase(const Character& a, glm::vec2 aPosition, const Character& b, glm::vec2 bPosition)
+PhaseView::PhaseView(const Character& character, glm::vec2 position)
 {
-    for (const PhasedArea& area : PhasedAreas()) {
-        const bool involved = glm::distance(aPosition, area.center) <= area.radius || glm::distance(bPosition, area.center) <= area.radius;
-        if (involved && PhaseOf(a, area) != PhaseOf(b, area)) return false;
+    m_areas.reserve(PhasedAreas().size());
+    for (const auto& area : PhasedAreas()) {
+        m_areas.push_back({PhaseOf(character, area), glm::distance(position, area.center) <= area.radius});
+    }
+}
+
+bool PhaseView::Matches(const PhaseView& other) const
+{
+    for (std::size_t i = 0; i < m_areas.size(); ++i) {
+        const auto& a = m_areas[i];
+        const auto& b = other.m_areas[i];
+        if ((a.inside || b.inside) && a.phase != b.phase) return false;
     }
     return true;
+}
+
+bool SamePhase(const Character& a, glm::vec2 aPosition, const Character& b, glm::vec2 bPosition)
+{
+    return PhaseView(a, aPosition).Matches(PhaseView(b, bPosition));
 }
 
 namespace {

@@ -290,6 +290,8 @@ void WorldServer::ReloadContentIfChanged()
 void WorldServer::Tick()
 {
     if (m_shutdown) return;
+    m_profile = {};
+    const auto start = m_config.profileTicks ? Clock::now() : Clock::time_point{};
     const double tickSeconds = 1.0 / m_config.tickRate;
     ++m_tickCount;
     m_autosavesThisTick = 0;
@@ -344,8 +346,8 @@ void WorldServer::Tick()
     }
 
     ReloadContentIfChanged();
+    if (m_config.profileTicks) m_profile.simulation = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
     SendUpdates();
-    m_net.Flush();
 
     // Heartbeat every minute so we can see the server is alive.
     if (m_tickCount % (static_cast<std::uint64_t>(m_config.tickRate) * 60) == 0) {
@@ -1192,27 +1194,51 @@ net::EntityState WorldServer::EntityOf(const Player& player) const
 
 void WorldServer::SendUpdates()
 {
+    // Charge packet construction to assembly, and encryption, queueing and flush to delivery.
+    auto mark = m_config.profileTicks ? Clock::now() : Clock::time_point{};
+    const auto finish = [&](double& stage) {
+        if (!m_config.profileTicks) return;
+        const auto now = Clock::now();
+        stage += std::chrono::duration<double, std::milli>(now - mark).count();
+        mark = now;
+    };
     net::InterestGrid grid;
     std::unordered_map<std::uint32_t, glm::vec2> positions;
+    std::unordered_map<std::uint32_t, game::PhaseView> phases;
+    positions.reserve(m_players.size());
+    phases.reserve(m_players.size());
     for (const auto& [id, player] : m_players) {
         const glm::vec2 p(player.state.position.x, player.state.position.z);
         grid.Insert(id, p);
         positions[id] = p;
+        phases.try_emplace(id, player.character, p);
     }
 
+    finish(m_profile.visibility);
+    std::unordered_map<std::uint32_t, net::EntityState> entities;
+    entities.reserve(m_players.size());
+    for (const auto& [id, player] : m_players) entities.emplace(id, EntityOf(player));
+    net::Snapshot snapshot;
+    snapshot.entities.reserve(net::kMaxEntitiesPerSnapshot);
+    finish(m_profile.assembly);
     const auto tick = static_cast<std::uint32_t>(m_tickCount);
     for (auto& [id, player] : m_players) {
         if (player.peer == 0) {
             continue;
         }
-        // Players at different points in the story don't see each other in places that look different to them.
-        const auto canSee = [&](std::uint32_t other) {
-            const auto it = m_players.find(other);
-            return it != m_players.end() && game::SamePhase(player.character, positions[id], it->second.character, positions[other]);
+        const auto send = [&](net::Channel channel, const auto& message) {
+            const auto bytes = net::Encode(message);
+            finish(m_profile.assembly);
+            m_net.Send(player.peer, channel, bytes);
+            finish(m_profile.delivery);
         };
+        // Players at different points in the story don't see each other in places that look different to them.
+        const auto& viewer = phases.at(id);
+        const auto canSee = [&](std::uint32_t other) { return viewer.Matches(phases.at(other)); };
         const net::InterestChange change = net::UpdateInterest(id, positions[id], grid, positions, player.known, canSee);
+        finish(m_profile.visibility);
         for (const std::uint32_t gone : change.left) {
-            m_net.Send(player.peer, net::Channel::Reliable, net::Encode(net::EntityLeave{gone}));
+            send(net::Channel::Reliable, net::EntityLeave{gone});
         }
         for (const std::uint32_t other : change.entered) {
             const Player& o = m_players.at(other);
@@ -1220,27 +1246,27 @@ void WorldServer::SendUpdates()
             enter.name = o.name;
             enter.appearance = o.appearance;
             enter.role = o.role;
-            enter.state = EntityOf(o);
-            m_net.Send(player.peer, net::Channel::Reliable, net::Encode(enter));
+            enter.state = entities.at(other);
+            send(net::Channel::Reliable, enter);
         }
 
         // Everyone in view, a packet at a time.
-        net::Snapshot snapshot;
+        snapshot.entities.clear();
         snapshot.serverTick = tick;
         for (const std::uint32_t other : player.known) {
-            snapshot.entities.push_back(EntityOf(m_players.at(other)));
+            snapshot.entities.push_back(entities.at(other));
             if (snapshot.entities.size() == net::kMaxEntitiesPerSnapshot) {
-                m_net.Send(player.peer, net::Channel::Unreliable, net::Encode(snapshot));
+                send(net::Channel::Unreliable, snapshot);
                 snapshot.entities.clear();
             }
         }
         if (!snapshot.entities.empty() || player.known.empty()) {
-            m_net.Send(player.peer, net::Channel::Unreliable, net::Encode(snapshot));
+            send(net::Channel::Unreliable, snapshot);
         }
 
         // The creatures, a few times a second (there are few of them, so everyone hears about all they can see).
         if (m_tickCount % 2 == 0) {
-            m_net.Send(player.peer, net::Channel::Unreliable, net::Encode(net::CreaturesFor(m_creatures, player.fighter, player.character, player.id)));
+            send(net::Channel::Unreliable, net::CreaturesFor(m_creatures, player.fighter, player.character, player.id));
         }
 
         net::PlayerState state;
@@ -1250,8 +1276,10 @@ void WorldServer::SendUpdates()
         state.respawned = player.respawned;
         player.respawned = false;
         // Respawns must arrive, so the client doesn't keep predicting from the cliff edge.
-        m_net.Send(player.peer, state.respawned ? net::Channel::Reliable : net::Channel::Unreliable, net::Encode(state));
+        send(state.respawned ? net::Channel::Reliable : net::Channel::Unreliable, state);
     }
+    m_net.Flush();
+    finish(m_profile.delivery);
 }
 
 void WorldServer::Reject(std::uint32_t peer, net::RejectReason reason, const std::string& message)

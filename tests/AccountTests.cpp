@@ -641,6 +641,8 @@ MV_TEST("Log in, make a character, enter the world, and be saved on leaving")
     MV_CHECK(login.Start());
     ServerConfig worldConfig;
     worldConfig.port = 27596;
+    worldConfig.loopbackOnly = true;
+    worldConfig.maxPlayers = 1;
     worldConfig.journalRoot = std::filesystem::temp_directory_path() / "miravelle-test-saves";
     worldConfig.databaseConnection = *connection;
     auto world = std::make_unique<WorldServer>(worldConfig, Flat(), Rules());
@@ -687,6 +689,27 @@ MV_TEST("Log in, make a character, enter the world, and be saved on leaving")
     MV_CHECK(Pump(tickBoth, player, got, [&] { return Last<net::Welcome>(got, net::MessageType::Welcome).has_value(); }));
     const net::Welcome welcome = *Last<net::Welcome>(got, net::MessageType::Welcome);
     MV_CHECK(welcome.name == "Rhian" && welcome.state.position == Rules().spawn);
+
+    // The ticket path claims the character before checking capacity. Refusal must
+    // release that claim while leaving the admitted player's session alone.
+    {
+        Database reader(*connection);
+        const auto account = store::CreateAccount(reader, "visitor@example.com", "visitor password").accountId;
+        const auto visitor = store::CreateCharacter(reader, account, "Bryn", {}).characterId;
+        net::Hello visit;
+        visit.ticket = store::IssueTicket(reader, account, visitor);
+        MV_CHECK(!visit.ticket.empty());
+        net::NetClient extra;
+        std::vector<net::NetEvent> events;
+        MV_CHECK(extra.Connect("127.0.0.1", ticket.port));
+        MV_CHECK(Pump(tickBoth, extra, events, [&] { return extra.IsConnected(); }));
+        extra.Send(net::Channel::Reliable, net::Encode(visit));
+        const auto refusal = [&] { return Last<net::Reject>(events, net::MessageType::Reject); };
+        MV_CHECK(Pump(tickBoth, extra, events, [&] { return refusal() && world->PendingSaves() == 0; }));
+        MV_CHECK(refusal() && refusal()->reason == net::RejectReason::ServerFull);
+        MV_CHECK(world->ConnectedCount() == 1 && world->PlayerCount() == 1);
+        MV_CHECK(store::DeleteCharacter(reader, account, visitor) == store::DeleteResult::Deleted);
+    }
 
     // A second authenticated login cannot remove this character, even during reconnect grace.
     net::NetClient second;

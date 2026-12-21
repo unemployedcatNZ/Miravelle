@@ -201,6 +201,7 @@ int main(int argc, char* argv[])
     int exitCode = 0;
     try {
         Options options = ParseOptions(argc, argv);
+        MV_INFO("World capacity: {} characters including reconnect reservations", options.config.maxPlayers);
         mv::ServerSettings settings;
         options.config.identity = LoadIdentity(settings, "world_key");
         if (options.useDatabase) {

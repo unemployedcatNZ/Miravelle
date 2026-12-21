@@ -228,6 +228,17 @@ struct PhasedArea {
 const std::vector<PhasedArea>& PhasedAreas();
 // Which phase of this place the character is in.
 int PhaseOf(const Character& c, const PhasedArea& area);
+// Compute once per character per tick, then compare across all nearby players.
+class PhaseView {
+public:
+    PhaseView(const Character& character, glm::vec2 position);
+    bool Matches(const PhaseView& other) const;
+
+private:
+    struct Area { int phase; bool inside; };
+    std::vector<Area> m_areas; // in PhasedAreas() order
+};
+
 // Whether these two players, standing where they are, can see each other.
 bool SamePhase(const Character& a, glm::vec2 aPosition, const Character& b, glm::vec2 bPosition);
 inline constexpr float kTalkDistance = 2.4f;  // close enough to start talking

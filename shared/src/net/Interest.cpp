@@ -52,7 +52,9 @@ InterestChange UpdateInterest(std::uint32_t viewer, glm::vec2 viewerPosition, co
     std::vector<std::uint32_t> nearby;
     grid.Query(viewerPosition, kInterestEnterRadius, nearby);
     for (const std::uint32_t id : nearby) {
-        if (id != viewer && (!canSee || canSee(id)) && known.insert(id).second) {
+        // Existing members already passed the leave-radius and phase checks above.
+        if (id != viewer && !known.contains(id) && (!canSee || canSee(id))) {
+            known.insert(id);
             change.entered.push_back(id);
         }
     }
