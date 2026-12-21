@@ -627,7 +627,14 @@ void WorldServer::Save(Player& player, bool leaving)
     if (pending.writing && pending.replacementSince == Clock::time_point{}) pending.replacementSince = Clock::now();
     pending.latest = std::make_shared<const store::SavedCharacter>(std::move(saved));
     // Publish replacements immediately, even during an older write or retry backoff.
-    pending.durable = m_journal.Write(*pending.latest);
+    pending.durable = PublishSave(*pending.latest, leaving, false);
+}
+
+bool WorldServer::PublishSave(const store::SavedCharacter& snapshot, bool leaving, bool retry)
+{
+    if (!m_config.profileTicks) return m_journal.Write(snapshot);
+    auto& attempt = m_profile.journal.emplace_back(JournalAttempt{leaving, retry, {}});
+    return m_journal.Write(snapshot, &attempt.timing);
 }
 
 void WorldServer::SubmitSaves()
@@ -635,7 +642,7 @@ void WorldServer::SubmitSaves()
     for (auto& [id, pending] : m_saves) {
         if (pending.writing || pending.retryAt > m_time) continue;
         if (pending.latest && !pending.durable) {
-            pending.durable = m_journal.Write(*pending.latest);
+            pending.durable = PublishSave(*pending.latest, pending.leaving, true);
             if (!pending.durable) {
                 ++m_metrics.failed;
                 ++m_saveFailures;

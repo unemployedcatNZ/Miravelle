@@ -1,5 +1,9 @@
 # World server capacity
 
+## Save journal profiling (issue #41)
+
+Use the [journal benchmark and writer requirements](SAVE_JOURNAL.md) to separate local file publication stalls from database work. The load driver adds a tick number to `ticks.csv` and records one row per publication attempt in `journal.csv`. The normal load summary excludes teardown, so use the journal summary for logout bursts.
+
 ## Alpha limit (issue #32)
 
 The default is **100 characters per world**. A disconnected character holds its slot during reconnect grace. A new arrival receives `ServerFull` when no slots remain. An existing character can still resume, and a refused ticket releases its database reservation. To run a smaller world, for example, start `MiravelleServer.exe --max-players 75`. The load driver raises its own limit for larger test cases.

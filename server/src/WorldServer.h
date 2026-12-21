@@ -67,7 +67,12 @@ public:
     // Runs the fixed-rate simulation loop until Stop() is called.
     // Optional observer runs on the world thread after each tick, outside the timed work.
     void Run(const std::function<void(double tickMs)>& observe = {});
+    struct JournalAttempt {
+        bool leaving, retry;
+        SaveJournal::Timing timing;
+    };
     struct TickProfile {
+        std::vector<JournalAttempt> journal;
         double simulation = 0, visibility = 0, assembly = 0, delivery = 0; // milliseconds
     };
     const TickProfile& LastProfile() const { return m_profile; }
@@ -150,6 +155,7 @@ private:
         std::uint32_t loadedVersion);
     // Gives this connection the character and tells the client everything about it.
     void Admit(std::uint32_t peer, Player& player, bool resumed);
+    bool PublishSave(const store::SavedCharacter& snapshot, bool leaving, bool retry);
     void Save(Player& player, bool leaving = false);
     void SubmitSaves();
     using Clock = std::chrono::steady_clock;

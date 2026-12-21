@@ -754,6 +754,45 @@ MV_TEST("Incompatible saved items prevent world entry and roll back replacement 
     MV_CHECK(reloaded && reloaded->character.gear.Wearing("stone_axe") && reloaded->character.belt.Has("stone_pickaxe"));
 }
 
+MV_TEST("Save journal timings distinguish failed writes, failed replacement and success")
+{
+    namespace fs = std::filesystem;
+    const auto connection = TestDatabase();
+    if (!connection) throw test::Skip{};
+    Database db(*connection);
+    MV_CHECK(ResetDatabase(db));
+    const auto root = fs::temp_directory_path() / "miravelle-journal-timings";
+    SaveJournal journal;
+    const bool opened = journal.BeginWorld(db, root);
+    MV_CHECK(opened);
+    if (!opened) return;
+    const auto generation = db.Exec("SELECT journal_id FROM world_generation");
+    MV_CHECK(generation.Rows() == 1);
+    if (generation.Rows() != 1) return;
+    const auto directory = root / generation.Text(0, 0);
+    store::SavedCharacter snapshot;
+    snapshot.id = 1;
+    snapshot.position = glm::vec3(0);
+    snapshot.session = "00000000-0000-0000-0000-000000000001";
+    snapshot.sequence = 1;
+    SaveJournal::Timing t;
+    const auto file = directory / "1.save";
+    const auto temp = directory / "1.save.tmp";
+    MV_CHECK(fs::create_directory(file));
+    MV_CHECK(!journal.Write(snapshot, &t));
+    MV_CHECK(std::string_view(t.failed) == "replace" && t.replace >= 0 && t.flush >= 0);
+    MV_CHECK(fs::remove(file) && fs::remove(temp));
+    MV_CHECK(fs::create_directory(temp));
+    MV_CHECK(!journal.Write(snapshot, &t));
+    MV_CHECK(std::string_view(t.failed) == "write" && t.write >= 0 && t.flush < 0 && t.close < 0 && t.replace < 0);
+    MV_CHECK(fs::remove(temp));
+    MV_CHECK(journal.Write(snapshot, &t));
+    MV_CHECK(std::string_view(t.failed) == "none" && t.bytes == fs::file_size(file));
+    MV_CHECK(t.serialize >= 0 && t.write >= 0 && t.flush >= 0 && t.close >= 0 && t.replace >= 0);
+    MV_CHECK(std::abs(t.total - (t.serialize + t.write + t.flush + t.close + t.replace)) < 0.000001);
+    MV_CHECK(journal.Confirm(snapshot.id));
+}
+
 MV_TEST("Character admission and deletion have one winner, even across world restarts")
 {
     const auto connection = TestDatabase();

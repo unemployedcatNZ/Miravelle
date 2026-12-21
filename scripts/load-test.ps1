@@ -4,11 +4,17 @@ param(
     [ValidateSet('crowded','dispersed')] [string[]]$Layouts = @('crowded','dispersed'),
     [ValidateRange(10,120)] [int]$Autosave = 15,
     [ValidateRange(15,240)] [int]$Seconds = 22,
+    [switch]$Journal,
     [switch]$VerifyMonitoring,
     [string]$PgBin
 )
 $ErrorActionPreference = 'Stop'
 $worldMode = 'world'
+$driver = 'drive'
+if ($Journal) {
+    if ($VerifyMonitoring) { throw 'Use a separate run for journal profiling' }
+    $driver = 'burst'
+}
 if ($VerifyMonitoring) {
     $worldMode = 'slow-save'
     $Players = @(10)
@@ -43,7 +49,7 @@ Write-Host "Results in $results"
                         Start-Sleep -Milliseconds 100
                     }
                     if (!(Test-Path "$folder\ready")) { throw 'World startup timed out' }
-                    $bots = Start-Process $exe -WorkingDirectory $folder -WindowStyle Hidden -PassThru -Wait -ArgumentList "drive $n $layout $Seconds" -RedirectStandardOutput "$folder\clients.log" -RedirectStandardError "$folder\clients.err"
+                    $bots = Start-Process $exe -WorkingDirectory $folder -WindowStyle Hidden -PassThru -Wait -ArgumentList "$driver $n $layout $Seconds" -RedirectStandardOutput "$folder\clients.log" -RedirectStandardError "$folder\clients.err"
                     if (Test-Path "$folder\clients.csv") { Get-Content "$folder\clients.csv" }
                     if ($bots.ExitCode) { throw "Client run failed. See $folder\clients.err" }
                 } finally {

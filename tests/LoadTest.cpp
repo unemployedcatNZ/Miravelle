@@ -78,8 +78,11 @@ void Serve(const std::string &connection, Database &db, const std::vector<game::
     WorldServer world(cfg, std::move(map), rules, trees);
     Require(world.Start(), "Cannot start test world");
     std::ofstream out("ticks.csv");
-    Require(out.good(), "Cannot open tick log");
-    out << "sec,tick_ms,online,moving,fighting,gathering,visible,sent,received,cpu_sec,rss_mib,pending,failures,autosaves,db_jobs,simulation_ms,visibility_ms,assembly_ms,delivery_ms\n";
+    std::ofstream journal("journal.csv");
+    Require(out.good() && journal.good(), "Cannot open profile logs");
+    journal << "tick,kind,retry,bytes,serialize_ms,write_ms,flush_ms,close_ms,replace_ms,total_ms,failed\n";
+    int tickId = 0;
+    out << "sec,tick_ms,online,moving,fighting,gathering,visible,sent,received,cpu_sec,rss_mib,pending,failures,autosaves,db_jobs,simulation_ms,visibility_ms,assembly_ms,delivery_ms,tick\n";
     const auto start = Clock::now();
     std::ofstream("ready") << port;
     world.Run([&](double tick) {
@@ -92,9 +95,16 @@ void Serve(const std::string &connection, Database &db, const std::vector<game::
             << a.visiblePairs << ',' << a.sent << ',' << a.received << ',' << CpuSeconds() << ','
             << double(memory.WorkingSetSize) / 1048576.0 << ',' << world.PendingSaves() << ',' << world.SaveFailures()
             << ',' << a.autosaves << ',' << a.dbJobs << ',' << profile.simulation << ',' << profile.visibility
-            << ',' << profile.assembly << ',' << profile.delivery << '\n';
+            << ',' << profile.assembly << ',' << profile.delivery << ',' << ++tickId << '\n';
+        for (const auto& attempt : profile.journal) {
+            const auto& t = attempt.timing;
+            journal << tickId << ',' << (attempt.leaving ? "logout" : "autosave") << ',' << attempt.retry << ',' << t.bytes
+                    << ',' << t.serialize << ',' << t.write << ',' << t.flush << ',' << t.close << ',' << t.replace
+                    << ',' << t.total << ',' << t.failed << '\n';
+        }
         if (elapsed > 300 || std::filesystem::exists("stop")) world.Stop();
     });
+    Require(out.flush().good() && journal.flush().good(), "Could not write profile logs");
     Require(world.SaveFailures() == (slowSave ? 1u : 0u), "Unexpected save failure count");
 }
 
@@ -114,7 +124,7 @@ struct Player {
     std::array<Clock::time_point, 256> sent{};
 };
 
-void Seed(Database &db, std::vector<Player> &players, const std::vector<game::TreeInfo> &trees, bool crowded) {
+void Seed(Database &db, std::vector<Player> &players, const std::vector<game::TreeInfo> &trees, bool crowded, bool populated) {
     const auto account =
         db.Exec("INSERT INTO accounts(email,email_key,password_hash) VALUES ('load@invalid','load@invalid','disabled') RETURNING id");
     Require(account.Rows() == 1, "Could not seed test account");
@@ -156,6 +166,16 @@ void Seed(Database &db, std::vector<Player> &players, const std::vector<game::Tr
         Require(row.Rows() == 1, "Character seed failed");
         if (p.tree >= 0)
             Require(db.Exec("INSERT INTO character_items VALUES ($1,0,'stone_axe',1)", {row.Text(0, 0)}).Ok(), "Axe seed failed");
+        if (populated) {
+            const auto id = row.Text(0, 0);
+            Require(db.Exec("INSERT INTO character_items SELECT $1, n, item, 1 FROM unnest(ARRAY['stone','stone_bar',"
+                            "'stone_sword','stone_pickaxe','raw_trout','cooked_trout','fishing_rod']) WITH ORDINALITY AS t(item,n)", {id}).Ok()
+                && db.Exec("INSERT INTO character_bank SELECT $1, n-1, item, 20 FROM unnest(ARRAY['stone','stone_bar',"
+                           "'logs','stone_axe','stone_pickaxe','raw_trout','cooked_trout','fishing_rod']) WITH ORDINALITY AS t(item,n)", {id}).Ok()
+                && db.Exec("INSERT INTO character_skills VALUES ($1,'fishing',true,450),($1,'cooking',true,300)", {id}).Ok()
+                && db.Exec("INSERT INTO character_quests(character_id,quest,stage,objectives) VALUES ($1,'logs_for_carla',2,'1')", {id}).Ok(),
+                "Journal character seed failed");
+        }
         p.ticket = store::IssueTicket(db, account.Int(0, 0), row.Int(0, 0));
         Require(!p.ticket.empty(), "Ticket issue failed");
     }
@@ -201,9 +221,9 @@ void Act(Player &p, double now) {
     p.nextMove = std::max(p.nextMove + 1.0 / 30, now);
 }
 
-void Drive(Database &db, const std::vector<game::TreeInfo> &trees, int count, bool crowded, int duration) {
+void Drive(Database &db, const std::vector<game::TreeInfo> &trees, int count, bool crowded, int duration, bool burst) {
     std::vector<Player> players(count);
-    Seed(db, players, trees, crowded);
+    Seed(db, players, trees, crowded, burst);
     std::ofstream samples("latency.csv");
     std::ofstream attacks("attacks.csv");
     Require(samples.good() && attacks.good(), "Cannot open latency logs");
@@ -295,6 +315,26 @@ void Drive(Database &db, const std::vector<game::TreeInfo> &trees, int count, bo
     std::ofstream("clients.csv") << "players,joined,planned,resumed,lost,saved,with_logs,seconds,attacks_sent\n"
                                  << count << ',' << joins << ',' << planned << ',' << resumed << ',' << lost << ',' << saved.Int(0, 0)
                                  << ',' << logs.Int(0, 0) << ',' << Seconds(start) << ',' << sentAttacks << '\n';
+    if (burst) {
+        const auto goodbye = net::Encode(net::Goodbye{});
+        for (auto& p : players) {
+            Require(p.online, "Expected every client online before logout");
+            p.client.Send(net::Channel::Reliable, goodbye);
+            p.client.Flush();
+        }
+        // Keep the world running so final saves are measured in Tick, not shutdown.
+        const auto sent = Clock::now();
+        for (;;) {
+            for (auto& p : players) {
+                events.clear();
+                p.client.Poll(events);
+            }
+            const auto pending = db.Exec("SELECT count(*) FROM character_sessions");
+            Require(pending.Rows() == 1 && Seconds(sent) < 20, "Logout drain failed");
+            if (pending.Int(0, 0) == 0) break;
+            std::this_thread::sleep_for(20ms);
+        }
+    }
     std::ofstream("stop") << "done";
     // Drain server shutdown notifications concurrently before the clients leave scope.
     const auto shutdown = Clock::now();
@@ -334,8 +374,8 @@ int main(int argc, char **argv) {
         const std::string mode(argv[1]);
         if (mode == "world" || mode == "slow-save")
             Serve(connection, db, trees, seconds, mode == "slow-save", count);
-        else if (mode == "drive")
-            Drive(db, trees, count, std::string(argv[3]) == "crowded", seconds);
+        else if (mode == "drive" || mode == "burst")
+            Drive(db, trees, count, std::string(argv[3]) == "crowded", seconds, mode == "burst");
         else
             throw std::runtime_error("Expected world or drive mode");
         return 0;

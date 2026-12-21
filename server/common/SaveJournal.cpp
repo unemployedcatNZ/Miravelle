@@ -7,6 +7,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <fstream>
 
@@ -121,17 +122,6 @@ bool DecodeSnapshot(const Bytes& bytes, store::SavedCharacter& s)
     return r.Ok() && r.AtEnd() && EncodeSnapshot(s) == bytes;
 }
 
-bool Publish(const fs::path& path, const Bytes& bytes)
-{
-    const auto temp = path.wstring() + L".tmp";
-    HANDLE file = CreateFileW(temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (file == INVALID_HANDLE_VALUE) return false;
-    DWORD written = 0;
-    const bool ok = WriteFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr)
-        && written == bytes.size() && FlushFileBuffers(file);
-    return CloseHandle(file) && ok && MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
-}
-
 } // namespace
 
 SaveJournal::~SaveJournal()
@@ -222,10 +212,48 @@ bool SaveJournal::Recover(Database& db)
     }
 }
 
-bool SaveJournal::Write(const store::SavedCharacter& s)
+bool SaveJournal::Write(const store::SavedCharacter& s, Timing* timing)
 {
+    using Clock = std::chrono::steady_clock;
+    const auto start = timing ? Clock::now() : Clock::time_point{};
+    auto previous = start;
+    if (timing) *timing = {};
+    const auto stage = [&](double Timing::*field, const char* name, bool ok) {
+        if (!timing) return;
+        const auto now = Clock::now();
+        timing->*field = std::chrono::duration<double, std::milli>(now - previous).count();
+        previous = now;
+        if (!ok) timing->failed = name;
+    };
+
     const auto bytes = EncodeSnapshot(s);
-    if (bytes.size() <= kLimit && Publish(m_directory / File(s.id), bytes)) return true;
+    bool ok = bytes.size() <= kLimit;
+    if (timing) timing->bytes = bytes.size();
+    stage(&Timing::serialize, "serialize", ok);
+    if (ok) {
+        const auto path = m_directory / File(s.id);
+        const auto temp = path.wstring() + L".tmp";
+        HANDLE file = CreateFileW(temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        DWORD written = 0;
+        ok = file != INVALID_HANDLE_VALUE && WriteFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr)
+            && written == bytes.size();
+        stage(&Timing::write, "write", ok);
+        if (ok) {
+            ok = FlushFileBuffers(file) != 0;
+            stage(&Timing::flush, "flush", ok);
+        }
+        if (file != INVALID_HANDLE_VALUE) {
+            const bool closed = CloseHandle(file) != 0;
+            stage(&Timing::close, "close", closed);
+            ok = ok && closed;
+        }
+        if (ok) {
+            ok = MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+            stage(&Timing::replace, "replace", ok);
+        }
+    }
+    if (timing) timing->total = std::chrono::duration<double, std::milli>(previous - start).count();
+    if (ok) return true;
     MV_ERROR("Character {} save is only in memory. Check space and permissions in {}", s.id, m_directory.string());
     return false;
 }

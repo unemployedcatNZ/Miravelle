@@ -16,7 +16,13 @@ public:
     SaveJournal& operator=(const SaveJournal&) = delete;
 
     bool BeginWorld(Database& db, const std::filesystem::path& root);
-    bool Write(const store::SavedCharacter& snapshot);
+    // Elapsed milliseconds per publication attempt. Negative stages were never reached.
+    struct Timing {
+        double serialize = -1, write = -1, flush = -1, close = -1, replace = -1, total = 0;
+        std::size_t bytes = 0;
+        const char* failed = "none";
+    };
+    bool Write(const store::SavedCharacter& snapshot, Timing* timing = nullptr);
     bool Confirm(std::int64_t id);
 
 private:
