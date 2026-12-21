@@ -21,7 +21,7 @@
 
 namespace mv::net {
 
-inline constexpr std::uint32_t kProtocolVersion = 33;
+inline constexpr std::uint32_t kProtocolVersion = 34;
 inline constexpr std::uint16_t kDefaultPort = 27500;      // world server
 inline constexpr std::uint16_t kDefaultLoginPort = 27400; // login server
 inline constexpr int kTickRate = 20; // server simulation and update rate (per second)
@@ -101,7 +101,7 @@ enum class MessageType : std::uint8_t {
     Last = CastSpell, // keep this the last one above: anything past it is thrown away as unknown
 };
 
-enum class RejectReason : std::uint8_t { VersionMismatch = 1, ServerFull, BadRequest, LoginRequired };
+enum class RejectReason : std::uint8_t { VersionMismatch = 1, ServerFull, BadRequest, LoginRequired, ContentMismatch };
 
 // What a character is doing, for others to see.
 enum class Action : std::uint8_t { None = 0, Chopping = 1, Fighting = 2, Mining = 3, Fishing = 4, Cooking = 5 };
@@ -117,6 +117,7 @@ struct Hello {
     std::optional<glm::vec2> spawn; // developer servers only: where to start
     std::uint8_t appearance = 0;
     std::string ticket; // from the login server; empty for a guest (developer servers only)
+    std::uint64_t compatibility = 0; // world exports and gameplay definitions
 };
 
 struct Welcome {

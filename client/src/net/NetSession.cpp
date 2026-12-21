@@ -63,6 +63,7 @@ void NetSession::SendHello(std::optional<glm::vec2> spawn)
     hello.spawn = spawn;
     hello.appearance = m_settings.appearance;
     hello.ticket = m_settings.ticket;
+    hello.compatibility = game::CompatibilityId(m_settings.worldHash);
     m_client.Send(net::Channel::Reliable, net::Encode(hello));
 }
 

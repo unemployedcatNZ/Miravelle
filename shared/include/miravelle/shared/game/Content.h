@@ -153,6 +153,7 @@ struct Content {
     std::vector<NpcDialogue> npcs;
     std::vector<CreatureDef> creatures;
     std::vector<ItemDef> items;
+    std::uint64_t gameplayHash = 0; // computed on publication, independent of display text and artwork
 
     const QuestDef* FindQuest(const std::string& id) const;
     const CreatureDef* FindCreature(const std::string& id) const;
@@ -172,6 +173,8 @@ void CheckContent(const Content& content, std::vector<std::string>& errors);
 bool LoadContent(const std::filesystem::path& directory, std::vector<std::string>& errors);
 // Uses this content directly (tests).
 void SetContent(Content content);
+// Combines the published gameplay rules with the collision and resource export fingerprint.
+std::uint64_t CompatibilityId(std::uint64_t worldHash);
 // Pin a single revision for all lookups in a background operation. Scopes nest
 // on the same thread. Only the simulation thread publishes, between updates.
 class ContentReadScope {

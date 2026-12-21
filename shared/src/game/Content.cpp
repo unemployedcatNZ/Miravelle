@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <memory>
 #include <mutex>
 #include <fstream>
@@ -16,6 +17,7 @@
 #include <set>
 #include <sstream>
 #include <system_error>
+#include <type_traits>
 
 // The game's content (quests, NPC dialogue, items, creatures) lives in JSON files under assets/data, one thing per
 // file, so it can be written and changed without touching code. This loads and checks it.
@@ -253,6 +255,68 @@ std::vector<std::filesystem::path> JsonFiles(const std::filesystem::path& dir)
     }
     std::sort(files.begin(), files.end());
     return files;
+}
+
+// Continue the world's FNV-1a convention. Use fixed-width little-endian values and
+// delimit every variable-length field. Never hash struct padding or raw JSON.
+struct RulesHash {
+    std::uint64_t value = 14695981039346656037ull;
+
+    void Byte(std::uint8_t b) { value = (value ^ b) * 1099511628211ull; }
+    void Number(std::uint64_t n)
+    {
+        for (int i = 0; i < 8; ++i, n >>= 8) Byte(static_cast<std::uint8_t>(n));
+    }
+    void Add(float n) { Number(std::bit_cast<std::uint32_t>(n)); }
+    void Add(const std::string& s)
+    {
+        Number(s.size());
+        for (unsigned char b : s) Byte(b);
+    }
+    template<class T> requires (std::is_integral_v<T> || std::is_enum_v<T>)
+    void Add(T n) { Number(static_cast<std::uint64_t>(n)); }
+    template<class... T> void Fields(const T&... fields) { (Add(fields), ...); }
+    template<class T, class F> void List(const std::vector<T>& values, F append)
+    {
+        Number(values.size());
+        for (const auto& v : values) append(v);
+    }
+};
+
+// Files load in sorted order. Keep order within each definition (objectives, action
+// sequences, loot rolls and dialogue conditions are evaluated in that order).
+std::uint64_t GameplayHash(const Content& data)
+{
+    RulesHash h;
+    const auto id = [&](const std::string& s) { h.Add(s); };
+    const auto action = [&](const Action& a) { h.Fields(a.what, a.item, a.count, a.skill); };
+    h.List(data.quests, [&](const QuestDef& q) {
+        h.Fields(q.id, q.giver, q.requiresLevel, q.xpReward);
+        h.List(q.turnIns, id);
+        h.List(q.requiresQuests, id);
+        h.List(q.objectives, [&](const ObjectiveDef& o) {
+            h.Fields(o.id, o.type, o.item, o.creature, o.thing, o.count, o.areaCenter.x, o.areaCenter.y, o.areaRadius);
+        });
+        h.List(q.onAccept, action);
+        h.List(q.onComplete, action);
+        h.List(q.itemRewards, [&](const ItemReward& r) { h.Fields(r.item, r.count); });
+    });
+    h.List(data.items, [&](const ItemDef& i) {
+        h.Fields(i.id, i.stackable, i.slot, i.damageMin, i.damageMax, i.armour, i.heals, i.currency, i.tool, i.toolTier, i.value);
+        h.List(i.legacyIds, id);
+    });
+    h.List(data.creatures, [&](const CreatureDef& c) {
+        h.Fields(c.id, c.level, c.health, c.damageMin, c.damageMax, c.attackSeconds, c.temper, c.aggroRange,
+            c.walkSpeed, c.runSpeed, c.xp, c.respawnSeconds, c.spares, c.oneAtATime);
+        h.List(c.loot, [&](const LootDrop& d) { h.Fields(d.item, d.count, d.countMax, d.chance); });
+    });
+    h.List(data.npcs, [&](const NpcDialogue& npc) {
+        h.Add(npc.id);
+        h.List(npc.lines, [&](const NpcLine& line) {
+            h.List(line.when, [&](const Condition& condition) { h.Fields(condition.quest, condition.is); });
+        });
+    });
+    return h.value;
 }
 
 // The simulation publishes complete, immutable catalogues. Readers only take the
@@ -757,11 +821,19 @@ void SetContent(Content content)
 {
     // Quest-only fixtures and development folders inherit the current catalogue.
     if (content.items.empty()) content.items = GetContent().items;
+    content.gameplayHash = GameplayHash(content);
     auto next = std::make_shared<const Content>(std::move(content));
     auto& live = Published();
     std::lock_guard lock(live.mutex);
     live.data = std::move(next);
     ++live.version;
+}
+
+std::uint64_t CompatibilityId(std::uint64_t worldHash)
+{
+    RulesHash hash{worldHash};
+    hash.Number(GetContent().gameplayHash);
+    return hash.value;
 }
 
 ContentReadScope::ContentReadScope() { ++Current().depth; }

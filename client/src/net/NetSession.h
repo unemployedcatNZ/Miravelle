@@ -31,6 +31,7 @@ public:
     struct Settings {
         std::string host = "127.0.0.1";
         std::uint16_t port = net::kDefaultPort;
+        std::uint64_t worldHash = 0;
         std::string name;
         std::uint8_t appearance = 0;
         std::string ticket;            // from the login server; empty to join as a guest (developer servers)

@@ -585,7 +585,7 @@ void Join(WorldServer& server, TestClient& client, std::uint16_t port, glm::vec2
 {
     client.net.Connect("127.0.0.1", port);
     Pump(server, {&client}, [&] { return client.net.IsConnected(); });
-    net::Hello hello;
+    net::Hello hello{.compatibility = server.Compatibility()};
     hello.spawn = spawn;
     client.net.Send(net::Channel::Reliable, net::Encode(hello));
     Pump(server, {&client}, [&] { return client.Character().has_value(); });
@@ -740,7 +740,7 @@ MV_TEST("An observer sees a disconnected fighter stay idle through resume or exp
         if (resume) {
             MV_CHECK(back.net.Connect("127.0.0.1", config.port));
             MV_CHECK(Pump(server, {&back, &watcher}, [&] { return back.net.IsConnected(); }));
-            net::Hello hello;
+            net::Hello hello{.compatibility = server.Compatibility()};
             hello.resumeToken = welcome.front().resumeToken;
             back.net.Send(net::Channel::Reliable, net::Encode(hello));
             MV_CHECK(Pump(server, {&back, &watcher}, [&] { return back.Character().has_value(); }));
@@ -825,7 +825,7 @@ MV_TEST("An observer sees chopping stop on disconnect and resume only after a fr
     TestClient back;
     MV_CHECK(back.net.Connect("127.0.0.1", config.port));
     MV_CHECK(Pump(server, {&back, &watcher}, [&] { return back.net.IsConnected(); }));
-    net::Hello resume;
+    net::Hello resume{.compatibility = server.Compatibility()};
     resume.resumeToken = welcome.front().resumeToken;
     back.net.Send(net::Channel::Reliable, net::Encode(resume));
     MV_CHECK(Pump(server, {&back, &watcher}, [&] { return back.Character().has_value(); }));

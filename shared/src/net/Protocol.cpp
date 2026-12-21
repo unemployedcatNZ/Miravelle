@@ -121,6 +121,7 @@ std::vector<std::uint8_t> Encode(const Hello& m)
     w.PutVec2(m.spawn.value_or(glm::vec2(0.0f)));
     w.Put(m.appearance);
     w.PutString(m.ticket);
+    w.Put(m.compatibility);
     return w.Take();
 }
 
@@ -139,6 +140,7 @@ bool Decode(std::span<const std::uint8_t> data, Hello& m)
     m.spawn = hasSpawn && std::isfinite(spawn.x) && std::isfinite(spawn.y) ? std::optional(spawn) : std::nullopt;
     m.appearance = r.Get<std::uint8_t>();
     m.ticket = r.GetString(128);
+    m.compatibility = r.Get<std::uint64_t>();
     return Finish(r);
 }
 

@@ -45,6 +45,7 @@ void MiravelleClient::StartNetwork()
     }
     if (m_options.guest) {
         NetSession::Settings settings;
+        settings.worldHash = m_worldHash;
         settings.host = m_options.serverHost;
         settings.port = m_options.serverPort;
         settings.name = m_options.name;
@@ -228,6 +229,7 @@ void MiravelleClient::UpdateAccountScreens(float deltaSeconds)
         SetPlayerLook(look);
         Respawn();
         NetSession::Settings settings;
+        settings.worldHash = m_worldHash;
         settings.host = events.ticket->host;
         settings.port = events.ticket->port;
         settings.ticket = events.ticket->ticket;
@@ -299,10 +301,6 @@ void MiravelleClient::UpdateNetwork(float deltaSeconds)
 
     if (events.welcome) {
         const net::Welcome& welcome = *events.welcome;
-        if (welcome.worldHash != m_worldHash) {
-            MV_WARN("Our world ({:016x}) differs from the server's ({:016x}); re-export it with --export-collision", m_worldHash, welcome.worldHash);
-            ShowMessage("This game's world doesn't match the server's, so movement may stutter.", {1.0f, 0.6f, 0.5f, 1.0f});
-        }
         // The server decides where we are.
         if (glm::distance(welcome.state.position, m_player.position) > 0.5f) {
             m_destination.reset();

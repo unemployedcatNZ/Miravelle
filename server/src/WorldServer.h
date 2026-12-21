@@ -104,6 +104,7 @@ public:
     // One step of the world: network in, simulation, network out. Run() calls this; tests can too.
     void Tick();
 
+    std::uint64_t Compatibility() const { return game::CompatibilityId(m_worldHash); }
     std::size_t PlayerCount() const { return m_players.size(); } // including ones waiting to reconnect
     std::size_t ConnectedCount() const { return m_peerToPlayer.size(); }
     std::size_t SaveFailures() const { return m_saveFailures; }
@@ -156,10 +157,11 @@ private:
     };
 
     void HandleEvent(const net::NetEvent& event);
+    bool Compatible(std::uint32_t peer, std::uint64_t compatibility);
     void HandleHello(std::uint32_t peer, const net::Hello& hello);
     // A login ticket came back from the database.
     void ArriveWithTicket(std::uint32_t peer, const std::optional<store::SavedCharacter>& saved, store::Admission admission,
-        std::uint32_t loadedVersion);
+        std::uint32_t loadedVersion, std::uint64_t compatibility);
     // Gives this connection the character and tells the client everything about it.
     void Admit(std::uint32_t peer, Player& player, bool resumed);
     bool PublishSave(const store::SavedCharacter& snapshot, bool leaving, bool retry);

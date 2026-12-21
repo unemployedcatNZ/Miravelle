@@ -1,5 +1,6 @@
 // Two processes: a real world on loopback, and encrypted clients using disposable database tickets.
 #include "WorldServer.h"
+#include "ExportCompatibility.h"
 #include "miravelle/shared/world/TutorialTerrain.h"
 
 #include <windows.h>
@@ -272,6 +273,7 @@ void Act(Player &p, double now) {
 }
 
 void Drive(Database &db, const std::vector<game::TreeInfo> &trees, int count, bool crowded, int duration, const std::string& mode) {
+    const auto compatibility = test::ExportCompatibility(assets / "world" / "velthymyr.collision");
     const bool burst = mode != "drive";
     std::vector<Player> players(count);
     const bool endurance = mode == "endurance";
@@ -315,7 +317,7 @@ void Drive(Database &db, const std::vector<game::TreeInfo> &trees, int count, bo
                     continue;
                 }
                 if (e.type == net::NetEvent::Type::Connected) {
-                    net::Hello hello;
+                    net::Hello hello{.compatibility = compatibility};
                     hello.ticket = p.ticket;
                     hello.resumeToken = p.token;
                     p.client.Send(net::Channel::Reliable, net::Encode(hello));

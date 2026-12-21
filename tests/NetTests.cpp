@@ -1,6 +1,7 @@
 #include "TestFramework.h"
 
 #include "WorldServer.h"
+#include "net/NetSession.h"
 
 #include "miravelle/shared/net/Interest.h"
 #include "miravelle/shared/net/Interpolation.h"
@@ -130,7 +131,7 @@ MV_TEST("World monitoring separates slow ticks, network latency, backlog and sav
 
 MV_TEST("Messages survive encoding and decoding")
 {
-    net::Hello hello;
+    net::Hello hello{.compatibility = 0x1234567890ABCDEFull};
     hello.gameVersion = "0.1.0";
     hello.name = "Aldric";
     hello.resumeToken = 0x1234567890ABCDEFull;
@@ -138,7 +139,7 @@ MV_TEST("Messages survive encoding and decoding")
     hello.appearance = net::kAppearanceFemale;
     net::Hello h2;
     MV_CHECK(net::Decode(net::Encode(hello), h2));
-    MV_CHECK(h2.name == "Aldric" && h2.resumeToken == hello.resumeToken && h2.spawn == hello.spawn && h2.appearance == 1);
+    MV_CHECK(h2.compatibility == hello.compatibility && h2.name == "Aldric" && h2.resumeToken == hello.resumeToken && h2.spawn == hello.spawn && h2.appearance == 1);
 
     net::Input input;
     for (std::uint32_t i = 1; i <= 3; ++i) {
@@ -224,6 +225,86 @@ MV_TEST("Collision shapes save and load exactly")
     const game::TreeField trees({{{1, 2, 3}, 0.5f, false}});
     const game::TreeField rocks({{{1, 2, 3}, 0.5f, true}});
     MV_CHECK(trees.WorldHash(copy.ShapesHash()) != rocks.WorldHash(copy.ShapesHash()));
+}
+
+MV_TEST("Compatibility rejects stale collision, resources and gameplay rules before admission")
+{
+    ServerConfig config;
+    config.allowGuests = true;
+    config.loopbackOnly = true;
+    config.port = 27655;
+    const std::vector<game::TreeInfo> trees = {{{1, 2, 3}, 0.5f, false}};
+    WorldServer server(config, FlatWorld(), Rules(), trees);
+    MV_CHECK(server.Start());
+    const auto shapes = FlatWorld()->ShapesHash();
+    const auto exports = game::TreeField(trees).WorldHash(shapes);
+    const auto matching = game::CompatibilityId(exports);
+    MV_CHECK(server.Compatibility() == matching);
+
+    const auto refused = [&](std::uint64_t stale) {
+        MV_CHECK(stale != matching);
+        net::NetClient client;
+        std::vector<net::NetEvent> packets;
+        MV_CHECK(client.Connect("127.0.0.1", config.port));
+        MV_CHECK(PumpUntil(server, client, packets, [&] { return client.IsConnected(); }));
+        client.Send(net::Channel::Reliable, net::Encode(net::Hello{.compatibility = stale}));
+        MV_CHECK(PumpUntil(server, client, packets, [&] { return Find<net::Reject>(packets, net::MessageType::Reject).has_value(); }));
+        const auto result = Find<net::Reject>(packets, net::MessageType::Reject);
+        MV_CHECK(result && result->reason == net::RejectReason::ContentMismatch);
+        MV_CHECK(!Find<net::Welcome>(packets, net::MessageType::Welcome) && server.PlayerCount() == 0);
+    };
+    auto changed = FlatWorld();
+    changed->AddBox({2, 1, 4}, {2, 2, 2});
+    refused(game::CompatibilityId(game::TreeField(trees).WorldHash(changed->ShapesHash())));
+    auto moved = trees;
+    moved.front().base.x += 1.0f;
+    refused(game::CompatibilityId(game::TreeField(moved).WorldHash(shapes)));
+
+    // Publish each client variant just long enough to compute its identifier.
+    const auto original = game::GetContent();
+    const auto variant = [&](auto change) {
+        auto data = original;
+        change(data);
+        game::SetContent(std::move(data));
+        const auto id = game::CompatibilityId(exports);
+        game::SetContent(original);
+        MV_CHECK(game::CompatibilityId(exports) == matching);
+        return id;
+    };
+    refused(variant([](auto& data) { ++data.quests.front().xpReward; }));
+    refused(variant([](auto& data) { ++data.quests.front().objectives.front().count; }));
+    refused(variant([](auto& data) { ++data.items.front().value; }));
+    refused(variant([](auto& data) { ++data.creatures.front().health; }));
+    MV_CHECK(variant([](auto& data) {
+        data.items.front().description += "!";
+        data.quests.front().offer = {"New words."};
+        data.creatures.front().deathWords = "Farewell.";
+        data.npcs.front().lines.front().pages = {"Greetings."};
+    }) == matching);
+
+    // The real client stays refused until the player returns and starts another session.
+    NetSession client;
+    NetSession::Settings settings;
+    settings.port = config.port;
+    settings.worldHash = game::TreeField(moved).WorldHash(shapes);
+    double now = 0;
+    const auto join = [&](NetSession::Status expected) {
+        client.Start(settings);
+        for (int i = 0; i < 600 && client.GetStatus() != expected; ++i) {
+            server.Tick();
+            now += 0.005;
+            client.Poll(now, {});
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        MV_CHECK(client.GetStatus() == expected);
+    };
+    join(NetSession::Status::Refused);
+    MV_CHECK(!client.CanPlay() && client.RefusedReason().find("update") != std::string::npos);
+    client.Shutdown();
+    settings.worldHash = exports;
+    join(NetSession::Status::Joined);
+    MV_CHECK(client.CanPlay() && client.RefusedReason().empty() && server.PlayerCount() == 1);
+    client.Shutdown();
 }
 
 MV_TEST("Commands are clamped to what's allowed")
@@ -366,7 +447,7 @@ MV_TEST("A client joins a real server, moves, and is confirmed")
     std::vector<net::NetEvent> received;
     MV_CHECK(PumpUntil(server, client, received, [&] { return client.IsConnected(); }));
 
-    net::Hello hello;
+    net::Hello hello{.compatibility = server.Compatibility()};
     hello.name = "  Test   Walker!! ";
     client.Send(net::Channel::Reliable, net::Encode(hello));
     MV_CHECK(PumpUntil(server, client, received, [&] { return Find<net::Welcome>(received, net::MessageType::Welcome).has_value(); }));
@@ -424,10 +505,22 @@ MV_TEST("A client joins a real server, moves, and is confirmed")
     received.clear();
     MV_CHECK(extra.Connect("127.0.0.1", config.port));
     MV_CHECK(PumpUntil(server, extra, received, [&] { return extra.IsConnected(); }));
-    extra.Send(net::Channel::Reliable, net::Encode(net::Hello{}));
+    extra.Send(net::Channel::Reliable, net::Encode(net::Hello{.compatibility = server.Compatibility()}));
     MV_CHECK(PumpUntil(server, extra, received, [&] { return Find<net::Reject>(received, net::MessageType::Reject).has_value(); }));
     const auto full = Find<net::Reject>(received, net::MessageType::Reject);
     MV_CHECK(full && full->reason == net::RejectReason::ServerFull);
+    MV_CHECK(server.PlayerCount() == 1 && server.ConnectedCount() == 0);
+
+    // A stale reconnect cannot take over the retained player or invalidate the resume token.
+    net::NetClient stale;
+    received.clear();
+    MV_CHECK(stale.Connect("127.0.0.1", config.port));
+    MV_CHECK(PumpUntil(server, stale, received, [&] { return stale.IsConnected(); }));
+    stale.Send(net::Channel::Reliable, net::Encode(net::Hello{
+        .resumeToken = welcome.resumeToken, .compatibility = server.Compatibility() ^ 1}));
+    MV_CHECK(PumpUntil(server, stale, received, [&] { return Find<net::Reject>(received, net::MessageType::Reject).has_value(); }));
+    const auto mismatch = Find<net::Reject>(received, net::MessageType::Reject);
+    MV_CHECK(mismatch && mismatch->reason == net::RejectReason::ContentMismatch);
     MV_CHECK(server.PlayerCount() == 1 && server.ConnectedCount() == 0);
 
     net::NetClient again;
@@ -462,7 +555,7 @@ MV_TEST("An expired resume token cannot silently create a new guest")
     MV_CHECK(world.Start());
     net::NetClient client;
     std::vector<net::NetEvent> received;
-    net::Hello hello;
+    net::Hello hello{.compatibility = world.Compatibility()};
     const auto connect = [&] {
         received.clear();
         MV_CHECK(client.Connect("127.0.0.1", config.port));
@@ -500,10 +593,10 @@ MV_TEST("Two players see each other, and an outdated client is turned away")
         a.Poll(ra), b.Poll(rb), old.Poll(ro);
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
-    net::Hello ha;
+    net::Hello ha{.compatibility = server.Compatibility()};
     ha.name = "Ana";
     ha.spawn = glm::vec2(20.0f, 20.0f);
-    net::Hello hb;
+    net::Hello hb{.compatibility = server.Compatibility()};
     hb.name = "Bo";
     hb.spawn = glm::vec2(30.0f, 20.0f);
     hb.appearance = net::kAppearanceFemale;
@@ -562,7 +655,7 @@ int RunLoopbackCheck()
         events.clear();
         client.Poll(events);
         for (const auto& event : events) {
-            if (event.type == net::NetEvent::Type::Connected) client.Send(net::Channel::Reliable, net::Encode(net::Hello{}));
+            if (event.type == net::NetEvent::Type::Connected) client.Send(net::Channel::Reliable, net::Encode(net::Hello{.compatibility = world.Compatibility()}));
             if (event.type == net::NetEvent::Type::Disconnected) lost = true;
             if (event.type != net::NetEvent::Type::Received) continue;
             const auto type = net::PeekType(event.data);

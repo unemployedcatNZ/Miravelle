@@ -156,7 +156,7 @@ struct Session {
         health = 0;
         Check(client.Connect("127.0.0.1", config.port), "connection failed");
         Wait([&] { return client.IsConnected(); }, "loopback connection");
-        net::Hello hello;
+        net::Hello hello{.compatibility = server->Compatibility()};
         hello.ticket = store::IssueTicket(db, account, id);
         Check(!hello.ticket.empty(), "no ticket");
         Send(hello);

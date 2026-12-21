@@ -435,6 +435,16 @@ void WorldServer::HandleEvent(const net::NetEvent& event)
     }
 }
 
+bool WorldServer::Compatible(std::uint32_t peer, std::uint64_t compatibility)
+{
+    const auto expected = Compatibility();
+    if (compatibility == expected) return true;
+    MV_WARN("Connection {} has data {:016x}, expected {:016x}", peer, compatibility, expected);
+    Reject(peer, net::RejectReason::ContentMismatch,
+        "Your world or gameplay data differs from this server. Install the matching Miravelle update, restart the game and try again.");
+    return false;
+}
+
 void WorldServer::HandleHello(std::uint32_t peer, const net::Hello& hello)
 {
     m_awaitingHello.erase(peer);
@@ -446,6 +456,9 @@ void WorldServer::HandleHello(std::uint32_t peer, const net::Hello& hello)
                                                           : "This server is running an older version of Miravelle than your game.");
         return;
     }
+
+    // Check before a resume can take over a player or a ticket can be consumed.
+    if (!Compatible(peer, hello.compatibility)) return;
 
     // Coming back after a dropped connection?
     if (hello.resumeToken != 0) {
@@ -469,11 +482,11 @@ void WorldServer::HandleHello(std::uint32_t peer, const net::Hello& hello)
     if (!hello.ticket.empty() && m_db) {
         m_awaitingTicket.insert(peer);
         auto alive = m_alive;
-        m_db->Post([this, alive, peer, ticket = hello.ticket](Database& db) -> DatabaseWorker::Reply {
+        m_db->Post([this, alive, peer, ticket = hello.ticket, compatibility = hello.compatibility](Database& db) -> DatabaseWorker::Reply {
             auto saved = store::RedeemTicket(db, ticket);
             const auto admission = saved ? store::ClaimCharacter(db, saved->id, &saved->session) : store::Admission::Failed;
-            return [this, alive, peer, admission, saved = std::move(saved), version = game::ContentVersion()] {
-                if (*alive) ArriveWithTicket(peer, saved, admission, version);
+            return [this, alive, peer, compatibility, admission, saved = std::move(saved), version = game::ContentVersion()] {
+                if (*alive) ArriveWithTicket(peer, saved, admission, version, compatibility);
                 else if (admission == store::Admission::Claimed) m_saves.try_emplace(saved->id);
             };
         });
@@ -504,7 +517,7 @@ void WorldServer::HandleHello(std::uint32_t peer, const net::Hello& hello)
 }
 
 void WorldServer::ArriveWithTicket(std::uint32_t peer, const std::optional<store::SavedCharacter>& saved, store::Admission admission,
-    std::uint32_t loadedVersion)
+    std::uint32_t loadedVersion, std::uint64_t compatibility)
 {
     // A new claim with no admitted player needs only a release. Retry it like a save.
     const auto abandon = [&] {
@@ -516,6 +529,11 @@ void WorldServer::ArriveWithTicket(std::uint32_t peer, const std::optional<store
     }
     if (!saved || admission == store::Admission::Failed) {
         Reject(peer, net::RejectReason::LoginRequired, "Couldn't load your character. Sign in and retry. If this continues, contact support.");
+        return;
+    }
+    // Definitions can change while PostgreSQL is loading the character.
+    if (!Compatible(peer, compatibility)) {
+        abandon();
         return;
     }
     // Already in the world (another computer, or a connection that hasn't timed out)? This one takes over.

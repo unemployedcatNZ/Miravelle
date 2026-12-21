@@ -1,4 +1,5 @@
 #include "TestDatabase.h"
+#include "ExportCompatibility.h"
 #include "TestFramework.h"
 #include "ui/AccountScreen.h"
 
@@ -279,7 +280,7 @@ MV_TEST("A server for real players turns guests away")
     MV_CHECK(client.Connect("127.0.0.1", config.port));
     std::vector<net::NetEvent> received;
     MV_CHECK(Pump([&] { server.Tick(); }, client, received, [&] { return client.IsConnected(); }));
-    client.Send(net::Channel::Reliable, net::Encode(net::Hello{}));
+    client.Send(net::Channel::Reliable, net::Encode(net::Hello{.compatibility = server.Compatibility()}));
     MV_CHECK(Pump([&] { server.Tick(); }, client, received, [&] { return Last<net::Reject>(received, net::MessageType::Reject).has_value(); }));
     MV_CHECK(Last<net::Reject>(received, net::MessageType::Reject)->reason == net::RejectReason::LoginRequired);
 }
@@ -683,7 +684,7 @@ MV_TEST("Incompatible saved items prevent world entry and roll back replacement 
         const auto tick = [&] { world.Tick(); };
         MV_CHECK(player.Connect("127.0.0.1", config.port));
         MV_CHECK(Pump(tick, player, events, [&] { return player.IsConnected(); }));
-        net::Hello hello;
+        net::Hello hello{.compatibility = world.Compatibility()};
         hello.ticket = store::IssueTicket(db, account, id);
         MV_CHECK(!hello.ticket.empty());
         player.Send(net::Channel::Reliable, net::Encode(hello));
@@ -884,12 +885,26 @@ MV_TEST("Log in, make a character, enter the world, and be saved on leaving")
     MV_CHECK(ticket.port == worldConfig.port && ticket.ticket.size() == 64);
     // Keep the login connection open while playing, as the client does.
 
+    // A stale install must not spend the ticket or reserve a character. The same
+    // ticket works when the matching client joins below.
+    {
+        net::NetClient stale;
+        got.clear();
+        MV_CHECK(stale.Connect("127.0.0.1", ticket.port));
+        MV_CHECK(Pump(tickBoth, stale, got, [&] { return stale.IsConnected(); }));
+        net::Hello outdated{.ticket = ticket.ticket, .compatibility = world->Compatibility() ^ 1};
+        stale.Send(net::Channel::Reliable, net::Encode(outdated));
+        MV_CHECK(Pump(tickBoth, stale, got, [&] { return Last<net::Reject>(got, net::MessageType::Reject).has_value(); }));
+        const auto reason = Last<net::Reject>(got, net::MessageType::Reject);
+        MV_CHECK(reason && reason->reason == net::RejectReason::ContentMismatch && world->PlayerCount() == 0);
+    }
+
     // Into the world with the ticket.
     net::NetClient player;
     MV_CHECK(player.Connect("127.0.0.1", ticket.port));
     got.clear();
     MV_CHECK(Pump(tickBoth, player, got, [&] { return player.IsConnected(); }));
-    net::Hello hello;
+    net::Hello hello{.compatibility = world->Compatibility()};
     hello.ticket = ticket.ticket;
     player.Send(net::Channel::Reliable, net::Encode(hello));
     MV_CHECK(Pump(tickBoth, player, got, [&] { return Last<net::Welcome>(got, net::MessageType::Welcome).has_value(); }));
@@ -902,7 +917,7 @@ MV_TEST("Log in, make a character, enter the world, and be saved on leaving")
         Database reader(*connection);
         const auto account = store::CreateAccount(reader, "visitor@example.com", "visitor password").accountId;
         const auto visitor = store::CreateCharacter(reader, account, "Bryn", {}).characterId;
-        net::Hello visit;
+        net::Hello visit{.compatibility = world->Compatibility()};
         visit.ticket = store::IssueTicket(reader, account, visitor);
         MV_CHECK(!visit.ticket.empty());
         net::NetClient extra;
@@ -942,7 +957,7 @@ MV_TEST("Log in, make a character, enter the world, and be saved on leaving")
     got.clear();
     MV_CHECK(player.Connect("127.0.0.1", ticket.port));
     MV_CHECK(Pump(tickBoth, player, got, [&] { return player.IsConnected(); }));
-    net::Hello resume;
+    net::Hello resume{.compatibility = world->Compatibility()};
     resume.resumeToken = welcome.resumeToken;
     player.Send(net::Channel::Reliable, net::Encode(resume));
     MV_CHECK(Pump(tickBoth, player, got, [&] { return Last<net::Welcome>(got, net::MessageType::Welcome).has_value(); }));
@@ -1164,7 +1179,7 @@ void ExerciseOutages(const std::string& connection)
         got.clear();
         RequireOutage(!token.empty() && player.Connect("127.0.0.1", cfg.port), "World connection failed");
         wait([&] { return player.IsConnected(); }, "World handshake failed");
-        net::Hello hello;
+        net::Hello hello{.compatibility = world.Compatibility()};
         hello.ticket = token;
         player.Send(net::Channel::Reliable, net::Encode(hello));
     };
@@ -1562,7 +1577,7 @@ MV_TEST("Existing and joining players see the same objectives across rejected an
         auto& got = packets[i];
         MV_CHECK(client.Connect("127.0.0.1", config.port));
         MV_CHECK(Pump(tick, client, got, [&] { return client.IsConnected(); }));
-        net::Hello hello;
+        net::Hello hello{.compatibility = world.Compatibility()};
         hello.ticket = store::IssueTicket(db, account, ids[i]);
         MV_CHECK(!hello.ticket.empty());
         Database lock(*connection);
@@ -1595,6 +1610,21 @@ MV_TEST("Existing and joining players see the same objectives across rejected an
             MV_CHECK(game::ContentVersion() == before + 1 && world.PlayerCount() == i);
             MV_CHECK(FindItem("logs") && FindItem("logs")->name == newName);
             MV_CHECK(lock.Exec("COMMIT").Ok());
+            // The pending login used the previous rules. It must release its claim
+            // and retry with a fresh ticket and the updated data.
+            MV_CHECK(Pump(tick, client, got, [&] {
+                return Last<net::Reject>(got, net::MessageType::Reject) && world.PendingSaves() == 0;
+            }));
+            const auto rejected = Last<net::Reject>(got, net::MessageType::Reject);
+            MV_CHECK(rejected && rejected->reason == net::RejectReason::ContentMismatch);
+            MV_CHECK(!Last<net::Welcome>(got, net::MessageType::Welcome) && world.PlayerCount() == i);
+            client.Disconnect();
+            got.clear();
+            MV_CHECK(client.Connect("127.0.0.1", config.port));
+            MV_CHECK(Pump(tick, client, got, [&] { return client.IsConnected(); }));
+            hello.compatibility = world.Compatibility();
+            hello.ticket = store::IssueTicket(db, account, ids[i]);
+            client.Send(net::Channel::Reliable, net::Encode(hello));
         }
 
         for (std::size_t n = 0; n <= i; ++n) {
@@ -1633,7 +1663,7 @@ MV_TEST("Existing and joining players see the same objectives across rejected an
     std::vector<net::NetEvent> got;
     MV_CHECK(late.Connect("127.0.0.1", config.port));
     MV_CHECK(Pump(tick, late, got, [&] { return late.IsConnected(); }));
-    net::Hello hello;
+    net::Hello hello{.compatibility = world.Compatibility()};
     hello.ticket = store::IssueTicket(db, account, extra);
     Database lock(*connection);
     Block(lock, "character_quests");
@@ -1666,6 +1696,7 @@ int RunShutdownPlayers(const char* port, const char* scenario)
     try {
         Database db(DisposableConnection());
         CheckCluster(db);
+        const auto compatibility = test::ExportCompatibility(MV_WORLD_FILE);
         const std::string mode(scenario);
         const int xp = mode == "delay" ? 100 : mode == "blocked" ? 200 : 300;
         net::NetClient players[2];
@@ -1682,7 +1713,7 @@ int RunShutdownPlayers(const char* port, const char* scenario)
             std::vector<net::NetEvent> got;
             RequireOutage(client.Connect("127.0.0.1", static_cast<std::uint16_t>(std::atoi(port))) &&
                 Pump([] {}, client, got, [&] { return client.IsConnected(); }), "World connection failed");
-            net::Hello hello;
+            net::Hello hello{.compatibility = compatibility};
             hello.ticket = store::IssueTicket(db, ids.Int(i, 0), ids.Int(i, 1));
             RequireOutage(!hello.ticket.empty(), "Cannot issue ticket");
             client.Send(net::Channel::Reliable, net::Encode(hello));
