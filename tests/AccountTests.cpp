@@ -750,13 +750,29 @@ void CheckProgress(const game::Character& c, int bag, int bank, int xp, QuestSta
     RequireOutage(c.quests.Stage("many_kinds_of_hero") == stage && game::HasBank(c), "Quest mismatch");
 }
 
-void ExerciseOutages(const std::string& connection)
+void CheckCluster(Database& seed)
 {
-    Database seed(connection);
     const auto cluster = seed.Exec("SELECT current_setting('data_directory') WHERE current_user = 'test_runner' "
                                    "AND current_database() = 'postgres' AND inet_server_addr() = '127.0.0.1'::inet");
     RequireOutage(cluster.Rows() == 1 && std::filesystem::equivalent(cluster.Text(0, 0), "data"),
         "Expected the runner's disposable cluster");
+}
+
+std::string DisposableConnection()
+{
+    char* value = nullptr;
+    std::size_t length = 0;
+    _dupenv_s(&value, &length, "MIRAVELLE_TEST_DATABASE");
+    const std::string connection = value ? value : "";
+    std::free(value);
+    RequireOutage(!connection.empty() && std::filesystem::exists("data/postmaster.pid"), "Use scripts/test-database.ps1");
+    return connection;
+}
+
+void ExerciseOutages(const std::string& connection)
+{
+    Database seed(connection);
+    CheckCluster(seed);
     RequireOutage(ResetDatabase(seed), "Cannot prepare outage database");
     const std::string email = "outage@example.com", password = "outage test password";
     const auto account = store::CreateAccount(seed, email, password).accountId;
@@ -979,15 +995,91 @@ void ExerciseRecovery(const std::string& connection)
 
 } // namespace
 
+// Pair real ticket-backed clients with the separate process controlled by test-shutdown.ps1.
+int RunShutdownPlayers(const char* port, const char* scenario)
+{
+    try {
+        Database db(DisposableConnection());
+        CheckCluster(db);
+        const std::string mode(scenario);
+        const int xp = mode == "delay" ? 100 : mode == "blocked" ? 200 : 300;
+        net::NetClient players[2];
+        if (mode == "delay") {
+            for (const std::string name : {"Aldric", "Maren"}) {
+                const auto account = store::CreateAccount(db, name + "@example.com", "shutdown password").accountId;
+                RequireOutage(store::CreateCharacter(db, account, name, {}).characterId != 0, "Cannot seed players");
+            }
+        }
+        const auto ids = db.Exec("SELECT account_id, id FROM characters ORDER BY id");
+        RequireOutage(ids.Rows() == 2, "Expected two characters");
+        for (int i = 0; i < 2; ++i) {
+            auto& client = players[i];
+            std::vector<net::NetEvent> got;
+            RequireOutage(client.Connect("127.0.0.1", static_cast<std::uint16_t>(std::atoi(port))) &&
+                Pump([] {}, client, got, [&] { return client.IsConnected(); }), "World connection failed");
+            net::Hello hello;
+            hello.ticket = store::IssueTicket(db, ids.Int(i, 0), ids.Int(i, 1));
+            RequireOutage(!hello.ticket.empty(), "Cannot issue ticket");
+            client.Send(net::Channel::Reliable, net::Encode(hello));
+            RequireOutage(Pump([] {}, client, got, [&] {
+                return Last<net::Welcome>(got, net::MessageType::Welcome).has_value();
+            }), "No welcome");
+            if (mode != "delay") {
+                RequireOutage(Pump([] {}, client, got, [&] {
+                    const auto progress = Last<net::Progress>(got, net::MessageType::Progress);
+                    return progress && progress->character.experience.Total() == xp - 100 + i;
+                }), "Previous shutdown progress missing after login");
+            }
+            net::DevSetupMessage grant;
+            grant.setup.xp = xp + i;
+            grant.setup.items.emplace_back("logs", 1);
+            client.Send(net::Channel::Reliable, net::Encode(grant));
+            RequireOutage(Pump([] {}, client, got, [&] {
+                const auto progress = Last<net::Progress>(got, net::MessageType::Progress);
+                return progress && progress->character.experience.Total() == xp + i;
+            }), "Progress missing");
+        }
+        if (mode != "outage") Block(db, "characters");
+        std::ofstream(mode + ".ready").close();
+        for (auto& client : players) {
+            std::vector<net::NetEvent> got;
+            RequireOutage(Pump([] {}, client, got, [&] {
+                const auto bye = Last<net::Goodbye>(got, net::MessageType::Goodbye);
+                return bye && bye->reason.find("shutting down") != std::string::npos;
+            }), "Shutdown notice missing");
+        }
+        if (mode == "delay") {
+            net::NetClient late;
+            std::vector<net::NetEvent> got;
+            RequireOutage(late.Connect("127.0.0.1", static_cast<std::uint16_t>(std::atoi(port))) &&
+                Pump([] {}, late, got, [&] {
+                    const auto reject = Last<net::Reject>(got, net::MessageType::Reject);
+                    return reject && reject->message.find("shutting down") != std::string::npos;
+                }), "Late connection did not receive a shutdown refusal");
+        }
+        if (mode != "outage") {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(25);
+            while (!Blocked(db, "RowExclusiveLock")) {
+                RequireOutage(std::chrono::steady_clock::now() < deadline, "Save never blocked");
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            }
+            if (mode == "delay") std::this_thread::sleep_for(std::chrono::seconds(5));
+            else while (!std::filesystem::exists("release")) {
+                RequireOutage(std::chrono::steady_clock::now() < deadline, "Lock release missing");
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+        }
+        return 0;
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "Shutdown test failed: %s\n", e.what());
+        return 1;
+    }
+}
+
 int RunDatabaseOutages(bool recover)
 {
     try {
-        char* value = nullptr;
-        std::size_t length = 0;
-        _dupenv_s(&value, &length, "MIRAVELLE_TEST_DATABASE");
-        const std::string connection = value ? value : "";
-        std::free(value);
-        RequireOutage(!connection.empty() && std::filesystem::exists("data/postmaster.pid"), "Use scripts/test-database.ps1");
+        const auto connection = DisposableConnection();
         if (recover) {
             ExerciseRecovery(connection);
             std::puts("[ OK ] Forced logout crash, damaged journal, repeated recovery, newer progress and deletion");

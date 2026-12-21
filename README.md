@@ -71,6 +71,8 @@ Character reads use a single database snapshot. A query failure prevents entry. 
 
 **Character saves and schema 12.** Stop both old servers cleanly before upgrading. Start the updated world and login servers together, with one world per database. No client protocol change is required. The world reserves a character before admission and keeps that reservation during reconnect grace and retries. An ordinary autosave leaves it in place. The final save and release commit together. Only then can deletion succeed, which also revokes unused tickets.
 
+For planned maintenance on Windows, run the [world stop command](docs/DATABASE_OUTAGES.md#planned-world-shutdown) printed at startup. Wait for the result before stopping PostgreSQL or replacing the world. Closing the console can interrupt saves.
+
 PostgreSQL restarts preserve reservations. A newly started world takes exclusive ownership, processes its local save journal and then clears abandoned reservations. Do not start a replacement while the old world is recovering from an outage. A replaced world cannot resume writing to the database.
 
 **Upgrade together to protocol 32.** Deploy the client, both servers and quest files together. Back up the database before upgrading. The server reads positional quest progress from earlier versions and writes permanent objective IDs on the next save. Earlier servers cannot read the new format reliably. See [the quest guide](docs/QUESTS.md#objectives).
@@ -112,7 +114,7 @@ Run `./scripts/test-restore.ps1 -Preset release` after building to rehearse with
 ## Tests
 
 The isolated suite includes [PostgreSQL outage and recovery checks](docs/DATABASE_OUTAGES.md).
-Use `./scripts/test-database.ps1 -Preset release -OutagesOnly` to run just the four interruptions.
+Use `./scripts/test-database.ps1 -Preset release -OutagesOnly` to run just the five interruptions.
 
 After building, run `./scripts/test-database.ps1` for the complete suite. It uses the local PostgreSQL installation to create a temporary cluster on a loopback port, runs migrations and tests, then stops and removes the cluster. It overrides the test connection for that process. Pass `-PgBin 'C:\path\to\PostgreSQL\bin'` for a custom installation or `-Preset release` for the Release binary. Windows CI runs the Debug build and this script on pushes and pull requests.
 

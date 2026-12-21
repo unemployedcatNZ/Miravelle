@@ -77,6 +77,14 @@ public:
     // Safe to call from a signal handler or another thread.
     void Stop() { m_running.store(false); }
 
+    // Call on the world thread after Run returns. Destruction is a fallback
+    // for callers that drive Tick directly. A second call returns the same result.
+    struct ShutdownResult {
+        std::size_t pending = 0, jobs = 0;
+        bool Clean() const { return pending == 0 && jobs == 0; }
+    };
+    ShutdownResult Shutdown();
+
     // One step of the world: network in, simulation, network out. Run() calls this; tests can too.
     void Tick();
 
@@ -195,6 +203,7 @@ private:
     std::uint32_t m_nextPlayerId = 1;
     std::vector<net::NetEvent> m_events;
     std::unordered_set<std::uint32_t> m_awaitingTicket; // connections whose ticket the database is checking
+    std::optional<ShutdownResult> m_shutdown;
     SaveJournal m_journal;
     std::unique_ptr<DatabaseWorker> m_db;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true); // database replies check this first

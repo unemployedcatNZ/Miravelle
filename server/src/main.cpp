@@ -9,12 +9,16 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <charconv>
+#include <cstdio>
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <thread>
 
@@ -26,21 +30,49 @@
 
 namespace {
 
-std::atomic<mv::WorldServer*> g_server{nullptr};
+std::atomic<bool> g_stopRequested{false};
 std::atomic<bool> g_shutdownComplete{false};
 
-void RequestStop()
+#ifdef _WIN32
+// Local to the Windows session. Use the process ID so a development world
+// and a production world on the same machine can be stopped independently.
+std::string StopName(DWORD pid)
 {
-    if (mv::WorldServer* server = g_server.load()) {
-        server->Stop();
-    }
+    return "Local\\Miravelle.World.Stop." + std::to_string(pid);
 }
 
-#ifdef _WIN32
+using Handle = std::unique_ptr<void, decltype(&CloseHandle)>;
+
+int StopWorld(std::string_view argument)
+{
+    DWORD pid = 0;
+    const auto parsed = std::from_chars(argument.data(), argument.data() + argument.size(), pid);
+    if (!pid || parsed.ec != std::errc{} || parsed.ptr != argument.data() + argument.size()) {
+        std::fprintf(stderr, "Usage: MiravelleServer.exe --stop <world-pid>\n");
+        return 1;
+    }
+    Handle process(OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid), CloseHandle);
+    Handle stop(OpenEventA(EVENT_MODIFY_STATE, FALSE, StopName(pid).c_str()), CloseHandle);
+    if (!process || !stop || !SetEvent(stop.get())) {
+        std::fprintf(stderr, "Cannot signal world %lu. Check the PID, Windows session and permissions.\n", pid);
+        return 1;
+    }
+    std::printf("Waiting for world %lu to finish saving and exit...\n", pid);
+    DWORD code = 1;
+    if (WaitForSingleObject(process.get(), 60000) != WAIT_OBJECT_0 || !GetExitCodeProcess(process.get(), &code)) {
+        std::fprintf(stderr, "Exit not confirmed. Check the world process and logs before restarting.\n");
+        return 1;
+    }
+    if (code == 0) std::puts("World stopped cleanly. All character saves confirmed.");
+    else if (code == 2) std::fprintf(stderr, "Save drain timed out. Check logs/server.log and preserve the save journal.\n");
+    else std::fprintf(stderr, "World exited unexpectedly (code %lu). Check logs/server.log.\n", code);
+    return code == 2 ? 2 : (code == 0 ? 0 : 1);
+}
+
 // Called by Windows on its own thread for Ctrl+C, Ctrl+Break, closing the console, logoff and shutdown.
 BOOL WINAPI ConsoleCtrlHandler(DWORD ctrlType)
 {
-    RequestStop();
+    g_stopRequested.store(true);
     if (ctrlType == CTRL_CLOSE_EVENT || ctrlType == CTRL_LOGOFF_EVENT || ctrlType == CTRL_SHUTDOWN_EVENT) {
         // Windows kills the process as soon as this returns, so give main() time to save and exit cleanly.
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(4);
@@ -57,7 +89,7 @@ void InstallStopHandlers()
     SetConsoleCtrlHandler(ConsoleCtrlHandler, TRUE);
 }
 #else
-extern "C" void HandleStopSignal(int /*signal*/) { RequestStop(); }
+extern "C" void HandleStopSignal(int /*signal*/) { g_stopRequested.store(true); }
 
 void InstallStopHandlers()
 {
@@ -101,6 +133,8 @@ Options ParseOptions(int argc, char* argv[])
         } else if (arg == "--dev") {
             options.config.allowSpawnRequests = true;
             options.config.allowGuests = true;
+        } else if (arg == "--loopback") {
+            options.config.loopbackOnly = true;
         } else if (arg == "--no-database") {
             options.useDatabase = false;
         } else {
@@ -155,6 +189,12 @@ std::vector<mv::game::TreeInfo> LoadTrees(const std::string& worldFile, const ch
 
 int main(int argc, char* argv[])
 {
+#ifdef _WIN32
+    // The stop client must never truncate the running server's log or touch its database.
+    for (int i = 1; i < argc; ++i) {
+        if (std::string_view(argv[i]) == "--stop") return StopWorld(argc == 3 && i == 1 ? argv[2] : "");
+    }
+#endif
     mv::log::Init("server");
     MV_INFO("{} world server v{}", mv::kGameName, mv::kVersion);
 
@@ -207,11 +247,31 @@ int main(int argc, char* argv[])
         if (!server->Start()) {
             throw std::runtime_error("Couldn't start listening for players");
         }
-        g_server.store(server.get());
         InstallStopHandlers();
-
-        server->Run();
-        g_server.store(nullptr);
+#ifdef _WIN32
+        const auto pid = GetCurrentProcessId();
+        const auto eventName = StopName(pid);
+        Handle stop(CreateEventA(nullptr, TRUE, FALSE, eventName.c_str()), CloseHandle);
+        if (!stop || GetLastError() == ERROR_ALREADY_EXISTS) throw std::runtime_error("Cannot create world stop event");
+        MV_INFO("Planned shutdown: MiravelleServer.exe --stop {}", pid);
+#endif
+        server->Run([&](double) {
+#ifdef _WIN32
+            if (WaitForSingleObject(stop.get(), 0) == WAIT_OBJECT_0) g_stopRequested.store(true);
+#endif
+            if (g_stopRequested.load()) server->Stop();
+        });
+        const auto result = server->Shutdown();
+        if (!result.Clean()) {
+            exitCode = 2;
+            if (result.jobs) {
+                // A synchronous libpq call may still be blocked. Never detach a thread
+                // holding world references or join it indefinitely past the deadline.
+                // The shutdown report and snapshots are already flushed to disk.
+                spdlog::default_logger()->flush();
+                std::_Exit(exitCode);
+            }
+        }
         server.reset();
     } catch (const std::exception& e) {
         MV_FATAL("Fatal error: {}", e.what());

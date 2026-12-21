@@ -41,6 +41,32 @@ The regular database suite races admission and deletion using two PostgreSQL con
 
 The outage scenario additionally attempts deletion after the interrupted autosave recovers and immediately after restarting PostgreSQL during logout, before retry. Both must be rejected. The database foreign key from `character_sessions` to `characters` enforces the check even if both services act at once.
 
+## Planned world shutdown
+
+1. Leave PostgreSQL running. Find the target world's `Planned shutdown` line in its console or `logs/server.log` under its working directory. Use the PID printed for this run.
+2. From a second PowerShell window in the same Windows session and account, run the printed command with the matching server binary. Replace the example PID below.
+
+   ```powershell
+   .\build\release\bin\MiravelleServer.exe --stop 1234
+   $LASTEXITCODE
+   ```
+
+3. Wait for the command to finish. Check its status before stopping PostgreSQL, updating binaries or starting a replacement world. The login service is independent.
+
+| Exit | Meaning and action |
+| --- | --- |
+| 0 | The world exited after confirming saves and completing database work. Maintenance can proceed. |
+| 1 | Invalid PID, signal failure, unexpected exit or no confirmation within 60 seconds. Check the process and log. The command never kills the world. |
+| 2 | The world exited with unfinished work. Copy the log before restarting, since startup truncates it. Preserve the journal and follow the recovery steps below with the same build and content before upgrading. |
+
+At the next tick boundary the world stops gameplay and admissions, sends connected players a shutdown notice and snapshots persistent characters, including those in reconnect grace. After attempting to journal the final snapshots it allows ten seconds for database work and retries. A blocked database worker cannot extend this wait indefinitely. Disk writes and process startup or cleanup are outside this budget.
+
+Look for `world_shutdown` in the log. During draining, `pending_saves` counts characters awaiting a save or session release, and `db_jobs` counts outstanding database work. A clean drain reports zero for both. On timeout, compare `unconfirmed` snapshots with `journaled` snapshots. If fewer were journaled, check the per-character errors immediately. Recovery cannot guarantee the latest changes for those characters. A database timeout can also leave a session release or other job unfinished even with no missing snapshots.
+
+Ctrl+C and Ctrl+Break request the same drain from the running console. Closing the console, logging off or shutting down Windows can interrupt it. The close handler waits at most four seconds and Windows may terminate the process sooner. Use the stop command before a reboot.
+
+Run `./scripts/test-shutdown.ps1 -Preset release` after a Release build. It uses a temporary profile, a loopback world, two ticket-backed players and a disposable PostgreSQL cluster. It checks notices, refusal of a late connection, a five-second lock, a lock held through timeout, a database outage and recovery of both characters after restart.
+
 ## Recovering a world on schema 12
 
 The Windows world stores a file per pending character in `%APPDATA%\Miravelle\pending-saves\<journal_id>`. Keep this directory private to the service account on persistent storage. Each replacement is flushed to a temporary file and renamed over the previous snapshot before the database write is queued. The world ignores incomplete `.tmp` files. The `world.lock` marker remains between runs.

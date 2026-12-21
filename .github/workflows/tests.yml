@@ -11,5 +11,7 @@ jobs:
         run: ./scripts/build.ps1
       - name: Run all tests with isolated PostgreSQL
         run: ./scripts/test-database.ps1
+      - name: Verify planned world shutdown and journal recovery
+        run: ./scripts/test-shutdown.ps1
       - name: Rehearse a backup and restore with synthetic accounts
         run: ./scripts/test-restore.ps1 -Preset debug

@@ -77,38 +77,84 @@ void WorldServer::BroadcastPrices()
 
 WorldServer::~WorldServer()
 {
-    // Tell everyone we're going, rather than letting them time out.
-    const std::vector<std::uint8_t> bye = net::Encode(net::Goodbye{"The server is shutting down."});
+    Shutdown();
+}
+
+WorldServer::ShutdownResult WorldServer::Shutdown()
+{
+    if (m_shutdown) return *m_shutdown;
+    Stop();
+    *m_alive = false; // late ticket replies release claims instead of admitting players
+    const auto start = Clock::now();
+    MV_INFO("world_shutdown state=stopping players={} connected={} pending_saves={}", PlayerCount(), ConnectedCount(), PendingSaves());
+    const auto bye = net::Encode(net::Goodbye{"The server is shutting down."});
     for (const auto& [peer, id] : m_peerToPlayer) {
         m_net.Send(peer, net::Channel::Reliable, bye);
         m_net.Disconnect(peer);
     }
+    for (const auto peer : m_awaitingTicket) Reject(peer, net::RejectReason::ServerFull, "The world is shutting down.");
+    for (const auto& [peer, since] : m_awaitingHello) Reject(peer, net::RejectReason::ServerFull, "The world is shutting down.");
     m_net.Flush();
-    // Everyone's progress is kept.
-    for (auto& [id, player] : m_players) {
-        Save(player, true);
+
+    // Include disconnected characters still in grace. Journal every final snapshot
+    // before starting the retry budget, even if PostgreSQL is already unavailable.
+    for (auto& [id, player] : m_players) Save(player, true);
+    for (auto& [id, entry] : m_saves) entry.retryAt = m_time;
+    const auto drainStart = Clock::now();
+    const auto deadline = drainStart + std::chrono::seconds(10);
+    auto nextReport = drainStart;
+    const double stoppedAt = m_time;
+    ShutdownResult result;
+    while (m_db) {
+        const auto now = Clock::now();
+        m_time = stoppedAt + std::chrono::duration<double>(now - drainStart).count();
+        SubmitSaves();
+        if (now >= nextReport) {
+            MV_INFO("world_shutdown state=draining pending_saves={} db_jobs={}", PendingSaves(), m_db->Pending());
+            nextReport = now + std::chrono::seconds(1);
+        }
+
+        // Service reliable disconnects without running simulation or accepting new logins.
+        m_events.clear();
+        m_net.Poll(m_events);
+        for (const auto& event : m_events) {
+            if (event.type == net::NetEvent::Type::Connected) Reject(event.peer, net::RejectReason::ServerFull, "The world is shutting down.");
+        }
+        m_net.Flush();
+        m_db->Drain(0.05);
+        result.jobs = m_db->Pending();
+        // A job can finish between Drain's reply poll and Pending. Once idle
+        // the worker cannot create another reply until this thread posts work.
+        if (!result.jobs) m_db->Poll();
+        result.pending = PendingSaves();
+        if (result.Clean() || Clock::now() >= deadline) break;
+        if (!result.jobs) std::this_thread::sleep_for(std::chrono::milliseconds(25));
     }
-    *m_alive = false;
-    if (m_db) {
-        // Keep polling the worker during shutdown, even after simulation time stops.
-        using Clock = std::chrono::steady_clock;
-        const auto deadline = Clock::now() + std::chrono::seconds(10);
-        for (auto& [id, entry] : m_saves) entry.retryAt = m_time;
-        do {
-            const auto start = Clock::now();
-            SubmitSaves();
-            m_db->Drain(0.25);
-            if (m_saves.empty() && m_db->Pending() == 0) break;
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
-            m_time += std::chrono::duration<double>(Clock::now() - start).count();
-        } while (Clock::now() < deadline);
-        for (const auto& [id, entry] : m_saves) MV_ERROR("Shutdown without confirmed save for character {}", id);
-        if (m_db->Pending() > 0) MV_ERROR("Shut down with {} database jobs unfinished", m_db->Pending());
+
+    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count();
+    if (result.Clean()) {
+        MV_INFO("world_shutdown state=clean pending_saves=0 db_jobs=0 elapsed_ms={}", elapsed);
+    } else {
+        std::size_t unconfirmed = 0, journaled = 0;
+        for (const auto& [id, entry] : m_saves) {
+            if (!entry.latest) {
+                MV_ERROR("Unconfirmed session release for character {}", id);
+                continue;
+            }
+            ++unconfirmed;
+            if (entry.durable) ++journaled;
+            MV_ERROR("Unconfirmed save for character {} sequence={} journaled={}", id, entry.latest->sequence, entry.durable);
+        }
+        MV_ERROR("world_shutdown state=timeout pending_saves={} unconfirmed={} journaled={} db_jobs={} elapsed_ms={}",
+            result.pending, unconfirmed, journaled, result.jobs, elapsed);
     }
+    m_shutdown = result;
+    return result;
 }
 
 bool WorldServer::Start()
 {
+    if (m_shutdown) return false;
     if (!m_net.Listen(m_config.port, m_config.maxPlayers + 16, m_config.identity, m_config.loopbackOnly)) {
         MV_ERROR("Couldn't open port {} (is another server already running?)", m_config.port);
         return false;
@@ -183,6 +229,7 @@ void WorldServer::RecordMetrics(Clock::time_point now, double tickMs)
 
 void WorldServer::Run(const std::function<void(double)>& observe)
 {
+    if (m_shutdown) return;
     const auto tickInterval = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / m_config.tickRate));
 
     m_running.store(true);
@@ -213,7 +260,7 @@ void WorldServer::Run(const std::function<void(double)>& observe)
         }
     }
 
-    MV_INFO("World server stopped after {} ticks", m_tickCount);
+    MV_INFO("World simulation stopped after {} ticks", m_tickCount);
 }
 
 void WorldServer::ReloadContentIfChanged()
@@ -242,6 +289,7 @@ void WorldServer::ReloadContentIfChanged()
 
 void WorldServer::Tick()
 {
+    if (m_shutdown) return;
     const double tickSeconds = 1.0 / m_config.tickRate;
     ++m_tickCount;
     m_autosavesThisTick = 0;
