@@ -109,7 +109,12 @@ void LoginServer::SendList(std::uint32_t peer, std::int64_t accountId, bool ok, 
             net::CharacterList list;
             list.ok = ok;
             list.message = message;
-            for (const store::CharacterSummary& c : characters) {
+            if (!characters) {
+                list.refreshFailed = true;
+                Send(peer, list);
+                return;
+            }
+            for (const store::CharacterSummary& c : *characters) {
                 list.characters.push_back({c.id, c.name, c.appearance.Pack(), static_cast<std::uint16_t>(c.level), c.gear});
             }
             Send(peer, list);
@@ -190,7 +195,7 @@ void LoginServer::Handle(std::uint32_t peer, const std::vector<std::uint8_t>& da
             const store::CreateResult result = store::CreateCharacter(db, account, m.name, game::Appearance::Unpack(m.appearance));
             return [this, alive, peer, account, result] {
                 if (!*alive || !m_sessions.contains(peer)) return;
-                SendList(peer, account, result.characterId != 0, result.error);
+                SendList(peer, account, result.characterId != 0, result.characterId ? "Character created." : result.error);
             };
         });
         break;

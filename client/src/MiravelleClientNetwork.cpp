@@ -180,6 +180,10 @@ void MiravelleClient::UpdateAccountScreens(float deltaSeconds)
     case Type::DeleteCharacter:
         m_login.DeleteCharacter(action.id);
         break;
+    case Type::RefreshCharacters:
+        if (m_login.Connected()) m_login.ListCharacters();
+        else screen.ShowLogin("Connection lost. Please log in again.", true);
+        break;
     case Type::Play:
         m_login.Play(action.id);
         break;
@@ -200,7 +204,9 @@ void MiravelleClient::UpdateAccountScreens(float deltaSeconds)
     }
     if (events.list) {
         net::CharacterList& list = *events.list;
-        if (!list.ok && screen.CurrentPage() == AccountScreen::Page::Login) {
+        if (list.refreshFailed) {
+            screen.ShowUnavailable(list.message);
+        } else if (!list.ok && screen.CurrentPage() == AccountScreen::Page::Login) {
             screen.ShowLogin(list.message, true);
         } else if (!list.ok) {
             screen.ShowProblem(list.message);

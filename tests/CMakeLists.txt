@@ -12,11 +12,12 @@ add_executable(miravelle_tests
     ContentTests.cpp
     CombatTests.cpp
     AccountTests.cpp
+    ../client/src/ui/AccountScreen.cpp
 )
 
 find_package(SDL3 CONFIG REQUIRED)
 target_include_directories(miravelle_tests PRIVATE ../client/src)
-target_link_libraries(miravelle_tests PRIVATE SDL3::SDL3 Miravelle::Shared Miravelle::ServerCore Miravelle::LoginCore)
+target_link_libraries(miravelle_tests PRIVATE SDL3::SDL3 Miravelle::Engine Miravelle::Shared Miravelle::ServerCore Miravelle::LoginCore)
 miravelle_configure_target(miravelle_tests)
 # The tests play the real quests, straight from the source folder.
 target_compile_definitions(miravelle_tests PRIVATE MV_DATA_DIR="${CMAKE_SOURCE_DIR}/assets/data" MV_WORLD_FILE="${CMAKE_SOURCE_DIR}/assets/world/velthymyr.collision")

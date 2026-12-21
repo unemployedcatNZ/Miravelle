@@ -1,16 +1,18 @@
 # PostgreSQL outage and recovery tests
 
-Run from PowerShell after building the matching test executable. The full isolated suite and Windows CI include the outage scenario. For the five interruptions alone, use the following command.
+Run from PowerShell after building the matching test executable. The full isolated suite and Windows CI include the outage scenario. For the character list checks and five interruptions alone, use the following command.
 
 ```powershell
 ./scripts/test-database.ps1 -Preset release -OutagesOnly
 ```
 
-The runner creates a new cluster in a unique temporary directory, bound to a random loopback port. Pass `-PgBin` for a custom PostgreSQL installation. The login and world test servers use loopback UDP ports 27597 and 27598. Leave both ports free. The runner ignores `server.ini` and never controls the installed PostgreSQL service.
+The runner creates a new cluster in a unique temporary directory, bound to a random loopback port. Pass `-PgBin` for a custom PostgreSQL installation. The login and world test servers use loopback UDP ports 27594, 27597 and 27598. Leave these ports free. The runner ignores `server.ini` and never controls the installed PostgreSQL service.
 
 ## What the test verifies
 
-A separate database session locks the target table. The test waits for the server's conflicting lock request in `pg_locks` before signalling the PowerShell runner. The runner uses `pg_ctl -m fast` to abort open transactions and stop the temporary cluster. It restarts that same data directory only when the test requests recovery. The first four interruptions keep the affected process alive. Simulation ticks are driven explicitly so the test can inspect the database before a retry.
+The runner first makes each character selection query fail independently by temporarily renaming the XP or equipment item column in the disposable cluster. Authentication, creation and deletion still work. The test checks their results separately from the failed refresh, restores the column and requests a fresh list on the same connection. It also verifies a genuinely empty account and rejects partial previews.
+
+For the five interruptions, a separate database session locks the target table. The test waits for the server's conflicting lock request in `pg_locks` before signalling the PowerShell runner. The runner uses `pg_ctl -m fast` to abort open transactions and stop the temporary cluster. It restarts that same data directory only when the test requests recovery. The first four interruptions keep the affected process alive. Simulation ticks are driven explicitly so the test can inspect the database before a retry.
 
 | Interrupted operation | Expected behaviour |
 | --- | --- |

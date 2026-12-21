@@ -356,7 +356,8 @@ bool Decode(std::span<const std::uint8_t> data, AccountRequest& m)
 std::vector<std::uint8_t> Encode(const CharacterList& m)
 {
     ByteWriter w = Begin(MessageType::CharacterList);
-    w.PutBool(m.ok);
+    // Keep ordinary refusals (including version mismatches) readable by older clients.
+    w.Put<std::uint8_t>((m.ok ? 1 : 0) | (m.refreshFailed ? 2 : 0));
     w.PutString(m.message);
     w.Put(static_cast<std::uint8_t>(std::min<std::size_t>(m.characters.size(), 32)));
     for (std::size_t i = 0; i < std::min<std::size_t>(m.characters.size(), 32); ++i) {
@@ -374,10 +375,13 @@ bool Decode(std::span<const std::uint8_t> data, CharacterList& m)
 {
     ByteReader r(data);
     if (!Open(data, MessageType::CharacterList, r)) return false;
-    m.ok = r.GetBool();
+    const auto flags = r.Get<std::uint8_t>();
+    if (flags > 3) return false;
+    m.ok = (flags & 1) != 0;
+    m.refreshFailed = (flags & 2) != 0;
     m.message = r.GetString(kMaxReasonLength);
     const auto count = r.Get<std::uint8_t>();
-    if (count > 32) return false;
+    if (count > 32 || (m.refreshFailed && count != 0)) return false;
     m.characters.resize(count);
     for (CharacterInfo& c : m.characters) {
         c.id = r.Get<std::int64_t>();

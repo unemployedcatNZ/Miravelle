@@ -21,7 +21,7 @@
 
 namespace mv::net {
 
-inline constexpr std::uint32_t kProtocolVersion = 32;
+inline constexpr std::uint32_t kProtocolVersion = 33;
 inline constexpr std::uint16_t kDefaultPort = 27500;      // world server
 inline constexpr std::uint16_t kDefaultLoginPort = 27400; // login server
 inline constexpr int kTickRate = 20; // server simulation and update rate (per second)
@@ -212,9 +212,10 @@ struct CharacterInfo {
     std::uint8_t gear = 0; // what they're wearing and holding (game::PackGear)
 };
 struct CharacterList {
-    bool ok = false;
+    bool ok = false; // result of the account or character action, independent of the following read
     std::string message; // why not, or news ("Character deleted.")
     std::vector<CharacterInfo> characters;
+    bool refreshFailed = false; // authenticated, retry ListCharacters without repeating the action
 };
 struct CreateCharacterRequest {
     std::string name;

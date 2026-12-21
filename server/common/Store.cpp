@@ -267,10 +267,14 @@ AccountResult Login(Database& db, const std::string& email, const std::string& p
     return {id, {}};
 }
 
-std::vector<CharacterSummary> ListCharacters(Database& db, std::int64_t accountId)
+std::optional<std::vector<CharacterSummary>> ListCharacters(Database& db, std::int64_t accountId)
 {
     std::vector<CharacterSummary> list;
     const Database::Result r = db.Exec("SELECT id, name, appearance, xp FROM characters WHERE account_id = $1 ORDER BY created_at, id", {Str(accountId)});
+    if (!r.Ok()) {
+        MV_ERROR("Cannot list characters: {}", r.Error());
+        return std::nullopt;
+    }
     for (int i = 0; i < r.Rows(); ++i) {
         CharacterSummary s;
         s.id = r.Int(i, 0);
@@ -283,6 +287,10 @@ std::vector<CharacterSummary> ListCharacters(Database& db, std::int64_t accountI
     const Database::Result gear = db.Exec(
         "SELECT e.character_id, e.item FROM character_equipment e JOIN characters c ON c.id = e.character_id WHERE c.account_id = $1",
         {Str(accountId)});
+    if (!gear.Ok()) {
+        MV_ERROR("Cannot load character previews: {}", gear.Error());
+        return std::nullopt;
+    }
     std::map<std::int64_t, game::Character> worn;
     for (int i = 0; i < gear.Rows(); ++i) {
         if (const ItemDef* def = StoredItem(gear.Text(i, 1)); def && def->Equippable()) worn[gear.Int(i, 0)].gear.Set(def->slot, def->id);

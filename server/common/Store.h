@@ -35,7 +35,7 @@ struct CharacterSummary {
     int level = 1;
     std::uint8_t gear = 0; // what they're wearing and holding, as game::PackGear has it (for the character select preview)
 };
-std::vector<CharacterSummary> ListCharacters(Database& db, std::int64_t accountId);
+std::optional<std::vector<CharacterSummary>> ListCharacters(Database& db, std::int64_t accountId);
 
 struct CreateResult {
     std::int64_t characterId = 0; // 0: failed

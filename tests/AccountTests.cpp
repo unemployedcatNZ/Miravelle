@@ -1,4 +1,7 @@
 #include "TestFramework.h"
+#include "ui/AccountScreen.h"
+
+#include <SDL3/SDL.h>
 
 #include "LoginServer.h"
 #include "ServerSettings.h"
@@ -87,6 +90,33 @@ bool Pump(const std::function<void()>& tick, net::NetClient& client, std::vector
 
 } // namespace
 
+MV_TEST("Character list failures keep previews and Enter retries only the list")
+{
+    AccountScreen screen("");
+    SDL_Event enter{};
+    enter.type = SDL_EVENT_KEY_DOWN;
+    enter.key.key = SDLK_RETURN;
+    const auto submit = [&] {
+        screen.HandleEvent(enter, {});
+        return screen.TakeAction();
+    };
+    using Type = AccountScreen::Action::Type;
+    screen.ShowUnavailable("");
+    MV_CHECK(screen.CurrentPage() == AccountScreen::Page::Characters && submit().type == Type::RefreshCharacters);
+    screen.ShowCharacters({{7, "Aldric", 5, 12, 3}});
+    screen.ShowUnavailable("Character deleted.");
+    MV_CHECK(screen.Characters().size() == 1 && screen.PreviewGear() == 3);
+    MV_CHECK(submit().type == Type::RefreshCharacters);
+    screen.ShowCharacters({{9, "Bryn", 0, 1}});
+    const auto play = submit();
+    MV_CHECK(play.type == Type::Play && play.id == 9);
+    screen.ShowLogin();
+    screen.ShowUnavailable("");
+    MV_CHECK(screen.Characters().empty() && submit().type == Type::RefreshCharacters);
+    screen.ShowCharacters({});
+    MV_CHECK(submit().type == Type::None);
+}
+
 MV_TEST("Character names follow the rules")
 {
     MV_CHECK(game::CheckCharacterName("Aldric").empty());
@@ -118,6 +148,12 @@ MV_TEST("Login messages survive the trip")
     net::CharacterList out;
     MV_CHECK(net::Decode(net::Encode(list), out));
     MV_CHECK(out.ok && out.message == "Hi" && out.characters.size() == 2 && out.characters[0].name == "Aldric" && out.characters[0].level == 12);
+    list.refreshFailed = true;
+    MV_CHECK(!net::Decode(net::Encode(list), out)); // a failed read must never carry partial previews
+    list.characters.clear();
+    MV_CHECK(net::Decode(net::Encode(list), out) && out.ok && out.refreshFailed && out.characters.empty());
+    list.ok = false;
+    MV_CHECK(net::Decode(net::Encode(list), out) && !out.ok && out.refreshFailed);
     net::AccountRequest request{net::kProtocolVersion, true, "a@b.co", "secret password"};
     net::AccountRequest r2;
     MV_CHECK(net::Decode(net::Encode(request), r2) && r2.createAccount && r2.password == "secret password");
@@ -220,14 +256,17 @@ MV_TEST("Accounts and characters are kept in the database")
     MV_CHECK(store::CreateCharacter(db, account.accountId, "Dilys", {}).characterId != 0);
     MV_CHECK(store::CreateCharacter(db, account.accountId, "Emrys", {}).characterId == 0); // only four
     auto list = store::ListCharacters(db, account.accountId);
-    MV_CHECK(list.size() == 4 && list[0].name == "Aldric" && list[0].appearance.female && list[0].appearance.hair == 3);
+    MV_CHECK(list && list->size() == 4);
+    if (!list || list->size() != 4) return;
+    MV_CHECK(list->front().name == "Aldric" && list->front().appearance.female && list->front().appearance.hair == 3);
 
     // Someone else can't touch them.
     const auto other = store::CreateAccount(db, "other@example.com", "a good password");
     MV_CHECK(store::DeleteCharacter(db, other.accountId, made.characterId) == store::DeleteResult::Failed);
     MV_CHECK(store::IssueTicket(db, other.accountId, made.characterId).empty());
-    MV_CHECK(store::DeleteCharacter(db, account.accountId, list[3].id) == store::DeleteResult::Deleted);
-    MV_CHECK(store::ListCharacters(db, account.accountId).size() == 3);
+    MV_CHECK(store::DeleteCharacter(db, account.accountId, list->back().id) == store::DeleteResult::Deleted);
+    list = store::ListCharacters(db, account.accountId);
+    MV_CHECK(list && list->size() == 3);
 
     // Progress is saved and comes back.
     auto saved = store::LoadCharacter(db, made.characterId);
@@ -249,7 +288,10 @@ MV_TEST("Accounts and characters are kept in the database")
     MV_CHECK(store::SaveCharacter(db, *saved));
     MV_CHECK(store::SaveCharacter(db, *saved)); // and again (replacing, not adding)
     // The character select screen shows them holding the axe.
-    for (const store::CharacterSummary& s : store::ListCharacters(db, account.accountId)) {
+    list = store::ListCharacters(db, account.accountId);
+    MV_CHECK(list.has_value());
+    if (!list) return;
+    for (const store::CharacterSummary& s : *list) {
         if (s.id == made.characterId) MV_CHECK(game::UnpackGear(s.gear).hand == game::GearHand::Axe);
         else MV_CHECK(s.gear == 0);
     }
@@ -499,7 +541,7 @@ MV_TEST("Incompatible saved items prevent world entry and roll back replacement 
     MV_CHECK(db.Exec("UPDATE character_bank SET item='old_axe'; UPDATE character_equipment SET item='old_axe'; "
                      "UPDATE character_toolbelt SET item='old_pick'").Ok());
     const auto previews = store::ListCharacters(db, account);
-    MV_CHECK(previews.size() == 1 && game::UnpackGear(previews.front().gear).hand == game::GearHand::Axe);
+    MV_CHECK(previews && previews->size() == 1 && game::UnpackGear(previews->front().gear).hand == game::GearHand::Axe);
     const auto unmigrated = contents();
     const auto recovered = store::RedeemTicket(db, store::IssueTicket(db, account, id));
     MV_CHECK(recovered && contents() == unmigrated);
@@ -769,11 +811,69 @@ std::string DisposableConnection()
     return connection;
 }
 
+// Break only the preview SELECTs in the runner's disposable cluster. The account,
+// INSERT and DELETE queries still work, so their results must survive a failed refresh.
+void ExerciseListFailures(Database& db, const std::string& connection)
+{
+    LoginConfig config;
+    config.loopbackOnly = true;
+    config.port = 27594;
+    LoginServer login(config, connection);
+    RequireOutage(login.Start(), "Cannot start list test");
+    const auto tick = [&] { login.Tick(); };
+    const std::string email = "lists@example.com", password = "list test password";
+    const auto account = store::CreateAccount(db, email, password).accountId;
+    RequireOutage(account != 0, "Cannot seed list account");
+    for (const bool gear : {false, true}) {
+        const std::string table = gear ? "character_equipment" : "characters";
+        const std::string column = gear ? "item" : "xp";
+        const auto hide = [&](bool hidden) {
+            const auto rename = hidden ? column + " TO hidden" : "hidden TO " + column;
+            RequireOutage(db.Exec("ALTER TABLE " + table + " RENAME COLUMN " + rename).Ok(), "Cannot change " + table);
+        };
+        net::NetClient client;
+        std::vector<net::NetEvent> got;
+        RequireOutage(client.Connect("127.0.0.1", config.port, login.Key()) &&
+            Pump(tick, client, got, [&] { return client.IsConnected(); }), "Cannot connect to login");
+        const auto request = [&](const auto& message, bool failed, bool ok = true) {
+            got.clear();
+            client.Send(net::Channel::Reliable, net::Encode(message));
+            const auto reply = [&] { return Last<net::CharacterList>(got, net::MessageType::CharacterList); };
+            RequireOutage(Pump(tick, client, got, [&] { return reply().has_value(); }), "Missing list response");
+            auto list = *reply();
+            RequireOutage(list.ok == ok && list.refreshFailed == failed && (!failed || list.characters.empty()),
+                "Wrong character list status for " + table);
+            return list;
+        };
+        const net::ListCharactersRequest refresh;
+        hide(true);
+        request(net::AccountRequest{net::kProtocolVersion, false, email, password}, true);
+        request(refresh, true);
+        hide(false);
+        RequireOutage(request(refresh, false).characters.empty(), "Empty account not recognised");
+        hide(true);
+        const auto created = request(net::CreateCharacterRequest{"Aldric", 0}, true);
+        RequireOutage(created.message == "Character created.", "Lost creation confirmation");
+        request(net::CreateCharacterRequest{"Aldric", 0}, true, false);
+        hide(false);
+        const auto restored = request(refresh, false);
+        RequireOutage(restored.characters.size() == 1 && restored.characters.front().name == "Aldric", "Retry lost character");
+        hide(true);
+        request(refresh, true);
+        const auto deleted = request(net::DeleteCharacterRequest{restored.characters.front().id}, true);
+        RequireOutage(deleted.message == "Character deleted.", "Lost deletion confirmation");
+        hide(false);
+        RequireOutage(request(refresh, false).characters.empty(), "Deleted character returned");
+    }
+}
+
 void ExerciseOutages(const std::string& connection)
 {
     Database seed(connection);
     CheckCluster(seed);
     RequireOutage(ResetDatabase(seed), "Cannot prepare outage database");
+    ExerciseListFailures(seed, connection);
+    RequireOutage(ResetDatabase(seed), "Cannot reset after list tests");
     const std::string email = "outage@example.com", password = "outage test password";
     const auto account = store::CreateAccount(seed, email, password).accountId;
     const auto id = store::CreateCharacter(seed, account, "Aldric", {}).characterId;
@@ -1145,8 +1245,8 @@ int RunBackupCheck(std::string_view mode)
     const auto account = store::Login(db, email, password).accountId;
     if (!account || store::Login(db, email, "wrong password").accountId) return 1;
     const auto list = store::ListCharacters(db, account);
-    if (list.size() != 1 || list.front().name != "Aldric") return 1;
-    const auto ticket = store::IssueTicket(db, account, list.front().id);
+    if (!list || list->size() != 1 || list->front().name != "Aldric") return 1;
+    const auto ticket = store::IssueTicket(db, account, list->front().id);
     const auto saved = store::RedeemTicket(db, ticket);
     if (!saved || !saved->position || *saved->position != glm::vec3(1, 2, 3) || store::RedeemTicket(db, ticket)) return 1;
     const auto& c = saved->character;

@@ -25,7 +25,7 @@ public:
 
     // What the player asked for.
     struct Action {
-        enum class Type { None, LogIn, CreateAccount, CreateCharacter, DeleteCharacter, Play, LogOut, Quit } type = Type::None;
+        enum class Type { None, LogIn, CreateAccount, CreateCharacter, DeleteCharacter, RefreshCharacters, Play, LogOut, Quit } type = Type::None;
         std::string email, password, name;
         game::Appearance appearance;
         std::int64_t id = 0;
@@ -36,6 +36,7 @@ public:
     Page CurrentPage() const { return m_page; }
     void ShowLogin(std::string message = {}, bool problem = false);
     void ShowCharacters(const std::vector<net::CharacterInfo>& characters, std::string message = {}, bool problem = false);
+    void ShowUnavailable(std::string message);
     void ShowProblem(std::string message); // on whichever page is showing
     void SetBusy(bool busy) { m_busy = busy; }
     void SetEmail(const std::string& email) { m_email.SetText(email); }
@@ -86,6 +87,7 @@ private:
     std::vector<net::CharacterInfo> m_characters;
     std::function<unsigned(std::uint8_t)> m_faces;
     int m_selected = 0;
+    bool m_refreshFailed = false;
     bool m_confirmDelete = false;
     double m_lastClickTime = -1.0;
     int m_lastClickRow = -1;

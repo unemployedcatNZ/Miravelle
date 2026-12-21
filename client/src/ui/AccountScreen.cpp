@@ -41,6 +41,11 @@ void AccountScreen::LoadFonts(float scale)
 void AccountScreen::ShowLogin(std::string message, bool problem)
 {
     m_page = Page::Login;
+    m_characters.clear(); // never show another account's cached preview
+    m_selected = 0;
+    m_refreshFailed = false;
+    m_confirmDelete = false;
+    m_lastClickRow = -1;
     m_message = std::move(message);
     m_problem = problem;
     m_password.Clear();
@@ -51,6 +56,8 @@ void AccountScreen::ShowLogin(std::string message, bool problem)
 void AccountScreen::ShowCharacters(const std::vector<net::CharacterInfo>& characters, std::string message, bool problem)
 {
     m_page = Page::Characters;
+    m_refreshFailed = false;
+    m_lastClickRow = -1;
     m_characters = characters;
     m_selected = std::clamp(m_selected, 0, std::max(0, static_cast<int>(m_characters.size()) - 1));
     m_message = std::move(message);
@@ -58,6 +65,16 @@ void AccountScreen::ShowCharacters(const std::vector<net::CharacterInfo>& charac
     m_confirmDelete = false;
     m_password.Clear(); // not kept any longer than needed
     m_busy = false;
+}
+
+void AccountScreen::ShowUnavailable(std::string message)
+{
+    m_page = Page::Characters;
+    m_password.Clear();
+    m_refreshFailed = true;
+    m_confirmDelete = false;
+    m_lastClickRow = -1;
+    ShowProblem(message.empty() ? "Couldn't load your characters. Please retry." : std::move(message));
 }
 
 void AccountScreen::ShowProblem(std::string message)
@@ -127,7 +144,9 @@ void AccountScreen::Submit()
         break;
     }
     case Page::Characters:
-        if (m_selected < static_cast<int>(m_characters.size())) {
+        if (m_refreshFailed) {
+            Request(Action{Action::Type::RefreshCharacters});
+        } else if (m_selected < static_cast<int>(m_characters.size())) {
             Action a;
             a.type = Action::Type::Play;
             a.id = m_characters[static_cast<std::size_t>(m_selected)].id;
@@ -339,9 +358,10 @@ void AccountScreen::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm:
             Request(std::move(a));
         });
     } else if (m_page == Page::Characters) {
-        heading("Choose a character");
+        if (m_refreshFailed) heading(m_characters.empty() ? "Character list unavailable" : "Showing the last known characters");
+        else heading("Choose a character");
         const float rowHeight = 58.0f * s;
-        if (m_characters.empty()) {
+        if (m_characters.empty() && !m_refreshFailed) {
             canvas.Text(*m_bodyFont, {left, y}, "You have no characters yet.", kTextFaint);
         }
         for (std::size_t i = 0; i < m_characters.size(); ++i) {
@@ -366,15 +386,16 @@ void AccountScreen::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm:
             const float textTop = (rMin.y + rMax.y) * 0.5f - (m_bodyFont->LineHeight() + m_smallFont->LineHeight() + 2.0f * s) * 0.5f;
             canvas.Text(*m_bodyFont, {rMin.x + 56.0f * s, textTop}, c.name, kText);
             canvas.Text(*m_smallFont, {rMin.x + 56.0f * s, textTop + 2.0f * s + m_bodyFont->LineHeight()}, std::format("Level {}", c.level), kTextFaint);
-            m_rowRects.push_back({rMin.x, rMin.y, rMax.x, rMax.y});
+            if (!m_refreshFailed) m_rowRects.push_back({rMin.x, rMin.y, rMax.x, rMax.y});
             y += rowHeight;
         }
         y = pageMax.y - 30.0f * s - buttonHeight * 2.0f - 12.0f * s;
         const float half = (right - left - 14.0f * s) * 0.5f;
-        const bool any = !m_characters.empty();
-        DrawButton(canvas, {left, y}, {right, y + buttonHeight}, "Enter the world", mouse, can && any, true, [this] { Submit(); });
+        const bool any = !m_refreshFailed && !m_characters.empty();
+        DrawButton(canvas, {left, y}, {right, y + buttonHeight},
+            m_refreshFailed ? "Retry" : "Enter the world", mouse, can && (m_refreshFailed || any), true, [this] { Submit(); });
         y += buttonHeight + 12.0f * s;
-        const bool room = static_cast<int>(m_characters.size()) < game::kMaxCharactersPerAccount;
+        const bool room = !m_refreshFailed && static_cast<int>(m_characters.size()) < game::kMaxCharactersPerAccount;
         DrawButton(canvas, {left, y}, {left + half * 0.66f, y + buttonHeight}, "New", mouse, can && room, false, [this] {
             m_page = Page::Create;
             m_name.Clear();
