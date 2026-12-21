@@ -26,7 +26,7 @@ Each feature has a **status** and a **priority**.
 
 Miravelle is a playable online prototype. Players can create accounts and characters, explore Velthymyr and the mainland, complete quests, gather resources, fight creatures, use a bank and report problems to staff. The login server issues tickets and the world server runs gameplay.
 
-At this milestone the content directory contains 42 quest files, 113 NPC dialogue files, 29 item definitions and seven creature definitions. NPC placement and world geometry still live in C++. The mainland includes Brightwater, Whisperwood and Dreadmere.
+At this milestone the content directory contains 42 quest files, 121 NPC dialogue files, 29 item definitions and seven creature definitions. NPC placement and world geometry still live in C++. The mainland includes Brightwater, Whisperwood and Dreadmere. Eight residents in Dreadmere share stories of the town and its mysterious fiddler.
 
 Before a closed alpha, test recovery across restarts, rehearse database restores, measure server capacity and play through the complete onboarding sequence. Reputation and lasting player choices remain major design goals.
 

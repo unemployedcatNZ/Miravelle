@@ -379,6 +379,18 @@ const Villager kGuildMembers[] = {
         {"mirela", "Mirela the Healer", {8.0f, 9.0f}, -1.8925f, 28, 1.0f, "female healer"},
 };
 
+// Dreadmere, relative to the well. The north road leads back to Thornfield.
+const Villager kDreadmereFolk[] = {
+        {"nessa", "Nessa the Scout", {2.1f, 61.5f}, -0.4800f, 24, 1.0f, "female ranger"},
+        {"orrick", "Orrick the Lamplighter", {2.3f, 27.0f}, -1.3500f, 9, 1.0f, "beard apron"},
+        {"ida", "Ida the Laundress", {-2.8f, -1.4f}, 1.1500f, 6, 1.0f, "female headscarf apron"},
+        {"ephraim", "Ephraim Bell", {-5.0f, 7.5f}, -2.0500f, 12, 1.0f, "elder beard"},
+        {"dorrin", "Dorrin the Mason", {5.3f, -6.1f}, 1.9300f, 14, 1.0f, "beard apron"},
+        {"sister_verity", "Sister Verity", {-32.0f, -2.3f}, 0.5200f, 18, 1.0f, "female healer elder"},
+        {"lark", "Lark the Courier", {26.5f, -1.9f}, -1.0200f, 11, 1.0f, "female ranger headscarf"},
+        {"ansel", "Ansel the Town Scribe", {-2.1f, -43.0f}, 0.4500f, 16, 1.0f, "elder robe"},
+};
+
 // Beside the fisherman's fire, between it and the water, a little to one side.
 glm::vec2 RonaSpot()
 {
@@ -437,6 +449,7 @@ const std::vector<NpcDef>& TutorialNpcs()
         for (const Villager& v : kVillagers) list.push_back({v.id, v.name, mainland::kVillage + v.at, v.yaw, v.level, v.scale, "", "", "", v.look});
         for (const Villager& v : kCitizens) list.push_back({v.id, v.name, mainland::kCity + v.at, v.yaw, v.level, v.scale, "", "", "", v.look});
         for (const Villager& v : kGuildMembers) list.push_back({v.id, v.name, mainland::kGuild + v.at, v.yaw, v.level, v.scale, "", "", "", v.look});
+        for (const Villager& v : kDreadmereFolk) list.push_back({v.id, v.name, mainland::kDreadmere + v.at, v.yaw, v.level, v.scale, "", "", "", v.look});
         // Sir Aldwin meets you in the sparring ring for his challenge (as a creature you fight), so he's away meanwhile.
         for (NpcDef& npc : list) {
             if (npc.id == "sir_aldwin") npc.awayDuring = "the_bladesworns_challenge";

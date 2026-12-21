@@ -838,6 +838,20 @@ MV_TEST("The exported gathering resources load and round-trip without changing I
     }
 }
 
+MV_TEST("Dreadmere residents are present and have dialogue after the crossing")
+{
+    auto visitor = game::NewCharacter();
+    visitor.quests.SetStage(game::kBurnedQuest, QuestStage::Complete);
+    visitor.quests.SetStage(game::kMainlandQuest, QuestStage::Complete);
+    for (const char* id : {"nessa", "orrick", "ida", "ephraim", "dorrin", "sister_verity", "lark", "ansel"}) {
+        const auto* npc = game::FindNpc(id);
+        MV_CHECK(npc && glm::distance(npc->position, mainland::kDreadmere) <= mainland::kDreadmereRadius + 4.0f);
+        MV_CHECK(game::NpcPresent(visitor, id));
+        const auto pages = game::DialogueFor(visitor, id);
+        MV_CHECK(!pages.empty() && !pages.front().empty() && pages.front() != "...");
+    }
+}
+
 MV_TEST("Nobody on the mainland stands inside a wall or building")
 {
     std::ifstream in(MV_WORLD_FILE, std::ios::binary);
