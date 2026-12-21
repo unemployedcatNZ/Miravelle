@@ -10,6 +10,7 @@ add_executable(miravelle_tests
     ../client/src/net/KnownServers.cpp
     GameTests.cpp
     QuestJourneyTests.cpp
+    GameplaySessionTests.cpp
     ContentTests.cpp
     CombatTests.cpp
     AccountTests.cpp

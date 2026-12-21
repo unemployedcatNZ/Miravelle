@@ -23,7 +23,7 @@ constexpr double kMaxQueuedSeconds = 2.0;
 } // namespace
 
 WorldServer::WorldServer(const ServerConfig& config, std::unique_ptr<CollisionWorld> world, const net::WorldRules& rules,
-    std::vector<game::TreeInfo> trees)
+    std::vector<game::TreeInfo> trees, const std::vector<game::CreatureSpawn>& spawns)
     : m_config(config)
     , m_autosaves(config.autosaveSeconds, config.tickRate)
     , m_world(std::move(world))
@@ -34,7 +34,7 @@ WorldServer::WorldServer(const ServerConfig& config, std::unique_ptr<CollisionWo
 {
     m_worldHash = m_trees.WorldHash(m_world->ShapesHash());
     m_gates = game::Gates(*m_world, game::TutorialGates()); // after the fingerprint: gates are built in code on both sides
-    m_creatures.Populate(game::TutorialSpawns(), m_gameRandom);
+    m_creatures.Populate(spawns, m_gameRandom);
     if (!m_config.databaseConnection.empty()) {
         m_db = std::make_unique<DatabaseWorker>(m_config.databaseConnection);
         // The market as it was left: until this arrives, everything is at its base value.

@@ -58,7 +58,7 @@ struct ServerConfig {
 class WorldServer {
 public:
     WorldServer(const ServerConfig& config, std::unique_ptr<CollisionWorld> world, const net::WorldRules& rules,
-        std::vector<game::TreeInfo> trees = {});
+        std::vector<game::TreeInfo> trees = {}, const std::vector<game::CreatureSpawn>& spawns = game::TutorialSpawns());
     ~WorldServer();
 
     // Opens the port. Returns false if it's already in use.
