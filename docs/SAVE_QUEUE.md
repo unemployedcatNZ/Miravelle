@@ -1,6 +1,32 @@
 # Database save queue under player load
 
-## Release baseline
+## Component change tracking (issue #11)
+
+After [incremental saves](DATABASE_OUTAGES.md#incremental-world-saves-issue-11), the median time to drain
+100 logout writes fell **78%**, from 496 to 111 ms. World confirmation took 553 ms, down from 943 ms.
+These are medians across four local Release trials in each group. They include the same scheduling and batching
+improvements. The original [baseline CSV](save-results-12.csv) and [repeat CSV](save-results-11.csv)
+record per-trial sample counts, percentiles and maxima.
+
+| Profile | Autosave writes before → after | Median autosave write ms | Logout wait p95 ms | DB drain ms | World drain ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Empty 1 | 236 → 225 | 5.42 → 1.67 | 527.17 → 85.67 | 558.77 → 91.61 | 1,182.05 → 490.02 |
+| Populated 1 | 230 → 236 | 5.78 → 1.44 | 468.09 → 92.72 | 493.55 → 98.50 | 943.52 → 491.12 |
+| Populated 2 | 214 → 228 | 6.90 → 1.54 | 470.01 → 114.17 | 499.38 → 124.28 | 908.30 → 649.00 |
+| Empty 2 | 234 → 234 | 4.36 → 1.78 | 420.37 → 167.49 | 439.84 → 178.12 | 943.36 → 614.98 |
+
+The repeat used the same four scenarios and order. All 400 characters saved, all 40 planned reconnects
+succeeded, and no unexpected disconnects, failed saves or movement queue drops were observed.
+All four bursts fit in one logout intake tick each. The queue still reached 99 jobs ahead of the last write.
+Every autosave still submits a transaction to advance the session sequence. The first save in each session
+still writes a complete baseline, so per-trial median improvements do not extend to every high percentile.
+
+**Limits.** Driver drain rose from a median of 2.21 to 2.51 seconds, including time the driver spent
+servicing client disconnects after the world finished. These results establish faster database and world
+completion in these trials. They do not establish faster client logout or prove the movement drops are fixed.
+The world still publishes complete journal files synchronously.
+
+## Release baseline before change tracking
 
 **The largest queue formed at simultaneous logout.** Of 914 autosaves, 908 arrived with no jobs ahead.
 Five of the other six arrived in the first 2.2 seconds of the world process, during the login ramp.
@@ -54,7 +80,7 @@ to be acknowledged on the world thread, checks that no sessions remain and verif
 The empty profile starts with no deposits or quest progress. Gatherers carry axes. The populated profile adds
 eight distinct bank stacks of 20, seven bag slots, two trained skills and the first twelve completed tutorial quests
 through Forged in Stone. The measurements combine these changes, so they cannot isolate the cost of bank slots alone.
-Both profiles currently write every quest definition, including unstarted quests. The two logs differ in progress.
+Both profiles write every quest definition on a full save, including unstarted quests. The two logs differ in progress.
 The populated profile uses real items available in game.
 
 - **Depth** counts other jobs ahead at submission under the database worker lock, including a running job.
@@ -97,8 +123,7 @@ python scripts/save-summary.py build/load/<run1>/crowded-100 build/load/<run2>/c
 The [autosave scheduling comparison](LOAD_TEST.md#full-interval-autosaves-issue-9) measured peak pending
 characters falling from 100 to one. The [batching benchmark](DATABASE_OUTAGES.md#character-save-batching-issue-10)
 measured a drop from 573 to 14 requests for a synthetic full character. Those historical runs used different
-workloads and did not record per-save queue wait. This baseline includes both improvements.
+workloads and did not record per-save queue wait. The original baseline includes both improvements.
 
-Repeat this exact matrix on the same machine after [component change tracking](https://github.com/unemployedcatNZ/Miravelle/issues/11)
-lands. Compare matching profiles, including the number of actual writes, logout drain, failed saves and restored progress.
+Repeat this matrix on the same machine for future persistence changes. Compare matching profiles, including the number of actual writes, logout drain, failed saves and restored progress.
 Keep the original CSV for comparison. Use the normal 60-second interval and longer trials when sizing a production host.

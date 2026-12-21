@@ -144,6 +144,7 @@ private:
         bool moving = false;
         std::string session;
         std::int64_t saveSequence = 0;
+        std::shared_ptr<store::SaveHistory> history;
         std::int64_t characterId = 0; // 0: a guest, never saved
         game::Role role = game::Role::Player;
         std::uint64_t nextAutosave = 0;
@@ -173,6 +174,7 @@ private:
         Clock::time_point since = Clock::now();
         Clock::time_point replacementSince{};
         std::shared_ptr<const store::SavedCharacter> latest;
+        std::shared_ptr<store::SaveHistory> history; // outlives the player during logout
         bool durable = false;
         bool leaving = false;
         bool writing = false;

@@ -1257,13 +1257,13 @@ void ExerciseOutages(const std::string& connection)
     Database logoutLock(connection);
     RequireOutage(store::DeleteCharacter(logoutLock, account, id) == store::DeleteResult::InUse,
         "Database restart or autosave lost the world claim");
-    Block(logoutLock, "character_bank");
+    Block(logoutLock, "character_items");
     const auto finalPosition = advance(900, 2, QuestStage::Complete, 3);
     RequireOutage(finalPosition.x > newer.x, "No movement after recovery");
     const auto failures = world.SaveFailures();
     player.Send(net::Channel::Reliable, net::Encode(net::Goodbye{}));
     player.Flush();
-    wait([&] { return world.PlayerCount() == 0 && Blocked(logoutLock, "RowExclusiveLock"); }, "Logout never reached bank");
+    wait([&] { return world.PlayerCount() == 0 && Blocked(logoutLock, "RowExclusiveLock"); }, "Logout never reached inventory");
     Transition("logout", false);
     wait([&] { return world.SaveFailures() > failures; }, "Logout failure missing");
     RequireOutage(world.PendingSaves() == 1, "Logout snapshot dropped");
@@ -1345,6 +1345,121 @@ void ExerciseRecovery(const std::string& connection)
 }
 
 } // namespace
+
+MV_TEST("Incremental saves preserve in-flight edits, removals and rollback across re-entry")
+{
+    const auto connection = TestDatabase();
+    if (!connection) throw test::Skip{};
+    Database db(*connection);
+    MV_CHECK(ResetDatabase(db));
+    const auto account = store::CreateAccount(db, "incremental@example.invalid", "incremental test password").accountId;
+    const auto id = store::CreateCharacter(db, account, "Aldric", {}).characterId;
+    auto loaded = store::LoadCharacter(db, id);
+    MV_CHECK(loaded);
+    if (!loaded) return;
+    auto& s = *loaded;
+    MV_CHECK(store::ClaimCharacter(db, id, &s.session) == store::Admission::Claimed);
+    store::SaveHistory history;
+    const auto snapshot = [&] {
+        ++s.sequence;
+        return std::make_shared<const store::SavedCharacter>(s);
+    };
+    auto& c = s.character;
+    c.bag.SetSlot(3, {"logs", 1});
+    c.bank.SetSlot(479, {"stone", 8});
+    c.gear.Set(EquipSlot::MainHand, "stone_sword");
+    c.belt.Set(ToolKind::Axe, "stone_axe");
+    s.position = glm::vec3(1, 2, 3);
+    MV_CHECK(history.Write(db, snapshot()));
+    auto before = db.QueryCount();
+    MV_CHECK(history.Write(db, snapshot()));
+    MV_CHECK(db.QueryCount() - before == 3); // BEGIN, session sequence, COMMIT
+
+    s.yaw = 1.5f;
+    s.position.reset();
+    before = db.QueryCount();
+    MV_CHECK(history.Write(db, snapshot()));
+    MV_CHECK(db.QueryCount() - before == 4);
+    const auto moved = store::LoadCharacter(db, id);
+    MV_CHECK(moved && !moved->position && moved->yaw == s.yaw);
+
+    // Hold the older snapshot inside its inventory transaction. Revert the bag to
+    // the previous value and empty other containers before its reply arrives.
+    DatabaseWorker worker(*connection);
+    Database lock(*connection);
+    Block(lock, "character_items");
+    c.bag.SetSlot(3, {"logs", 2});
+    bool committed = false;
+    worker.Post([&, older = snapshot()](Database& writer) -> DatabaseWorker::Reply {
+        const bool ok = history.Write(writer, older);
+        return [&, ok] { committed = ok; };
+    });
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (!Blocked(lock, "RowExclusiveLock") && std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    MV_CHECK(Blocked(lock, "RowExclusiveLock"));
+    c.bag.SetSlot(3, {"logs", 1});
+    c.gear.Set(EquipSlot::MainHand, "");
+    c.belt.Set(ToolKind::Axe, "");
+    c.bank.SetSlot(479, {});
+    c.coins = 12345;
+    c.experience = Experience(800);
+    s.position = glm::vec3(4, 5, 6);
+    auto* skill = c.skills.Find("fishing");
+    skill->unlocked = true;
+    skill->xp = Experience(400);
+    c.quests.SetStage("report_for_duty", QuestStage::Complete);
+    const auto newer = snapshot();
+    MV_CHECK(lock.Exec("ROLLBACK").Ok());
+    worker.Drain(5);
+    MV_CHECK(committed);
+    if (!committed) return;
+    MV_CHECK(history.Write(db, newer));
+    const auto restored = store::LoadCharacter(db, id);
+    MV_CHECK(restored && restored->position == s.position && restored->yaw == s.yaw);
+    MV_CHECK(restored && net::Encode(net::Progress{restored->character}) == net::Encode(net::Progress{c}));
+
+    // A skill reset is a single upsert. Neither the other skills nor the character row change.
+    const auto otherSkill = [&] {
+        return db.Exec("SELECT xmin::text FROM character_skills WHERE skill='mining'").Text(0, 0);
+    };
+    const auto miningVersion = otherSkill();
+    skill->unlocked = false;
+    skill->xp = Experience(0);
+    before = db.QueryCount();
+    MV_CHECK(history.Write(db, snapshot()));
+    MV_CHECK(db.QueryCount() - before == 4 && !miningVersion.empty() && otherSkill() == miningVersion);
+    const auto reset = store::LoadCharacter(db, id);
+    MV_CHECK(reset && !reset->character.skills.Find("fishing")->unlocked && reset->character.skills.Find("fishing")->xp.Total() == 0);
+
+    // Changing one objective must leave other rows untouched.
+    const auto untouched = [&] {
+        return db.Exec("SELECT xmin::text FROM character_quests WHERE quest = 'help_carla'").Text(0, 0);
+    };
+    const auto version = untouched();
+    c.quests.SetStage("report_for_duty", QuestStage::Active);
+    c.quests.CountUp("report_for_duty", 0);
+    before = db.QueryCount();
+    MV_CHECK(history.Write(db, snapshot()));
+    MV_CHECK(db.QueryCount() - before == 4 && !version.empty() && untouched() == version);
+    MV_CHECK(db.Exec("SELECT objectives FROM character_quests WHERE quest='report_for_duty'").Text(0, 0) == "step_1:0/1");
+
+    // Fail late, after the inventory change. Neither the sequence nor the baseline
+    // may treat the rejected data as committed.
+    MV_CHECK(db.Exec("ALTER TABLE character_quests ADD CONSTRAINT prevent_completion CHECK (stage <> 2) NOT VALID").Ok());
+    c.quests.SetStage("report_for_duty", QuestStage::Complete);
+    c.bag.SetSlot(3, {});
+    const auto retry = snapshot();
+    MV_CHECK(!history.Write(db, retry, true));
+    MV_CHECK(db.Exec("SELECT saved_sequence FROM character_sessions").Int(0, 0) == s.sequence - 1);
+    MV_CHECK(db.Exec("SELECT count FROM character_items WHERE slot=3").Int(0, 0) == 1);
+    MV_CHECK(db.Exec("ALTER TABLE character_quests DROP CONSTRAINT prevent_completion").Ok());
+    MV_CHECK(history.Write(db, retry, true));
+    const auto ticket = store::IssueTicket(db, account, id);
+    const auto back = store::RedeemTicket(db, ticket);
+    MV_CHECK(back && back->position == s.position && back->yaw == s.yaw);
+    MV_CHECK(back && net::Encode(net::Progress{back->character}) == net::Encode(net::Progress{c}));
+}
 
 MV_TEST("Database timings count running and queued work ahead of each save")
 {

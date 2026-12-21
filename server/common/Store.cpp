@@ -739,7 +739,22 @@ bool SetRole(Database& db, const std::string& characterName, game::Role role)
     return r.Ok() && r.Rows() == 1;
 }
 
-bool SaveCharacter(Database& db, const SavedCharacter& s, bool leaving)
+namespace {
+
+bool SameProgress(const Quest& a, const Quest& b)
+{
+    return a.stage == b.stage && a.completedOrder == b.completedOrder &&
+        std::ranges::equal(a.objectives, b.objectives, [](const QuestObjective& x, const QuestObjective& y) {
+            return x.id == y.id && x.done == y.done && x.progress == y.progress;
+        });
+}
+
+bool SameSlot(const Inventory::Slot& a, const Inventory::Slot& b)
+{
+    return a.item == b.item && a.count == b.count;
+}
+
+bool WriteCharacter(Database& db, const SavedCharacter& s, bool leaving, const SavedCharacter* previous, bool& applied)
 {
     game::ContentReadScope content;
     if (!ValidCharacterItems(s)) return false;
@@ -754,44 +769,73 @@ bool SaveCharacter(Database& db, const SavedCharacter& s, bool leaving)
             if (!claim.Ok()) return false;
             if (!claim.Rows()) return true;
         }
-        std::vector<std::optional<std::string>> params{id, Str(s.character.experience.Total()), std::nullopt, std::nullopt, std::nullopt, Str(double{s.yaw}),
-            Str(s.character.coins)};
-        if (s.position) {
-            params[2] = Str(double{s.position->x});
-            params[3] = Str(double{s.position->y});
-            params[4] = Str(double{s.position->z});
+        const auto& c = s.character;
+        const auto* old = previous ? &previous->character : nullptr;
+        std::vector<std::optional<std::string>> params{id};
+        std::string update = "UPDATE characters SET last_played = now()";
+        const auto set = [&](const char* column, std::optional<std::string> value) {
+            params.push_back(std::move(value));
+            update += std::format(", {} = ${}", column, params.size());
+        };
+        if (!old || c.experience.Total() != old->experience.Total()) set("xp", Str(c.experience.Total()));
+        if (!old || c.coins != old->coins) set("coins", Str(c.coins));
+        if (!previous || s.position != previous->position) {
+            set("pos_x", s.position ? std::optional(Str(double{s.position->x})) : std::nullopt);
+            set("pos_y", s.position ? std::optional(Str(double{s.position->y})) : std::nullopt);
+            set("pos_z", s.position ? std::optional(Str(double{s.position->z})) : std::nullopt);
         }
-        if (d.Exec("UPDATE characters SET xp = $2, pos_x = $3, pos_y = $4, pos_z = $5, yaw = $6, coins = $7, last_played = now() WHERE id = $1 RETURNING id", params).Rows() != 1) {
-            return false;
+        if (!previous || s.yaw != previous->yaw) set("yaw", Str(double{s.yaw}));
+        if ((params.size() > 1 || leaving) && d.Exec(update + " WHERE id = $1 RETURNING id", params).Rows() != 1) return false;
+
+        // Compare complete slot layouts, including slots that became empty. Replacing a changed
+        // container still validates the rows being removed in the same transaction.
+        const bool bagChanged = !old || !std::ranges::equal(c.bag.Slots(), old->bag.Slots(), SameSlot);
+        const bool gearChanged = !old || c.gear.All() != old->gear.All();
+        const bool beltChanged = !old || c.belt.All() != old->belt.All();
+        bool bankChanged = !old;
+        for (int i = 0; !bankChanged && i < Bank::kSlots; ++i) {
+            bankChanged = !SameSlot(c.bank.At(i), old->bank.At(i));
         }
-        // Validate the rows being replaced without an extra round trip. Any incompatible
-        // row rolls back this transaction, including all earlier deletes and the XP update.
         ItemCheck check{s.id, true, {}, {}};
-        for (const auto& container : {bag, belt, bank, gear}) {
+        const auto clear = [&](const Container& container) {
             const auto sql = std::format("DELETE FROM {} WHERE character_id = $1 RETURNING {}", container.table, container.columns);
-            if (!ValidateRows(d.Exec(sql, {id}), container, check, nullptr)) return false;
-        }
+            return ValidateRows(d.Exec(sql, {id}), container, check, nullptr);
+        };
+        if ((bagChanged && !clear(bag)) || (beltChanged && !clear(belt)) ||
+            (bankChanged && !clear(bank)) || (gearChanged && !clear(gear))) return false;
         CharacterRows items(id), equipment(id), tools(id), deposits(id), skills(id), quests(id);
-        for (int slot = 0; slot < Inventory::kSlots; ++slot) {
-            const auto& item = s.character.bag.Slots()[slot];
-            if (!item.item.empty()) items.Add({std::to_string(slot), item.item, std::to_string(item.count)});
+        if (bagChanged) {
+            for (int slot = 0; slot < Inventory::kSlots; ++slot) {
+                const auto& item = c.bag.Slots()[slot];
+                if (!item.item.empty()) items.Add({std::to_string(slot), item.item, std::to_string(item.count)});
+            }
         }
-        for (int slot = 0; slot < kEquipSlots; ++slot) {
-            const auto& item = s.character.gear.All()[slot];
-            if (!item.empty()) equipment.Add({std::to_string(slot), item});
+        if (gearChanged) {
+            for (int slot = 0; slot < kEquipSlots; ++slot) {
+                const auto& item = c.gear.All()[slot];
+                if (!item.empty()) equipment.Add({std::to_string(slot), item});
+            }
         }
-        for (int kind = 0; kind < kToolKinds; ++kind) {
-            const auto& item = s.character.belt.All()[kind];
-            if (!item.empty()) tools.Add({std::to_string(kind), item});
+        if (beltChanged) {
+            for (int kind = 0; kind < kToolKinds; ++kind) {
+                const auto& item = c.belt.All()[kind];
+                if (!item.empty()) tools.Add({std::to_string(kind), item});
+            }
         }
-        for (int slot = 0; slot < Bank::kSlots; ++slot) {
-            const auto& item = s.character.bank.At(slot);
-            if (!item.item.empty()) deposits.Add({std::to_string(slot), item.item, std::to_string(item.count)});
+        if (bankChanged) {
+            for (int slot = 0; slot < Bank::kSlots; ++slot) {
+                const auto& item = c.bank.At(slot);
+                if (!item.item.empty()) deposits.Add({std::to_string(slot), item.item, std::to_string(item.count)});
+            }
         }
-        for (const Skill& skill : s.character.skills.All()) {
+        for (const Skill& skill : c.skills.All()) {
+            const auto* prior = old ? old->skills.Find(skill.id) : nullptr;
+            if (prior && prior->unlocked == skill.unlocked && prior->xp.Total() == skill.xp.Total()) continue;
             skills.Add({skill.id, skill.unlocked ? "true" : "false", Str(skill.xp.Total())});
         }
-        for (const Quest& quest : s.character.quests.All()) {
+        for (const Quest& quest : c.quests.All()) {
+            const auto* prior = old ? old->quests.Find(quest.id) : nullptr;
+            if (prior && SameProgress(*prior, quest)) continue;
             // "1" or "0" per objective; then, if any of them count, "/" and the counts ("001/0,3,0").
             std::string ids, objectives, counts;
             bool counting = false;
@@ -817,8 +861,30 @@ bool SaveCharacter(Database& db, const SavedCharacter& s, bool leaving)
             return false;
         }
         // Never expose a deletable character before the entire final snapshot commits.
-        return !leaving || ReleaseCharacter(d, s.id);
+        applied = !leaving || ReleaseCharacter(d, s.id);
+        return applied;
     });
+}
+
+} // namespace
+
+bool SaveCharacter(Database& db, const SavedCharacter& s, bool leaving)
+{
+    bool applied = false;
+    return WriteCharacter(db, s, leaving, nullptr, applied);
+}
+
+bool SaveHistory::Write(Database& db, const std::shared_ptr<const SavedCharacter>& snapshot, bool leaving)
+{
+    const auto& s = *snapshot;
+    const auto* previous = m_confirmed.get();
+    if (previous && (s.id != previous->id || s.session != previous->session || s.sequence <= previous->sequence)) previous = nullptr;
+    bool applied = false;
+    const bool ok = WriteCharacter(db, s, leaving, previous, applied);
+    // COMMIT can succeed even if its reply is lost. Reconcile the entire next snapshot
+    // after an uncertain result, including fields reverted while this write was in flight.
+    m_confirmed = ok && applied && !leaving ? snapshot : nullptr;
+    return ok;
 }
 
 } // namespace mv::store

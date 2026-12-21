@@ -19,10 +19,32 @@ For the five interruptions, a separate database session locks the target table. 
 | Account lookup | The login client receives a refusal with no characters. The same connection can authenticate after restart and obtain a play ticket. |
 | Character load | The bank read stalls after inventory has loaded. The world rejects the partial character without sending welcome or progress. A new ticket loads the complete character. |
 | Autosave | The bank write stalls after the character and inventory writes. The player stays connected, deposits logs, moves and advances a quest and XP while the database is offline. A newer autosave replaces the pending snapshot. An independent read after recovery must show the new state. |
-| Logout | The character leaves while the final write is blocked. Before retry, the previous committed snapshot must still be intact. After retry, the database and a fresh world connection must agree on inventory, bank, XP, quest stage and position. |
+| Logout | The character leaves while the changed inventory write is blocked. Before retry, the previous committed snapshot must still be intact. After retry, the database and a fresh world connection must agree on inventory, bank, XP, quest stage and position. |
 | Crash during logout | After another failed logout, the runner forcibly ends the test process while PostgreSQL is down. A fresh process checks refusal on damaged data, recovery after repair, repeated restarts with newer progress and deletion. |
 
 The test uses the real network, login, world, database worker and persistence code. It uses flat terrain near a teller and developer messages to grant deterministic items, XP and quest changes. The deposit and movement use normal game messages. Connection errors and failed save attempts are expected during the test. Look for the final `[ OK ] Forced logout crash` line and a zero exit code.
+
+## Incremental world saves (issue #11)
+
+Each character session keeps one immutable snapshot from its last confirmed write on the database worker.
+The first save writes all components so new characters, legacy item IDs and quest data reconciled at login
+have a complete database baseline. Later saves compare persistent values with that exact snapshot.
+
+- Inventory, equipment, toolbelt and bank are compared separately by slot. A changed container is validated
+  and replaced as a unit, including when its final item disappears.
+- Skills and quests are matched by ID. Only changed rows are upserted. Comparisons include unlocks, XP,
+  quest stage, completion order, objective IDs, flags and counts. Display text is excluded.
+  Resetting a quest persists the reset. As with full saves, retiring a content definition preserves its database history.
+- Position, yaw, character XP and coins are compared independently. A cleared position writes three nulls.
+  A completely unchanged autosave only begins the transaction, advances the session sequence and commits.
+  The character timestamp updates on a scalar change, full save or final logout.
+- The worker advances the baseline only after a successful commit of the submitted version. Newer edits and reversions
+  are evaluated against that version on the next write. A failed or unconfirmed transaction discards the baseline
+  because the server may have lost the reply after commit. A subsequent save reconciles the complete state.
+  The final snapshot retains the session history until logout commits, even after the player leaves the world.
+
+The journal always contains a complete recovery snapshot. Replay and standalone saves still use full writes.
+The database schema and journal format are unchanged. See the [load comparison](SAVE_QUEUE.md) for the measured effect.
 
 ## Character save batching (issue #10)
 

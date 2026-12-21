@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -70,6 +71,16 @@ bool ReleaseCharacter(Database& db, std::int64_t id);
 // Also used before admitting a character loaded under an earlier item catalogue.
 bool ValidCharacterItems(const SavedCharacter& saved);
 bool SaveCharacter(Database& db, const SavedCharacter& saved, bool leaving = false);
+
+// Owned by one world session. Only the serial database worker reads or advances this baseline.
+class SaveHistory {
+public:
+    bool Write(Database& db, const std::shared_ptr<const SavedCharacter>& snapshot, bool leaving = false);
+
+private:
+    std::shared_ptr<const SavedCharacter> m_confirmed;
+};
+
 // Keeps a line of chat in the database (characterId 0 for a guest).
 bool LogChat(Database& db, std::int64_t characterId, const std::string& name, int channel, const std::string& message);
 

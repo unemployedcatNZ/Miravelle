@@ -623,6 +623,8 @@ void WorldServer::Save(Player& player, bool leaving)
     // Coalesce autosaves and logout. Only the newest snapshot may be retried.
     auto& pending = m_saves[saved.id];
     pending.leaving = leaving;
+    if (!player.history) player.history = std::make_shared<store::SaveHistory>();
+    pending.history = player.history;
     // A successful in-flight write only covers changes up to its own snapshot.
     if (pending.writing && pending.replacementSince == Clock::time_point{}) pending.replacementSince = Clock::now();
     pending.latest = std::make_shared<const store::SavedCharacter>(std::move(saved));
@@ -656,8 +658,8 @@ void WorldServer::SubmitSaves()
         pending.writing = true;
         // Time only character writes. Session releases without snapshots still contribute to queue depth.
         auto timing = m_config.profileTicks && pending.latest ? std::make_shared<DatabaseWorker::Timing>() : nullptr;
-        m_db->Post([this, id, snapshot = pending.latest, leaving = pending.leaving, timing](Database& db) -> DatabaseWorker::Reply {
-            const bool ok = snapshot ? store::SaveCharacter(db, *snapshot, leaving) : store::ReleaseCharacter(db, id);
+        m_db->Post([this, id, snapshot = pending.latest, history = pending.history, leaving = pending.leaving, timing](Database& db) -> DatabaseWorker::Reply {
+            const bool ok = snapshot ? history->Write(db, snapshot, leaving) : store::ReleaseCharacter(db, id);
             return [this, id, snapshot, ok, leaving, timing] {
                 if (timing) m_profile.saves.push_back({leaving, ok, *timing});
                 auto& entry = m_saves.at(id);
