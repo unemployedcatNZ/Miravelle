@@ -39,7 +39,7 @@ try {
         & $Workload $PgBin $port $secret $dir
     } else {
         if (!$OutagesOnly) {
-            & $test
+            & $test --require-all
             if ($LASTEXITCODE) { throw "Tests failed" }
         }
 

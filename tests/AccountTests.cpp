@@ -190,6 +190,38 @@ MV_TEST("Only explicit confirmation for the current character sends one deletion
     MV_CHECK(screen.TakeAction().type == Type::None);
 }
 
+MV_TEST("Escape cancels deletion and Enter only requests play for the selected character")
+{
+    AccountScreen screen("");
+    screen.ShowCharacters({{7, "Aldric"}, {9, "Bryn"}});
+    const auto press = [&](SDL_Keycode code) {
+        SDL_Event event{};
+        event.type = SDL_EVENT_KEY_DOWN;
+        event.key.key = code;
+        screen.HandleEvent(event, {});
+    };
+    using Type = AccountScreen::Action::Type;
+    screen.BeginDelete();
+    press(SDLK_ESCAPE);
+    screen.ConfirmDelete(7); // late click on the dismissed prompt
+    MV_CHECK(screen.TakeAction().type == Type::None);
+
+    press(SDLK_DOWN);
+    screen.BeginDelete();
+    press(SDLK_RETURN);
+    const auto play = screen.TakeAction();
+    MV_CHECK(play.type == Type::Play && play.id == 9);
+    screen.ShowProblem("World unavailable");
+    screen.ConfirmDelete(9);
+    MV_CHECK(screen.TakeAction().type == Type::None);
+
+    screen.BeginDelete();
+    screen.ConfirmDelete(9);
+    const auto confirmed = screen.TakeAction();
+    MV_CHECK(confirmed.type == Type::DeleteCharacter && confirmed.id == 9);
+    MV_CHECK(screen.TakeAction().type == Type::None);
+}
+
 MV_TEST("Character names follow the rules")
 {
     MV_CHECK(game::CheckCharacterName("Aldric").empty());
@@ -1190,6 +1222,98 @@ void ExerciseRecovery(const std::string& connection)
 }
 
 } // namespace
+
+MV_TEST("A ticket login survives a rejected quest edit and uses a valid reload before admission")
+{
+    const auto connection = TestDatabase();
+    if (!connection) throw test::Skip{};
+    namespace fs = std::filesystem;
+    const auto dir = fs::temp_directory_path() / ("miravelle-reload-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const bool created = fs::create_directory(dir);
+    MV_CHECK(created);
+    if (!created) return;
+    struct Restore {
+        fs::path dir;
+        game::Content original = game::GetContent();
+        ~Restore()
+        {
+            game::SetContent(std::move(original));
+            std::error_code ec;
+            fs::remove_all(dir, ec);
+        }
+    } restore{dir};
+
+    fs::create_directory(dir / "quests");
+    const auto file = dir / "quests/report_for_duty.json";
+    Database db(*connection);
+    MV_CHECK(ResetDatabase(db));
+    const auto account = store::CreateAccount(db, "reload@example.com", "reload password").accountId;
+    const auto id = store::CreateCharacter(db, account, "Aldric", {}).characterId;
+    auto saved = store::LoadCharacter(db, id);
+    MV_CHECK(saved.has_value());
+    if (!saved) return;
+    game::Events events;
+    game::FinishConversation(saved->character, "kyron", events);
+    MV_CHECK(saved->character.quests.Stage("report_for_duty") == QuestStage::Active);
+    const auto at = game::FindNpc("kylia")->position;
+    saved->position = glm::vec3(at.x, 0, at.y);
+    MV_CHECK(store::SaveCharacter(db, *saved));
+
+    ServerConfig config;
+    config.port = 27613;
+    config.loopbackOnly = true;
+    config.databaseConnection = *connection;
+    config.journalRoot = dir / "journal";
+    config.watchContent = dir.string();
+    WorldServer world(config, Flat(), Rules());
+    MV_CHECK(world.Start());
+    const auto tick = [&] { world.Tick(); };
+    // Establish the watcher's initial signature before submitting the ticket.
+    for (int i = 0; i <= config.tickRate; ++i) tick();
+    net::NetClient client;
+    std::vector<net::NetEvent> got;
+    MV_CHECK(client.Connect("127.0.0.1", config.port));
+    MV_CHECK(Pump(tick, client, got, [&] { return client.IsConnected(); }));
+    net::Hello hello;
+    hello.ticket = store::IssueTicket(db, account, id);
+    MV_CHECK(!hello.ticket.empty());
+
+    // Pause the worker at the quest read, before it accesses the quest definitions.
+    // The separate lock connection unwinds before world shutdown even on failure.
+    Database lock(*connection);
+    Block(lock, "character_quests");
+    client.Send(net::Channel::Reliable, net::Encode(hello));
+    const bool readingQuests = Pump(tick, client, got, [&] { return Blocked(lock, "AccessShareLock"); });
+    MV_CHECK(readingQuests);
+    if (!readingQuests) return;
+    const auto before = game::ContentVersion();
+    std::ofstream(file) << "{";
+    for (int i = 0; i <= config.tickRate; ++i) tick();
+    MV_CHECK(game::ContentVersion() == before && game::GetContent().FindQuest("report_for_duty"));
+    std::ofstream(file) << R"({
+        "id":"report_for_duty","title":"Reloaded","location":"Castle","giver":"kyron","turnIn":"kylia",
+        "description":"Report in.","completedText":"Reported.","rewards":{"xp":137},
+        "objectives":[{"id":"step_1","type":"turn_in","text":"Speak with Kylia."}],
+        "dialogue":{"offer":["Report in."],"turnIn":["Welcome."]}
+    })";
+    for (int i = 0; i <= config.tickRate; ++i) tick();
+    MV_CHECK(game::ContentVersion() == before + 1 && world.PlayerCount() == 0);
+    MV_CHECK(lock.Exec("COMMIT").Ok());
+
+    const auto progress = [&] { return Last<net::Progress>(got, net::MessageType::Progress); };
+    MV_CHECK(Pump(tick, client, got, [&] { return progress().has_value(); }));
+    MV_CHECK(Last<net::Welcome>(got, net::MessageType::Welcome));
+    MV_CHECK(progress() && progress()->character.quests.Stage("report_for_duty") == QuestStage::Active);
+    got.clear();
+    client.Send(net::Channel::Reliable, net::Encode(net::FinishTalk{"kylia"}));
+    MV_CHECK(Pump(tick, client, got, [&] { return progress().has_value(); }));
+    const auto completed = progress();
+    MV_CHECK(completed && completed->character.quests.Stage("report_for_duty") == QuestStage::Complete);
+    MV_CHECK(completed && completed->character.experience.Total() == 137);
+    MV_CHECK(world.Shutdown().Clean());
+    const auto persisted = store::LoadCharacter(db, id);
+    MV_CHECK(persisted && persisted->character.experience.Total() == 137);
+}
 
 // Pair real ticket-backed clients with the separate process controlled by test-shutdown.ps1.
 int RunShutdownPlayers(const char* port, const char* scenario)

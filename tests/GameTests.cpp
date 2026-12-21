@@ -595,6 +595,77 @@ std::unique_ptr<CollisionWorld> Flat()
 
 } // namespace
 
+MV_TEST("An observer sees chopping stop on disconnect and resume only after a fresh request")
+{
+    ServerConfig config;
+    config.loopbackOnly = config.allowGuests = config.allowSpawnRequests = true;
+    config.port = 27612;
+    config.tickRate = 40; // give loopback delivery more ticks before the first blow
+    WorldServer server(config, Flat(), net::WorldRules{}, {{{3.0f, 0.0f, 0.0f}, 0.3f}});
+    MV_CHECK(server.Start());
+    TestClient cutter, watcher;
+    Join(server, cutter, config.port, {4.2f, 0.0f});
+    Join(server, watcher, config.port, {10.0f, 10.0f});
+    const auto welcome = cutter.All<net::Welcome>(net::MessageType::Welcome);
+    MV_CHECK(welcome.size() == 1 && watcher.Character());
+    if (welcome.size() != 1 || !watcher.Character()) return;
+    const auto id = welcome.front().playerId;
+    const auto observed = [&](net::Action action) {
+        for (const auto& snapshot : watcher.All<net::Snapshot>(net::MessageType::Snapshot)) {
+            for (const auto& entity : snapshot.entities) {
+                if (entity.id == id && entity.action == action) return true;
+            }
+        }
+        return false;
+    };
+
+    game::DevSetup dev;
+    dev.items = {{"stone_axe", 1}};
+    cutter.net.Send(net::Channel::Reliable, net::Encode(net::DevSetupMessage{dev}));
+    MV_CHECK(Pump(server, {&cutter, &watcher}, [&] {
+        const auto c = cutter.Character();
+        return c && game::HoldingAxe(*c);
+    }));
+    watcher.received.clear();
+    cutter.net.Send(net::Channel::Reliable, net::Encode(net::StartChop{0}));
+    // Drop before even the earliest possible blow, regardless of the random seed.
+    const int firstBlow = static_cast<int>(game::kChopSeconds * game::kBlowFraction * config.tickRate);
+    MV_CHECK(Pump(server, {&cutter, &watcher}, [&] { return observed(net::Action::Chopping); }, firstBlow / 2));
+    cutter.net.Disconnect();
+    MV_CHECK(Pump(server, {&watcher}, [&] { return server.ConnectedCount() == 1; }, firstBlow / 2));
+    MV_CHECK(server.PlayerCount() == 2);
+    watcher.received.clear();
+    MV_CHECK(Pump(server, {&watcher}, [&] { return observed(net::Action::None); }));
+
+    TestClient back;
+    MV_CHECK(back.net.Connect("127.0.0.1", config.port));
+    MV_CHECK(Pump(server, {&back, &watcher}, [&] { return back.net.IsConnected(); }));
+    net::Hello resume;
+    resume.resumeToken = welcome.front().resumeToken;
+    back.net.Send(net::Channel::Reliable, net::Encode(resume));
+    MV_CHECK(Pump(server, {&back, &watcher}, [&] { return back.Character().has_value(); }));
+    const auto resumed = back.All<net::Welcome>(net::MessageType::Welcome);
+    MV_CHECK(resumed.size() == 1 && resumed.front().resumed && resumed.front().playerId == id);
+    MV_CHECK(!observed(net::Action::Chopping));
+
+    // Wait a full harvest. A stale or silently restarted action would fell the tree.
+    watcher.received.clear();
+    const int harvest = static_cast<int>(game::kChopSeconds * game::kMaxBlows * config.tickRate) + 5;
+    Pump(server, {&back, &watcher}, [] { return false; }, harvest);
+    MV_CHECK(observed(net::Action::None) && !observed(net::Action::Chopping));
+    MV_CHECK(server.Trees().Standing(0) && !Has(watcher.Events(), game::EventType::TreeFelled));
+    const auto idle = back.Character();
+    MV_CHECK(idle && game::HoldingAxe(*idle) && !idle->bag.Has("logs"));
+
+    watcher.received.clear();
+    back.net.Send(net::Channel::Reliable, net::Encode(net::StartChop{0}));
+    MV_CHECK(Pump(server, {&back, &watcher}, [&] {
+        const auto c = back.Character();
+        return c && c->bag.Count("logs") == 1 && Has(watcher.Events(), game::EventType::TreeFelled);
+    }));
+    MV_CHECK(observed(net::Action::Chopping) && !server.Trees().Standing(0));
+}
+
 MV_TEST("The server decides: chopping a shared tree, and refusing cheats")
 {
     ServerConfig config;

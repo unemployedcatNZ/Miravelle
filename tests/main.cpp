@@ -62,5 +62,9 @@ int main(int argc, char** argv)
         if (!ok) ++failedTests;
     }
     std::printf("\n%zu tests, %d failed, %d skipped\n", Registry().size(), failedTests, skipped);
+    if (skipped && argc == 2 && std::string_view(argv[1]) == "--require-all") {
+        std::printf("The isolated test run requires every test to execute. Check the [SKIP] lines above.\n");
+        return 1;
+    }
     return failedTests == 0 ? 0 : 1;
 }
