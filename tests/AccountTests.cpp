@@ -306,6 +306,90 @@ MV_TEST("A server for real players turns guests away")
     MV_CHECK(Last<net::Reject>(received, net::MessageType::Reject)->reason == net::RejectReason::LoginRequired);
 }
 
+MV_TEST("Concurrent startup initializes and upgrades one schema without changing existing accounts")
+{
+    const auto connection = TestDatabase();
+    if (!connection) throw test::Skip{};
+    Database login(*connection), world(*connection);
+    // A private search path keeps these fixtures independent of the normal test schema.
+    const auto schema = "migration_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    const bool created = login.Exec("CREATE SCHEMA " + schema).Ok();
+    MV_CHECK(created);
+    if (!created) return;
+    const auto path = "SET search_path TO " + schema;
+    MV_CHECK(login.Exec(path).Ok() && world.Exec(path).Ok());
+    const auto migrateTogether = [&] {
+        std::barrier ready(2);
+        bool second = false;
+        std::thread start([&] {
+            ready.arrive_and_wait();
+            second = store::Migrate(world);
+        });
+        ready.arrive_and_wait();
+        const bool first = store::Migrate(login);
+        start.join();
+        MV_CHECK(first && second);
+    };
+    migrateTogether();
+    const auto current = login.Exec("SELECT version FROM schema_version");
+    MV_CHECK(current.Rows() == 1 && current.Int(0, 0) == 12);
+    MV_CHECK(login.Exec("INSERT INTO accounts(email,email_key,password_hash) VALUES ('test','test','fixture')").Ok());
+    // Recreate the last shipped layout before the session journal migration.
+    MV_CHECK(login.Exec("ALTER TABLE world_generation DROP COLUMN journal_id; "
+                        "ALTER TABLE character_sessions DROP COLUMN session_id, DROP COLUMN saved_sequence; "
+                        "UPDATE schema_version SET version=11").Ok());
+    migrateTogether();
+    const auto journal = login.Exec("SELECT journal_id FROM world_generation").Text(0, 0);
+    MV_CHECK(!journal.empty() && store::Migrate(login));
+    MV_CHECK(login.Exec("SELECT version FROM schema_version").Int(0, 0) == 12);
+    MV_CHECK(login.Exec("SELECT journal_id FROM world_generation").Text(0, 0) == journal);
+    MV_CHECK(login.Exec("SELECT email FROM accounts").Text(0, 0) == "test");
+    // Force the final version write to fail after step 11 has already run.
+    // Both tables and the marker must roll back to the original version 10.
+    MV_CHECK(login.Exec("DROP TABLE character_sessions, world_generation; UPDATE schema_version SET version=10; "
+                        "ALTER TABLE schema_version ADD CONSTRAINT stop_at_11 CHECK (version <= 11)").Ok());
+    MV_CHECK(!store::Migrate(world));
+    MV_CHECK(login.Exec("SELECT version FROM schema_version").Int(0, 0) == 10);
+    MV_CHECK(login.Exec("SELECT to_regclass('character_sessions') IS NULL AND to_regclass('world_generation') IS NULL").Bool(0, 0));
+    MV_CHECK(login.Exec("ALTER TABLE schema_version DROP CONSTRAINT stop_at_11").Ok());
+    MV_CHECK(store::Migrate(login));
+    MV_CHECK(login.Exec("SELECT email FROM accounts").Text(0, 0) == "test");
+    MV_CHECK(login.Exec("DROP SCHEMA " + schema + " CASCADE").Ok());
+}
+
+MV_TEST("Startup refuses unsupported or missing schema metadata without repairing it")
+{
+    const auto connection = TestDatabase();
+    if (!connection) throw test::Skip{};
+    Database db(*connection);
+    const auto schema = "refusal_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    const bool created = db.Exec("CREATE SCHEMA " + schema).Ok();
+    MV_CHECK(created);
+    if (!created) return;
+    MV_CHECK(db.Exec("SET search_path TO " + schema).Ok());
+    MV_CHECK(store::Migrate(db));
+    const auto journal = db.Exec("SELECT journal_id FROM world_generation").Text(0, 0);
+    const auto refused = [&](const std::string& setup, const std::string& expected) {
+        MV_CHECK(db.Exec(setup).Ok());
+        if (store::Migrate(db)) test::ReportFailure(__FILE__, __LINE__, "Accepted schema after " + setup);
+        const auto versions = db.Exec("SELECT coalesce(string_agg(version::text, ',' ORDER BY version), 'empty') FROM schema_version");
+        MV_CHECK(versions.Ok() && versions.Text(0, 0) == expected);
+        MV_CHECK(db.Exec("SELECT journal_id FROM world_generation").Text(0, 0) == journal);
+    };
+    refused("UPDATE schema_version SET version=2147483647", "2147483647");
+    refused("UPDATE schema_version SET version=-1", "-1");
+    refused("UPDATE schema_version SET version=0", "0");
+    refused("UPDATE schema_version SET version=11", "11"); // layout is already version 12
+    refused("UPDATE schema_version SET version=12; INSERT INTO schema_version VALUES (12)", "12,12");
+    refused("DELETE FROM schema_version", "empty");
+    refused("ALTER TABLE schema_version ALTER COLUMN version TYPE text; INSERT INTO schema_version VALUES ('bad')", "bad");
+    MV_CHECK(db.Exec("DROP TABLE schema_version").Ok());
+    MV_CHECK(!store::Migrate(db));
+    MV_CHECK(db.Exec("SELECT to_regclass('schema_version') IS NULL").Bool(0, 0));
+    MV_CHECK(db.Exec("SELECT journal_id FROM world_generation").Text(0, 0) == journal);
+    MV_CHECK(db.Exec("DROP SCHEMA " + schema + " CASCADE").Ok());
+}
+
 MV_TEST("Reports are kept in the database, and staff can change them")
 {
     const auto connection = TestDatabase();

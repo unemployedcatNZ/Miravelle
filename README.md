@@ -57,6 +57,16 @@ The servers create and update their tables themselves when they start. They also
 to `server.ini` the first time; those keys prove to players that the servers are genuine, so keep them secret and keep
 them the same.
 
+**Schema compatibility.** Use a dedicated empty schema for a new database. Both servers check the schema
+before accepting connections. They serialize upgrades so they can start together. A failed upgrade rolls back
+in full. An existing installation needs exactly one integer row in `schema_version` and a layout matching
+the recorded version. Version zero is reserved for an otherwise empty schema.
+
+If startup reports an incompatible version, check the connection in `server.ini` and the versions in the log.
+For a newer database, install matching login and world binaries. For an incomplete restore or a rollback,
+recover a [compatible backup](docs/BACKUPS.md) into a separate database and verify it before switching.
+Never lower the version number or delete the version table to bypass the check.
+
 ## Playing online
 
 Start the login server and the world server, then the client (or use **Servers + Client**). The client opens on the

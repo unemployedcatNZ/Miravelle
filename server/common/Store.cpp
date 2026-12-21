@@ -193,41 +193,101 @@ const ItemDef* StoredItem(const std::string& id)
 std::string Str(std::int64_t v) { return std::to_string(v); }
 std::string Str(double v) { return std::format("{:.9g}", v); }
 
-} // namespace
+constexpr int kNewest = static_cast<int>(std::size(kMigrations));
 
-namespace {
-bool MigrateLocked(Database& db)
+bool RefuseSchema(const std::string& observed, const std::string& reason)
 {
-    if (!db.Exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)").Ok()) return false;
-    Database::Result r = db.Exec("SELECT version FROM schema_version");
-    if (!r.Ok()) return false;
-    if (r.Rows() == 0) db.Exec("INSERT INTO schema_version VALUES (0)");
-    int version = r.Rows() ? static_cast<int>(r.Int(0, 0)) : 0;
-    constexpr int kNewest = static_cast<int>(std::size(kMigrations));
-    while (version < kNewest) {
-        const char* step = kMigrations[version];
-        const int next = version + 1;
-        const bool ok = db.Transaction([&](Database& d) {
-            const Database::Result result = d.Exec(step);
-            if (!result.Ok()) MV_ERROR("Database upgrade to version {} failed: {}", next, result.Error());
-            return result.Ok() && d.Exec("UPDATE schema_version SET version = $1", {Str(std::int64_t{next})}).Ok();
-        });
-        if (!ok) return false;
-        MV_INFO("Database upgraded to version {}", next);
-        version = next;
-    }
+    MV_ERROR("Database startup refused. Observed schema version {}, supported versions 0 through {}. {} "
+             "Check server.ini, run matching server binaries or restore a compatible backup. Do not edit schema_version.",
+        observed, kNewest, reason);
+    return false;
+}
+
+// Check the tables and columns that distinguish the shipped migration steps.
+// A version number alone cannot identify a partial restore or a mislabelled schema.
+bool CheckLayout(Database& db, int version)
+{
+    const auto mismatch = db.Exec(R"sql(
+        WITH expected(since, relation, field) AS (VALUES
+            (1,'accounts','id'), (1,'characters','id'), (1,'character_items','item'),
+            (1,'character_skills','skill'), (1,'character_quests','quest'), (1,'login_tickets','ticket_hash'),
+            (2,'character_equipment','item'), (3,'characters','role'), (4,'chat_messages','id'),
+            (5,'reports','id'), (6,'characters','coins'), (7,'character_quests','completed_order'),
+            (8,'character_toolbelt','item'), (9,'character_bank','item'), (10,'item_prices','price'),
+            (11,'character_sessions','character_id'), (11,'world_generation','generation'),
+            (12,'world_generation','journal_id'), (12,'character_sessions','session_id'),
+            (12,'character_sessions','saved_sequence')
+        )
+        SELECT relation || '.' || field FROM expected e
+        WHERE (since <= $1::integer) <> EXISTS (
+            SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid
+            WHERE c.relnamespace = current_schema()::regnamespace AND c.relkind = 'r'
+              AND c.relname = e.relation AND a.attname = e.field AND NOT a.attisdropped
+        ) LIMIT 1
+    )sql", {std::to_string(version)});
+    if (!mismatch.Ok()) return RefuseSchema(std::to_string(version), mismatch.Error());
+    if (mismatch.Rows()) return RefuseSchema(std::to_string(version), "Unexpected or missing column " + mismatch.Text(0, 0) + ".");
     return true;
 }
+
+bool MigrateLocked(Database& db)
+{
+    // Inspect the target schema before creating anything. A missing marker on
+    // an existing database must never be interpreted as permission to initialize.
+    const auto state = db.Exec(R"sql(
+        SELECT current_schema(), c.relkind, a.atttypid = 'integer'::regtype AND a.attnotnull,
+               EXISTS (SELECT 1 FROM pg_catalog.pg_class other
+                       WHERE other.relnamespace = current_schema()::regnamespace
+                         AND other.relname <> 'schema_version' AND other.relkind IN ('r','p','v','m','f','S')),
+               s.marker IS NOT NULL
+        FROM (SELECT to_regclass('schema_version') AS marker) s
+        LEFT JOIN pg_catalog.pg_class c ON c.oid = s.marker AND c.relnamespace = current_schema()::regnamespace
+        LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attname = 'version' AND NOT a.attisdropped
+    )sql");
+    if (!state.Ok() || state.IsNull(0, 0)) return RefuseSchema("unknown", "Cannot inspect the target schema. " + state.Error());
+    int version = 0;
+    if (state.IsNull(0, 1)) {
+        if (state.Bool(0, 4)) return RefuseSchema("unknown", "schema_version is outside the target schema.");
+        if (state.Bool(0, 3)) return RefuseSchema("missing", "Existing tables have no schema_version table.");
+        const auto init = db.Exec("CREATE TABLE schema_version (version INTEGER NOT NULL); INSERT INTO schema_version VALUES (0)");
+        if (!init.Ok()) return RefuseSchema("missing", init.Error());
+    } else {
+        if (state.Text(0, 1) != "r" || !state.Bool(0, 2))
+            return RefuseSchema("invalid", "Expected a schema_version table with a non-null integer version column.");
+        const auto lock = db.Exec("LOCK TABLE schema_version IN SHARE ROW EXCLUSIVE MODE");
+        if (!lock.Ok()) return RefuseSchema("unknown", lock.Error());
+        const auto rows = db.Exec("SELECT version FROM schema_version LIMIT 2");
+        if (!rows.Ok()) return RefuseSchema("unknown", rows.Error());
+        if (!rows.Rows()) return RefuseSchema("missing", "The schema_version table has no row.");
+        if (rows.Rows() != 1)
+            return RefuseSchema(rows.Text(0, 0) + " and " + rows.Text(1, 0), "Expected exactly one schema_version row.");
+        version = static_cast<int>(rows.Int(0, 0)); // the column was verified as PostgreSQL int4
+        if (version < 0 || version > kNewest) return RefuseSchema(std::to_string(version), "Unsupported database version.");
+        if (version == 0 && state.Bool(0, 3)) return RefuseSchema("0", "Version zero requires an otherwise empty schema.");
+        if (!CheckLayout(db, version)) return false;
+    }
+
+    for (int next = version + 1; next <= kNewest; ++next) {
+        const auto step = db.Exec(kMigrations[next - 1]);
+        if (!step.Ok()) return RefuseSchema(std::to_string(version), "Upgrade to " + std::to_string(next) + " failed. " + step.Error());
+        const auto updated = db.Exec("UPDATE schema_version SET version = $1 RETURNING version", {std::to_string(next)});
+        if (updated.Rows() != 1 || updated.Int(0, 0) != next)
+            return RefuseSchema(std::to_string(version), "Cannot record schema version " + std::to_string(next) + ". " + updated.Error());
+    }
+    return version == kNewest || CheckLayout(db, kNewest);
+}
+
 } // namespace
 
 bool Migrate(Database& db)
 {
-    // The login and world servers may start together: one upgrades the tables while the other waits.
-    constexpr const char* kLock = "7340001";
-    if (!db.Exec("SELECT pg_advisory_lock($1::bigint)", {std::string(kLock)}).Ok()) return false;
-    const bool ok = MigrateLocked(db);
-    db.Exec("SELECT pg_advisory_unlock($1::bigint)", {std::string(kLock)});
-    return ok;
+    // Serialize both servers through commit. A disconnect cannot carry a migration
+    // onto a new session, and any refusal rolls back the entire upgrade.
+    return db.Transaction([](Database& d) {
+        // The schema check needs a snapshot taken after any competing upgrade commits.
+        return d.Exec("SET TRANSACTION ISOLATION LEVEL READ COMMITTED").Ok() &&
+               d.Exec("SELECT pg_advisory_xact_lock(7340001)").Ok() && MigrateLocked(d);
+    });
 }
 
 AccountResult CreateAccount(Database& db, const std::string& email, const std::string& password)
