@@ -10,6 +10,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -38,7 +39,11 @@ public:
     void ShowCharacters(const std::vector<net::CharacterInfo>& characters, std::string message = {}, bool problem = false);
     void ShowUnavailable(std::string message);
     void ShowProblem(std::string message); // on whichever page is showing
-    void SetBusy(bool busy) { m_busy = busy; }
+    void SetBusy(bool busy)
+    {
+        m_busy = busy;
+        if (busy) m_deleteId.reset();
+    }
     void SetEmail(const std::string& email) { m_email.SetText(email); }
 
     // The character to show beside the panel: the one chosen, or the one being made.
@@ -54,6 +59,12 @@ public:
     void HandleEvent(const SDL_Event& event, glm::vec2 mouse);
     Action TakeAction();
 
+    // Character screen commands, independent of the rendered button rectangles.
+    void BeginCreation();
+    void Back();
+    void BeginDelete();
+    void ConfirmDelete(std::int64_t displayedId);
+
     void Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 mouse, float time);
 
 private:
@@ -64,6 +75,7 @@ private:
     };
 
     void LoadFonts(float scale);
+    void SelectCharacter(int row);
     void Submit(); // Enter
     void Request(Action action);
     TextField* Focused();
@@ -88,7 +100,7 @@ private:
     std::function<unsigned(std::uint8_t)> m_faces;
     int m_selected = 0;
     bool m_refreshFailed = false;
-    bool m_confirmDelete = false;
+    std::optional<std::int64_t> m_deleteId;
     double m_lastClickTime = -1.0;
     int m_lastClickRow = -1;
     game::Appearance m_look;

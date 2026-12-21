@@ -44,7 +44,7 @@ void AccountScreen::ShowLogin(std::string message, bool problem)
     m_characters.clear(); // never show another account's cached preview
     m_selected = 0;
     m_refreshFailed = false;
-    m_confirmDelete = false;
+    m_deleteId.reset();
     m_lastClickRow = -1;
     m_message = std::move(message);
     m_problem = problem;
@@ -62,7 +62,7 @@ void AccountScreen::ShowCharacters(const std::vector<net::CharacterInfo>& charac
     m_selected = std::clamp(m_selected, 0, std::max(0, static_cast<int>(m_characters.size()) - 1));
     m_message = std::move(message);
     m_problem = problem;
-    m_confirmDelete = false;
+    m_deleteId.reset();
     m_password.Clear(); // not kept any longer than needed
     m_busy = false;
 }
@@ -72,13 +72,14 @@ void AccountScreen::ShowUnavailable(std::string message)
     m_page = Page::Characters;
     m_password.Clear();
     m_refreshFailed = true;
-    m_confirmDelete = false;
+    m_deleteId.reset();
     m_lastClickRow = -1;
     ShowProblem(message.empty() ? "Couldn't load your characters. Please retry." : std::move(message));
 }
 
 void AccountScreen::ShowProblem(std::string message)
 {
+    m_deleteId.reset();
     m_message = std::move(message);
     m_problem = true;
     m_busy = false;
@@ -114,6 +115,7 @@ AccountScreen::Action AccountScreen::TakeAction()
 void AccountScreen::Request(Action action)
 {
     if (m_busy) return;
+    m_deleteId.reset();
     m_action = std::move(action);
     if (m_action.type != Action::Type::Quit && m_action.type != Action::Type::LogOut) {
         m_busy = true;
@@ -126,6 +128,52 @@ TextField* AccountScreen::Focused()
     if (m_page == Page::Login) return m_focus == 0 ? &m_email : &m_password;
     if (m_page == Page::Create) return &m_name;
     return nullptr;
+}
+
+void AccountScreen::SelectCharacter(int row)
+{
+    if (row != m_selected) m_deleteId.reset();
+    m_selected = row;
+}
+
+void AccountScreen::BeginCreation()
+{
+    if (m_page != Page::Characters || m_busy || m_refreshFailed || m_characters.size() >= game::kMaxCharactersPerAccount) return;
+    m_deleteId.reset();
+    m_lastClickRow = -1;
+    m_page = Page::Create;
+    m_name.Clear();
+    m_look = {};
+    m_message.clear();
+    m_focus = 0;
+}
+
+void AccountScreen::Back()
+{
+    m_deleteId.reset();
+    if (m_page == Page::Create) {
+        m_page = Page::Characters;
+        m_message.clear();
+    }
+}
+
+void AccountScreen::BeginDelete()
+{
+    if (m_page != Page::Characters || m_busy || m_refreshFailed || m_characters.empty()) return;
+    m_deleteId = m_characters[static_cast<std::size_t>(m_selected)].id;
+    m_lastClickRow = -1;
+    m_message.clear();
+}
+
+void AccountScreen::ConfirmDelete(std::int64_t displayedId)
+{
+    // A click may still target a button drawn before a selection change or a list refresh.
+    if (m_page != Page::Characters || m_busy || m_refreshFailed || m_deleteId != displayedId ||
+        m_characters.empty() || m_characters[static_cast<std::size_t>(m_selected)].id != displayedId) return;
+    Action action;
+    action.type = Action::Type::DeleteCharacter;
+    action.id = displayedId;
+    Request(std::move(action));
 }
 
 void AccountScreen::Submit()
@@ -184,13 +232,10 @@ void AccountScreen::HandleEvent(const SDL_Event& event, glm::vec2 mouse)
         } else if (key == SDLK_TAB && m_page == Page::Login) {
             m_focus = 1 - m_focus;
         } else if (key == SDLK_ESCAPE && !event.key.repeat) {
-            if (m_page == Page::Create) {
-                m_page = Page::Characters;
-                m_message.clear();
-            }
+            Back();
         } else if (m_page == Page::Characters && (key == SDLK_UP || key == SDLK_DOWN) && !m_characters.empty()) {
-            m_selected = std::clamp(m_selected + (key == SDLK_UP ? -1 : 1), 0, static_cast<int>(m_characters.size()) - 1);
-            m_confirmDelete = false;
+            SelectCharacter(std::clamp(m_selected + (key == SDLK_UP ? -1 : 1), 0, static_cast<int>(m_characters.size()) - 1));
+            m_lastClickRow = -1;
         } else if (f) {
             if (key == SDLK_BACKSPACE) ctrl ? f->BackspaceWord() : f->Backspace();
             else if (key == SDLK_DELETE) f->Delete();
@@ -218,15 +263,11 @@ void AccountScreen::HandleEvent(const SDL_Event& event, glm::vec2 mouse)
         }
         for (std::size_t i = 0; i < m_rowRects.size(); ++i) {
             if (Inside(mouse, m_rowRects[i])) {
+                if (m_page != Page::Characters || i >= m_characters.size()) return;
                 const int row = static_cast<int>(i);
                 const double now = Now();
-                if (row == m_lastClickRow && now - m_lastClickTime < 0.4) {
-                    m_selected = row;
-                    Submit(); // double click: play
-                } else {
-                    if (row != m_selected) m_confirmDelete = false;
-                    m_selected = row;
-                }
+                SelectCharacter(row);
+                if (row == m_lastClickRow && now - m_lastClickTime < 0.4) Submit(); // double click: play
                 m_lastClickRow = row;
                 m_lastClickTime = now;
                 return;
@@ -442,26 +483,12 @@ void AccountScreen::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm:
             m_refreshFailed ? "Retry" : "Enter the world", mouse, can && (m_refreshFailed || any), true, [this] { Submit(); });
         y += buttonHeight + 12.0f * s;
         const bool room = !m_refreshFailed && static_cast<int>(m_characters.size()) < game::kMaxCharactersPerAccount;
-        DrawButton(canvas, {left, y}, {left + half * 0.66f, y + buttonHeight}, "New", mouse, can && room, false, [this] {
-            m_page = Page::Create;
-            m_name.Clear();
-            m_look = {};
-            m_message.clear();
-            m_focus = 0;
-        });
+        DrawButton(canvas, {left, y}, {left + half * 0.66f, y + buttonHeight}, "New", mouse, can && room, false, [this] { BeginCreation(); });
+        const bool cancelling = m_deleteId.has_value();
         DrawButton(canvas, {left + half * 0.66f + 10.0f * s, y}, {right - half * 0.66f - 10.0f * s, y + buttonHeight},
-            m_confirmDelete ? "Really?" : "Delete", mouse, can && any, false, [this] {
-                if (!m_confirmDelete) {
-                    m_confirmDelete = true;
-                    m_message = "Click again to delete " + m_characters[static_cast<std::size_t>(m_selected)].name + " for ever.";
-                    m_problem = true;
-                    return;
-                }
-                Action a;
-                a.type = Action::Type::DeleteCharacter;
-                a.id = m_characters[static_cast<std::size_t>(m_selected)].id;
-                Request(std::move(a));
-                m_confirmDelete = false;
+            cancelling ? "Cancel" : "Delete", mouse, can && any, false, [this, cancelling] {
+                if (cancelling) Back();
+                else BeginDelete();
             });
         DrawButton(canvas, {right - half * 0.66f, y}, {right, y + buttonHeight}, "Log out", mouse, can, false, [this] {
             Request(Action{Action::Type::LogOut});
@@ -504,15 +531,22 @@ void AccountScreen::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm:
 
         y = pageMax.y - 30.0f * s - buttonHeight;
         DrawButton(canvas, {left, y}, {left + half, y + buttonHeight}, "Create", mouse, can, true, [this] { Submit(); });
-        DrawButton(canvas, {right - half, y}, {right, y + buttonHeight}, "Back", mouse, can, false, [this] {
-            m_page = Page::Characters;
-            m_message.clear();
-        });
+        DrawButton(canvas, {right - half, y}, {right, y + buttonHeight}, "Back", mouse, can, false, [this] { Back(); });
     }
 
     // What happened, or what we're waiting for.
     const std::string status = m_busy ? "Please wait..." : m_message;
-    if (!status.empty()) {
+    if (m_deleteId) {
+        // Keep confirmation away from the original button so a double-click cannot delete.
+        const auto& target = m_characters[static_cast<std::size_t>(m_selected)];
+        const glm::vec2 min(panelMin.x, panelMax.y + 10.0f * s);
+        const glm::vec2 max(panelMax.x, min.y + 68.0f * s);
+        Panel(canvas, min, max, s, 12.0f);
+        TextMid(canvas, *m_headingFont, min.x + 20 * s, min.y + 22 * s, target.name, kDanger);
+        TextMid(canvas, *m_smallFont, min.x + 20 * s, min.y + 45 * s, "This cannot be undone.", kText);
+        DrawButton(canvas, {max.x - 166 * s, min.y + 13 * s}, max - 13 * s, "Delete forever", mouse, can, false,
+            [this, id = target.id] { ConfirmDelete(id); });
+    } else if (!status.empty()) {
         const float statusY = panelMax.y + 16.0f * s;
         const float sw = m_bodyFont->Measure(status);
         const bool bad = m_problem && !m_busy;
