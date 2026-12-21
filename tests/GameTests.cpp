@@ -12,7 +12,9 @@
 #include "miravelle/shared/net/Protocol.h"
 #include "miravelle/shared/net/Transport.h"
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <fstream>
 #include <filesystem>
 #include <iterator>
@@ -618,11 +620,14 @@ MV_TEST("Activity transitions cancel work before payout and preserve compatible 
         fighter.swinging = true;
         fighter.queued = game::Spell::ShadowBlast;
         fighter.mana = 7;
+        fighter.globalCooldown = 0.5f;
+        fighter.cooldowns[static_cast<int>(game::Spell::ShadowBlast)] = 1.5f;
         game::Events events;
         game::ActivityState{chop, smelt, fish, cook, fighter}.Interrupt(row.change, &events);
         MV_CHECK(chop.tree == -1 && chop.blows == 0 && chop.time == 0.0f);
         MV_CHECK(!smelt.active && !fish.active && !cook.active && smelt.time == 0 && fish.time == 0 && cook.time == 0);
         MV_CHECK(events.size() == 4 && fighter.mana == 7);
+        MV_CHECK(fighter.globalCooldown == 0.5f && fighter.cooldowns[static_cast<int>(game::Spell::ShadowBlast)] == 1.5f);
         MV_CHECK(fighter.target == (row.attack ? 42u : 0u) && fighter.swinging == row.attack);
         MV_CHECK(fighter.queued == (row.spell ? game::Spell::ShadowBlast : game::Spell::None));
         MV_CHECK(fighter.queuedTarget == (row.spell ? 42u : 0u));
@@ -682,6 +687,94 @@ MV_TEST("Server scopes StopChop and interrupts smelting even on failed starts")
         const auto c = smith.Character();
         return c && c->bag.Count("stone_bar") == 1;
     }));
+}
+
+MV_TEST("An observer sees a disconnected fighter stay idle through resume or expiry")
+{
+    for (const bool resume : {true, false}) {
+        ServerConfig config;
+        config.loopbackOnly = config.allowGuests = config.allowSpawnRequests = true;
+        config.port = resume ? 27615 : 27616;
+        config.tickRate = 40;
+        config.resumeGraceSeconds = 5;
+        WorldServer server(config, Flat(), net::WorldRules{}, {});
+        MV_CHECK(server.Start());
+        TestClient watcher, fighter;
+        Join(server, watcher, config.port, tutorial::kPigPenCenter);
+        const auto& creatures = server.Creatures().All();
+        const auto pig = std::find_if(creatures.begin(), creatures.end(), [](const auto& c) { return c.kind == "pig"; });
+        MV_CHECK(pig != creatures.end());
+        if (pig == creatures.end()) return;
+        const auto target = pig->id;
+        const int health = pig->health;
+        Join(server, fighter, config.port, pig->position);
+        const auto welcome = fighter.All<net::Welcome>(net::MessageType::Welcome);
+        MV_CHECK(welcome.size() == 1);
+        if (welcome.size() != 1) return;
+        const auto id = welcome.front().playerId;
+        fighter.net.Send(net::Channel::Reliable, net::Encode(net::Attack{target}));
+        // Disconnect during the first wind-up, before the first damage roll.
+        const bool swinging = Pump(server, {&fighter, &watcher}, [&] {
+            for (const auto& snapshot : watcher.All<net::Snapshot>(net::MessageType::Snapshot)) {
+                for (const auto& entity : snapshot.entities) {
+                    if (entity.id == id && entity.action == net::Action::Fighting) return true;
+                }
+            }
+            return false;
+        }, config.tickRate / 2, std::chrono::milliseconds(15));
+        MV_CHECK(swinging);
+        if (!swinging) return;
+        fighter.net.Disconnect();
+        MV_CHECK(Pump(server, {&watcher}, [&] { return server.ConnectedCount() == 1; }, config.tickRate / 4,
+            std::chrono::milliseconds(15)));
+        MV_CHECK(server.PlayerCount() == 2 && server.Creatures().Find(target)->health == health);
+        // Packets sent before the disconnect may still be in transit.
+        const auto dropTick = static_cast<std::uint32_t>(std::lround(server.Time() * config.tickRate));
+        const int swingTicks = static_cast<int>(game::kPlayerAttackSeconds * config.tickRate) + 1;
+        Pump(server, {&watcher}, [] { return false; }, swingTicks);
+        MV_CHECK(server.PlayerCount() == 2 && server.Creatures().Find(target)->health == health);
+
+        // Require observer evidence near expiry or after the resumed player is admitted.
+        auto lateTick = dropTick + static_cast<std::uint32_t>((config.resumeGraceSeconds - 1) * config.tickRate);
+        TestClient back;
+        if (resume) {
+            MV_CHECK(back.net.Connect("127.0.0.1", config.port));
+            MV_CHECK(Pump(server, {&back, &watcher}, [&] { return back.net.IsConnected(); }));
+            net::Hello hello;
+            hello.resumeToken = welcome.front().resumeToken;
+            back.net.Send(net::Channel::Reliable, net::Encode(hello));
+            MV_CHECK(Pump(server, {&back, &watcher}, [&] { return back.Character().has_value(); }));
+            const auto resumed = back.All<net::Welcome>(net::MessageType::Welcome);
+            MV_CHECK(resumed.size() == 1 && resumed.front().resumed && resumed.front().playerId == id);
+            lateTick = static_cast<std::uint32_t>(std::lround(server.Time() * config.tickRate));
+            Pump(server, {&back, &watcher}, [] { return false; }, swingTicks);
+            const auto states = back.All<net::Creatures>(net::MessageType::Creatures);
+            MV_CHECK(!states.empty());
+            for (const auto& state : states) MV_CHECK(state.target == 0 && !state.swinging);
+            MV_CHECK(watcher.All<net::EntityLeave>(net::MessageType::EntityLeave).empty());
+        } else {
+            MV_CHECK(Pump(server, {&watcher}, [&] {
+                for (const auto& leave : watcher.All<net::EntityLeave>(net::MessageType::EntityLeave)) {
+                    if (leave.id == id) return true;
+                }
+                return false;
+            }));
+            MV_CHECK(server.PlayerCount() == 1);
+        }
+        bool earlyIdle = false, lateIdle = false;
+        for (const auto& snapshot : watcher.All<net::Snapshot>(net::MessageType::Snapshot)) {
+            if (snapshot.serverTick < dropTick) continue;
+            for (const auto& entity : snapshot.entities) {
+                if (entity.id != id) continue;
+                MV_CHECK(entity.action == net::Action::None);
+                if (snapshot.serverTick < dropTick + swingTicks) earlyIdle = true;
+                if (snapshot.serverTick >= lateTick) lateIdle = true;
+            }
+        }
+        MV_CHECK(earlyIdle && lateIdle);
+        MV_CHECK(server.Creatures().Find(target)->health == health);
+        MV_CHECK(!Has(watcher.Events(), game::EventType::CreatureHit));
+    }
 }
 
 MV_TEST("An observer sees chopping stop on disconnect and resume only after a fresh request")

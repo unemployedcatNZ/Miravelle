@@ -29,3 +29,12 @@ Combat resolves before work timers. Death on the completion tick prevents the
 reward. Interruptions discard partial progress without spending ingredients or
 granting items or XP. They leave mana, cooldowns and already applied effects
 to the combat rules.
+
+## Reconnecting during combat
+
+Once the server detects a disconnect, nearby players see the character idle
+until it reconnects or the grace period expires. A pending melee swing cannot
+land while the player is absent. The server discards the old target and queued
+spell. Global and individual spell cooldowns pause while disconnected and
+continue from their remaining durations on resume. A new attack request starts
+a fresh swing. At expiry the character leaves the observer's view.

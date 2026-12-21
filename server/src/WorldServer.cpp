@@ -1122,6 +1122,9 @@ void WorldServer::UpdateGameplay(double tickSeconds)
         SendEvents(player, own);
     }
     for (auto& [id, player] : m_players) {
+        // Disconnect sets the action to idle. Keep it frozen until admission or expiry,
+        // just like the combat simulation above.
+        if (player.peer == 0) continue;
         const bool mining = player.chop.tree >= 0 && m_trees.Info(static_cast<std::uint32_t>(player.chop.tree)).rock;
         player.action = mining                  ? net::Action::Mining
                         : player.chop.tree >= 0 ? net::Action::Chopping
