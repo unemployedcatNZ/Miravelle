@@ -76,7 +76,7 @@ bool MenuBar::ButtonRect(const std::string& id, glm::vec2& min, glm::vec2& max) 
 void MenuBar::DrawIcon(Canvas& canvas, Icon icon, glm::vec2 c, float size, bool lit)
 {
     // Simple line icons in one colour: dim at rest, gold when lit.
-    const glm::vec4 ink = lit ? kAccent : kTextDim;
+    const glm::vec4 ink = lit ? kAccent : kText;
     const glm::vec4 none(0.0f);
     const float t = std::max(1.5f, size * 0.04f);
     switch (icon) {
@@ -209,13 +209,16 @@ void MenuBar::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 
             canvas.Shadow(min, max, WithAlpha(kAccent, 0.35f + 0.3f * pulse), 10.0f, 8.0f + 4.0f * pulse);
         }
         const bool lit = hover || b.active || b.highlighted;
+        canvas.Rect(min, max, kCard, 7.0f, 1.0f, lit ? kBorderStrong : kDivider);
         if (b.active) {
             canvas.Rect(min, max, kAccentSoft, 10.0f);
             canvas.Rect({min.x + kButtonSize * 0.35f, max.y - 3.0f}, {max.x - kButtonSize * 0.35f, max.y - 1.0f}, kAccent, 1.0f);
         } else if (hover || b.highlighted) {
             canvas.Rect(min, max, kCardHover, 10.0f, b.highlighted ? 1.0f : 0.0f, WithAlpha(kAccent, 0.6f + 0.4f * pulse));
         }
-        DrawIcon(canvas, b.icon, (min + max) * 0.5f, kButtonSize, lit);
+        const bool shortcut = !b.key.empty() && !b.count && !b.highlighted;
+        DrawIcon(canvas, b.icon, (min + max) * 0.5f - glm::vec2(0, shortcut ? 6.0f : 0.0f), shortcut ? 39.0f : kButtonSize, lit);
+        if (shortcut) TextCentred(canvas, *m_keyFont, {(min.x + max.x) * 0.5f, max.y - 10.0f}, b.key, lit ? kAccent : kTextFaint);
 
         // A red count on the corner (open reports and the like).
         if (b.count > 0 && !b.highlighted) {

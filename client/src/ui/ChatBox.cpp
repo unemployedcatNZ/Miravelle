@@ -246,8 +246,8 @@ void ChatBox::Draw(Canvas& canvas, const Font& font, int screenWidth, int screen
 
     // The panel behind: clear while typing, faint otherwise, gone once everything's faded.
     float panelAlpha = m_typing ? 1.0f : 0.0f;
-    for (const Row& r : rows) panelAlpha = std::max(panelAlpha, r.alpha * 0.55f);
-    const float listH = static_cast<float>(std::max(3, static_cast<int>(rows.size()))) * rowH + kPad;
+    for (const Row& r : rows) panelAlpha = std::max(panelAlpha, r.alpha * 0.82f);
+    const float listH = static_cast<float>(std::max(m_typing ? 3 : 1, static_cast<int>(rows.size()))) * rowH + kPad;
     const float top = bottom - listH - (m_typing ? inputH + 6.0f : 0.0f);
     m_min = {left, top};
     m_max = {left + kWidth, bottom};

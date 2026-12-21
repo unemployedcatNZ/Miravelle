@@ -28,6 +28,11 @@ public:
     void Rect(glm::vec2 min, glm::vec2 max, const glm::vec4& color, float radius = 0.0f, float borderWidth = 0.0f,
         const glm::vec4& borderColor = glm::vec4(0.0f));
 
+    // Interpolate top to bottom (or left to right) in one quad.
+    void Gradient(glm::vec2 min, glm::vec2 max, glm::vec4 from, glm::vec4 to, float radius = 0.0f, bool horizontal = false);
+
+    void Line(glm::vec2 from, glm::vec2 to, float width, const glm::vec4& color);
+
     // A soft shadow under a rounded rectangle, fading out over `blur` pixels either side of its edge.
     void Shadow(glm::vec2 min, glm::vec2 max, const glm::vec4& color, float radius, float blur);
 

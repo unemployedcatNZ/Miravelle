@@ -1103,7 +1103,7 @@ void MiravelleClient::ShowBanner(std::string heading, std::string title, std::st
 
 float MiravelleClient::ClockSpace() const
 {
-    return m_hudFont && m_land == Land::Mainland ? 54.0f + m_hudFont->LineHeight() : 0.0f;
+    return m_hudFont && m_land == Land::Mainland ? 24.0f + m_hudFont->LineHeight() : 0.0f;
 }
 
 void MiravelleClient::DrawClock(int screenWidth)
@@ -1116,14 +1116,14 @@ void MiravelleClient::DrawClock(int screenWidth)
     const std::string text = std::format("{}:{:02} {}", hour % 12 == 0 ? 12 : hour % 12, minutes % 60, hour < 12 ? "AM" : "PM");
     const bool day = hour >= 6 && hour < 18;
 
-    // A small panel centred under the minimap: the sun or moon, and the time beneath it.
+    // A small panel centred under the minimap: the sun or moon alongside the time.
     const float cx = (m_minimap->ScreenMin(screenWidth).x + m_minimap->ScreenMax(screenWidth).x) * 0.5f;
-    const float top = m_minimap->ScreenMax(screenWidth).y + 12.0f;
-    const float width = std::max(m_hudFont->Measure("12:00 PM"), m_hudFont->Measure(text)) + 28.0f;
-    const float height = 30.0f + m_hudFont->LineHeight() + 12.0f;
+    const float top = m_minimap->ScreenMax(screenWidth).y + 5.0f;
+    const float width = std::max(m_hudFont->Measure("12:00 PM"), m_hudFont->Measure(text)) + 54.0f;
+    const float height = m_hudFont->LineHeight() + 19.0f;
     const glm::vec2 min(cx - width * 0.5f, top), max(cx + width * 0.5f, top + height);
     Panel(*m_canvas, min, max, 1.0f, 12.0f);
-    const glm::vec2 icon(cx, top + 19.0f);
+    const glm::vec2 icon(min.x + 21.0f, top + height * 0.5f);
     if (day) {
         const glm::vec4 gold{1.0f, 0.8f, 0.28f, 1.0f};
         for (int i = 0; i < 8; ++i) { // rays
@@ -1138,7 +1138,7 @@ void MiravelleClient::DrawClock(int screenWidth)
         const glm::vec2 bite = icon + glm::vec2(4.5f, -3.0f);
         m_canvas->Rect(bite - 7.5f, bite + 7.5f, glm::vec4(glm::vec3(kPanel), 1.0f), 7.5f);
     }
-    TextCentred(*m_canvas, *m_hudFont, {cx, max.y - 8.0f - m_hudFont->LineHeight() * 0.5f}, text, kText);
+    TextCentred(*m_canvas, *m_hudFont, {cx + 14.0f, top + height * 0.5f}, text, kText);
 }
 
 void MiravelleClient::DrawExperienceBar(int screenWidth, int screenHeight)
@@ -1161,14 +1161,13 @@ void MiravelleClient::DrawExperienceBar(int screenWidth, int screenHeight)
 
     m_canvas->Begin(screenWidth, screenHeight);
     m_canvas->Shadow(barMin, barMax + glm::vec2(0.0f, 3.0f), kShadow, 3.0f, 8.0f);
-    m_canvas->Rect(barMin - 3.0f, barMax + 3.0f, kPanelSolid, 4.0f, 1.0f, kGold);
-    // Segment ticks every tenth of a level.
+    m_canvas->Rect(barMin - 2.0f, barMax + 2.0f, kPanelSolid, 6.0f, 1.0f, kBorderStrong);
+    ProgressBar(*m_canvas, barMin, barMax, fill, kStar);
     for (int i = 1; i < 10; ++i) {
         const float tx = barMin.x + (barMax.x - barMin.x) * i / 10.0f;
-        m_canvas->Rect({tx - 0.5f, barMin.y - 3.0f}, {tx + 0.5f, barMax.y + 3.0f}, WithAlpha(kGold, 0.45f));
+        Stud(*m_canvas, {tx, cy}, i == 5 ? 6.0f : 3.0f, fill * 10.0f >= i ? kOnAccent : kGold);
     }
-    Stud(*m_canvas, {barMax.x + 3.0f, cy}, 5.0f);
-    ProgressBar(*m_canvas, barMin, barMax, fill);
+    Stud(*m_canvas, {barMax.x + 3.0f, cy}, 6.0f);
     if (fill > 0.0f) {
         // A soft glow at the leading edge.
         const float x = barMin.x + (barMax.x - barMin.x) * std::clamp(fill, 0.0f, 1.0f);
@@ -1210,7 +1209,7 @@ void MiravelleClient::DrawQuestHud(int screenWidth, int screenHeight)
     m_canvas->Begin(screenWidth, screenHeight);
 
     // Tracker in the top left: each active quest and what to do next, on a soft dark card with a gold edge.
-    glm::vec2 at(36.0f, 26.0f);
+    glm::vec2 at(54.0f, 30.0f);
     for (const Quest& q : m_character.quests.All()) {
         if (q.stage != QuestStage::Active || !m_settings.showQuestTracker) {
             continue;
@@ -1218,11 +1217,13 @@ void MiravelleClient::DrawQuestHud(int screenWidth, int screenHeight)
         const std::string objective = game::TrackedObjective(m_character, q.id);
         const float w = std::max(m_bannerFont->Measure(q.title), m_hudFont->Measure(objective));
         const float h = m_bannerFont->LineHeight() + m_hudFont->LineHeight() + 4.0f;
-        const glm::vec2 cMin = at - glm::vec2(18.0f, 12.0f), cMax = at + glm::vec2(w + 16.0f, h + 12.0f);
+        const glm::vec2 cMin = at - glm::vec2(36.0f, 12.0f), cMax = at + glm::vec2(w + 16.0f, h + 12.0f);
         m_canvas->Shadow(cMin, cMax, WithAlpha(kShadow, 0.6f), 10.0f, 12.0f);
-        m_canvas->Rect(cMin, cMax, WithAlpha(kPanel, 0.75f), 10.0f, 1.0f, kBorder);
-        m_canvas->Rect({cMin.x + 7.0f, cMin.y + 12.0f}, {cMin.x + 10.0f, cMax.y - 12.0f}, kAccent, 1.5f);
-        m_canvas->Text(*m_bannerFont, at, q.title, kText);
+        m_canvas->Gradient(cMin, cMax, kPanelSolid, WithAlpha(kPanel, 0.78f), 7.0f, true);
+        const glm::vec2 point(cMin.x + 18.0f, at.y + m_bannerFont->LineHeight() * 0.5f);
+        Stud(*m_canvas, point, 8.0f, kStar);
+        m_canvas->Line(point + glm::vec2(0, 11), {point.x, cMax.y - 12.0f}, 1.0f, kBorderStrong);
+        m_canvas->Text(*m_bannerFont, at, q.title, kAccent);
         m_canvas->Text(*m_hudFont, at + glm::vec2(0.0f, m_bannerFont->LineHeight() + 4.0f), objective, kTextDim);
         at.y += h + 32.0f;
     }
@@ -2280,12 +2281,23 @@ void MiravelleClient::OnRender()
         view.projection = m_orbitCamera.Projection(window.AspectRatio());
         view.cameraPosition = m_orbitCamera.Position();
     }
+    // A portrait lens and an off-centre projection leave room for the character list
+    // without changing the player's camera or zoom when they enter the world.
+    const bool preview = m_inAccountScreens && m_accountScreen->HasPreview();
+    if (preview) {
+        const glm::vec2 f = m_orbitCamera.FlatForward();
+        const glm::vec3 focus = PlayerDrawPosition() + glm::vec3(0, 0.88f, 0);
+        view.cameraPosition = focus + glm::vec3(-f.x * 3.6f, 0.38f, -f.y * 3.6f);
+        view.view = glm::lookAt(view.cameraPosition, focus, glm::vec3(0, 1, 0));
+        view.projection = glm::perspective(glm::radians(48.0f), window.AspectRatio(), 0.08f, 1500.0f);
+        view.projection[2][0] = -0.36f;
+    }
     m_lastViewProj = view.projection * view.view;
     m_lastView = view.view;
     m_lastProjection = view.projection;
 
     // In first person, hide the body so it doesn't block the view (it still casts a shadow).
-    const bool firstPerson = m_mode == CameraMode::Player && m_orbitCamera.IsFirstPerson();
+    const bool firstPerson = !preview && m_mode == CameraMode::Player && m_orbitCamera.IsFirstPerson();
     const std::size_t firstCharacterItem = items.size();
     if (!m_inAccountScreens || m_accountScreen->HasPreview()) {
         m_playerModel.AppendDrawItems(PlayerDrawPosition(), m_playerYaw, items);
@@ -2343,6 +2355,11 @@ void MiravelleClient::OnRender()
     }
     m_indoors += ((inside ? 1.0f : 0.0f) - m_indoors) * 0.06f;
     SceneLighting lighting = scene.lighting;
+    if (preview) {
+        lighting.pointLights.insert(lighting.pointLights.begin(),
+            PointLight{glm::mix(view.cameraPosition, PlayerDrawPosition(), 0.5f) + glm::vec3(0.7f, 1.9f, 0.0f),
+                       {3.8f, 3.1f, 2.5f}, 4.5f});
+    }
     if (m_land == Land::Mainland) { // the island keeps its own fixed sky, for the story told there
         lighting = daynight::Apply(lighting, m_options.timeOfDay ? *m_options.timeOfDay : daynight::TimeOfDay());
         // The Dreadwood keeps its own dusk whatever the hour: the sun weak and far off, a cold grey-blue fog closing
@@ -2407,7 +2424,7 @@ void MiravelleClient::OnRender()
         DrawClock(view.width);
         m_canvas->End();
         DrawMessages(view.width, view.height);
-        if (game::CanChat(m_character) && m_hudFont) {
+        if (game::CanChat(m_character) && m_hudFont && (!m_dialogue->IsOpen() || m_chat->IsTyping())) {
             m_canvas->Begin(view.width, view.height);
             m_chat->Draw(*m_canvas, *m_hudFont, view.width, view.height, m_time);
             m_canvas->End();

@@ -162,12 +162,20 @@ void main()
     // Frame: a slim dark slate ring with a soft inner shade, a faint highlight, and a gold north marker.
     col *= mix(1.0, 0.7, smoothstep(0.8, 0.94, r)); // vignette into the ring
     float ring = smoothstep(0.94, 0.94 + pixel, r);
-    col = mix(col, vec3(0.055, 0.062, 0.082), ring);
-    col = mix(col, vec3(0.9, 0.88, 0.85), (1.0 - smoothstep(0.0, 1.2 * pixel, abs(r - 0.94))) * 0.22);
+    col = mix(col, vec3(0.035, 0.065, 0.113), ring);
+    vec3 brass = vec3(0.87, 0.72, 0.44);
+    float edges = min(abs(r - 0.94), abs(r - 0.99));
+    col = mix(col, brass, (1.0 - smoothstep(0.0, 1.1 * pixel, edges)) * 0.8);
+    if (r > 0.94) {
+        float bearing = atan(p.y, p.x) - atan(uUp.y, uRight.y);
+        float marks = abs(sin(bearing * 24.0));
+        float len = abs(sin(bearing * 4.0)) < 0.1 ? 0.04 : 0.02;
+        col = mix(col, brass, (1.0 - smoothstep(0.03, 0.21, marks)) * step(r, 0.94 + len));
+    }
     vec2 n = normalize(vec2(uRight.y, uUp.y)); // where world north (+Z) is on the map
     vec2 nSide = vec2(n.y, -n.x);
     float north = Triangle(p, n * 0.995, n * 0.945 - nSide * 0.04, n * 0.945 + nSide * 0.04);
-    col = mix(col, vec3(0.886, 0.714, 0.361), 1.0 - smoothstep(0.0, pixel, north));
+    col = mix(col, vec3(0.48, 0.93, 0.87), 1.0 - smoothstep(0.0, pixel, north));
 
     float alpha = 1.0 - smoothstep(1.0 - pixel, 1.0, r);
     oColor = vec4(col, alpha);

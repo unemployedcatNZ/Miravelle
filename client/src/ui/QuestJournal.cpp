@@ -195,7 +195,8 @@ void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
     Panel(canvas, m_panelMin, m_panelMax, s, 16.0f);
 
     // Header: title on the left, close button on the right, a hairline beneath.
-    Title(canvas, *m_titleFont, {m_panelMin.x + 32.0f * s, m_panelMin.y + 26.0f * s}, "Quest Log", s);
+    Emblem(canvas, m_panelMin + glm::vec2(46, 42) * s, 19.0f * s);
+    Title(canvas, *m_titleFont, {m_panelMin.x + 86.0f * s, m_panelMin.y + 26.0f * s}, "Quest Log", s);
     const float cb = 32.0f * s;
     m_closeMin = glm::vec2(m_panelMax.x - 20.0f * s - cb, m_panelMin.y + 22.0f * s);
     m_closeMax = m_closeMin + cb;
@@ -207,6 +208,7 @@ void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
     const float split = m_panelMin.x + size.x * 0.36f;
     const glm::vec2 leftMin(m_panelMin.x + 8.0f * s, headerBottom), leftMax(split, m_panelMax.y - 8.0f * s);
     const glm::vec2 rightMin(split, headerBottom), rightMax = m_panelMax - 8.0f * s;
+    canvas.Gradient({m_panelMin.x + 2 * s, headerBottom + s}, {split, leftMax.y}, kCard, WithAlpha(kCard, 0.1f));
     canvas.Rect({split, headerBottom + 1.0f * s}, {split + 1.0f * s, m_panelMax.y - 1.0f}, kDivider);
 
     // --- Left: tabs and the list of quests ---------------------------------------------------
@@ -259,7 +261,7 @@ void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
         // A gold dot for a quest under way, a green one for one that's done.
         const glm::vec2 c(row.min.x + 20.0f * s, y + rowHeight * 0.5f);
         const glm::vec4 dot = q->stage == QuestStage::Complete ? kSuccess : kAccent;
-        canvas.Rect(c - 4.0f * s, c + 4.0f * s, dot, 4.0f * s);
+        Stud(canvas, c, 8 * s, selected ? kStar : dot);
         const float tx = row.min.x + 38.0f * s;
         const float tw = row.max.x - tx - 10.0f * s;
         canvas.TextFit(*m_headingFont, {tx, y + 11.0f * s}, q->title, selected ? kText : kTextDim, tw);

@@ -260,9 +260,9 @@ void AccountScreen::DrawField(Canvas& canvas, glm::vec2 min, glm::vec2 max, cons
     const float s = m_fontScale;
     canvas.Text(*m_smallFont, {min.x, min.y - m_smallFont->LineHeight() - 6.0f * s}, label, kTextDim);
     canvas.Rect(min, max, focused ? glm::vec4(0.0f, 0.0f, 0.0f, 0.35f) : glm::vec4(0.0f, 0.0f, 0.0f, 0.25f), 8.0f * s, 1.0f * s,
-        focused ? kAccent : kBorderStrong);
+        focused ? kStar : kBorder);
     if (focused) {
-        canvas.Shadow(min, max, WithAlpha(kAccent, 0.12f), 8.0f * s, 4.0f * s);
+        canvas.Shadow(min, max, WithAlpha(kStar, 0.10f), 8.0f * s, 4.0f * s);
     }
     std::string shown = field.Text();
     std::size_t caret = field.Caret();
@@ -298,13 +298,62 @@ void AccountScreen::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm:
     m_rowRects.clear();
 
     canvas.Begin(screenWidth, screenHeight);
-    // A soft dark wash down the left so the panel reads against the world.
-    canvas.Shadow({-200.0f * s, -200.0f * s}, {w * 0.28f, h + 200.0f * s}, {0.0f, 0.0f, 0.0f, 0.45f}, 0.0f, w * 0.2f);
+    // A chart of the night sky behind the account controls, fading into the live world.
+    const float panelWidth = 460.0f * s;
+    const float panelHeight = (m_page == Page::Login ? 380.0f : m_page == Page::Characters ? 520.0f : 500.0f) * s;
+    const glm::vec2 panelMin(64.0f * s, (h - panelHeight) * 0.5f + 44.0f * s);
+    const glm::vec2 panelMax = panelMin + glm::vec2(panelWidth, panelHeight);
+    const float cx = (panelMin.x + panelMax.x) * 0.5f;
+    canvas.Gradient({0, 0}, {w * 0.74f, h}, kPanelSolid, WithAlpha(kPanel, 0.0f), 0.0f, true);
+    canvas.Gradient({0, h * 0.6f}, {w, h}, WithAlpha(kPanel, 0.0f), WithAlpha(kPanel, 0.65f));
+    const glm::vec2 pole(cx, panelMin.y - 109.0f * s);
+    for (float r : {238.0f, 246.0f, 342.0f})
+        Orbit(canvas, pole, r * s, s, WithAlpha(kGold, 0.17f));
+    for (int i = 1; i < 136; ++i) {
+        const glm::vec2 p(static_cast<float>((i * 389) % 670) * s, h * std::fmod(i * 0.618034f, 1.0f));
+        const float light = 0.55f + 0.28f * std::sin(time + i);
+        if (i % 11 == 0) Stud(canvas, p, 5.0f * s, WithAlpha(kStar, light));
+        else canvas.Rect(p - s, p + s, WithAlpha(kText, light), s);
+    }
+    for (float sign : {-1.0f, 1.0f}) {
+        auto last = pole + glm::vec2(sign * 48.0f * s, 0);
+        for (glm::vec2 point : {glm::vec2(71, 0), glm::vec2(114, -16), glm::vec2(156, 6), glm::vec2(185, 2), glm::vec2(224, 22)}) {
+            const auto at = pole + point * glm::vec2(sign * s, s);
+            canvas.Line(last, at, s, WithAlpha(kGold, 0.62f));
+            Stud(canvas, at, (point.x == 114 ? 7.0f : 4.0f) * s, kAccent);
+            last = at;
+        }
+    }
+    Emblem(canvas, pole, 32.0f * s);
+    const std::string title = "Miravelle";
+    canvas.TextHalo(*m_titleFont, {cx - m_titleFont->Measure(title) * 0.5f, panelMin.y - 72.0f * s},
+        title, kText, kShadow, 2.0f * s);
 
-    // The game's name, top left, with a thin gold rule under it.
-    canvas.TextHalo(*m_titleFont, {64.0f * s, 44.0f * s}, "Miravelle", kText, {0.0f, 0.0f, 0.0f, 0.5f}, 2.0f * s);
-    canvas.Rect({66.0f * s, 44.0f * s + m_titleFont->LineHeight() + 6.0f * s}, {106.0f * s, 46.0f * s + m_titleFont->LineHeight() + 6.0f * s},
-        kAccent, 1.0f * s);
+    if (HasPreview()) {
+        // A partial brass dial around the model. Keep its centre aligned with the preview lens.
+        const glm::vec2 centre(w * 0.68f, h * 0.5f);
+        const float radius = std::min(h * 0.34f, w * 0.245f);
+        for (int i = -25; i <= 25; ++i) {
+            const float angle = i * 0.08726646f;
+            const glm::vec2 ray(std::sin(angle), -std::cos(angle));
+            const auto at = centre + ray * radius;
+            canvas.Line(at, at + ray * (i % 3 == 0 ? 11.0f : 5.0f) * s, 1.3f * s, kBorderStrong);
+            if (i % 9 == 0) Stud(canvas, at - ray * 12.0f * s, 7.0f * s, kAccent);
+        }
+        if (m_page == Page::Characters) {
+            const auto& selected = m_characters[static_cast<std::size_t>(m_selected)];
+            const float yName = h * 0.82f;
+            const float half = m_titleFont->Measure(selected.name) * 0.5f;
+            canvas.TextHalo(*m_titleFont, {centre.x - half, yName}, selected.name, kText, kShadow, 2.0f * s);
+            const float yLevel = yName + m_titleFont->LineHeight() + 12.0f * s;
+            TextCentred(canvas, *m_headingFont, {centre.x, yLevel}, std::format("Level {}", selected.level), kAccent);
+            for (float sign : {-1.0f, 1.0f}) {
+                const glm::vec2 start(centre.x + sign * 48.0f * s, yLevel);
+                Stud(canvas, start, 5 * s, kStar);
+                canvas.Line(start, start + glm::vec2(sign * 60.0f * s, 0), s, kBorderStrong);
+            }
+        }
+    }
 
     // Exit Game, top right, on every page here (it works even while waiting on the server).
     {
@@ -317,34 +366,30 @@ void AccountScreen::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm:
         DrawButton(canvas, eMax - glm::vec2(ew, 40.0f * s), eMax, "Exit Game", mouse, true, false, [this] { m_action = Action{Action::Type::Quit}; });
     }
 
-    const float panelWidth = 460.0f * s;
-    const float panelHeight = m_page == Page::Login ? 340.0f * s : m_page == Page::Characters ? 520.0f * s : 500.0f * s;
-    const glm::vec2 panelMin(64.0f * s, std::max(120.0f * s, (h - panelHeight) * 0.5f));
-    const glm::vec2 panelMax = panelMin + glm::vec2(panelWidth, panelHeight);
     Panel(canvas, panelMin, panelMax, s, 18.0f);
     const glm::vec2 pageMin = panelMin + 12.0f * s, pageMax = panelMax - 12.0f * s;
     const float left = pageMin.x + 28.0f * s, right = pageMax.x - 28.0f * s;
     float y = pageMin.y + 26.0f * s;
     const auto heading = [&](const std::string& text) {
-        canvas.Text(*m_bodyFont, {left, y}, text, kText);
+        Title(canvas, *m_headingFont, {left, y}, text, s);
         y += m_bodyFont->LineHeight() + 30.0f * s;
     };
     const bool can = !m_busy;
     const float buttonHeight = 44.0f * s;
 
     if (m_page == Page::Login) {
-        heading("Log in");
+        heading("Account login");
         y += m_smallFont->LineHeight();
         DrawField(canvas, {left, y}, {right, y + 42.0f * s}, "Email", m_email, m_focus == 0, false, time, 0);
         y += 42.0f * s + 20.0f * s + m_smallFont->LineHeight();
         DrawField(canvas, {left, y}, {right, y + 42.0f * s}, "Password", m_password, m_focus == 1, true, time, 1);
         y += 42.0f * s + 30.0f * s;
-        const float half = (right - left - 14.0f * s) * 0.5f;
-        DrawButton(canvas, {left, y}, {left + half, y + buttonHeight}, "Log in", mouse, can, true, [this] {
+        DrawButton(canvas, {left, y}, {right, y + buttonHeight}, "Log in", mouse, can, true, [this] {
             m_focus = 1;
             Submit();
         });
-        DrawButton(canvas, {right - half, y}, {right, y + buttonHeight}, "New account", mouse, can, false, [this] {
+        y += buttonHeight + 12.0f * s;
+        DrawButton(canvas, {left, y}, {right, y + buttonHeight}, "Create an account", mouse, can, false, [this] {
             std::string problem = game::CheckEmail(m_email.Text());
             if (problem.empty()) problem = game::CheckPassword(m_password.Text());
             if (!problem.empty()) {
@@ -360,7 +405,7 @@ void AccountScreen::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm:
     } else if (m_page == Page::Characters) {
         if (m_refreshFailed) heading(m_characters.empty() ? "Character list unavailable" : "Showing the last known characters");
         else heading("Choose a character");
-        const float rowHeight = 58.0f * s;
+        const float rowHeight = 68.0f * s;
         if (m_characters.empty() && !m_refreshFailed) {
             canvas.Text(*m_bodyFont, {left, y}, "You have no characters yet.", kTextFaint);
         }
@@ -370,10 +415,11 @@ void AccountScreen::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm:
             const bool selected = static_cast<int>(i) == m_selected;
             const bool hover = Inside(mouse, {rMin.x, rMin.y, rMax.x, rMax.y});
             canvas.Rect(rMin, rMax, selected ? kCardHover : (hover ? kCard : glm::vec4(0.0f)), 10.0f * s, 1.0f * s,
-                selected ? WithAlpha(kAccent, 0.7f) : kBorder);
+                selected ? kStar : kBorder);
+            if (selected) Stud(canvas, {right - 22.0f * s, (rMin.y + rMax.y) * 0.5f}, 8.0f * s, kStar);
             // Their face in a round frame on the left (their initial until it's drawn).
-            const glm::vec2 ic(rMin.x + 28.0f * s, (rMin.y + rMax.y) * 0.5f);
-            const float fr = 18.0f * s;
+            const glm::vec2 ic(rMin.x + 32.0f * s, (rMin.y + rMax.y) * 0.5f);
+            const float fr = 22.0f * s;
             const unsigned face = m_faces ? m_faces(c.appearance) : 0u;
             if (face) {
                 canvas.Rect(ic - fr, ic + fr, {0.02f, 0.025f, 0.035f, 1.0f}, fr);
@@ -384,8 +430,8 @@ void AccountScreen::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm:
                 TextCentred(canvas, *m_headingFont, ic, c.name.substr(0, 1), selected ? kOnAccent : kTextDim);
             }
             const float textTop = (rMin.y + rMax.y) * 0.5f - (m_bodyFont->LineHeight() + m_smallFont->LineHeight() + 2.0f * s) * 0.5f;
-            canvas.Text(*m_bodyFont, {rMin.x + 56.0f * s, textTop}, c.name, kText);
-            canvas.Text(*m_smallFont, {rMin.x + 56.0f * s, textTop + 2.0f * s + m_bodyFont->LineHeight()}, std::format("Level {}", c.level), kTextFaint);
+            canvas.Text(*m_bodyFont, {rMin.x + 66.0f * s, textTop}, c.name, kText);
+            canvas.Text(*m_smallFont, {rMin.x + 66.0f * s, textTop + 2.0f * s + m_bodyFont->LineHeight()}, std::format("Level {}", c.level), kTextFaint);
             if (!m_refreshFailed) m_rowRects.push_back({rMin.x, rMin.y, rMax.x, rMax.y});
             y += rowHeight;
         }

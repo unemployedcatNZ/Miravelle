@@ -220,6 +220,33 @@ void Canvas::Rect(glm::vec2 min, glm::vec2 max, const glm::vec4& color, float ra
     Quad(min, max, -half, half, color, borderColor, glm::vec4(half, radius, borderWidth));
 }
 
+void Canvas::Gradient(glm::vec2 min, glm::vec2 max, glm::vec4 from, glm::vec4 to, float radius, bool horizontal)
+{
+    if (max.x <= min.x || max.y <= min.y) return;
+    const glm::vec2 half = (max - min) * 0.5f;
+    const glm::vec4 shape(half, radius, 0.0f);
+    const Vertex a{min, -half, from, {}, shape};
+    const Vertex b{{max.x, min.y}, {half.x, -half.y}, horizontal ? to : from, {}, shape};
+    const Vertex c{max, half, to, {}, shape};
+    const Vertex d{{min.x, max.y}, {-half.x, half.y}, horizontal ? from : to, {}, shape};
+    m_vertices.insert(m_vertices.end(), {a, b, c, a, c, d});
+}
+
+void Canvas::Line(glm::vec2 from, glm::vec2 to, float width, const glm::vec4& color)
+{
+    const float length = glm::distance(from, to);
+    if (length < 0.001f || width <= 0.0f) return;
+    const glm::vec2 axis = (to - from) / length;
+    const glm::vec2 side = glm::vec2(-axis.y, axis.x) * (width * 0.5f);
+    const glm::vec2 half(length * 0.5f, width * 0.5f);
+    const glm::vec4 shape(half, 0.0f, 0.0f);
+    const Vertex a{from - side, -half, color, {}, shape};
+    const Vertex b{to - side, {half.x, -half.y}, color, {}, shape};
+    const Vertex c{to + side, half, color, {}, shape};
+    const Vertex d{from + side, {-half.x, half.y}, color, {}, shape};
+    m_vertices.insert(m_vertices.end(), {a, b, c, a, c, d});
+}
+
 void Canvas::Shadow(glm::vec2 min, glm::vec2 max, const glm::vec4& color, float radius, float blur)
 {
     if (max.x <= min.x || max.y <= min.y || blur <= 0.0f) {

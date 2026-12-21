@@ -127,15 +127,16 @@ void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec
 
         // Pulse a slot that just received something.
         const float flash = item && slot.item == m_flashItem ? std::max(0.0f, 1.0f - (time - m_flashTime) / 1.5f) : 0.0f;
-        canvas.Rect(min, max, hover && item ? kCardHover : kCard, 8.0f, 1.0f + 1.0f * flash,
-            flash > 0.0f ? WithAlpha(kAccent, 0.4f + 0.6f * flash) : (hover && item ? kBorderStrong : kBorder));
+        if (item) canvas.Gradient(min, max, kRaised, kTrack, 6.0f);
+        canvas.Rect(min, max, hover && item ? kCardHover : item ? glm::vec4(0.0f) : kCard, 6.0f, 1.0f + 1.0f * flash,
+            flash > 0.0f ? WithAlpha(kAccent, 0.4f + 0.6f * flash) : (hover && item ? kStar : item ? kBorderStrong : kDivider));
         if (!item) {
             continue;
         }
         DrawItemIcon(canvas, item->icon, (min + max) * 0.5f + glm::vec2(0.0f, 2.0f), kSlot * 1.05f);
         if (item->stackable && slot.count > 1) {
             const std::string count = std::to_string(slot.count);
-            const float cw = m_smallFont->Measure(count);
+            const float cw = m_headingFont->Measure(count);
             canvas.TextHalo(*m_headingFont, {max.x - cw - 7.0f, max.y - m_headingFont->LineHeight() - 2.0f}, count, kText, {0.0f, 0.0f, 0.0f, 0.8f}, 1.5f);
         }
         if (hover) {

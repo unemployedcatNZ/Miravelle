@@ -197,7 +197,8 @@ void SettingsWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm
 
     const float left = m_panelMin.x + 32.0f * s;
     const float right = m_panelMax.x - 32.0f * s;
-    Title(canvas, *m_titleFont, {left, m_panelMin.y + 26.0f * s}, "Settings", s);
+    Emblem(canvas, {left + 19 * s, m_panelMin.y + 42 * s}, 18 * s);
+    Title(canvas, *m_titleFont, {left + 55 * s, m_panelMin.y + 26.0f * s}, "Settings", s);
 
     // Close button.
     const float cb = 32.0f * s;
@@ -215,6 +216,9 @@ void SettingsWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm
                 ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
             }
             canvas.Text(*m_headingFont, {left, y + sectionHeight - m_headingFont->LineHeight() - 8.0f * s}, heading, kAccent);
+            const float rule = y + sectionHeight - 8 * s - m_headingFont->LineHeight() * 0.5f;
+            canvas.Gradient({left + m_headingFont->Measure(heading) + 12 * s, rule}, {right, rule + s},
+                kBorderStrong, WithAlpha(kGold, 0.0f), 0.0f, true);
             y += sectionHeight;
         }
         const float mid = y + rowHeight * 0.5f;
@@ -242,12 +246,13 @@ void SettingsWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm
             const bool hover = static_cast<int>(i) == m_dragging || Inside(mouse, item.controlMin - glm::vec2(8.0f, 10.0f) * s, item.controlMax + glm::vec2(8.0f, 10.0f) * s);
             canvas.Rect(item.controlMin, item.controlMax, kTrack, 2.0f * s);
             const float kx = item.controlMin.x + f * (item.controlMax.x - item.controlMin.x);
-            canvas.Rect(item.controlMin, {kx, item.controlMax.y}, kAccent, 2.0f * s);
+            canvas.Gradient(item.controlMin, {kx, item.controlMax.y}, kGold, kStar, 2.0f * s, true);
             const float r = (hover ? 9.0f : 7.5f) * s;
             if (hover) {
                 canvas.Rect(glm::vec2(kx, mid) - r - 5.0f * s, glm::vec2(kx, mid) + r + 5.0f * s, kAccentSoft, r + 5.0f * s);
             }
-            canvas.Rect(glm::vec2(kx, mid) - r, glm::vec2(kx, mid) + r, kText, r);
+            canvas.Rect(glm::vec2(kx, mid) - r, glm::vec2(kx, mid) + r, kPanelSolid, r, s, kStar);
+            Stud(canvas, {kx, mid}, r * 0.74f, kStar);
             const std::string text = FormatValue(item, v);
             const float tw = m_bodyFont->Measure(text);
             TextMid(canvas, *m_bodyFont, right - tw, mid, text, kTextDim);

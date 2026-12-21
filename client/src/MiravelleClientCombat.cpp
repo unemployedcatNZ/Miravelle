@@ -22,7 +22,7 @@ namespace {
 constexpr float kFloaterSeconds = 1.3f;
 const glm::vec4 kHitColor{1.0f, 0.93f, 0.7f, 1.0f};    // damage we do
 const glm::vec4 kHurtColor{0.98f, 0.38f, 0.32f, 1.0f}; // damage done to us
-const glm::vec4 kHealthGreen{0.3f, 0.66f, 0.26f, 1.0f};
+const glm::vec4 kHealthGreen{0.06f, 0.47f, 0.38f, 1.0f};
 
 float AngleDelta(float from, float to)
 {
@@ -970,7 +970,7 @@ void MiravelleClient::DrawUnitFrames(int screenWidth, int screenHeight)
     // One frame: a portrait, a name and level, and a health bar with the numbers on it.
     auto frame = [&](glm::vec2 min, unsigned portrait, const std::string& name, int level, int health, int maxHealth, bool dead, bool hostile,
                      int mana = 0, int maxMana = 0) {
-        const glm::vec2 size(264.0f, maxMana > 0 ? 80.0f : 70.0f);
+        const glm::vec2 size(282.0f, maxMana > 0 ? 88.0f : 70.0f);
         const glm::vec2 max = min + size;
         // A dark plate with a gilded frame, and the portrait in a round gold ring that overhangs it.
         Panel(*m_canvas, min + glm::vec2(30.0f, 6.0f), max - glm::vec2(0.0f, 6.0f), 1.0f, 6.0f);
@@ -978,31 +978,31 @@ void MiravelleClient::DrawUnitFrames(int screenWidth, int screenHeight)
         const glm::vec2 pMin = min + glm::vec2(4.0f, 4.0f), pMax = pMin + glm::vec2(62.0f);
         const glm::vec2 pc = (pMin + pMax) * 0.5f;
         m_canvas->Shadow(pMin, pMax + glm::vec2(0.0f, 3.0f), kShadow, 31.0f, 10.0f);
-        m_canvas->Rect(pMin - 2.0f, pMax + 2.0f, kGoldDark, 33.0f);
-        m_canvas->Rect(pMin, pMax, hostile ? kDanger : kGold, 31.0f);
-        m_canvas->Rect(pMin + 3.0f, pMax - 3.0f, kGoldDark, 28.0f);
+        m_canvas->Rect(pMin - 3.0f, pMax + 3.0f, kPanelSolid, 34.0f);
+        Orbit(*m_canvas, pc, 34.0f, 1.25f, hostile ? kDanger : kGold);
+        Orbit(*m_canvas, pc, 29.0f, 1.0f, hostile ? kDanger : kStar);
         if (portrait) m_canvas->Image(pMin + 4.0f, pMax - 4.0f, portrait, {0.0f, 1.0f}, {1.0f, 0.0f}, dead ? glm::vec4(0.55f, 0.55f, 0.55f, 1.0f) : glm::vec4(1.0f), 27.0f);
         Stud(*m_canvas, {pc.x, pMax.y + 1.0f}, 5.0f, hostile ? kDanger : kGold);
         const float x = pMax.x + 10.0f;
-        const std::string lvl = level > 0 ? "Level " + std::to_string(level) : "Player";
+        const std::string lvl = level > 0 ? "Lv " + std::to_string(level) : "Player";
         // A long name is cut short with an ellipsis rather than running into the level.
         m_canvas->TextFit(*m_bannerFont, {x, min.y + 12.0f}, name, kText, max.x - 22.0f - m_hudFont->Measure(lvl) - x);
         const float lw = m_hudFont->Measure(lvl);
-        m_canvas->Text(*m_hudFont, {max.x - 14.0f - lw, min.y + 13.0f}, lvl, kTextDim);
+        m_canvas->Text(*m_hudFont, {max.x - 14.0f - lw, min.y + 13.0f}, lvl, kAccent);
         const glm::vec2 bMin(x, min.y + 36.0f), bMax(max.x - 14.0f, min.y + 54.0f);
         const float f = maxHealth > 0 ? std::clamp(static_cast<float>(health) / static_cast<float>(maxHealth), 0.0f, 1.0f) : 0.0f;
         if (maxHealth > 0) m_canvas->Rect(bMin, bMax, kTrack, 3.0f, 1.0f, kBorderStrong);
         if (f > 0.0f) {
             const glm::vec4 fill = hostile ? glm::vec4(0.7f, 0.16f, 0.13f, 1.0f) : kHealthGreen;
             const float fx = bMin.x + 2.0f + (bMax.x - bMin.x - 4.0f) * f;
-            m_canvas->Rect(bMin + glm::vec2(2.0f), glm::vec2(fx, bMax.y - 2.0f), fill, 2.0f);
-            m_canvas->Rect(bMin + glm::vec2(2.0f), glm::vec2(fx, (bMin.y + bMax.y) * 0.5f), {1.0f, 1.0f, 1.0f, 0.16f}, 2.0f);
+            m_canvas->Gradient(bMin + glm::vec2(1.0f), {fx, bMax.y - 1.0f}, fill,
+                glm::vec4(glm::vec3(fill) * 0.6f, 1.0f), 2.0f);
         }
         const std::string text = dead ? "Dead" : std::format("{} / {}", std::max(0, health), maxHealth);
         if (maxHealth > 0) TextCentred(*m_canvas, *m_hudFont, (bMin + bMax) * 0.5f, text, kText);
         if (maxMana > 0) {
             // Mana: a slimmer sapphire bar under the health.
-            const glm::vec2 mMin(x, bMax.y + 4.0f), mMax(max.x - 14.0f, bMax.y + 14.0f);
+            const glm::vec2 mMin(x, bMax.y + 4.0f), mMax(max.x - 14.0f, bMax.y + 20.0f);
             const float mf = std::clamp(static_cast<float>(mana) / static_cast<float>(maxMana), 0.0f, 1.0f);
             m_canvas->Rect(mMin, mMax, kTrack, 3.0f, 1.0f, kBorder);
             if (mf > 0.0f) {
@@ -1017,7 +1017,8 @@ void MiravelleClient::DrawUnitFrames(int screenWidth, int screenHeight)
     const float gap = 16.0f;
     const float top = 18.0f;
     const float cx = static_cast<float>(screenWidth) * 0.5f;
-    frame({cx - 264.0f - gap * 0.5f, top}, m_playerFramePortrait.Texture(), m_characterName.empty() ? "Traveller" : m_characterName,
+    const bool targeted = m_selectedNpc >= 0 || m_selectedPlayer != 0 || m_selected != 0;
+    frame({cx - (targeted ? 282.0f + gap * 0.5f : 141.0f), top}, m_playerFramePortrait.Texture(), m_characterName.empty() ? "Traveller" : m_characterName,
         m_character.experience.Level(), m_health, m_maxHealth, false, false, m_mana, m_maxMana);
     if (const auto it = m_creatureViews.find(m_selected); it != m_creatureViews.end()) {
         const CreatureView& v = it->second;
