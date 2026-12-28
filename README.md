@@ -137,6 +137,16 @@ network. When you run the executable directly, database tests use `MIRAVELLE_TES
 Reconnect tests use loopback UDP ports 27609–27611. They interrupt gathering, dialogue, banking and attacks before the reply, delay character progress after admission, and cover both resume and refusal. A separate world test lets the grace period expire with guest access enabled.
 
 For a local latency and connection check, run `build/debug/bin/miravelle_tests.exe --loopback` with UDP port 27598 free.
+
+### AddressSanitizer
+
+Run `./scripts/test-asan.ps1` in PowerShell 7.2 or later on Windows x64. Install **C++ AddressSanitizer** in Visual Studio Installer alongside the MSVC C++ workload. The script uses the same vcpkg dependencies and PostgreSQL installation as the normal tests. Use `-PgBin` for a custom PostgreSQL bin directory.
+
+The `asan` preset builds Miravelle in `build/asan` with MSVC AddressSanitizer, RelWithDebInfo symbols and non-incremental linking. It leaves Debug and Release unchanged. The script runs the full test suite against a disposable database, including content reloads during login, reconnects during gameplay and interrupted saves. It fails on skipped tests or a sanitizer finding.
+
+Look in `build/asan/diagnostics/tests.log` for the first AddressSanitizer report and its stack trace. Build output goes to `build.log` in the same directory. The Windows workflow retains these logs as `asan-diagnostics` for 14 days on failure. Keep the matching binaries and PDBs in `build/asan/bin` for local debugging.
+
+This preset supports x64 MSVC only. It instruments project C++ code, including the client and servers. The automated run exercises the test executable and its linked code. It does not launch the graphical game or run the optional load driver. Prebuilt dependencies and PostgreSQL run without sanitizer instrumentation.
 It starts a temporary guest world, reports the same smoothed ENet round-trip time as the HUD, pauses foreground polling
 for 12 seconds and verifies that a new movement command is acknowledged afterwards. It needs no database.
 The world still simulates at 20 Hz, so gameplay updates can arrive up to a tick after a packet is acknowledged.

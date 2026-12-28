@@ -3,6 +3,21 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
+  asan:
+    name: AddressSanitizer (MSVC x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run instrumented tests with isolated PostgreSQL
+        shell: pwsh
+        run: ./scripts/test-asan.ps1
+      - name: Retain sanitizer diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: asan-diagnostics
+          path: build/asan/diagnostics/*.log
+          retention-days: 14
   test:
     runs-on: windows-latest
     steps:

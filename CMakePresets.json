@@ -20,6 +20,15 @@
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
     },
     {
+      "name": "asan",
+      "displayName": "AddressSanitizer (MSVC x64)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "MIRAVELLE_ASAN": "ON"
+      }
+    },
+    {
       "name": "release",
       "displayName": "Release",
       "inherits": "base",
@@ -28,6 +37,7 @@
   ],
   "buildPresets": [
     { "name": "debug", "configurePreset": "debug" },
+    { "name": "asan", "configurePreset": "asan", "jobs": 4 },
     { "name": "release", "configurePreset": "release" }
   ]
 }

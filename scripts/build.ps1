@@ -13,7 +13,7 @@
     ./scripts/build.ps1 -Clean          # Wipe the build folder first
 #>
 param(
-    [ValidateSet('debug', 'release')]
+    [ValidateSet('debug', 'release', 'asan')]
     [string]$Preset = 'debug',
     [switch]$LoadTest,
     [switch]$CheckWorld,

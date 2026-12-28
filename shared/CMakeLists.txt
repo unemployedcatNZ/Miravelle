@@ -32,7 +32,15 @@ add_library(miravelle_shared STATIC
 add_library(Miravelle::Shared ALIAS miravelle_shared)
 
 target_include_directories(miravelle_shared PUBLIC include)
-target_link_libraries(miravelle_shared PUBLIC spdlog::spdlog glm::glm PRIVATE unofficial::enet::enet unofficial-sodium::sodium nlohmann_json::nlohmann_json)
+if(MIRAVELLE_ASAN)
+    # MSVC requires consistent STL annotations across linked C++ objects.
+    # vcpkg's header-only spdlog still links compiled fmt by default.
+    set_property(TARGET spdlog::spdlog_header_only PROPERTY INTERFACE_LINK_LIBRARIES "Threads::Threads;fmt::fmt-header-only")
+    target_link_libraries(miravelle_shared PUBLIC spdlog::spdlog_header_only)
+else()
+    target_link_libraries(miravelle_shared PUBLIC spdlog::spdlog)
+endif()
+target_link_libraries(miravelle_shared PUBLIC glm::glm PRIVATE unofficial::enet::enet unofficial-sodium::sodium nlohmann_json::nlohmann_json)
 if(WIN32)
     target_link_libraries(miravelle_shared PRIVATE ws2_32 winmm)
 endif()

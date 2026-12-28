@@ -1,8 +1,9 @@
-#include "miravelle/shared/net/Transport.h"
+// ENet needs the Winsock headers before header-only logging pulls in windows.h.
+#include <enet/enet.h>
 
+#include "miravelle/shared/net/Transport.h"
 #include "miravelle/shared/Log.h"
 
-#include <enet/enet.h>
 #include <sodium.h>
 
 #include <chrono>

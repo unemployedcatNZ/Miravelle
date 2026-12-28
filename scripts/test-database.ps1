@@ -1,7 +1,8 @@
 # Run all tests against a fresh loopback-only PostgreSQL cluster. Never uses server.ini.
 param(
-    [ValidateSet('debug','release')] [string]$Preset = 'debug',
+    [ValidateSet('debug','release','asan')] [string]$Preset = 'debug',
     [string]$PgBin,
+    [string]$Diagnostics,
     [switch]$OutagesOnly,
     [scriptblock]$Workload
 )
@@ -39,7 +40,11 @@ try {
         & $Workload $PgBin $port $secret $dir
     } else {
         if (!$OutagesOnly) {
-            & $test --require-all
+            if ($Diagnostics) {
+                & $test --require-all 2>&1 | Tee-Object -FilePath "$Diagnostics/tests.log"
+            } else {
+                & $test --require-all
+            }
             if ($LASTEXITCODE) { throw "Tests failed" }
         }
 
@@ -80,6 +85,14 @@ try {
             if (!$probe.WaitForExit(60000) -or $probe.ExitCode -ne 0) { throw "Outage tests failed" }
         } finally {
             if (!$probe.HasExited) { $probe.Kill(); $probe.WaitForExit() }
+            if ($Diagnostics) {
+                $files = @{ 'out.log'='outages.log'; 'err.log'='outages-stderr.log'; 'recover.log'='recovery.log'; 'recover.err'='recovery-stderr.log' }
+                foreach ($name in $files.Keys) {
+                    if (Test-Path "$dir/$name") {
+                        Copy-Item -LiteralPath "$dir/$name" -Destination (Join-Path $Diagnostics $files[$name])
+                    }
+                }
+            }
             if ($probe.ExitCode -eq 0) {
                 Get-Content "$dir\recover.log" -Tail 1
             } else {

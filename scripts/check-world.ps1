@@ -1,5 +1,5 @@
 # Export from the actual game into a new build folder. Never overwrite the reference files.
-param([ValidateSet('debug','release')] [string]$Preset = 'debug')
+param([ValidateSet('debug','release','asan')] [string]$Preset = 'debug')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $bin = Join-Path $root "build\$Preset\bin"

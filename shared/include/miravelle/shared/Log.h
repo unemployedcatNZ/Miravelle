@@ -1,6 +1,17 @@
 #pragma once
 
+// Header-only spdlog includes windows.h. Keep its legacy macros out of callers.
+#ifdef _WIN32
+#pragma push_macro("near")
+#pragma push_macro("far")
+#pragma push_macro("small")
+#endif
 #include <spdlog/spdlog.h>
+#ifdef _WIN32
+#pragma pop_macro("small")
+#pragma pop_macro("far")
+#pragma pop_macro("near")
+#endif
 
 #include <string>
 
