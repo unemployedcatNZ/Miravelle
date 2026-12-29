@@ -105,8 +105,9 @@ void PropBuilder::SolidBox(const glm::vec3& center, const glm::vec3& size, const
 void PropBuilder::Rock(const glm::vec3& center, float size, float soot, bool solid)
 {
     const glm::vec3 scale(size * R(0.7f, 1.3f), size * R(0.5f, 0.9f), size * R(0.7f, 1.3f));
-    const float turn = R(0, kPi), pitch = R(-0.5f, 0.5f), roll = R(-0.5f, 0.5f);
+    // Drawn in the order the old single call drew them (colour first, then the angles last to first), so the layout stays put.
     const glm::vec4 stone = StoneColor(soot);
+    const float roll = R(-0.5f, 0.5f), pitch = R(-0.5f, 0.5f), turn = R(0, kPi);
     if (size < 0.6f) {
         m_mb.AddBox(Transform(center, scale, turn, pitch, roll), stone); // small rubble stays a simple chip
     } else {
@@ -324,8 +325,8 @@ void PropBuilder::Barrel(const glm::vec3& base, bool toppled, float charred)
 
 void PropBuilder::Crate(const glm::vec3& base, float size, float charred)
 {
+    const float yaw = R(-0.4f, 0.4f); // the angle before the colour, as the old single call drew them
     const glm::vec4 wood = WoodColor(charred);
-    const float yaw = R(-0.4f, 0.4f);
     SolidBox(base + glm::vec3(0, size * 0.5f, 0), glm::vec3(size), wood, yaw);
     // A frame of darker battens round its edges and a brace across each side.
     const glm::mat4 L = glm::rotate(glm::translate(glm::mat4(1.0f), base + glm::vec3(0, size * 0.5f, 0)), yaw, glm::vec3(0, 1, 0));
@@ -363,11 +364,12 @@ void PropBuilder::Cart(const glm::vec3& pos, float yaw, float charred, bool miss
         }
         const glm::mat4 wheel = base * Transform({1.15f * static_cast<float>(side), 0.65f, -0.3f}, glm::vec3(1.0f), 0, 0, kPi * 0.5f);
         // An iron-shod rim, spokes and a hub, instead of a solid disc.
+        const glm::vec4 wheelWood = WoodColor(charred); // one colour draw per wheel, as before, so the layout stays put
         m_mb.AddCylinder(wheel * Transform({0, 0, 0}, {1.3f, 0.14f, 1.3f}), 16, Lit(kIron));
-        m_mb.AddCylinder(wheel * Transform({0, 0, 0}, {1.12f, 0.16f, 1.12f}), 16, WoodColor(charred));
+        m_mb.AddCylinder(wheel * Transform({0, 0, 0}, {1.12f, 0.16f, 1.12f}), 16, wheelWood);
         m_mb.AddCylinder(wheel * Transform({0, 0, 0}, {0.9f, 0.18f, 0.9f}), 16, Lit(glm::vec3(0.03f, 0.025f, 0.02f)));
         for (int k = 0; k < 8; ++k) {
-            m_mb.AddBox(wheel * Transform({0, 0, 0}, {0.08f, 0.1f, 0.92f}, kPi * static_cast<float>(k) / 8.0f), WoodColor(charred));
+            m_mb.AddBox(wheel * Transform({0, 0, 0}, {0.08f, 0.1f, 0.92f}, kPi * static_cast<float>(k) / 8.0f), wheelWood);
         }
         m_mb.AddCylinder(wheel * Transform({0, 0, 0}, {0.26f, 0.3f, 0.26f}), 10, Lit(kIron));
     }
@@ -1146,9 +1148,9 @@ void PropBuilder::Bush(const glm::vec3& base, float size)
     const int blobs = static_cast<int>(R(2.0f, 4.0f));
     for (int i = 0; i < blobs; ++i) {
         const glm::vec3 c = base + glm::vec3(R(-0.4f, 0.4f) * size, size * R(0.25f, 0.4f), R(-0.4f, 0.4f) * size);
-        const glm::vec3 s(size * R(0.7f, 1.0f), size * R(0.5f, 0.75f), size * R(0.7f, 1.0f));
+        const glm::vec4 leaf = Lit(green * R(0.85f, 1.15f)); // drawn in the old call's order: colour, turn, then size
         const float turn = R(0, kPi);
-        const glm::vec4 leaf = Lit(green * R(0.85f, 1.15f));
+        const glm::vec3 s(size * R(0.7f, 1.0f), size * R(0.5f, 0.75f), size * R(0.7f, 1.0f));
         m_mb.AddSmoothSphere(Transform(c, s, turn), 4, 8, leaf);
         // Leafy clusters round it, lighter where the sun catches them; berries or flowers on some.
         std::mt19937 own(static_cast<unsigned>(std::abs(c.x * 157.0f + c.z * 89.0f)) + static_cast<unsigned>(i) * 977u);
