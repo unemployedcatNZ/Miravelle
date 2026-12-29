@@ -193,6 +193,7 @@ private:
     void RunCommands(Player& player);
     void HandleGameplay(Player& player, net::MessageType type, const std::vector<std::uint8_t>& data);
     void UpdateGameplay(double tickSeconds);
+    void BroadcastWeather();
     void HandleChat(Player& player, const net::ChatSay& say);
     // Opening the report window, sending a report, and (Mods and Admins) going through them.
     void HandleReports(Player& player, net::MessageType type, const std::vector<std::uint8_t>& data);
@@ -218,6 +219,7 @@ private:
     double m_time = 0.0;
     std::mt19937_64 m_random;
     std::mt19937 m_gameRandom;
+    weather::Cycle m_weather{std::random_device{}()};
     game::TreeField m_trees;
     game::CreatureWorld m_creatures;
     game::Gates m_gates; // open and closed by players; everyone shares them

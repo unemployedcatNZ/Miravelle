@@ -47,7 +47,7 @@ void BuildTerrainAndSea(PropBuilder& b)
     b.Mesh().AddHeightGrid({-kWorldHalfSize, -kWorldHalfSize}, {kWorldHalfSize, kWorldHalfSize}, 336, 336, TerrainHeight, TerrainColor);
 
     // The sea beyond the cliffs.
-    b.Mesh().AddBox(glm::vec3(0.0f, kSeaLevel - 1.0f, 0.0f), glm::vec3(3000.0f, 2.0f, 3000.0f), glm::vec4(0.018f, 0.04f, 0.055f, 1.0f));
+    b.Mesh().AddBox(glm::vec3(0.0f, kSeaLevel - 1.0f, 0.0f), glm::vec3(3000.0f, 2.0f, 3000.0f), OpenWater({0.018f, 0.04f, 0.055f}));
 
     // Sea stacks scattered around the island, just off the cliffs.
     std::vector<glm::vec2> stacks;

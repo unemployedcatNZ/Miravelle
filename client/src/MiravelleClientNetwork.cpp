@@ -309,6 +309,7 @@ void MiravelleClient::UpdateNetwork(float deltaSeconds)
         m_player = welcome.state;
         m_characterName = welcome.name;
         m_characterRole = welcome.role;
+        m_lastWeatherTime = -1;
         if (welcome.resumed) {
             m_playerYaw = welcome.yaw;
         }

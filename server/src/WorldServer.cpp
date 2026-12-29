@@ -296,6 +296,7 @@ void WorldServer::Tick()
     ++m_tickCount;
     m_autosavesThisTick = 0;
     m_time += tickSeconds;
+    if (m_weather.Advance(m_time)) BroadcastWeather();
 
     // Run may already have collected packets between ticks. Tests can drive Tick directly.
     m_net.Poll(m_events);
@@ -618,6 +619,7 @@ void WorldServer::Admit(std::uint32_t peer, Player& player, bool resumed)
     m_net.Send(peer, net::Channel::Reliable, net::Encode(welcome));
     // Then everything about their character, and which trees are down.
     m_net.Send(peer, net::Channel::Reliable, net::Encode(net::Progress{player.character}));
+    m_net.Send(peer, net::Channel::Reliable, net::Encode(net::Weather{m_time, m_weather.Current()}));
     m_net.Send(peer, net::Channel::Reliable, net::Encode(net::TreeStates{m_trees.Felled()}));
     m_net.Send(peer, net::Channel::Reliable, net::Encode(net::GateStates{m_gates.OpenGates()}));
     m_net.Send(peer, net::Channel::Reliable, net::Encode(net::GroundState{player.ground.items}));
@@ -922,26 +924,43 @@ void WorldServer::HandleGameplay(Player& player, net::MessageType type, const st
     SendEvents(player, events);
 }
 
+void WorldServer::BroadcastWeather()
+{
+    const auto packet = net::Encode(net::Weather{m_time, m_weather.Current()});
+    for (const auto& [peer, id] : m_peerToPlayer) m_net.Send(peer, net::Channel::Reliable, packet);
+}
+
 void WorldServer::HandleChat(Player& player, const net::ChatSay& say)
 {
     constexpr double kChatBurst = 4.0, kChatRefillSeconds = 1.5;
-    auto tell = [&](const std::string& text) {
-        m_net.Send(player.peer, net::Channel::Reliable, net::Encode(net::ChatLine{net::ChatChannel::System, "", text}));
-    };
-    if (!game::CanChat(player.character)) {
-        MV_WARN("{} tried to chat before Speak Up", player.name);
-        return;
-    }
     const std::string text = game::CleanChat(say.text);
     if (text.empty()) return;
     player.chatTokens = std::min(kChatBurst, player.chatTokens + (m_time - player.chatRefilledAt) / kChatRefillSeconds);
     player.chatRefilledAt = m_time;
     if (player.chatTokens < 1.0) {
-        tell("You're speaking too quickly. Wait a moment.");
+        Tell(player, "You're speaking too quickly. Wait a moment.");
         return;
     }
     player.chatTokens -= 1.0;
 
+    // Intercept commands before public chat, database chat history and quest credit.
+    if (text == "/weather" || text.starts_with("/weather ")) {
+        if (player.role != game::Role::Admin) {
+            Tell(player, "Only administrators can change or inspect the weather.");
+            return;
+        }
+        const auto reply = m_weather.Command(std::string_view(text).substr(8), m_time);
+        if (reply.changed) {
+            MV_INFO("[admin] {} requested {} -> {}", player.name, text, reply.text);
+            BroadcastWeather();
+        }
+        Tell(player, reply.text);
+        return;
+    }
+    if (!game::CanChat(player.character)) {
+        Tell(player, "Complete Speak Up to use general chat.");
+        return;
+    }
     MV_INFO("[chat] {}: {}", player.name, text);
     if (m_db) {
         m_db->Post([id = player.characterId, name = player.name, text](Database& db) -> DatabaseWorker::Reply {

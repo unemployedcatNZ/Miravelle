@@ -42,6 +42,8 @@ SettingsWindow::SettingsWindow(const std::string& assetsDirectory)
         toggle("Graphics", "Ambient occlusion", &GameSettings::ambientOcclusion),
         toggle("Graphics", "Bloom", &GameSettings::bloom),
         toggle("Graphics", "Outlines", &GameSettings::outlines),
+        toggle("Graphics", "Light shafts", &GameSettings::lightShafts),
+        toggle("Graphics", "Grass", &GameSettings::grass),
         slider("Camera", "Mouse sensitivity", &GameSettings::mouseSensitivity, 0.25f, 3.0f, 0.05f, F::Multiplier),
         slider("Camera", "Arrow-key turn speed", &GameSettings::turnSpeed, 0.25f, 3.0f, 0.05f, F::Multiplier),
         toggle("Camera", "Invert camera tilt", &GameSettings::invertTilt),

@@ -81,7 +81,10 @@ MiravelleClient::~MiravelleClient() = default;
 
 void MiravelleClient::OnStart()
 {
-    if (m_options.offline) m_net.StartOffline();
+    if (m_options.offline) {
+        m_net.StartOffline();
+        if (m_options.weather) m_offlineWeather.Command(std::string(weather::Name(*m_options.weather)) + " instant", 0);
+    }
     // Quests and NPC lines, from data files (the server has its own copy and decides what happens).
     {
         std::vector<std::string> errors;
@@ -101,6 +104,20 @@ void MiravelleClient::OnStart()
     const Uint64 start = SDL_GetTicks();
     m_scene = std::make_unique<TutorialCastleScene>(BuildTutorialCastle());
     m_mainland = std::make_unique<TutorialCastleScene>(BuildMainland(*m_scene->collision));
+    {
+        // The lie of the land under all the water, so the renderer can foam it where it runs shallow at a shore.
+        constexpr float kStep = 2.0f;
+        const glm::vec2 min = tutorial::kWorldMin, max = tutorial::kWorldMax;
+        const int w = static_cast<int>((max.x - min.x) / kStep) + 1, d = static_cast<int>((max.y - min.y) / kStep) + 1;
+        std::vector<float> heights(static_cast<std::size_t>(w) * static_cast<std::size_t>(d));
+        for (int z = 0; z < d; ++z) {
+            for (int x = 0; x < w; ++x) {
+                heights[static_cast<std::size_t>(z) * static_cast<std::size_t>(w) + static_cast<std::size_t>(x)] =
+                    tutorial::TerrainHeight(min.x + static_cast<float>(x) * kStep, min.y + static_cast<float>(z) * kStep);
+            }
+        }
+        m_renderer->SetGroundHeights(heights, w, d, min, min + glm::vec2(static_cast<float>(w - 1), static_cast<float>(d - 1)) * kStep);
+    }
 
     SpawnTrees();
     // The minimap photographs the area once from above, trees and all.
@@ -1634,7 +1651,7 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
         if (m_chat->HandleEvent(event)) return;
     } else if (event.type == SDL_EVENT_KEY_DOWN && (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER || event.key.key == SDLK_SLASH ||
                                                        event.key.key == SDLK_KP_DIVIDE) &&
-               !event.key.repeat && game::CanChat(m_character) && !m_dialogue->IsOpen() && m_mode == CameraMode::Player) {
+               !event.key.repeat && CanOpenChat() && !m_dialogue->IsOpen() && m_mode == CameraMode::Player) {
         // / opens it ready for a command (the key itself was pressed before typing began, so put it in by hand).
         m_chat->Open(event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER ? "" : "/");
         return;
@@ -1842,9 +1859,14 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
     }
 }
 
+bool MiravelleClient::CanOpenChat() const
+{
+    return game::CanChat(m_character) || m_characterRole == game::Role::Admin;
+}
+
 void MiravelleClient::UpdateChat()
 {
-    if (!game::CanChat(m_character)) {
+    if (!CanOpenChat()) {
         if (m_chat->IsTyping()) m_chat->Close();
         return;
     }
@@ -1865,6 +1887,10 @@ void MiravelleClient::UpdateChat()
     // Offline there's nobody to hear it, but it still counts.
     const std::string text = game::CleanChat(*sent);
     if (text.empty()) return;
+    if (text == "/weather" || text.starts_with("/weather ")) {
+        m_chat->AddLine("", "Use --weather when starting offline. Admin commands require multiplayer.", ChatBox::Kind::System, m_time);
+        return;
+    }
     Hear(m_characterName.empty() ? "Traveller" : m_characterName, text);
     game::CreditChat(m_character);
 }
@@ -2069,6 +2095,7 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
     GetWindow().SetTextInput(m_worldMap->WantsTextInput() || m_chat->IsTyping() || m_reportWindow->IsOpen() || m_staffWindow->IsOpen());
 
     UpdateFireLights(Shown(), m_time);
+    UpdateParticles(deltaSeconds);
     UpdateTitle(deltaSeconds);
 }
 
@@ -2234,6 +2261,7 @@ void MiravelleClient::OnRender()
     view.ambientOcclusion = m_settings.ambientOcclusion;
     view.bloom = m_settings.bloom;
     view.outlines = m_settings.outlines;
+    view.lightShafts = m_settings.lightShafts;
 
     // The first time this character sees Velthymyr burned, it has to be built: a few seconds behind a loading screen.
     if (WantedLand() == Land::Burned && !m_burnedScene) {
@@ -2372,10 +2400,36 @@ void MiravelleClient::OnRender()
             lighting.exposure *= 1.0f + 0.25f * g;
         }
     }
+    if (m_land == Land::Mainland) {
+        // The weather over it all: cloud dims the sun and greys the sky, rain wets the ground, fog closes in, and a
+        // storm's lightning lights everything for a moment.
+        const weather::State& w = m_weather;
+        const float c = w.cloud;
+        const glm::vec3 grey(glm::dot(lighting.skyHorizon, glm::vec3(0.3f, 0.5f, 0.2f)));
+        lighting.sunColor *= 1.0f - 0.8f * c - 0.15f * w.storm;
+        const float dark = 1.0f - 0.3f * w.rain - 0.3f * w.storm; // rain clouds are heavy and dark
+        lighting.skyAmbient *= (1.0f + 0.15f * c) * dark;
+        lighting.skyZenith = glm::mix(lighting.skyZenith, grey * 0.8f, c) * dark;
+        lighting.skyHorizon = glm::mix(lighting.skyHorizon, grey * 0.9f, c * 0.8f) * dark;
+        lighting.fogDensity = glm::mix(lighting.fogDensity, std::max(lighting.fogDensity, 0.008f), w.rain * 0.6f);
+        lighting.fogDensity = glm::mix(lighting.fogDensity, std::max(lighting.fogDensity, 0.015f), w.fog);
+        lighting.skyHorizon = glm::mix(lighting.skyHorizon, glm::max(lighting.skyHorizon, glm::vec3(0.45f, 0.47f, 0.5f) * (0.25f + 0.75f * glm::smoothstep(-0.1f, 0.2f, lighting.sunDirection.y))), w.fog * 0.7f);
+        lighting.grade.saturation *= 1.0f - 0.25f * c;
+        lighting.grade.lightShafts *= 1.0f - c;
+        lighting.wetness = w.rain;
+        if (m_lightning > 0.0f) {
+            const float f = m_lightning * m_lightning;
+            lighting.skyAmbient += glm::vec3(1.4f, 1.5f, 1.8f) * f;
+            lighting.skyZenith += glm::vec3(0.9f, 0.95f, 1.2f) * f;
+            lighting.skyHorizon += glm::vec3(0.7f, 0.75f, 0.9f) * f;
+        }
+    }
     const float dim = 1.0f - 0.65f * m_indoors;
     lighting.skyAmbient *= dim;
     lighting.groundAmbient *= dim;
-    m_renderer->Render(view, lighting, items);
+    view.grass = m_settings.grass;
+    view.grassPush = m_player.position;
+    m_renderer->Render(view, lighting, items, m_particles.Shown());
     // Waking in Miravelle: out of a white glare.
     if (m_wakeFade > 0.0f) {
         m_canvas->Begin(view.width, view.height);
@@ -2415,7 +2469,7 @@ void MiravelleClient::OnRender()
         DrawClock(view.width);
         m_canvas->End();
         DrawMessages(view.width, view.height);
-        if (game::CanChat(m_character) && m_hudFont && (!m_dialogue->IsOpen() || m_chat->IsTyping())) {
+        if (CanOpenChat() && m_hudFont && (!m_dialogue->IsOpen() || m_chat->IsTyping())) {
             m_canvas->Begin(view.width, view.height);
             m_chat->Draw(*m_canvas, *m_hudFont, view.width, view.height, m_time);
             m_canvas->End();
@@ -2499,6 +2553,7 @@ void MiravelleClient::UpdateBurned()
     }
     m_land = land;
     m_showingBurned = burned;
+    m_particles.Clear(); // nothing drifts across from the land left behind
     for (ChoppableTree& tree : m_trees) tree.ShowBurned(burned);
     // The map shows the land you're on, as it is now; and routes are planned across it.
     const bool across = land == Land::Mainland;
@@ -2512,6 +2567,7 @@ void MiravelleClient::UpdateBurned()
     m_minimap->Capture(*m_renderer, Shown().lighting, mapItems, mapMin, mapMax);
     m_minimap->landmarks = Shown().landmarks;
     m_worldMap->SetImage(m_minimap->MapTexture(), m_minimap->MapViewProjection(), mapMin, mapMax);
+    m_renderer->SetGrassMap(m_minimap->MapTexture(), m_minimap->MapViewProjection()); // grass grows where the map is green
     m_worldMap->SetTerrain(&tutorial::TerrainHeight, tutorial::kSeaLevel); // its coast and hills, over the new area
     m_worldMap->SetLandmarks(Shown().landmarks);
     m_worldMap->SetTitle(Shown().mapTitle);

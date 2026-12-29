@@ -122,6 +122,8 @@ public:
 
     const std::map<std::uint32_t, Remote>& Remotes() const { return m_remotes; }
     // The moment (server seconds) other characters should be drawn at now.
+    const weather::Forecast& Forecast() const { return m_weather; }
+    double WeatherTime(double localTime) const { return m_clock.Now(localTime); }
     double RenderTime(double localTime) const { return m_clock.Now(localTime) - net::kInterpolationDelay; }
 
     static constexpr double kRetrySeconds = 3.0;
@@ -147,6 +149,7 @@ private:
     std::string m_refusedReason;
     std::map<std::uint32_t, Remote> m_remotes;
     net::ServerClock m_clock;
+    weather::Forecast m_weather;
     double m_tickSeconds = 1.0 / net::kTickRate;
     std::vector<net::NetEvent> m_events;
 };

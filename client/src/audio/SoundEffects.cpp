@@ -57,7 +57,11 @@ float Decay(float t, float seconds) { return std::exp(-t / seconds); }
 
 } // namespace
 
-SoundEffects::SoundEffects() { Make(); }
+SoundEffects::SoundEffects()
+{
+    Make();
+    MakeWeather();
+}
 
 SoundEffects::~SoundEffects()
 {
@@ -282,6 +286,35 @@ void SoundEffects::Make()
             const float sparkle = shimmer.Band(noise(random), 7000.0f, 2.0f) * (t > 0.36f ? Decay(t - 0.36f, 0.5f) : 0.0f) *
                                   (0.6f + 0.4f * std::sin(kTwoPi * 11.0f * t)) * 0.8f;
             return out + sparkle;
+        });
+    }
+}
+
+void SoundEffects::MakeWeather()
+{
+    std::mt19937 random(4321);
+    std::uniform_real_distribution<float> noise(-1.0f, 1.0f);
+    std::uniform_real_distribution<float> chance(0.0f, 1.0f);
+    {
+        // Rain: a soft wash of noise, with drops tapping through it here and there.
+        Filter wash, hiss, tap;
+        float drop = 0.0f;
+        m_sounds[static_cast<std::size_t>(Sound::Rain)] = Build(2.0f, 0.5f, [&](float t) {
+            const float body = wash.Low(noise(random), 1400.0f) * 1.6f + hiss.Band(noise(random), 5200.0f, 0.6f) * 0.5f;
+            if (chance(random) < 0.004f) drop = 0.6f + 0.4f * chance(random);
+            drop *= 0.985f;
+            const float patter = tap.Band(noise(random), 2600.0f + 1500.0f * std::sin(t * 7.0f), 3.0f) * drop;
+            return body + patter;
+        });
+    }
+    {
+        // Thunder: a sharp crack, then a rumble that rolls and swells and dies away low.
+        Filter crack, roll, deep;
+        m_sounds[static_cast<std::size_t>(Sound::Thunder)] = Build(5.0f, 0.95f, [&](float t) {
+            const float snap = crack.Band(noise(random), 1800.0f, 0.7f) * Decay(t, 0.12f) * 2.5f;
+            const float swell = (0.6f + 0.4f * std::sin(t * 3.1f) * std::sin(t * 1.3f + 1.0f)) * Decay(t, 1.6f) * std::min(1.0f, t * 6.0f);
+            const float rumble = roll.Low(noise(random), 220.0f) * 4.0f * swell + deep.Low(noise(random), 70.0f, 0.9f) * 9.0f * swell;
+            return snap + rumble;
         });
     }
 }

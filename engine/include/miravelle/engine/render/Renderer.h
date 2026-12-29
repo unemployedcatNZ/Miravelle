@@ -6,6 +6,7 @@
 #include <glm/glm.hpp>
 
 #include <memory>
+#include <span>
 #include <vector>
 
 namespace mv {
@@ -26,6 +27,7 @@ struct SceneLighting {
     glm::vec3 skyHorizon{0.6f, 0.6f, 0.6f};   // also used as the fog colour
     float fogDensity = 0.004f;
     float exposure = 1.0f;
+    float wetness = 0.0f;                     // 0..1: rain darkens the ground and gives it a sheen
 
     // Shadows are rendered for a square area around this point (usually the player).
     glm::vec3 shadowCenter{0.0f};
@@ -43,9 +45,21 @@ struct SceneLighting {
         float bloom = 0.22f;          // glow around bright things
         float bloomThreshold = 1.1f;  // how bright (before exposure) something must be to glow
         float ambientOcclusion = 0.75f;
+        float lightShafts = 0.45f;    // rays of sunlight streaming past whatever stands in front of the sun
         float outline = 0.6f;         // soft dark edges where shapes meet the background
         float vignette = 0.28f;
     } grade;
+};
+
+// A soft, round, camera-facing speck: an ember, a wisp of mist, a leaf, a spark. Drawn after everything else,
+// fogged like the scene, and never casting shadows.
+struct Particle {
+    glm::vec3 position{0.0f};
+    float size = 0.2f;        // across, in metres
+    glm::vec4 color{1.0f};    // linear rgb, and how opaque
+    bool glow = false;        // true: added on as light (embers, sparks, fireflies); false: lit and blended (mist, dust, leaves)
+    float softness = 0.5f;    // 0: a crisp dot; 1: a soft cloud that fades out from its middle
+    glm::vec3 streak{0.0f};   // if not zero: drawn as a thin streak this long and this way (rain), `size` across
 };
 
 // One mesh placed in the world. Transforms must be rigid (rotation + translation) or uniformly scaled.
@@ -55,6 +69,7 @@ struct DrawItem {
     bool castsShadow = true;
     bool visible = true; // false = shadow only (e.g. your own body in first person)
     float alpha = 1.0f;  // below 1 = see-through, drawn after everything solid (no shadow)
+    bool character = false;
 };
 
 struct RenderView {
@@ -68,6 +83,9 @@ struct RenderView {
     bool outlines = true;
     bool ambientOcclusion = true;
     bool bloom = true;
+    bool lightShafts = true;
+    bool grass = false;          // grow grass around the camera (the main view only; see SetGrassMap)
+    glm::vec3 grassPush{0.0f};   // where the player stands: the grass bends away from their feet
 };
 
 // Draws a lit 3D scene: a shadow pass, then sky and meshes (sun, ambient, point lights, fog) into a
@@ -84,7 +102,15 @@ public:
     Renderer(const Renderer&) = delete;
     Renderer& operator=(const Renderer&) = delete;
 
-    void Render(const RenderView& view, const SceneLighting& lighting, const std::vector<DrawItem>& items);
+    void Render(const RenderView& view, const SceneLighting& lighting, const std::vector<DrawItem>& items,
+        std::span<const Particle> particles = {});
+
+    // The height of the ground over a rectangle of the world, row by row (x across, z down), so water can foam
+    // where it runs shallow against a shore. Without it water shows no foam.
+    void SetGroundHeights(const std::vector<float>& heights, int width, int depth, glm::vec2 min, glm::vec2 max);
+    // Where grass grows and what colour it is: a picture of the land from straight above (the minimap's), and the
+    // transform from the world onto it. Grass grows wherever that picture is green. Not owned; 0 for no grass.
+    void SetGrassMap(unsigned texture, const glm::mat4& worldToMap);
 
 private:
     // The images one view size needs. Kept per size, since the main view and the portrait differ.
@@ -93,6 +119,7 @@ private:
         unsigned msaaFramebuffer = 0, msaaColor = 0, msaaDepth = 0; // drawn into
         unsigned framebuffer = 0, color = 0, depth = 0;             // resolved, for the effects to read
         unsigned aoFramebuffer = 0, ao = 0;                         // half size
+        unsigned shaftFramebuffer = 0, shafts = 0;                  // half size
         std::vector<unsigned> bloomFramebuffers, bloom;             // each half the size of the one before
         std::vector<glm::ivec2> bloomSizes;
     };
@@ -102,6 +129,15 @@ private:
 
     std::vector<std::unique_ptr<Targets>> m_targets;
     int m_samples = 4;
+    void DrawParticles(const RenderView& view, const SceneLighting& lighting, std::span<const Particle> particles);
+
+    std::unique_ptr<Shader> m_particleShader, m_shaftShader, m_grassShader;
+    unsigned m_grassMap = 0;
+    glm::mat4 m_grassMapViewProj{1.0f};
+    unsigned m_particleBuffer = 0, m_particleVao = 0;
+    std::size_t m_particleCapacity = 0;
+    unsigned m_groundHeights = 0;
+    glm::vec2 m_groundMin{0.0f}, m_groundMax{1.0f};
     std::unique_ptr<Shader> m_aoShader, m_bloomDownShader, m_bloomUpShader, m_compositeShader;
     std::unique_ptr<Shader> m_sceneShader;
     std::unique_ptr<Shader> m_shadowShader;

@@ -3,6 +3,7 @@
 // a paved courtyard gone to grass, and in its middle the statue of a hero holding a sword up to the sky, whose
 // blade still holds a little light. Part of PropBuilder. Everything faces north (+Z), back up the path.
 
+#include "BuildingParts.h"
 #include "PropBuilder.h"
 
 #include "miravelle/shared/world/TutorialTerrain.h"
@@ -153,9 +154,10 @@ void PropBuilder::HeroesGuild()
         }
         const float top = broken ? floorY + R(3.5f, 6.0f) : colTop;
         const float h = top - floorY - 0.5f;
-        m_mb.AddCylinder(Transform(foot + glm::vec3(0, 0.5f + h * 0.5f, 0), {1.1f, h, 1.1f}, R(0.0f, kPi)), 12, stone());
-        for (int f = 0; f < 6; ++f) { // flutes
-            const float a = static_cast<float>(f) * kPi / 3.0f;
+        m_mb.AddCylinder(Transform(foot + glm::vec3(0, 0.5f + h * 0.5f, 0), {1.1f, h, 1.1f}, R(0.0f, kPi)), 20, stone());
+        m_mb.AddCylinder(Transform(foot + glm::vec3(0, 0.62f, 0), {1.32f, 0.24f, 1.32f}), 20, Lit(kStone * 0.9f)); // base moulding
+        for (int f = 0; f < 10; ++f) { // flutes
+            const float a = static_cast<float>(f) * kPi / 5.0f;
             m_mb.AddBox(Transform(foot + glm::vec3(std::cos(a) * 0.52f, 0.5f + h * 0.5f, std::sin(a) * 0.52f), {0.08f, h * 0.96f, 0.08f}, -a), Lit(kShade));
         }
         if (broken) {
@@ -220,6 +222,58 @@ void PropBuilder::HeroesGuild()
             m_mb.AddBox(P(s * x, floorY + 6.5f, hallFront + 0.03f), {1.3f, 4.2f, 0.1f}, Lit(kDark));
         }
     }
+    // Dressed stonework: courses round the walls, quoins at the corners, frames and sills round every window,
+    // caps on the buttresses and mouldings round the door.
+    for (float y = floorY + 1.6f; y < wallTop - 0.8f; y += 1.5f) {
+        m_mb.AddBox(P(0.0f, y, hallBack - 0.02f), {hallHalf * 2.0f + 0.04f, 0.07f, 0.08f}, Lit(kShade));
+        for (const float s : {-1.0f, 1.0f}) m_mb.AddBox(P(s * (hallHalf + 0.02f), y, hallZ), {0.08f, 0.07f, hallDepth + 0.04f}, Lit(kShade));
+    }
+    for (const float sx : {-1.0f, 1.0f}) {
+        for (const float zc : {hallFront, hallBack}) {
+            for (int k = 0; k < 9; ++k) {
+                const bool lng = k % 2 == 0;
+                const float y = floorY + 1.3f + static_cast<float>(k) * 1.2f;
+                m_mb.AddBox(P(sx * (hallHalf - (lng ? 0.5f : 0.3f)), y, zc + (zc > hallZ ? 0.06f : -0.06f)), {lng ? 1.1f : 0.7f, 1.05f, 0.12f}, Lit(kStone * 1.04f));
+                m_mb.AddBox(P(sx * (hallHalf + 0.06f), y, zc - (zc > hallZ ? (lng ? 0.3f : 0.5f) : -(lng ? 0.3f : 0.5f))), {0.12f, 1.05f, lng ? 0.7f : 1.1f}, Lit(kStone * 1.04f));
+            }
+        }
+        for (int i = 0; i < 4; ++i) {
+            const float z = hallFront - 3.0f - static_cast<float>(i) * 4.4f;
+            const float wx = sx * (hallHalf + 0.09f);
+            for (const float dz : {-0.9f, 0.9f}) m_mb.AddBox(P(wx, floorY + 6.0f, z + dz), {0.14f, 5.2f, 0.3f}, Lit(kStone * 1.05f));
+            m_mb.AddBox(P(wx + sx * 0.08f, floorY + 3.4f, z), {0.3f, 0.22f, 2.2f}, Lit(kShade));           // sill
+            m_mb.AddBox(P(wx, floorY + 6.0f, z), {0.12f, 5.0f, 0.1f}, Lit(kBronze * 0.5f));                 // mullion
+            m_mb.AddBox(P(wx, floorY + 7.0f, z), {0.12f, 0.1f, 1.5f}, Lit(kBronze * 0.5f));                 // transom
+            m_mb.AddBox(Transform(P(wx, floorY + 9.45f, z), {0.16f, 0.6f, 0.5f}), Lit(kGold * 0.6f));       // keystone
+            const glm::vec3 bt = P(sx * (hallHalf + 0.5f), floorY + 10.2f, z - 2.2f);
+            m_mb.AddBox(Transform(bt, {1.0f, 0.8f, 1.0f}, 0.0f, 0.0f, sx * 0.55f), Lit(kShade));            // buttress cap
+            m_mb.AddBox(P(sx * (hallHalf + 0.5f), floorY + 0.35f, z - 2.2f), {1.3f, 0.7f, 1.2f}, Lit(kShade)); // its foot
+            m_mb.AddBox(P(sx * (hallHalf + 0.5f), floorY + 5.5f, z - 2.2f), {1.08f, 0.2f, 0.98f}, Lit(kShade)); // set-off
+        }
+        for (const float x : {4.6f, 8.0f}) {
+            for (const float dx : {-0.78f, 0.78f}) m_mb.AddBox(P(sx * x + dx, floorY + 6.5f, hallFront + 0.08f), {0.26f, 4.4f, 0.14f}, Lit(kStone * 1.05f));
+            m_mb.AddBox(P(sx * x, floorY + 4.3f, hallFront + 0.15f), {1.9f, 0.2f, 0.3f}, Lit(kShade));
+            m_mb.AddBox(P(sx * x, floorY + 8.8f, hallFront + 0.1f), {1.9f, 0.3f, 0.2f}, Lit(kShade));
+            m_mb.AddBox(P(sx * x, floorY + 6.5f, hallFront + 0.09f), {0.1f, 4.2f, 0.1f}, Lit(kBronze * 0.5f));
+        }
+        // The door's stepped mouldings.
+        m_mb.AddBox(P(sx * 2.85f, floorY + 4.0f, hallFront + 0.3f), {0.3f, 8.0f, 0.3f}, Lit(kStone * 1.02f));
+        m_mb.AddBox(P(sx * 2.4f, floorY + 3.6f, hallFront + 0.4f), {0.2f, 7.2f, 0.2f}, Lit(kShade));
+    }
+    for (int k = 0; k < 7; ++k) { // studs on the bronze leaves
+        for (const float sx : {-1.0f, 1.0f}) {
+            for (const float dx : {0.6f, 1.4f}) m_mb.AddBox(P(sx * dx, floorY + 0.8f + static_cast<float>(k) * 0.9f, hallFront + 0.44f), {0.12f, 0.12f, 0.06f}, Lit(kGold * 0.5f));
+        }
+    }
+    // The upper storey: courses, and round windows looking out under the dome.
+    for (float y = wallTop + 1.3f; y < wallTop + 5.0f; y += 1.3f) m_mb.AddBox(P(0.0f, y, hallZ), {14.06f, 0.07f, 12.06f}, Lit(kShade));
+    for (const float s : {-1.0f, 1.0f}) {
+        for (const float z : {-3.0f, 3.0f}) {
+            m_mb.AddCylinder(Transform(P(s * 7.02f, wallTop + 2.8f, hallZ + z), {1.2f, 0.1f, 1.2f}, 0.0f, 0.0f, kPi * 0.5f), 14, Lit(kStone * 1.05f));
+            m_mb.AddCylinder(Transform(P(s * 7.05f, wallTop + 2.8f, hallZ + z), {0.9f, 0.1f, 0.9f}, 0.0f, 0.0f, kPi * 0.5f), 14, Lit(kDark));
+        }
+    }
+
     // Ivy over the walls, and stains running down from the cornice.
     for (int i = 0; i < 22; ++i) {
         const float side = Chance(0.5f) ? -1.0f : 1.0f;
@@ -281,6 +335,10 @@ void PropBuilder::HeroesGuild()
                 m_mb.AddBox(P(x + cx * 2.55f, top * 0.42f, z + cz * 2.55f), {0.8f, top * 0.84f, 0.8f}, Lit(kStone * 0.88f));
             }
         }
+        for (float y = 1.2f; y < top - 0.5f; y += 1.1f) { // coursing
+            m_mb.AddBox(P(x, y, z), {5.24f, 0.06f, 5.24f}, Lit(kShade));
+        }
+        m_mb.AddBox(P(x, 0.4f, z), {6.2f, 0.8f, 6.2f}, Lit(kShade)); // footing
         for (float y = 5.0f; y < top - 1.0f; y += 5.5f) {
             m_mb.AddBox(P(x, y, z), {5.6f, 0.35f, 5.6f}, Lit(kShade));
             m_mb.AddBox(P(x, y + 2.4f, z + 2.62f), {1.0f, 2.8f, 0.1f}, Lit(kDark));
@@ -298,7 +356,7 @@ void PropBuilder::HeroesGuild()
         } else {
             m_mb.AddBox(P(x, top + 0.3f, z), {6.0f, 0.6f, 6.0f}, Lit(kShade));
             m_mb.AddBox(P(x, top + 0.75f, z), {5.4f, 0.3f, 5.4f}, Lit(kGold * 0.7f));
-            m_mb.AddCone(Transform(P(x, top + 6.0f, z), {5.6f, 10.0f, 5.6f}, kPi * 0.25f), 4, Lit(kCopper));
+            parts::PyramidRoof(*this, P(x, top + 1.0f, z), 5.6f / 2.84f, 5.6f / 2.84f, 10.0f, Lit(kCopper));
             m_mb.AddBox(P(x, top + 11.6f, z), {0.12f, 1.6f, 0.12f}, Lit(kGold));
             Banner(P(x, top - 1.2f, z + 2.7f), 6.0f, 0.0f, 0.45f);
         }

@@ -125,7 +125,9 @@ void ChatBox::Submit(const std::string& typed)
     const std::size_t space = typed.find(' ');
     const std::string command = Lower(typed.substr(1, space == std::string::npos ? std::string::npos : space - 1));
     const std::string rest = space == std::string::npos ? std::string() : typed.substr(space + 1);
-    if (command == "s" || command == "say") {
+    if (command == "weather") {
+        m_sent = "/weather " + Lower(rest); // permission and interpretation belong to the world server
+    } else if (command == "s" || command == "say") {
         if (!rest.empty()) m_sent = rest;
     } else if (command == "p" || command == "party") {
         AddLine("", kNoParty, Kind::Error, m_now);

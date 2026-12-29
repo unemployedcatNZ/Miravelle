@@ -37,6 +37,9 @@ add_executable(miravelle_client
     src/world/GateModel.cpp
     src/MiravelleClientGathering.cpp
     src/MiravelleClientNetwork.cpp
+    src/MiravelleClientParticles.cpp
+    src/world/Particles.cpp
+    src/world/Weather.cpp
     src/net/NetSession.cpp
     src/net/LoginSession.cpp
     src/net/KnownServers.cpp

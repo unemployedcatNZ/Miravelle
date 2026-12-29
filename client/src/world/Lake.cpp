@@ -53,8 +53,8 @@ void PropBuilder::Lake()
     auto ring = [&](float angle, float radius) { return c + glm::vec2(std::cos(angle), std::sin(angle)) * radius; };
 
     // The water: dark and still, darker over the deep middle, with a few glints of the low sun on it.
-    m_mb.AddDisc({c.x, level, c.y}, kLakeRadius + 1.8f, 64, Lit(kWater));
-    m_mb.AddDisc({c.x + 1.0f, level + 0.004f, c.y + 0.5f}, kLakeRadius * 0.62f, 40, Lit(kDeepWater));
+    m_mb.AddDisc({c.x, level, c.y}, kLakeRadius + 1.8f, 64, OpenWater(kWater));
+    m_mb.AddDisc({c.x + 1.0f, level + 0.004f, c.y + 0.5f}, kLakeRadius * 0.62f, 40, OpenWater(kDeepWater));
     for (int i = 0; i < 40; ++i) {
         const glm::vec2 p = ring(R(0.0f, 2.0f * kPi), R(2.0f, kLakeRadius - 2.0f));
         m_mb.AddBox(Transform({p.x, level + 0.01f, p.y}, {R(0.3f, 0.9f), 0.01f, 0.05f}, R(-0.25f, 0.25f) + 0.6f), Glow(glm::vec3(0.55f, 0.45f, 0.32f) * R(0.4f, 0.9f)));
@@ -157,7 +157,7 @@ void PropBuilder::Lake()
     {
         const glm::vec2 bucket = kJettyStart + along * (length - 2.2f) - side * 0.6f;
         m_mb.AddCylinder(Transform({bucket.x, deck + 0.22f, bucket.y}, {0.42f, 0.44f, 0.42f}), 10, Lit(kWetWood));
-        m_mb.AddDisc({bucket.x, deck + 0.42f, bucket.y}, 0.18f, 10, Lit(kWater * 1.5f));
+        m_mb.AddDisc({bucket.x, deck + 0.42f, bucket.y}, 0.18f, 10, StillWater(kWater * 1.5f));
         for (int i = 0; i < 3; ++i) {
             m_mb.AddBox(Transform({bucket.x + R(-0.08f, 0.08f), deck + 0.44f + i * 0.02f, bucket.y + R(-0.08f, 0.08f)}, {0.26f, 0.04f, 0.07f}, R(0.0f, kPi)),
                 Lit(kFish));

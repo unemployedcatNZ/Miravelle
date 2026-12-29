@@ -20,6 +20,8 @@
 #include "ui/BankWindow.h"
 #include "ui/CharacterWindow.h"
 #include "world/ChoppableTree.h"
+#include "world/Particles.h"
+#include "world/Weather.h"
 #include "world/MineableRock.h"
 #include "world/GateModel.h"
 #include "world/Pigs.h"
@@ -72,6 +74,8 @@ struct ClientOptions {
     std::optional<glm::vec2> waypoint;
     // Developer option: --map (opens the world map on start)
     bool openMap = false;
+    // Offline preview only. Multiplayer always uses the world forecast.
+    std::optional<weather::Kind> weather;
     // Developer option: --talk (walks to Kyron and talks to him on start)
     bool talk = false;
     // Developer option: --quest <id> <active|complete> (starts the game with a quest at that stage)
@@ -338,6 +342,7 @@ private:
     std::unique_ptr<ChatBox> m_chat;
     bool m_chatIntroduced = false; // told how to use the chat box this session
     void UpdateReports();          // the report buttons appearing, and reports going to and from the server
+    bool CanOpenChat() const;
     void UpdateChat();             // sends what was typed, and introduces the chat box once it opens up
 
     std::vector<Npc> m_npcs;
@@ -387,6 +392,8 @@ private:
     int ActionSlotAt(glm::vec2 pixel) const; // -1: none
     void DrawActionBar(int screenWidth, int screenHeight);
     void UpdateSpellEffects(float deltaSeconds);
+    void UpdateParticles(float deltaSeconds); // MiravelleClientParticles.cpp
+    Particles m_particles;
     void AppendSpellDrawItems(std::vector<DrawItem>& items) const;
     std::uint32_t m_attacking = 0;          // what the rules have us attacking
     bool m_swinging = false;                // in reach and swinging
@@ -586,6 +593,11 @@ private:
     float m_titleTimer = 0.0f;
     int m_framesSinceTitle = 0;
     float m_indoors = 0.0f; // 0 outdoors, easing to 1 under the church roof
+    weather::Cycle m_offlineWeather{std::random_device{}()};
+    weather::State m_weather;      // the sky over the mainland now (clear on the island)
+    float m_lightning = 0.0f;      // a flash's brightness, dying away
+    double m_lastWeatherTime = -1; // avoid replaying thunder on entry
+    float m_rainSound = 0.0f;      // seconds until the rain's hiss is played again
     float m_gloom = 0.0f;   // 0 outside the Dreadwood, easing to 1 under its everlasting dusk
 };
 

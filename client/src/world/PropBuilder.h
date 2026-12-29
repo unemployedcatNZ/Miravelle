@@ -12,6 +12,12 @@
 
 namespace mv {
 
+// Water: the renderer gives these surfaces ripples, reflections of the sky and glints of the sun (see the scene
+// shader). Open water (the sea, lakes, rivers) also foams where it runs shallow at the shore; still water in a basin
+// (a fountain, a trough, a font) stands above the ground, so it never does.
+inline glm::vec4 OpenWater(const glm::vec3& c) { return glm::vec4(c, 0.86f); }
+inline glm::vec4 StillWater(const glm::vec3& c) { return glm::vec4(c, 0.81f); }
+
 struct FireLight {
     std::size_t lightIndex = 0; // index into SceneLighting::pointLights
     glm::vec3 baseColor{1.0f};
@@ -141,6 +147,7 @@ public:
     void BroadleafTree(const glm::vec3& base, float height);
     void Bush(const glm::vec3& base, float size);
     void GrassTuft(const glm::vec3& base);
+    void RootFlare(const glm::vec3& base, float trunkRadius, const glm::vec4& bark, std::mt19937& own);
 
 private:
     MeshBuilder m_mb;

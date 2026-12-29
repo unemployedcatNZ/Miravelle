@@ -1,6 +1,7 @@
 add_executable(miravelle_tests
     main.cpp
     CharacterMotorTests.cpp
+    MeshBuilderTests.cpp
     PathfinderTests.cpp
     TextTests.cpp
     ExperienceTests.cpp
@@ -11,6 +12,8 @@ add_executable(miravelle_tests
     GameTests.cpp
     QuestJourneyTests.cpp
     GameplaySessionTests.cpp
+    WeatherTests.cpp
+    ../client/src/world/Weather.cpp
     ContentTests.cpp
     CombatTests.cpp
     AccountTests.cpp

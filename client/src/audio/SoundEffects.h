@@ -29,6 +29,8 @@ enum class Sound : std::uint8_t {
     RaiseDead,   // the ground cracking and grinding open, and a hollow, ghostly voice rising out of it
     BoneHit,     // a raised skeleton's blow: dry bones clacking and a rusted blade's rasp
     LevelUp,     // a bright, rising fanfare of bells with a shimmer over it
+    Rain,        // a hiss of rain with drops pattering through it (played over and over while it rains)
+    Thunder,     // a crack of thunder rolling away into a long low rumble
     Count
 };
 
@@ -53,6 +55,7 @@ private:
         float gain = 1.0f;
     };
     void Make();
+    void MakeWeather();
     static void SDLCALL Feed(void* self, SDL_AudioStream* stream, int additional, int total);
     void Render(float* out, int frames);
 

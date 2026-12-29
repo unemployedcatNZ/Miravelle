@@ -182,7 +182,7 @@ Miravelle's central idea is that **your decisions change how people react to you
 | Zones and streaming | ⬜ Not started | P0 | Loading parts of a large world as you move; today the whole island is built at start-up. |
 | A level editor or world tools | ⬜ Not started | P0 | Places, props, NPCs and spawns are placed in code today. Designers need tools. |
 | Day and night | ⬜ Not started | P2 | |
-| Weather | ⬜ Not started | P2 | |
+| Weather | ✅ Done | P2 | Eight mainland weather patterns, server-controlled transitions, wind, rain, fog, lightning and thunder. [Admin commands](../README.md#mainland-weather) support timed overrides. |
 | Water you can swim in | ⬜ Not started | P2 | |
 
 ---

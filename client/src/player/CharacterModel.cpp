@@ -32,7 +32,6 @@ glm::mat4 Between(const glm::vec3& a, const glm::vec3& b, float sx, float sz)
 // Joint heights (m above the feet).
 constexpr float kHipY = 0.95f;
 constexpr float kShoulderY = 1.47f;
-constexpr float kNeckY = 1.56f;
 // Where the elbow and knee are, down the arm and leg from the shoulder and hip.
 constexpr float kElbowY = -0.31f;
 constexpr float kKneeY = -0.47f;
@@ -75,36 +74,67 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
     const glm::vec4& kMetal = look.metal;
     const glm::vec4 kTunicShade = glm::vec4(glm::vec3(kTunic) * 0.82f, kTunic.a);
     const glm::vec4 kDark{0.05f, 0.04f, 0.035f, 1.0f};
+    const glm::vec4 brass{0.76f, 0.42f, 0.115f, 1};
     const float wide = look.female ? 0.86f : 1.0f;
     m_shoulderX = look.female ? 0.275f : 0.315f;
     m_hipX = look.female ? 0.105f : 0.11f;
     // Torso, pivot at the hips. Faces +Z.
     {
         MeshBuilder b;
-        if (look.female) {
-            Limb(b, -0.04f, 0.16f, 0.40f, 0.26f, 0.86f, kTunic);                   // hips
-            Limb(b, 0.14f, 0.32f, 0.31f, 0.21f, 1.22f, kTunic);                    // waist, widening to the ribs
-            Lump(b, {0.0f, 0.42f, 0.01f}, {0.40f, 0.34f, 0.25f}, kTunic);          // chest
-            Lump(b, {-0.075f, 0.40f, 0.075f}, {0.15f, 0.14f, 0.12f}, kTunic, 4, 8); // bust
-            Lump(b, {0.075f, 0.40f, 0.075f}, {0.15f, 0.14f, 0.12f}, kTunic, 4, 8);
-            Limb(b, 0.44f, 0.58f, 0.36f, 0.22f, 0.62f, kTunic);                    // shoulders up to the neck
-        } else {
-            Limb(b, -0.04f, 0.16f, 0.40f, 0.26f, 0.92f, kTunic);                   // hips
-            Limb(b, 0.14f, 0.34f, 0.37f, 0.24f, 1.22f, kTunic);                    // belly, widening to the ribs
-            Lump(b, {0.0f, 0.43f, 0.0f}, {0.50f, 0.36f, 0.29f}, kTunic);           // chest
-            Limb(b, 0.44f, 0.6f, 0.47f, 0.26f, 0.5f, kTunic);                      // the slope of the shoulders to the neck
-        }
-        for (const float s : {-1.0f, 1.0f}) Lump(b, {s * (m_shoulderX - 0.06f), 0.53f, 0.0f}, glm::vec3(0.17f, 0.15f, 0.17f) * wide, kTunic, 4, 8); // deltoids
-        Soft(b, Transform({0.0f, 0.55f, look.female ? 0.11f : 0.13f}, {0.1f, 0.1f, 0.02f}, 0.0f, -0.35f, 0.785f), kTunicShade); // the neck's opening
-        // Belt and buckle; the tunic's skirt below, flaring over the hips.
-        SoftBand(b, Transform({0.0f, 0.07f, 0.0f}, {0.42f * wide + 0.02f, 0.08f, 0.28f}), 12, kLeather);
-        Soft(b, {0.0f, 0.07f, look.female ? 0.135f : 0.14f}, {0.08f, 0.07f, 0.02f}, kMetal);
-        Limb(b, -0.22f, 0.05f, 0.47f * wide + 0.02f, 0.31f, 0.86f, kTunicShade);
+        // Continuous fitted coat, with the darker folds painted into the waist and hem.
+        const glm::vec4 piping = glm::mix(kTunic, brass, 0.68f);
+        const glm::vec4 shadow = kTunic * glm::vec4(0.48f, 0.54f, 0.65f, 1);
+        const float hip = 0.21f + wide * 0.04f;
+        b.AddProfile({{{0, -0.22f, 0}, {hip, 0.163f}, shadow},
+                      {{0, -0.19f, 0}, {hip, 0.163f}, kTunicShade},
+                      {{0, -0.08f, 0}, {0.238f, 0.153f}, kTunic},
+                      {{0, 0.04f, 0}, {0.21f, 0.13f}, shadow},
+                      {{0, 0.14f, 0}, {0.18f * wide, 0.11f}, kTunicShade},
+                      {{0, 0.29f, 0}, {0.215f * wide, 0.13f}, kTunic},
+                      {{0, 0.42f, 0.008f}, {0.25f * wide, 0.146f}, kTunic},
+                      {{0, 0.52f, 0}, {0.275f * wide, 0.128f}, kTunic},
+                      {{0, 0.575f, 0}, {0.23f * wide, 0.103f}, kTunicShade},
+                      {{0, 0.61f, 0}, {0.05f, 0.048f}, shadow}},
+                     28);
+        Limb(b, -0.2f, -0.186f, 2 * hip + 0.005f, 0.33f, 1, piping);
+        Limb(b, 0.025f, 0.115f, 0.44f, 0.28f, 0.94f, kLeather);
+        b.AddBox({0, 0.07f, 0.143f}, {0.104f, 0.075f, 0.018f}, brass);
+        b.AddBox({0, 0.07f, 0.154f}, {0.072f, 0.048f, 0.01f}, kLeather);
+        b.AddBox({0.022f, 0.07f, 0.16f}, {0.052f, 0.011f, 0.008f}, brass);
         if (look.travelPack) {
+            // Folded sea-green scarf and enamel compass clasp.
+            const glm::vec4 silk{0.025f, 0.23f, 0.235f, 1};
+            b.AddProfile({{{0, 0.43f, 0.117f}, {0.06f, 0.044f}, shadow},
+                          {{0, 0.48f, 0.064f}, {0.17f, 0.116f}, silk},
+                          {{0, 0.56f, 0}, {0.282f * wide, 0.175f}, silk},
+                          {{0, 0.602f, 0}, {0.258f * wide, 0.158f}, shadow},
+                          {{0, 0.624f, 0}, {0.22f * wide, 0.15f}, silk},
+                          {{0, 0.653f, 0}, {0.114f, 0.112f}, silk},
+                          {{0, 0.664f, 0}, {0.054f, 0.052f}, shadow}},
+                         28);
+            b.AddBox(Transform({0, 0.482f, 0.187f}, {0.083f, 0.083f, 0.014f}, 0, 0, 0.785f), brass);
+            b.AddSphere(Transform({0, 0.482f, 0.201f}, {0.06f, 0.075f, 0.04f}), 4, 6, {0.04f, 0.58f, 0.54f, 1});
             Soft(b, Transform({0.02f, 0.32f, 0.0f}, {0.07f, 0.72f, 0.33f}, 0.0f, 0.0f, 0.55f), kLeather); // a strap across the chest
             Soft(b, Transform({0.0f, 0.34f, -0.2f}, {0.3f, 0.4f, 0.14f}), kLeather);                      // the pack
-            Lump(b, {0.0f, 0.54f, -0.2f}, {0.3f, 0.1f, 0.14f}, kLeather * 0.85f, 3, 8);                    // its rolled blanket
-            SoftBand(b, Transform({0.12f, 0.44f, -0.26f}, {0.1f, 0.55f, 0.1f}, 0.0f, 0.0f, -0.3f), 8, kLeather * 0.8f); // quiver
+            // Strapped bedroll and a flap with a brass catch.
+            const auto roll = Between({-0.21f, 0.51f, -0.225f}, {0.21f, 0.51f, -0.225f}, 0.14f, 0.14f);
+            SoftBand(b, roll, 9, silk);
+            for (float s : {-1.f, 1.f}) {
+                SoftBand(b, Between({s * 0.112f, 0.51f, -0.225f}, {s * 0.14f, 0.51f, -0.225f}, 0.149f, 0.149f), 9, kLeather);
+                b.AddBox({s * 0.092f, 0.317f, -0.26f}, {0.026f, 0.25f, 0.022f}, kDark);
+            }
+            Soft(b, {0, 0.36f, -0.268f}, {0.274f, 0.158f, 0.055f}, kLeather);
+            b.AddBox(Transform({0, 0.317f, -0.3f}, {0.051f, 0.051f, 0.012f}, 0, 0, 0.785f), brass);
+            const auto quiver = Transform({0.12f, 0.44f, -0.3f}, {1, 1, 1}, 0, 0, -0.3f);
+            SoftBand(b, quiver * Transform({0, 0, 0}, {0.1f, 0.55f, 0.1f}), 8, kLeather * 0.8f);
+            for (float y : {-0.25f, 0.26f})
+                SoftBand(b, quiver * Transform({0, y, 0}, {0.108f, 0.024f, 0.108f}), 8, brass);
+            for (int i = -1; i <= 1; ++i) {
+                const float x = 0.026f * i, length = 0.18f - 0.042f * std::abs(i);
+                const auto shaft = quiver * Transform({x, 0.27f, 0}, {1, 1, 1}, 0, 0, -0.16f * i);
+                b.AddCylinder(shaft * Transform({0, length * 0.5f, 0}, {0.012f, length, 0.012f}), 6, kLeather);
+                b.AddTaper(shaft * Transform({0, length - 0.04f, 0}, {0.013f, 0.072f, 0.013f}), 4, 3.1f, look.cloth);
+            }
         }
         if (look.apron) {
             const float front = look.female ? 0.125f : 0.14f;
@@ -194,27 +224,65 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
     // Head, pivot at the neck. The face looks along +Z, centred about y = 0.18.
     {
         MeshBuilder b;
-        // A big round chibi head: soft features, blushing cheeks, the face low and the forehead high.
-        const glm::vec4 blush = glm::mix(kSkin, glm::vec4(0.95f, 0.45f, 0.45f, 1.0f), 0.45f);
-        Limb(b, -0.04f, 0.06f, 0.1f, 0.1f, 1.0f, kSkin, 0.0f, 0.0f, 8);         // neck
-        Lump(b, {0.0f, 0.2f, 0.0f}, {0.32f, 0.31f, 0.31f}, kSkin, 8, 16);        // the round head
-        Lump(b, {0.0f, 0.135f, 0.03f}, {0.25f, 0.14f, 0.24f}, kSkin, 5, 12);     // soft full cheeks
-        Lump(b, {0.0f, 0.158f, 0.152f}, {0.022f, 0.018f, 0.016f}, kSkin * glm::vec4(1.03f, 0.95f, 0.93f, 1.0f), 3, 6); // a button nose
-        for (const float s : {-1.0f, 1.0f}) {
-            Lump(b, {s * 0.158f, 0.185f, -0.005f}, {0.04f, 0.06f, 0.045f}, kSkin * 0.96f, 3, 6); // little ears
-            Lump(b, {s * 0.092f, 0.145f, 0.118f}, {0.055f, 0.03f, 0.02f}, blush, 3, 8);          // rosy cheeks
+        // Sculpt the jaw, cheekbones and brow as a single surface.
+        const glm::vec4 warm = kSkin * glm::vec4(1.06f, 0.89f, 0.85f, 1);
+        const glm::vec4 shade = kSkin * glm::vec4(0.68f, 0.54f, 0.52f, 1);
+        Limb(b, -0.06f, 0.12f, 0.113f, 0.11f, 1, shade);
+        b.AddProfile({{{0, 0.047f, 0.043f}, {0.024f, 0.04f}, shade},
+                      {{0, 0.06f, 0.047f}, {0.064f, 0.074f}, warm},
+                      {{0, 0.084f, 0.036f}, {0.093f, 0.101f}, kSkin},
+                      {{0, 0.117f, 0.023f}, {0.124f, 0.122f}, kSkin},
+                      {{0, 0.152f, 0.012f}, {0.145f, 0.14f}, warm},
+                      {{0, 0.18f, 0}, {0.15f, 0.15f}, kSkin},
+                      {{0, 0.207f, 0}, {0.151f, 0.15f}, kSkin},
+                      {{0, 0.24f, 0}, {0.154f, 0.154f}, kSkin},
+                      {{0, 0.29f, -0.005f}, {0.142f, 0.14f}, shade},
+                      {{0, 0.34f, -0.01f}, {0.09f, 0.09f}, shade},
+                      {{0, 0.354f, -0.01f}, {0.005f, 0.005f}, shade}},
+                     36);
+        Soft(b, Transform({0, 0.161f, 0.15f}, {0.021f, 0.035f, 0.017f}, 0, -0.3f), warm);
+        for (float s : {-1.f, 1.f}) {
+            Lump(b, {s * 0.15f, 0.165f, 0}, {0.046f, 0.072f, 0.046f}, warm, 3, 7);
+            Soft(b, Transform({s * 0.064f, 0.224f, 0.14f}, {0.069f, 0.01f, 0.01f}, s * 0.44f, 0, s * 0.13f), kHair);
         }
         if (look.tonsure) {
             // Shaved crown, a ring of hair left all the way round.
             Limb(b, 0.2f, 0.27f, 0.325f, 0.315f, 1.0f, kHair, 0.0f, -0.01f, 14);
         } else if (!look.headscarf) {
-            Lump(b, {0.0f, 0.275f, -0.02f}, {0.345f, 0.26f, 0.34f}, kHair, 6, 14);  // hair over the crown
-            Lump(b, {0.0f, 0.2f, -0.065f}, {0.335f, 0.3f, 0.25f}, kHair, 5, 12);    // and down the back of the head
-            for (int i = -2; i <= 2; ++i) { // soft fringe: rounded locks across the forehead
-                const float x = static_cast<float>(i) * 0.052f;
-                Lump(b, {x, 0.3f - 0.006f * std::abs(i), 0.112f - 0.012f * std::abs(i)}, {0.07f, 0.075f, 0.06f}, kHair, 3, 8);
+            Lump(b, {0.0f, 0.275f, -0.02f}, {0.345f, 0.26f, 0.34f}, kHair, 6, 14); // hair over the crown
+            Lump(b, {0.0f, 0.2f, -0.065f}, {0.335f, 0.3f, 0.25f}, kHair, 5, 12);   // and down the back of the head
+            // Curved locks sweep away from an off-centre part.
+            const glm::vec4 sheen = kHair * glm::vec4(1.65f, 1.52f, 1.42f, 1);
+            const glm::vec4 root = kHair * glm::vec4(0.54f, 0.5f, 0.55f, 1);
+            for (int i = -3; i <= 3; ++i) {
+                const float x = 0.043f * i, t = std::abs(x) / 0.13f;
+                const float sweep = i < 1 ? -0.027f : 0.024f;
+                const float z = 0.155f - t * t * 0.058f;
+                const float end = (i == -1 ? 0.229f : 0.253f) - 0.04f * t * t;
+                b.AddProfile({{{x + sweep, end, z - 0.004f}, {0.001f, 0.001f}, root},
+                              {{x + 0.7f * sweep, end + 0.032f, z}, {0.022f, 0.014f}, kHair},
+                              {{x, 0.305f, z - 0.007f}, {0.036f, 0.03f}, sheen},
+                              {{x * 0.82f, 0.346f, z - 0.027f}, {0.042f, 0.038f}, kHair},
+                              {{x * 0.55f + 0.017f, 0.381f, z - 0.071f}, {0.036f, 0.035f}, kHair},
+                              {{0.036f, 0.396f, 0.014f}, {0.019f, 0.017f}, root}},
+                             10);
             }
-            if (!look.female) for (const float s : {-1.0f, 1.0f}) Lump(b, {s * 0.148f, 0.21f, 0.035f}, {0.035f, 0.1f, 0.06f}, kHair, 3, 6); // sideburns
+            // Stagger the tips at the nape. The longer style continues into the braid.
+            for (int i = -4; i <= 4; ++i) {
+                const float x = i * 0.037f;
+                const float z = -0.194f + 4.3f * x * x;
+                const float tip = (look.female ? -0.064f : 0.044f) + 0.017f * (std::abs(i) % 2);
+                b.AddProfile({{{x * 0.83f, tip, z + 0.042f}, {0.002f, 0.002f}, root},
+                              {{x, tip + 0.063f, z + 0.02f}, {0.026f, 0.019f}, kHair},
+                              {{x, 0.203f, z}, {0.034f, 0.022f}, kHair},
+                              {{x * 0.91f, 0.285f, z + 0.012f}, {0.035f, 0.027f}, sheen},
+                              {{x * 0.68f, 0.35f, z * 0.78f}, {0.038f, 0.024f}, kHair},
+                              {{x * 0.36f, 0.39f, -0.063f}, {0.029f, 0.021f}, kHair}},
+                             9);
+            }
+            if (!look.female)
+                for (const float s : {-1.0f, 1.0f})
+                    Lump(b, {s * 0.148f, 0.21f, 0.035f}, {0.035f, 0.1f, 0.06f}, kHair, 3, 6); // sideburns
         }
         if (look.headscarf) {
             // A cloth over the head, knotted at the back; a little hair shows at the front.
@@ -257,21 +325,27 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
     // Eyes and mouth, built at the head's pivot so they can be scaled on their own (to blink and to talk).
     {
         MeshBuilder b;
-        // Big glossy eyes, set wide and low, each with two bright highlights.
-        for (const float s : {-1.0f, 1.0f}) {
-            Lump(b, {s * 0.066f, -0.02f, 0.138f}, {0.05f, 0.068f, 0.03f}, kDark, 4, 10);
-            Lump(b, {s * 0.066f, -0.035f, 0.146f}, {0.034f, 0.03f, 0.02f}, glm::vec4(glm::vec3(look.hair) * 0.5f + 0.08f, 1.0f), 3, 8); // a warm glint low in the iris
-            Lump(b, {s * 0.066f + 0.013f, -0.004f, 0.153f}, {0.02f, 0.022f, 0.01f}, {1.0f, 1.0f, 1.0f, 1.0f}, 3, 6);
-            Lump(b, {s * 0.066f - 0.012f, -0.04f, 0.152f}, {0.01f, 0.01f, 0.008f}, {1.0f, 1.0f, 1.0f, 1.0f}, 2, 5);
+        const glm::vec4 ink{0.014f, 0.009f, 0.021f, 1};
+        for (float s : {-1.f, 1.f}) {
+            const glm::mat4 eye = Transform({s * 0.063f, -0.014f, 0.135f}, {1, 1, 1}, s * 0.41f, 0, s * 0.08f);
+            const auto layer = [&](glm::vec3 at, glm::vec3 size, glm::vec4 color) {
+                b.AddSmoothSphere(eye * Transform(at, size), 7, 16, color);
+            };
+            layer({0, 0.004f, 0}, {0.084f, 0.055f, 0.023f}, ink);
+            layer({0, 0, 0.003f}, {0.078f, 0.049f, 0.024f}, {0.92f, 0.88f, 0.8f, 1});
+            layer({-s * 0.004f, 0, 0.012f}, {0.046f, 0.05f, 0.012f}, ink);
+            layer({-s * 0.004f, -0.005f, 0.016f}, {0.038f, 0.036f, 0.009f}, {0.045f, 0.37f, 0.34f, 1});
+            layer({-s * 0.004f, 0.004f, 0.019f}, {0.024f, 0.034f, 0.008f}, ink);
+            layer({0.006f, 0.011f, 0.023f}, {0.012f, 0.012f, 0.005f}, {1, 1, 1, 0.5f});
         }
         m_eyes.emplace(b.Build());
     }
     {
         MeshBuilder b;
         // In front of the beard when there is one, so it still shows.
-        const float front = look.beard ? 0.172f : 0.142f;
+        const float front = look.beard ? 0.172f : 0.145f;
         const glm::vec4 colour = look.female ? glm::vec4(0.55f, 0.2f, 0.22f, 1.0f) : glm::vec4(0.32f, 0.1f, 0.09f, 1.0f);
-        Lump(b, {0.0f, 0.0f, front}, {0.032f, 0.016f, 0.012f}, colour, 3, 8); // a small soft mouth
+        Lump(b, {0.0f, 0.0f, front}, {0.048f, 0.009f, 0.008f}, colour, 3, 8);
         m_mouth.emplace(b.Build());
     }
     if (look.staff) {
@@ -328,7 +402,12 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
     // Arm, pivot at the shoulder, hanging down: the upper arm, and the forearm and hand (drawn bent at the elbow).
     {
         MeshBuilder b;
-        Lump(b, {0.0f, -0.02f, 0.0f}, glm::vec3(0.17f, 0.16f, 0.17f) * wide, kTunic, 4, 8);
+        Lump(b, {0.0f, -0.02f, 0.0f}, glm::vec3(0.216f, 0.21f, 0.212f) * wide, kTunic, 4, 8);
+        if (look.travelPack) {
+            Limb(b, -0.099f, -0.04f, 0.235f * wide, 0.245f * wide, 0.92f, kLeather);
+            Limb(b, -0.095f, -0.082f, 0.24f * wide, 0.25f * wide, 1, brass);
+            Lump(b, {0, 0, 0}, glm::vec3(0.238f, 0.185f, 0.248f) * wide, kTunicShade);
+        }
         Limb(b, kElbowY - 0.02f, -0.02f, 0.145f * wide, 0.15f * wide, 1.15f, kTunic, 0.0f, 0.0f, 8);
         Limb(b, kElbowY - 0.04f, kElbowY + 0.06f, 0.15f * wide, 0.16f * wide, 1.0f, kTunicShade, 0.0f, 0.0f, 8); // the sleeve's cuff
         m_arm.emplace(b.Build());
@@ -338,6 +417,10 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         Lump(b, {0.0f, kElbowY, 0.0f}, glm::vec3(0.12f, 0.1f, 0.12f) * wide, kSkin, 3, 8);
         Limb(b, -0.55f, kElbowY - 0.02f, 0.11f * wide, 0.12f * wide, 1.18f, kSkin, 0.0f, 0.0f, 8);
         Limb(b, -0.56f, -0.42f, 0.13f * wide, 0.14f * wide, 1.12f, kLeather, 0.0f, 0.0f, 8); // bracer
+        if (look.travelPack || look.armour) {
+            for (float y : {-0.55f, -0.45f})
+                Limb(b, y, y + 0.016f, 0.151f * wide, 0.162f * wide, 1, brass);
+        }
         // The hand: a broad palm, the fingers curled, a thumb.
         Lump(b, {0.0f, -0.615f, 0.012f}, glm::vec3(0.1f, 0.13f, 0.11f) * (look.female ? 0.9f : 1.0f), kSkin, 4, 8);
         Soft(b, Transform({0.0f, -0.665f, 0.035f}, glm::vec3(0.085f, 0.06f, 0.07f) * (look.female ? 0.9f : 1.0f)), kSkin * 0.96f);
@@ -347,13 +430,18 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
     // Leg, pivot at the hip: the thigh, and the shin and boot (drawn bent at the knee).
     {
         MeshBuilder b;
-        Lump(b, {0.0f, -0.02f, 0.0f}, glm::vec3(0.21f, 0.14f, 0.22f) * (look.female ? 0.97f : 1.0f), kTrousers, 4, 8);
-        Limb(b, kKneeY, -0.02f, 0.18f, 0.2f, 1.18f, kTrousers, 0.0f, 0.0f, 10);
+        // Narrow the concealed top of the trousers so they stay inside the belted coat.
+        b.AddProfile({{{0, kKneeY, 0}, {0.09f, 0.1f}, kTrousers},
+                      {{0, -0.28f, 0}, {0.102f, 0.112f}, kTrousers},
+                      {{0, -0.17f, 0}, {0.096f, 0.098f}, kTrousers},
+                      {{0, -0.055f, 0}, {0.08f, 0.079f}, kTrousers},
+                      {{0, 0.02f, 0}, {0.055f, 0.053f}, kTrousers}},
+                     20);
         m_leg.emplace(b.Build());
     }
     {
         MeshBuilder b;
-        Lump(b, {0.0f, kKneeY, 0.01f}, {0.15f, 0.12f, 0.16f}, kTrousers, 3, 8);
+        Lump(b, {0.0f, kKneeY, 0.0f}, {0.183f, 0.16f, 0.204f}, kTrousers, 3, 8);
         Limb(b, -0.7f, kKneeY, 0.14f, 0.15f, 1.12f, kTrousers, 0.0f, -0.005f, 10);
         Lump(b, {0.0f, -0.57f, -0.03f}, {0.12f, 0.17f, 0.11f}, kTrousers, 3, 8); // calf
         // The boot: shaft, turned-down cuff, foot and sole.
@@ -361,6 +449,11 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         Limb(b, -0.67f, -0.6f, 0.19f, 0.2f, 1.04f, kLeather * 0.85f, 0.0f, 0.0f, 10);
         Lump(b, {0.0f, -0.89f, 0.07f}, {0.15f, 0.1f, 0.27f}, kLeather, 4, 8);
         Soft(b, {0.0f, -0.935f, 0.05f}, {0.16f, 0.03f, 0.33f}, kDark);
+        if (look.travelPack || look.armour) {
+            Limb(b, -0.822f, -0.783f, 0.172f, 0.18f, 1, kDark);
+            b.AddBox({0, -0.802f, 0.092f}, {0.058f, 0.034f, 0.014f}, brass);
+            Limb(b, -0.64f, -0.625f, 0.202f, 0.21f, 1, brass);
+        }
         m_shin.emplace(b.Build());
     }
     // A stone axe, held in the right hand (arm space: the hand is at y = -0.62).
@@ -490,6 +583,7 @@ void CharacterModel::Animate(float speed, bool grounded, float dt)
 
 void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vector<DrawItem>& out) const
 {
+    const auto first = out.size();
     const float swing = std::sin(m_phase) * 0.75f * m_stride * (1.0f - m_airborne);
     const float bob = std::abs(std::sin(m_phase)) * 0.06f * m_stride * (1.0f - m_airborne);
     const float idleBreath = std::sin(m_phase * 0.6f) * 0.008f * (1.0f - m_stride);
@@ -498,9 +592,9 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
     const float crouch = 0.18f * m_cookBlend;
     glm::mat4 root = glm::translate(glm::mat4(1.0f), feet + glm::vec3(0.0f, bob - crouch, 0.0f));
     root = glm::rotate(root, yaw, glm::vec3(0, 1, 0));
-    // Chibi proportions: a short, stocky body under a big head (scaled back up again at the neck).
-    const glm::vec3 kBody(0.86f, 0.58f, 0.9f);
-    const glm::vec3 kHeadScale(1.75f);
+    // Keep the standing silhouette near 1.6 m while allowing more room for the outfit.
+    const glm::vec3 kBody(0.86f, kBodyHeightScale, 0.9f);
+    const glm::vec3 kHeadScale(kHeadSize);
     root = glm::scale(root, kBody);
 
     const float lean = 0.08f * m_stride + 0.32f * m_cookBlend; // lean into the run, or over the fire
@@ -511,7 +605,7 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
     if (m_cloakOn) out.push_back({&*m_cloak, glm::translate(torso, {0, idleBreath, 0})});
     if (m_robesOn) out.push_back({&*m_necroRobe, glm::translate(torso, {0, idleBreath, 0})});
 
-    const glm::mat4 neck = glm::translate(torso, {0, kNeckY - kHipY - 0.13f + idleBreath, 0}); // the big head sits low, on the shoulders
+    const glm::mat4 neck = glm::translate(torso, {0, kNeckY - kHipY + idleBreath, 0});
     // A little nod and tilt while talking.
     const float nod = m_talking ? std::sin(m_talkTime * 2.3f) * 0.05f : 0.0f;
     const float tilt = m_talking ? std::sin(m_talkTime * 1.3f) * 0.04f : 0.0f;
@@ -633,6 +727,7 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
             out.push_back({&*m_platelegsLower, shin});
         }
     }
+    for (auto i = first; i < out.size(); ++i) out[i].character = true;
 }
 
 } // namespace mv

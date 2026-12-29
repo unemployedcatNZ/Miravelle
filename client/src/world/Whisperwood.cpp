@@ -1,3 +1,4 @@
+#include "BuildingParts.h"
 #include "Whisperwood.h"
 
 #include "miravelle/shared/world/MainlandTerrain.h"
@@ -7,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <random>
 #include <vector>
 
 namespace mv::wood {
@@ -47,13 +49,39 @@ void Mushrooms(PropBuilder& b, glm::vec2 p)
         const glm::vec2 q = p + glm::vec2(b.R(-0.5f, 0.5f), b.R(-0.5f, 0.5f));
         const float h = b.R(0.12f, 0.45f), r = h * b.R(0.5f, 0.9f);
         const glm::vec3 g = At(q);
-        b.Mesh().AddCylinder(Transform(g + glm::vec3(0.0f, h * 0.5f, 0.0f), {r * 0.3f, h, r * 0.3f}), 5, Lit(glm::vec3(0.55f, 0.52f, 0.45f)));
-        b.Mesh().AddSphere(Transform(g + glm::vec3(0.0f, h, 0.0f), {r * 1.6f, r * 0.7f, r * 1.6f}), 3, 6, Glow(cap));
+        // A pale stem swelling at its foot, a domed glowing cap with a frilled rim of gills beneath, and paler spots.
+        b.Mesh().AddTaper(Transform(g + glm::vec3(0.0f, h * 0.5f, 0.0f), {r * 0.4f, h, r * 0.4f}), 10, 0.7f, Lit(glm::vec3(0.62f, 0.58f, 0.5f)));
+        b.Mesh().AddSmoothSphere(Transform(g + glm::vec3(0.0f, h + r * 0.08f, 0.0f), {r * 1.6f, r * 0.7f, r * 1.6f}), 6, 12, Glow(cap));
+        b.Mesh().AddTaper(Transform(g + glm::vec3(0.0f, h - r * 0.08f, 0.0f), {r * 1.5f, r * 0.1f, r * 1.5f}), 12, 0.5f, Glow(cap * 0.45f));
+        for (int k = 0; k < 4; ++k) {
+            const float a = static_cast<float>(k) * 1.7f + h * 20.0f;
+            b.Mesh().AddSmoothSphere(Transform(g + glm::vec3(std::cos(a) * r * 0.42f, h + r * 0.33f, std::sin(a) * r * 0.42f), glm::vec3(r * 0.18f, r * 0.06f, r * 0.18f)), 4, 6,
+                Glow(glm::mix(cap, glm::vec3(2.0f), 0.5f)));
+        }
     }
 }
 
 // One of the great old trees: a massive trunk on spreading roots, a dark, heavy crown, moss hanging from it and
 // glowing fungus shelved up the bark.
+// A crown of leaves: a soft, smooth mass with clusters bulging from its edge, lit and fresh above and deep beneath.
+// Shaped by its own numbers (from where it stands), so the wood is laid out as before.
+void Crown(PropBuilder& b, const glm::mat4& shape, const glm::vec4& leaf)
+{
+    b.Mesh().AddSmoothSphere(shape, 6, 12, leaf);
+    const glm::vec3 c(shape[3]);
+    const glm::vec3 size(glm::length(glm::vec3(shape[0])), glm::length(glm::vec3(shape[1])), glm::length(glm::vec3(shape[2])));
+    std::mt19937 own(static_cast<unsigned>(std::abs(c.x * 173.0f + c.z * 59.0f + c.y * 7.0f)));
+    auto D = [&](float a, float z) { return std::uniform_real_distribution<float>(a, z)(own); };
+    for (int k = 0; k < 7; ++k) {
+        const float a = D(0.0f, 2.0f * kPi), up = D(-0.5f, 0.85f);
+        const glm::vec3 dir = glm::normalize(glm::vec3(std::cos(a), up, std::sin(a)));
+        const glm::vec3 at = c + dir * size * 0.4f;
+        const float cs = D(0.3f, 0.42f);
+        const glm::vec3 tint = up > 0.25f ? glm::vec3(1.45f, 1.4f, 1.1f) : (up < -0.2f ? glm::vec3(0.65f, 0.75f, 0.95f) : glm::vec3(1.0f));
+        b.Mesh().AddSmoothSphere(Transform(at, size * glm::vec3(cs, cs * 0.8f, cs), D(0.0f, kPi)), 4, 8, Lit(glm::vec3(leaf) * tint * D(0.9f, 1.1f)));
+    }
+}
+
 void AncientTree(PropBuilder& b, glm::vec2 p)
 {
     const glm::vec3 g = At(p, -0.3f);
@@ -73,14 +101,14 @@ void AncientTree(PropBuilder& b, glm::vec2 p)
         const float a = b.R(0.0f, 2.0f * kPi), out = b.R(2.0f, 4.5f);
         const glm::vec3 c = g + glm::vec3(std::cos(a) * out, h + b.R(-2.0f, 2.0f), std::sin(a) * out);
         b.Log(g + glm::vec3(0.0f, h - 2.5f, 0.0f), c, r * 0.3f, bark, 6);
-        b.Mesh().AddSphere(Transform(c, glm::vec3(b.R(5.5f, 8.0f), b.R(3.5f, 5.0f), b.R(5.5f, 8.0f)), b.R(0.0f, kPi)), 4, 7, leaf);
+        Crown(b, Transform(c, glm::vec3(b.R(5.5f, 8.0f), b.R(3.5f, 5.0f), b.R(5.5f, 8.0f)), b.R(0.0f, kPi)), leaf);
         // Moss hanging down from the bough.
         for (int k = 0; k < 3; ++k) {
             const glm::vec3 m = c + glm::vec3(b.R(-2.0f, 2.0f), -b.R(1.5f, 2.5f), b.R(-2.0f, 2.0f));
             b.Mesh().AddBox(Transform(m, {0.12f, b.R(1.5f, 3.0f), 0.12f}), Lit(glm::vec3(0.16f, 0.2f, 0.1f)));
         }
     }
-    b.Mesh().AddSphere(Transform(g + glm::vec3(0.0f, h + 2.5f, 0.0f), glm::vec3(b.R(8.0f, 11.0f), b.R(5.0f, 7.0f), b.R(8.0f, 11.0f))), 4, 8, leaf);
+    Crown(b, Transform(g + glm::vec3(0.0f, h + 2.5f, 0.0f), glm::vec3(b.R(8.0f, 11.0f), b.R(5.0f, 7.0f), b.R(8.0f, 11.0f))), leaf);
     // Fungus shelving up the trunk, glowing faintly.
     const glm::vec3 shelf = b.Chance(0.5f) ? kCyan : kAmber;
     for (int i = 0; i < 4; ++i) {
@@ -478,7 +506,7 @@ void GnarledTree(PropBuilder& b, glm::vec2 p)
         for (int k = 0; k < 2 + static_cast<int>(b.R(0.0f, 1.99f)); ++k) {
             const float s = b.R(1.4f, 2.4f);
             const glm::vec3 c = end + glm::vec3(b.R(-1.0f, 1.0f), b.R(-0.3f, 0.8f), b.R(-1.0f, 1.0f));
-            b.Mesh().AddSphere(Transform(c, glm::vec3(s, s * b.R(0.7f, 0.9f), s), b.R(0.0f, kPi)), 4, 7, leaf);
+            Crown(b, Transform(c, glm::vec3(s, s * b.R(0.7f, 0.9f), s), b.R(0.0f, kPi)), leaf);
         }
         if (b.Chance(0.35f)) { // grey moss trailing from it
             b.Mesh().AddBox(Transform(end - glm::vec3(0.0f, 1.0f, 0.0f), {0.05f, b.R(0.8f, 1.8f), 0.05f}), Lit(glm::vec3(0.16f, 0.17f, 0.15f)));
@@ -487,7 +515,7 @@ void GnarledTree(PropBuilder& b, glm::vec2 p)
     for (int k = 0; k < 3; ++k) {
         const float s = b.R(2.0f, 3.0f);
         const glm::vec3 c = a + glm::vec3(b.R(-1.5f, 1.5f), b.R(0.3f, 1.6f), b.R(-1.5f, 1.5f));
-        b.Mesh().AddSphere(Transform(c, glm::vec3(s, s * 0.8f, s), b.R(0.0f, kPi)), 4, 7, leaf);
+        Crown(b, Transform(c, glm::vec3(s, s * 0.8f, s), b.R(0.0f, kPi)), leaf);
     }
 }
 
@@ -607,6 +635,20 @@ void TownHall(PropBuilder& b)
                 const glm::vec3 c3 = P(q.x, kPlinth + bottom + hh * 0.5f, q.y);
                 b.Mesh().AddBox(Transform(c3, {seg, hh, kThick}, yaw), stone());
                 if (!door) b.Collision().AddBox(c3, {seg, hh, kThick}, yaw);
+                // Dressed stone on the outer face: big rusticated blocks to the first floor, courses above.
+                const glm::vec3 face = glm::vec3(outward.x, 0.0f, outward.y) * (kThick * 0.5f + 0.02f);
+                const float shade = 0.85f + 0.08f * static_cast<float>(i % 3);
+                for (float y = bottom + 0.9f; y < h - 0.3f; y += (y < 5.0f ? 0.9f : 1.2f)) {
+                    b.Mesh().AddBox(Transform(P(q.x, kPlinth + y, q.y) + face * 1.2f, {seg, 0.08f, 0.06f}, yaw), Lit(glm::vec3(0.12f, 0.115f, 0.13f)));
+                }
+                if (!door && bottom < 0.1f) {
+                    const float rh = std::min(h, 4.8f);
+                    b.Mesh().AddBox(Transform(P(q.x, kPlinth + rh * 0.5f, q.y) + face * 1.05f, {seg - 0.1f, rh, 0.08f}, yaw), Lit(glm::vec3(0.19f, 0.185f, 0.2f) * shade));
+                }
+                // A pilaster rising between each pair of window bays.
+                if (!door && i % 2 == 0 && h > 5.5f) {
+                    b.Mesh().AddBox(Transform(P(q.x, kPlinth + h * 0.5f, q.y) + face * 1.25f, {0.6f, h, 0.18f}, yaw), Lit(glm::vec3(0.23f, 0.22f, 0.23f)));
+                }
             }
             // The cornice along the top where the wall stands whole; a band of trim between the storeys.
             if (h >= kWall - 0.01f) b.Mesh().AddBox(Transform(P(q.x + outward.x * 0.15f, kPlinth + kWall + 0.2f, q.y + outward.y * 0.15f), {seg, 0.45f, kThick + 0.5f}, yaw), trim);
@@ -618,6 +660,12 @@ void TownHall(PropBuilder& b)
                     const glm::vec3 wc = P(q.x + outward.x * 0.05f, kPlinth + wy, q.y + outward.y * 0.05f);
                     b.Mesh().AddBox(Transform(wc, {0.95f, 2.6f, kThick + 0.06f}, yaw), dark);
                     b.Mesh().AddBox(Transform(wc + glm::vec3(0.0f, 1.45f, 0.0f), {1.25f, 0.3f, kThick + 0.16f}, yaw), trim); // the arch over it
+                    const glm::vec3 o = glm::vec3(outward.x, 0.0f, outward.y);
+                    const glm::vec3 side(-outward.y, 0.0f, outward.x);
+                    for (const float s : {-1.0f, 1.0f}) b.Mesh().AddBox(Transform(wc + side * (s * 0.55f) + o * 0.42f, {0.16f, 2.7f, 0.14f}, yaw), trim); // jambs
+                    b.Mesh().AddBox(Transform(wc - glm::vec3(0.0f, 1.38f, 0.0f) + o * 0.5f, {1.4f, 0.16f, 0.3f}, yaw), trim);                       // the sill
+                    b.Mesh().AddBox(Transform(wc + o * 0.3f, {0.08f, 2.5f, 0.08f}, yaw), Lit(glm::vec3(0.06f, 0.055f, 0.06f)));                    // a rusted mullion
+                    b.Mesh().AddBox(Transform(wc + glm::vec3(0.0f, 1.66f, 0.0f) + o * 0.48f, {0.32f, 0.36f, 0.18f}, yaw), Lit(glm::vec3(0.3f, 0.29f, 0.28f))); // keystone
                     if (b.Chance(0.25f)) { // a board or two nailed across, long since come loose
                         b.Mesh().AddBox(Transform(wc + glm::vec3(outward.x * 0.48f, 0.0f, outward.y * 0.48f), {1.3f, 0.16f, 0.06f}, yaw, 0.0f, b.R(-0.6f, 0.6f)), timber);
                     }
@@ -656,6 +704,13 @@ void TownHall(PropBuilder& b)
             const bool overBreach = standing(x, side * hd) < kWall - 0.5f || std::abs(x) > hw - 1.0f && standing(side * hw, 0.0f) < kWall - 0.5f;
             if (!holed && !overBreach) {
                 b.Mesh().AddBox(Transform(c, {4.05f, 0.35f, slant}, 0.0f, side * pitch), slate);
+                // Courses of slate lapping down the slope, each a shade apart.
+                for (int k = 0; k < 6; ++k) {
+                    const float along = (static_cast<float>(k) + 0.5f) / 6.0f * slant - slant * 0.5f;
+                    const glm::vec3 off(0.0f, -std::sin(pitch) * along + 0.2f, side * std::cos(pitch) * along);
+                    b.Mesh().AddBox(Transform(c + off, {4.07f, 0.08f, slant / 6.0f * 1.1f}, 0.0f, side * (pitch + 0.07f)),
+                        Lit(glm::vec3(slate) * (k % 2 == 0 ? 1.15f : 0.95f) * (0.95f + 0.03f * static_cast<float>((i + k) % 3))));
+                }
             } else if (b.Chance(0.5f)) { // a ragged strip still clinging at the ridge
                 const glm::vec3 top = P(x, roofBase + rise - 0.9f, side * 1.3f);
                 b.Mesh().AddBox(Transform(top, {4.05f, 0.35f, 2.8f}, 0.0f, side * pitch + b.R(-0.15f, 0.15f)), slate);
@@ -684,12 +739,31 @@ void TownHall(PropBuilder& b)
         const glm::vec3 g = P(0.0f, kPlinth, hd - 2.5f);
         b.Mesh().AddBox(g + glm::vec3(0.0f, 16.5f, 0.0f), {tw, 9.0f, tw}, stone()); // rising from the roof, 12 to 21 m
         b.Mesh().AddBox(g + glm::vec3(0.0f, kWall + 6.0f, 0.0f), {tw + 0.5f, 0.4f, tw + 0.5f}, trim);
+        // Long-and-short corner stones up the tower, and a cornice under the belfry.
+        for (const float sx : {-1.0f, 1.0f}) {
+            for (const float sz : {-1.0f, 1.0f}) {
+                for (int k = 0; k < 9; ++k) {
+                    const float len = k % 2 == 0 ? 0.9f : 0.55f;
+                    b.Mesh().AddBox(g + glm::vec3(sx * (tw * 0.5f - len * 0.5f + 0.03f), 12.4f + static_cast<float>(k) * 0.95f, sz * (tw * 0.5f + 0.03f)), {len, 0.85f, 0.1f}, trim);
+                }
+            }
+        }
+        b.Mesh().AddBox(g + glm::vec3(0.0f, 20.9f, 0.0f), {tw + 0.4f, 0.35f, tw + 0.4f}, trim);
         // The belfry: open arches on each face, a cracked bell still hanging in it.
         const float belfry = 23.0f;
         for (const float sx : {-1.0f, 1.0f}) {
             for (const float sz : {-1.0f, 1.0f}) b.Mesh().AddBox(g + glm::vec3(sx * (tw * 0.5f - 0.5f), belfry, sz * (tw * 0.5f - 0.5f)), {1.0f, 4.0f, 1.0f}, stone());
         }
         b.Mesh().AddBox(g + glm::vec3(0.0f, belfry + 2.2f, 0.0f), {tw + 0.3f, 0.5f, tw + 0.3f}, trim);
+        // Wooden louvres half across the arches, some slats gone.
+        for (const float s : {-1.0f, 1.0f}) {
+            for (int k = 0; k < 4; ++k) {
+                if ((k + (s > 0.0f ? 1 : 0)) % 3 == 2) continue;
+                const float y = belfry - 1.4f + 0.45f * static_cast<float>(k);
+                b.Mesh().AddBox(Transform(g + glm::vec3(0.0f, y, s * (tw * 0.5f - 0.5f)), {tw - 2.0f, 0.06f, 0.4f}, 0.0f, s * 0.5f), timber);
+                b.Mesh().AddBox(Transform(g + glm::vec3(s * (tw * 0.5f - 0.5f), y, 0.0f), {0.4f, 0.06f, tw - 2.0f}, 0.0f, 0.0f, -s * 0.5f), timber);
+            }
+        }
         b.Mesh().AddCone(Transform(g + glm::vec3(0.0f, belfry - 0.2f, 0.0f), {1.6f, 1.6f, 1.6f}), 10, Lit(glm::vec3(0.2f, 0.16f, 0.1f)));
         // The spire, snapped part way up and leaning; its top lies in the street below.
         b.Mesh().AddCone(Transform(g + glm::vec3(0.3f, belfry + 4.3f, 0.0f), {tw + 0.4f, 4.0f, tw + 0.4f}, kPi * 0.25f, 0.0f, -0.22f), 4, slate);
@@ -721,7 +795,13 @@ void TownHall(PropBuilder& b)
             continue;
         }
         const float h = stump ? 3.2f : 8.5f;
-        b.Mesh().AddCylinder(Transform(g + glm::vec3(0.0f, h * 0.5f + 0.4f, 0.0f), {1.0f, h, 1.0f}), 10, stone(1.1f));
+        b.Mesh().AddCylinder(Transform(g + glm::vec3(0.0f, h * 0.5f + 0.4f, 0.0f), {1.0f, h, 1.0f}), 20, stone(1.1f));
+        for (int k = 0; k < 10; ++k) { // fluting
+            const float a = static_cast<float>(k) / 10.0f * 2.0f * kPi;
+            b.Mesh().AddBox(Transform(g + glm::vec3(std::cos(a) * 0.5f, h * 0.5f + 0.4f, std::sin(a) * 0.5f), {0.06f, h - 0.4f, 0.06f}, -a), Lit(glm::vec3(0.12f, 0.115f, 0.13f)));
+        }
+        b.Mesh().AddTaper(Transform(g + glm::vec3(0.0f, 0.55f, 0.0f), {1.3f, 0.3f, 1.3f}), 16, 0.82f, trim); // the base mouldings
+        if (!stump) b.Mesh().AddTaper(Transform(g + glm::vec3(0.0f, h + 0.25f, 0.0f), {1.0f, 0.3f, 1.0f}), 16, 1.35f, trim); // the capital's bell
         b.Collision().AddCylinder({C.x + px, C.y + pz}, 0.5f, base, base + h);
         if (!stump) b.Mesh().AddBox(g + glm::vec3(0.0f, h + 0.6f, 0.0f), {1.4f, 0.4f, 1.4f}, trim);
     }
@@ -1232,11 +1312,43 @@ void HeroesGuild(PropBuilder& b)
             b.SolidBox(P(s * (X - T * 0.5f), zc, H * 0.5f - 0.5f), {T, H + 1.0f, depth}, pale);
             b.SolidBox(P(s * (X - 2.5f), Zf - T * 0.5f, H * 0.5f - 0.5f), {5.0f, H + 1.0f, T}, pale); // the front's ends
         }
+        // Dressing: a plinth, stone courses, buttresses down the sides and back, a cornice under the eaves.
+        b.Mesh().AddBox(P(0.0f, zc, 0.15f), {X * 2.0f + 0.8f, 0.7f, depth + 0.8f}, paleDark);
+        for (float y = 1.6f; y < H; y += 1.6f) {
+            b.Mesh().AddBox(P(0.0f, Zb - 0.02f, y), {X * 2.0f + 0.05f, 0.07f, T + 0.08f}, paleDark);
+            for (const float s : {-1.0f, 1.0f}) b.Mesh().AddBox(P(s * (X - T * 0.5f), zc, y), {T + 0.08f, 0.07f, depth + 0.02f}, paleDark);
+        }
+        for (const float s : {-1.0f, 1.0f}) {
+            for (const float z : {Zb + 0.6f, zc - 2.7f, zc + 2.7f}) {
+                b.Mesh().AddBox(P(s * (X + 0.4f), z, H * 0.5f - 0.6f), {0.9f, H - 1.0f, 1.0f}, pale);
+                b.Mesh().AddBox(Transform(P(s * (X + 0.4f), z, H - 0.6f), {0.9f, 0.6f, 1.0f}, 0.0f, 0.0f, s * 0.5f), paleDark);
+            }
+            for (const float x : {X * 0.5f, X - 1.0f}) b.Mesh().AddBox(P(s * x, Zb - 0.4f, H * 0.5f - 0.6f), {1.0f, H - 1.0f, 0.9f}, pale);
+        }
+        b.Mesh().AddBox(P(0.0f, zc, H + 0.95f), {X * 2.0f + 1.0f, 0.5f, depth + 1.0f}, paleDark);
+        // Tall glowing lancet windows down each side.
+        for (const float s : {-1.0f, 1.0f}) {
+            for (const float z : {zc - 5.4f, zc, zc + 5.4f}) {
+                const glm::vec3 w = P(s * (X + 0.02f), z, 6.5f);
+                b.Mesh().AddBox(w, {0.05f, 4.2f, 1.2f}, Glow(kCyan * 0.35f));
+                b.Mesh().AddBox(w + glm::vec3(0.0f, 2.25f, 0.0f), {0.12f, 0.3f, 1.5f}, paleDark);
+                b.Mesh().AddBox(w - glm::vec3(0.0f, 2.2f, 0.0f), {0.2f, 0.18f, 1.6f}, paleDark);
+                b.Mesh().AddBox(w, {0.08f, 4.2f, 0.08f}, paleDark);
+            }
+        }
         // The front: columns, an entablature carved with glowing runes.
         for (const float x : {-8.0f, -4.0f, 0.0f, 4.0f, 8.0f}) {
             if (x == 0.0f) continue;
             const glm::vec3 g = P(x, Zf - 0.4f);
-            b.Mesh().AddCylinder(Transform({g.x, y0 + H * 0.5f - 0.3f, g.z}, {1.1f, H, 1.1f}), 10, pale);
+            b.Mesh().AddCylinder(Transform({g.x, y0 + H * 0.5f - 0.3f, g.z}, {1.1f, H, 1.1f}), 20, pale);
+            b.Mesh().AddCylinder(Transform({g.x, y0 + 0.2f, g.z}, {1.7f, 0.4f, 1.7f}), 20, paleDark);
+            b.Mesh().AddCylinder(Transform({g.x, y0 + 0.55f, g.z}, {1.4f, 0.3f, 1.4f}), 20, pale);
+            b.Mesh().AddCylinder(Transform({g.x, y0 + H - 0.75f, g.z}, {1.45f, 0.35f, 1.45f}), 20, paleDark);
+            b.Mesh().AddBox({g.x, y0 + H - 0.45f, g.z}, {1.7f, 0.3f, 1.7f}, pale);
+            for (int f = 0; f < 10; ++f) {
+                const float a = static_cast<float>(f) / 10.0f * 2.0f * kPi;
+                b.Mesh().AddBox(Transform({g.x + std::cos(a) * 0.54f, y0 + H * 0.5f - 0.2f, g.z + std::sin(a) * 0.54f}, {0.05f, H - 2.0f, 0.1f}, -a), paleDark);
+            }
             b.Collision().AddCylinder({g.x, g.z}, 0.6f, y0 - 0.5f, y0 + H);
         }
         b.Mesh().AddBox(P(0.0f, Zf - 0.4f, H + 0.4f), {X * 2.0f + 0.4f, 1.6f, 1.4f}, paleDark);
@@ -1248,6 +1360,12 @@ void HeroesGuild(PropBuilder& b)
         const float slope = std::sqrt(rise * rise + run * run), angle = std::atan2(rise, run);
         for (const float s : {-1.0f, 1.0f}) {
             b.Mesh().AddBox(Transform(P(0.0f, zc + s * run * 0.5f, H + 1.2f + rise * 0.5f), {X * 2.0f + 1.6f, 0.4f, slope}, 0.0f, s * angle), slate);
+            for (int c = 1; c < 8; ++c) {
+                const float t = static_cast<float>(c) / 8.0f;
+                const float shade = 0.85f + 0.1f * static_cast<float>(c % 3);
+                b.Mesh().AddBox(Transform(P(0.0f, zc + s * run * (1.0f - t), H + 1.42f + rise * t), {X * 2.0f + 1.6f, 0.08f, 0.5f}, 0.0f, s * angle),
+                    glm::vec4(glm::vec3(slate) * shade, slate.a));
+            }
         }
         for (const float x : {-X, X}) {
             const glm::vec3 a = P(x, Zb, H + 1.2f), c = P(x, Zf, H + 1.2f), top = P(x, zc, H + 1.2f + rise);
@@ -1257,7 +1375,7 @@ void HeroesGuild(PropBuilder& b)
         const glm::vec3 sp = P(0.0f, zc);
         b.Mesh().AddBox({sp.x, y0 + H + rise + 4.0f, sp.z}, {4.4f, 8.0f, 4.4f}, pale);
         for (int i = 0; i < 4; ++i) b.Mesh().AddBox(Transform({sp.x, y0 + H + rise + 6.0f, sp.z}, {4.6f, 1.6f, 0.4f}, static_cast<float>(i) * kPi * 0.5f), Glow(kViolet * 0.7f));
-        b.Mesh().AddCone(Transform({sp.x, y0 + H + rise + 13.0f, sp.z}, {5.4f, 10.0f, 5.4f}, kPi * 0.25f), 4, slate);
+        parts::PyramidRoof(b, {sp.x, y0 + H + rise + 8.0f, sp.z}, 5.4f / 2.84f, 5.4f / 2.84f, 10.0f, slate);
         Crystal(b, {sp.x, y0 + H + rise + 20.5f, sp.z}, 3.0f, 1.2f, kViolet * 1.5f);
         b.ColorLight({sp.x, y0 + H + rise + 20.0f, sp.z}, kViolet * 1.2f, 40.0f);
         // Within: a dais at the back with the guildmaster's chair, banners, long tables, braziers.
@@ -1288,7 +1406,7 @@ void HeroesGuild(PropBuilder& b)
         b.Collision().AddCylinder({g.x, g.z}, 5.0f, g.y - 0.5f, g.y + 20.0f);
         for (const float y : {6.0f, 13.0f}) b.Mesh().AddCylinder(Transform(g + glm::vec3(0.0f, y, 0.0f), {10.3f, 0.4f, 10.3f}), 16, Glow(kCyan * 0.6f));
         b.Mesh().AddCylinder(Transform(g + glm::vec3(0.0f, 20.6f, 0.0f), {11.4f, 0.6f, 11.4f}), 16, paleDark);
-        b.Mesh().AddCone(Transform(g + glm::vec3(0.0f, 26.0f, 0.0f), {11.0f, 10.5f, 11.0f}), 16, Lit(glm::vec3(0.22f, 0.1f, 0.36f)));
+        parts::ConeRoof(b, g + glm::vec3(0.0f, (26.0f) - (10.5f) * 0.5f, 0.0f), (11.0f) * 0.5f, 10.5f, Lit(glm::vec3(0.22f, 0.1f, 0.36f)), 16);
         Crystal(b, g + glm::vec3(0.0f, 33.5f, 0.0f), 2.4f, 1.0f, kCyan * 1.3f);
         for (int i = 0; i < 6; ++i) {
             const float a = static_cast<float>(i) / 6.0f * 2.0f * kPi;

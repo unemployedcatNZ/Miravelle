@@ -15,6 +15,7 @@ void NetSession::Start(const Settings& settings)
 {
     Shutdown();
     m_settings = settings;
+    m_weather = {};
     m_lastSend = -1.0;
     m_playerId = 0;
     m_status = Status::Connecting;
@@ -270,6 +271,14 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
     case net::MessageType::GroundState: {
         net::GroundState ground;
         if (net::Decode(data, ground)) events.ground = std::move(ground.items);
+        break;
+    }
+    case net::MessageType::Weather: {
+        net::Weather update;
+        if (net::Decode(data, update)) {
+            m_clock.Observe(update.serverTime, localTime);
+            m_weather = update.forecast;
+        }
         break;
     }
     case net::MessageType::MarketPrices: {

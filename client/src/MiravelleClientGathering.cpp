@@ -1202,7 +1202,7 @@ void MiravelleClient::RenderDialoguePortrait()
     view.vignette = false;
     view.outlines = true;
     const float face = CharacterModel::kFaceHeight;
-    view.cameraPosition = glm::vec3(0.35f, face - 0.02f, 2.6f);
+    view.cameraPosition = glm::vec3(0.3f, face - 0.02f, 2.15f);
     view.view = glm::lookAt(view.cameraPosition, glm::vec3(0.0f, face - 0.2f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
     view.projection = glm::perspective(glm::radians(30.0f), static_cast<float>(size.x) / static_cast<float>(size.y), 0.05f, 20.0f);
     SceneLighting lighting = m_scene->lighting;

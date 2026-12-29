@@ -895,6 +895,53 @@ constexpr std::size_t kMaxEvents = 255;
 constexpr std::size_t kMaxDevEntries = 64;
 }
 
+std::vector<std::uint8_t> Encode(const Weather& m)
+{
+    ByteWriter w = Begin(MessageType::Weather);
+    const auto& f = m.forecast;
+    w.Put(m.serverTime);
+    w.Put(f.kind);
+    w.Put(f.start);
+    w.Put(f.blend);
+    w.Put(f.duration);
+    w.Put(f.seed);
+    w.PutBool(f.forced);
+    for (const auto* s : {&f.from, &f.target}) {
+        w.Put(s->cloud);
+        w.Put(s->rain);
+        w.Put(s->storm);
+        w.Put(s->fog);
+        w.PutVec2(s->wind);
+    }
+    return w.Take();
+}
+
+bool Decode(std::span<const std::uint8_t> data, Weather& m)
+{
+    ByteReader r(data);
+    if (!Open(data, MessageType::Weather, r)) return false;
+    auto& f = m.forecast;
+    m.serverTime = r.Get<double>();
+    f.kind = r.Get<weather::Kind>();
+    f.start = r.Get<double>();
+    f.blend = r.Get<float>();
+    f.duration = r.Get<float>();
+    f.seed = r.Get<std::uint32_t>();
+    const auto forced = r.Get<std::uint8_t>();
+    f.forced = forced != 0;
+    if (forced > 1 || f.kind >= weather::Kind::Count || !(0 <= f.start && f.start <= m.serverTime && m.serverTime <= 1e10) ||
+        !(0 <= f.blend && f.blend <= 180 && 0 <= f.duration && f.duration <= 86400)) return false;
+    for (auto* s : {&f.from, &f.target}) {
+        for (auto* value : {&s->cloud, &s->rain, &s->storm, &s->fog}) {
+            *value = r.Get<float>();
+            if (!(*value >= 0 && *value <= 1)) return false;
+        }
+        s->wind = r.GetVec2();
+        if (!(glm::length(s->wind) <= 5.0f)) return false;
+    }
+    return Finish(r);
+}
+
 // Chat text: up to kMaxChatLength code points, which is at most four bytes each.
 constexpr std::size_t kMaxChatBytes = kMaxChatLength * 4;
 

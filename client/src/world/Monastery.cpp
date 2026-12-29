@@ -2,6 +2,7 @@
 // garden, and the walled grounds around them. Part of PropBuilder.
 
 #include "PropBuilder.h"
+#include "BuildingParts.h"
 
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -75,6 +76,14 @@ void PropBuilder::Lantern(const glm::vec3& base, float postHeight, bool light)
     m_mb.AddBox(lamp, {0.22f, 0.3f, 0.3f}, Glow(glm::vec3(2.6f, 1.5f, 0.5f)));
     m_mb.AddBox(lamp, {0.3f, 0.3f, 0.22f}, Glow(glm::vec3(2.6f, 1.5f, 0.5f)));
     m_mb.AddCone(Transform(lamp + glm::vec3(0, 0.26f, 0), {0.36f, 0.18f, 0.36f}, kPi * 0.25f), 4, Lit(kIron));
+    // Iron corner bars round the glass, a ring on top and a scrolled bracket under the arm.
+    for (const float sx : {-1.0f, 1.0f}) {
+        for (const float sz : {-1.0f, 1.0f}) m_mb.AddBox(lamp + glm::vec3(sx * 0.15f, 0.0f, sz * 0.15f), {0.035f, 0.38f, 0.035f}, Lit(kIron));
+    }
+    m_mb.AddBox(lamp - glm::vec3(0, 0.2f, 0), {0.34f, 0.04f, 0.34f}, Lit(kIron));
+    m_mb.AddCylinder(Transform(lamp + glm::vec3(0, 0.42f, 0), {0.1f, 0.06f, 0.1f}), 8, Lit(kIron));
+    Beam(base + glm::vec3(0, postHeight - 0.55f, 0), arm - glm::vec3(0.05f, 0.0f, 0.0f), 0.035f, Lit(kIron));
+    m_mb.AddBox(base + glm::vec3(0, postHeight + 0.02f, 0), {0.2f, 0.06f, 0.2f}, Lit(kIron)); // a cap on the post
     m_collision.AddCylinder({base.x, base.z}, 0.12f, base.y - 0.3f, base.y + postHeight);
     if (light) WarmLight(lamp, 0.8f, 8.0f);
 }
@@ -249,9 +258,9 @@ void PropBuilder::Monastery(glm::vec2 centerXZ, float groundY)
                 Lit(kSlate));
         }
         deco({(x0 + x1) * 0.5f, F + H + rise + 0.1f, zC}, {x1 - x0 + 1.2f, 0.35f, 0.4f}, Lit(kSlate * 0.8f));
-        m_mb.AddCone(Transform(at(x1, F + H + rise * 0.45f, zC), {apseR * 2.0f + 1.6f, rise * 0.9f, apseR * 2.0f + 1.6f}), 8, Lit(kSlate));
+        parts::ConeRoof(*this, at(x1, F + H, zC), apseR + 0.8f, rise * 0.9f, Lit(kSlate), 10);
         m_mb.AddCylinder(Transform(at(4.0f, F + H + rise + 1.0f, zC), {1.6f, 2.0f, 1.6f}), 8, Lit(kPaleStone));
-        m_mb.AddCone(Transform(at(4.0f, F + H + rise + 4.2f, zC), {1.9f, 4.4f, 1.9f}), 8, Lit(kSlate));
+        parts::ConeRoof(*this, at(4.0f, F + H + rise + 2.0f, zC), 0.95f, 4.4f, Lit(kSlate), 10);
         deco({4.0f, F + H + rise + 6.8f, zC}, {0.08f, 0.9f, 0.08f}, Lit(kGold));
         deco({4.0f, F + H + rise + 7.0f, zC}, {0.08f, 0.08f, 0.5f}, Lit(kGold));
         // Wooden trusses under it, seen from inside.
@@ -420,7 +429,7 @@ void PropBuilder::Monastery(glm::vec2 centerXZ, float groundY)
         const glm::vec3 f = at(x0 + 2.4f, F, zS + 2.0f);
         m_mb.AddCylinder(Transform(f + glm::vec3(0, 0.4f, 0), {0.5f, 0.8f, 0.5f}), 8, Lit(kPaleStone));
         m_mb.AddCylinder(Transform(f + glm::vec3(0, 0.95f, 0), {1.3f, 0.35f, 1.3f}), 8, Lit(kPaleStone));
-        m_mb.AddDisc(f + glm::vec3(0, 1.13f, 0), 0.55f, 10, Lit(kWater));
+        m_mb.AddDisc(f + glm::vec3(0, 1.13f, 0), 0.55f, 10, StillWater(kWater));
         m_collision.AddCylinder({f.x, f.z}, 0.65f, f.y, f.y + 1.1f);
     }
     {
@@ -470,7 +479,7 @@ void PropBuilder::Monastery(glm::vec2 centerXZ, float groundY)
         m_mb.AddBox(t + glm::vec3(0, th + 3.2f, 0), {3.0f, 0.2f, 0.2f}, Lit(kDarkWood * 1.6f));
         m_mb.AddCone(Transform(t + glm::vec3(0, th + 2.3f, 0), {1.5f, 1.7f, 1.5f}), 12, Lit(glm::vec3(0.36f, 0.25f, 0.1f)));
         m_mb.AddCylinder(Transform(t + glm::vec3(0, th + 1.5f, 0), {1.6f, 0.2f, 1.6f}), 12, Lit(glm::vec3(0.36f, 0.25f, 0.1f)));
-        m_mb.AddCone(Transform(t + glm::vec3(0, th + 9.0f, 0), {tw + 1.0f, 10.0f, tw + 1.0f}, kPi * 0.25f), 4, Lit(kSlate));
+        parts::PyramidRoof(*this, t + glm::vec3(0, th + 4.0f, 0), (tw + 1.0f) / 2.84f, (tw + 1.0f) / 2.84f, 10.0f, Lit(kSlate));
         m_mb.AddBox(t + glm::vec3(0, th + 14.4f, 0), {0.1f, 1.2f, 0.1f}, Lit(kGold));
         m_mb.AddBox(t + glm::vec3(0, th + 14.6f, 0), {0.6f, 0.1f, 0.1f}, Lit(kGold));
         m_mb.AddBox(t + glm::vec3(-tw * 0.5f - 0.03f, 1.2f, 0), {0.06f, 2.2f, 1.1f}, Lit(kDarkWood * 1.4f));
@@ -540,7 +549,7 @@ void PropBuilder::Monastery(glm::vec2 centerXZ, float groundY)
         }
         const glm::vec3 f = at(g.x, 0.0f, g.y);
         m_mb.AddCylinder(Transform(f + glm::vec3(0, 0.3f, 0), {2.6f, 0.6f, 2.6f}), 12, Lit(kPaleStone));
-        m_mb.AddDisc(f + glm::vec3(0, 0.56f, 0), 1.15f, 12, Lit(kWater));
+        m_mb.AddDisc(f + glm::vec3(0, 0.56f, 0), 1.15f, 12, StillWater(kWater));
         m_mb.AddCylinder(Transform(f + glm::vec3(0, 1.0f, 0), {0.35f, 1.2f, 0.35f}), 8, Lit(kPaleStone));
         m_mb.AddCylinder(Transform(f + glm::vec3(0, 1.6f, 0), {1.1f, 0.2f, 1.1f}), 10, Lit(kPaleStone));
         m_mb.AddBox(f + glm::vec3(0, 1.0f, 0), {0.06f, 1.0f, 0.06f}, Glow(glm::vec3(0.35f, 0.5f, 0.6f)));

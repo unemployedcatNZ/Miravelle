@@ -1,3 +1,4 @@
+#include "BuildingParts.h"
 #include "TutorialCastle.h"
 
 #include "CityBuildings.h"
@@ -13,6 +14,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <random>
 
 namespace mv {
 
@@ -131,7 +133,7 @@ void Tavern(PropBuilder& b, glm::vec2 c, float g)
             const glm::vec3 d = P(x, kUpper + 2.0f, -D + 0.6f);
             b.Mesh().AddBox(d, {2.4f, 2.4f, 2.4f}, plaster);
             b.Mesh().AddBox(d + glm::vec3(0.0f, 0.1f, -1.22f), {1.1f, 1.3f, 0.08f}, window);
-            b.Mesh().AddCone(Transform(d + glm::vec3(0.0f, 1.9f, 0.0f), {3.6f, 1.6f, 3.6f}, kPi * 0.25f), 4, tiles);
+            parts::PyramidRoof(b, d + glm::vec3(0.0f, 1.1f, 0.0f), 3.6f / 2.84f, 3.6f / 2.84f, 1.6f, tiles);
         }
     }
     // Chimneys, tall and stone, at either end.
@@ -209,7 +211,7 @@ void Bank(PropBuilder& b, glm::vec2 c, float g)
     b.Mesh().AddBox(P(0.0f, kWall - 0.3f, 0.0f), {X * 2.0f + 0.6f, 0.6f, Z * 2.0f + 0.6f}, trim); // cornice
     // The roof: a shallow hip of slate over a flat ceiling (solid, so the camera stays inside the hall).
     b.SolidBox(P(0.0f, kWall + 0.2f, 0.0f), {X * 2.0f, 0.4f, Z * 2.0f}, stone);
-    b.Mesh().AddCone(Transform(P(0.0f, kWall + 1.9f, 0.0f), {X * 2.0f * 1.42f, 3.0f, Z * 2.0f * 1.42f}, kPi * 0.25f), 4, Lit(kRoof * 0.8f));
+    parts::PyramidRoof(b, P(0.0f, kWall + 0.4f, 0.0f), X, Z, 3.0f, Lit(kRoof * 0.8f));
     b.Mesh().AddBox(P(0.0f, kWall - 0.05f, 0.0f), {X * 2.0f - T * 2.0f, 0.1f, Z * 2.0f - T * 2.0f}, Lit(glm::vec3(0.5f, 0.46f, 0.38f))); // the ceiling
     // A small gilded dome over the middle, and the royal pennant.
     b.Mesh().AddCylinder(Transform(P(2.0f, kWall + 3.6f, 0.0f), {5.0f, 1.6f, 5.0f}), 16, stone);
@@ -537,61 +539,121 @@ void BuildVillage(PropBuilder& b)
 // gables filled in, lit windows and a door to the street. Centred on `g`, its front facing along yaw.
 void TownHouse(PropBuilder& b, const glm::vec3& g, float yaw, float w, float d)
 {
-    const glm::mat4 L = glm::rotate(glm::translate(glm::mat4(1.0f), g), yaw, glm::vec3(0, 1, 0));
-    auto P = [&](float x, float y, float z) { return glm::vec3(L * glm::vec4(x, y, z, 1.0f)); };
-    static const glm::vec3 kPlaster[] = {{0.62f, 0.55f, 0.42f}, {0.60f, 0.48f, 0.30f}, {0.52f, 0.52f, 0.50f}, {0.58f, 0.44f, 0.38f}, {0.46f, 0.50f, 0.52f}};
-    static const glm::vec3 kTiles[] = {{0.34f, 0.13f, 0.08f}, {0.07f, 0.12f, 0.30f}, {0.20f, 0.12f, 0.08f}, {0.28f, 0.10f, 0.07f}, {0.12f, 0.13f, 0.15f}};
-    const glm::vec4 stone = Lit(glm::vec3(0.36f, 0.33f, 0.29f) * b.R(0.85f, 1.1f));
+    // The town's random numbers are drawn here exactly as they always were (so everything after this house is laid out
+    // as before); the finer detail draws from the house's own.
+    static const glm::vec3 kPlaster[] = {{0.68f, 0.60f, 0.46f}, {0.64f, 0.52f, 0.33f}, {0.58f, 0.57f, 0.54f}, {0.63f, 0.48f, 0.41f}, {0.50f, 0.55f, 0.57f}};
+    static const glm::vec3 kTiles[] = {{0.40f, 0.15f, 0.09f}, {0.10f, 0.15f, 0.32f}, {0.26f, 0.15f, 0.10f}, {0.34f, 0.12f, 0.08f}, {0.15f, 0.16f, 0.18f}};
+    static const glm::vec3 kShutter[] = {{0.10f, 0.22f, 0.14f}, {0.32f, 0.08f, 0.06f}, {0.10f, 0.16f, 0.30f}, {0.25f, 0.17f, 0.08f}, {0.45f, 0.38f, 0.22f}};
+    const glm::vec4 stone = Lit(glm::vec3(0.40f, 0.37f, 0.32f) * b.R(0.85f, 1.1f));
     const glm::vec4 plaster = Lit(kPlaster[static_cast<int>(b.R(0.0f, 4.99f))] * b.R(0.9f, 1.08f));
-    const glm::vec4 timber = Lit(glm::vec3(0.12f, 0.075f, 0.045f));
-    const glm::vec4 tiles = Lit(kTiles[static_cast<int>(b.R(0.0f, 4.99f))] * b.R(0.85f, 1.1f));
+    const glm::vec3 tiles = kTiles[static_cast<int>(b.R(0.0f, 4.99f))] * b.R(0.85f, 1.1f);
     const glm::vec4 window = Glow(kWindow * b.R(0.45f, 0.75f));
     const bool tall = b.Chance(0.35f);
     const float kStone = 3.4f, kUpper = tall ? 9.4f : 6.6f, kRidge = kUpper + d * 0.95f;
 
-    b.SolidBox(P(0.0f, kStone * 0.5f - 0.4f, 0.0f), {w * 2.0f, kStone + 0.8f, d * 2.0f}, stone, yaw);
-    b.Mesh().AddBox(Transform(P(0.0f, (kStone + kUpper) * 0.5f, 0.0f), {w * 2.0f + 0.6f, kUpper - kStone, d * 2.0f + 0.6f}, yaw), plaster);
-    b.Collision().AddBox(P(0.0f, (kStone + kUpper) * 0.5f, 0.0f), {w * 2.0f + 0.6f, kUpper - kStone, d * 2.0f + 0.6f}, yaw);
-    // Timbers on the long faces, a beam at each floor.
-    for (const float z : {-d - 0.32f, d + 0.32f}) {
-        for (float x = -w - 0.25f; x <= w + 0.3f; x += 2.0f) b.Mesh().AddBox(Transform(P(x, (kStone + kUpper) * 0.5f, z), {0.24f, kUpper - kStone, 0.08f}, yaw), timber);
-        b.Mesh().AddBox(Transform(P(0.0f, kStone + 0.08f, z), {w * 2.0f + 0.7f, 0.26f, 0.1f}, yaw), timber);
-        if (tall) b.Mesh().AddBox(Transform(P(0.0f, kStone + 3.0f, z), {w * 2.0f + 0.7f, 0.22f, 0.1f}, yaw), timber);
+    std::mt19937 rng(static_cast<unsigned>(std::abs(g.x * 193.0f + g.z * 59.0f)) * 2654435761u);
+    parts::Frame f(b, g, yaw);
+    parts::Trim t{f, rng};
+    const glm::vec4 beam = Lit(glm::vec3(0.12f, 0.075f, 0.045f) * t.R(0.85f, 1.25f));
+    const glm::vec4 shutter = Lit(kShutter[static_cast<int>(t.R(0.0f, 4.99f))] * t.R(0.85f, 1.1f));
+    const glm::vec4 dark = Lit(glm::vec3(0.05f, 0.06f, 0.08f));
+    const float J = 0.3f; // the upper floors jut out this far all round
+
+    // The body: a stone ground floor on a footing, and the framed upper floors over it.
+    b.SolidBox(f.P(0.0f, kStone * 0.5f - 0.4f, 0.0f), {w * 2.0f, kStone + 0.8f, d * 2.0f}, stone, yaw);
+    f.Box(0.0f, 0.15f, 0.0f, {w * 2.0f + 0.12f, 0.5f, d * 2.0f + 0.12f}, Lit(glm::vec3(stone) * 0.8f));
+    f.Box(0.0f, (kStone + kUpper) * 0.5f, 0.0f, {w * 2.0f + J * 2.0f, kUpper - kStone, d * 2.0f + J * 2.0f}, plaster);
+    b.Collision().AddBox(f.P(0.0f, (kStone + kUpper) * 0.5f, 0.0f), {w * 2.0f + J * 2.0f, kUpper - kStone, d * 2.0f + J * 2.0f}, yaw);
+    // Corner stones up the ground floor, long and short in turn.
+    for (const float sx : {-1.0f, 1.0f}) {
+        for (int k = 0; k < 6; ++k) {
+            const float len = k % 2 == 0 ? 0.6f : 0.35f;
+            const glm::vec4 q = Lit(glm::vec3(stone) * t.R(1.05f, 1.25f));
+            f.Box(sx * (w - len * 0.5f), 0.4f + 0.5f * static_cast<float>(k) + 0.24f, d + 0.05f, {len, 0.46f, 0.08f}, q);
+            f.Box(sx * (w + 0.05f), 0.4f + 0.5f * static_cast<float>(k) + 0.24f, d - len * 0.5f, {0.08f, 0.46f, len}, q);
+        }
     }
-    // The roof, ridge along its width, and the gable ends filled in.
-    const float rise = kRidge - kUpper, run = d + 0.9f;
-    const float slope = std::sqrt(rise * rise + run * run), angle = std::atan2(rise, run);
-    for (const float side : {-1.0f, 1.0f}) {
-        b.Mesh().AddBox(Transform(P(0.0f, kUpper + rise * 0.5f, side * run * 0.5f), {w * 2.0f + 1.2f, 0.35f, slope}, yaw, side * angle, 0.0f), tiles);
+    // Brackets under the jutting floor.
+    for (float x = -w + 0.3f; x <= w - 0.2f; x += 2.0f) {
+        for (const float z : {-d - 0.12f, d + 0.12f}) f.Box(x, kStone - 0.2f, z, {0.14f, 0.14f, 0.55f}, beam, 0.0f, z > 0.0f ? 0.6f : -0.6f);
     }
-    for (const float x : {-w - 0.3f, w + 0.3f}) {
-        const glm::vec3 a = P(x, kUpper, -d - 0.3f), c = P(x, kUpper, d + 0.3f), top = P(x, kRidge, 0.0f);
-        b.Mesh().AddTriangle(a, top, c, plaster);
-        b.Mesh().AddTriangle(a, c, top, plaster);
-        b.Mesh().AddBox(Transform(P(x, kUpper + rise * 0.35f, 0.0f), {0.14f, 0.9f, 0.7f}, yaw), window);
+
+    // Timbers on the long faces: posts, a beam at each floor and the eaves, and braces in the bays without windows.
+    const float face = d + J + 0.02f;
+    std::vector<float> windowsAt;
+    for (float x = -w + 1.4f; x < w - 0.8f; x += 2.6f) windowsAt.push_back(x);
+    for (const float z : {-face, face}) {
+        const float s = z > 0.0f ? 1.0f : -1.0f;
+        for (float x = -w - 0.25f; x <= w + 0.3f; x += 2.0f) f.Box(x, (kStone + kUpper) * 0.5f, z, {0.22f, kUpper - kStone, 0.1f}, beam);
+        f.Box(0.0f, kStone + 0.1f, z, {w * 2.0f + 0.7f, 0.26f, 0.12f}, beam);
+        f.Box(0.0f, kUpper - 0.1f, z, {w * 2.0f + 0.7f, 0.22f, 0.12f}, beam);
+        if (tall) f.Box(0.0f, kStone + 3.0f, z, {w * 2.0f + 0.7f, 0.22f, 0.12f}, beam);
+        for (float x = -w - 0.25f; x + 2.0f <= w + 0.3f; x += 2.0f) {
+            const float mid = x + 1.0f;
+            bool clear = true;
+            for (const float wx : windowsAt) clear = clear && std::abs(wx - mid) > 0.9f;
+            if (!clear || !t.Chance(0.8f)) continue;
+            const float y0 = kStone + 0.2f, y1 = (tall ? kStone + 2.9f : kUpper - 0.2f);
+            const float len = std::sqrt(1.8f * 1.8f + (y1 - y0) * (y1 - y0));
+            f.Box(mid, (y0 + y1) * 0.5f, z + s * 0.01f, {0.13f, len, 0.08f}, beam, 0.0f, 0.0f, std::atan2(1.8f, y1 - y0) * (t.Chance(0.5f) ? 1.0f : -1.0f));
+        }
+    }
+    // The roof, ridge along its width, laid in courses of tiles, with framed windows in the gables.
+    {
+        parts::Trim r{f, rng};
+        r.TiledRoof(w + J, d + J, kUpper, kRidge, tiles, plaster, beam, 0.6f);
+    }
+    {
+        // Gables face ±X: build their windows in a frame turned to face that way.
+        for (const float sx : {-1.0f, 1.0f}) {
+            parts::Frame side = f;
+            side.L = glm::rotate(glm::translate(f.L, glm::vec3(sx * (w + J), 0.0f, 0.0f)), sx * kPi * 0.5f, glm::vec3(0, 1, 0));
+            side.yaw = yaw + sx * kPi * 0.5f;
+            parts::Trim st{side, rng};
+            st.Window(0.0f, kUpper + (kRidge - kUpper) * 0.35f, 0.04f, 0.7f, 0.9f, window, beam, stone, nullptr);
+        }
     }
     if (b.Chance(0.7f)) {
         const float x = b.R(-w + 1.0f, w - 1.0f);
-        b.Mesh().AddBox(Transform(P(x, kRidge, d * 0.4f), {0.9f, 3.0f, 0.9f}, yaw), stone);
-    }
-    // Windows on each storey front and back; the door in the middle of the front, with a lamp over it.
-    for (const float side : {-1.0f, 1.0f}) {
-        for (float x = -w + 1.4f; x < w - 0.8f; x += 2.6f) {
-            if (side > 0.0f && std::abs(x) < 1.0f) continue;
-            if (b.Chance(0.8f)) b.Mesh().AddBox(Transform(P(x, 1.9f, side * (d + 0.02f)), {0.9f, 1.2f, 0.1f}, yaw), window);
-            b.Mesh().AddBox(Transform(P(x, kStone + 1.6f, side * (d + 0.34f)), {0.9f, 1.3f, 0.08f}, yaw), b.Chance(0.75f) ? window : timber);
-            if (tall) b.Mesh().AddBox(Transform(P(x, kStone + 4.4f, side * (d + 0.34f)), {0.8f, 1.2f, 0.08f}, yaw), b.Chance(0.6f) ? window : timber);
+        f.Box(x, kRidge, d * 0.4f, {0.9f, 3.0f, 0.9f}, stone);
+        f.Box(x, kRidge + 1.55f, d * 0.4f, {1.06f, 0.16f, 1.06f}, Lit(glm::vec3(stone) * 0.8f));
+        for (const float px : {-0.2f, 0.2f}) {
+            b.Mesh().AddCylinder(Transform(f.P(x + px, kRidge + 1.85f, d * 0.4f), {0.24f, 0.45f, 0.24f}, yaw), 8, Lit(glm::vec3(0.45f, 0.22f, 0.12f)));
         }
     }
-    b.Mesh().AddBox(Transform(P(0.0f, 1.2f, d + 0.04f), {1.3f, 2.4f, 0.1f}, yaw), Lit(glm::vec3(0.22f, 0.12f, 0.06f) * b.R(0.8f, 1.2f)));
-    b.Mesh().AddBox(Transform(P(0.0f, 2.7f, d + 0.25f), {0.25f, 0.3f, 0.25f}, yaw), Glow(glm::vec3(2.4f, 1.4f, 0.5f)));
+    // Windows on each storey front and back; the door in the middle of the front, with a lamp beside it.
+    for (const float side : {-1.0f, 1.0f}) {
+        parts::Frame face2 = f;
+        if (side < 0.0f) {
+            face2.L = glm::rotate(f.L, kPi, glm::vec3(0, 1, 0));
+            face2.yaw = yaw + kPi;
+        }
+        parts::Trim ft{face2, rng};
+        for (float x = -w + 1.4f; x < w - 0.8f; x += 2.6f) {
+            if (side > 0.0f && std::abs(x) < 1.0f) continue;
+            const float lx = x * side; // the back is seen from behind, so its x runs the other way
+            const bool lit0 = b.Chance(0.8f);
+            ft.Window(lx, 1.9f, d + 0.04f, 0.9f, 1.2f, lit0 ? window : dark, beam, stone, &shutter);
+            const bool lit1 = b.Chance(0.75f);
+            ft.Window(lx, kStone + 1.6f, face + 0.02f, 0.9f, 1.3f, lit1 ? window : dark, beam, stone, nullptr);
+            if (tall) {
+                const bool lit2 = b.Chance(0.6f);
+                ft.Window(lx, kStone + 4.4f, face + 0.02f, 0.8f, 1.2f, lit2 ? window : dark, beam, stone, nullptr);
+            }
+        }
+    }
+    t.Door(0.0f, d + 0.06f, Lit(glm::vec3(0.22f, 0.12f, 0.06f) * b.R(0.8f, 1.2f)), stone);
+    f.Box(-0.95f, 2.45f, d + 0.2f, {0.04f, 0.04f, 0.35f}, Lit(glm::vec3(0.06f, 0.06f, 0.065f)));
+    f.Box(-0.95f, 2.27f, d + 0.35f, {0.22f, 0.3f, 0.22f}, Glow(glm::vec3(2.4f, 1.4f, 0.5f)));
+    f.Box(-0.95f, 2.47f, d + 0.35f, {0.3f, 0.08f, 0.3f}, Lit(glm::vec3(0.06f, 0.06f, 0.065f)));
     // Now and then a sign over the door, a barrel or a crate outside.
     if (b.Chance(0.3f)) {
-        b.Mesh().AddBox(Transform(P(1.3f, 3.0f, d + 0.9f), {0.08f, 0.7f, 1.0f}, yaw), Lit(glm::vec3(0.2f, 0.12f, 0.06f)));
-        b.Mesh().AddBox(Transform(P(1.3f, 3.0f, d + 0.9f), {0.12f, 0.35f, 0.5f}, yaw), Lit(kGold * b.R(0.6f, 1.1f)));
+        f.Box(1.3f, 3.0f, d + 0.9f, {0.08f, 0.7f, 1.0f}, Lit(glm::vec3(0.2f, 0.12f, 0.06f)));
+        f.Box(1.3f, 3.0f, d + 0.9f, {0.12f, 0.35f, 0.5f}, Lit(kGold * b.R(0.6f, 1.1f)));
+        f.Box(1.3f, 3.42f, d + 0.5f, {0.04f, 0.04f, 1.0f}, Lit(glm::vec3(0.06f, 0.06f, 0.065f)));
     }
-    if (b.Chance(0.35f)) b.Barrel(P(-w + 0.8f, 0.0f, d + 0.9f), false);
-    if (b.Chance(0.25f)) b.Crate(P(w - 0.8f, 0.0f, d + 1.0f), 0.6f);
+    if (b.Chance(0.35f)) b.Barrel(f.P(-w + 0.8f, 0.0f, d + 0.9f), false);
+    if (b.Chance(0.25f)) b.Crate(f.P(w - 0.8f, 0.0f, d + 1.0f), 0.6f);
 }
 
 // The city wall: a ring of high stone with a walk and battlements, round towers along it, and a gatehouse with its
@@ -610,10 +672,11 @@ void CityWall(PropBuilder& b)
     auto tower = [&](glm::vec2 at, float radius, float height) {
         const float y = Ground(at.x, at.y);
         b.Mesh().AddCylinder(Transform({at.x, y + height * 0.5f - 1.0f, at.y}, {radius * 2.0f, height + 2.0f, radius * 2.0f}), 16, stone());
+        parts::TowerStonework(b, {at.x, y, at.y}, radius, height, kLimestone * 0.92f);
         b.Collision().AddCylinder(at, radius, y - 2.0f, y + height);
         b.Mesh().AddCylinder(Transform({at.x, y + height + 0.4f, at.y}, {radius * 2.3f, 0.8f, radius * 2.3f}), 16, stone());
         const float roof = radius * 2.0f;
-        b.Mesh().AddCone(Transform({at.x, y + height + 0.8f + roof * 0.5f, at.y}, {radius * 2.4f, roof, radius * 2.4f}), 16, Lit(kRoof * b.R(0.9f, 1.1f)));
+        parts::ConeRoof(b, {at.x, y + height + 0.8f, at.y}, radius * 1.2f, roof, Lit(kRoof * b.R(0.9f, 1.1f)));
         const float top = y + height + 0.8f + roof;
         b.Beam({at.x, top, at.y}, {at.x, top + 2.4f, at.y}, 0.08f, Lit(kGold));
         b.Mesh().AddBox(Transform({at.x + 0.7f, top + 2.0f, at.y}, {1.4f, 0.6f, 0.05f}, b.R(-0.4f, 0.4f)), Lit(kRoyalBlue));
@@ -636,9 +699,20 @@ void CityWall(PropBuilder& b)
         const float y = Ground(mid.x, mid.y);
         b.SolidBox({mid.x, y + kHeight * 0.5f - 1.5f, mid.y}, {len, kHeight + 3.0f, kThick}, stone(), yaw);
         b.Mesh().AddBox(Transform({mid.x + out.x * 0.15f, y + kHeight - 2.4f, mid.y + out.y * 0.15f}, {len, 0.35f, kThick + 0.3f}, yaw), stone());
+        // A sloping footing, courses of stone up the face, corbels under the walk.
+        const glm::vec3 shade = kLimestone * (0.74f + 0.04f * static_cast<float>(i % 3));
+        b.Mesh().AddBox(Transform({mid.x, y + 0.3f, mid.y}, {len, 2.2f, kThick + 1.0f}, yaw), Lit(shade));
+        for (int k = 1; k <= 3; ++k) b.Mesh().AddBox(Transform({mid.x, y + 2.2f * static_cast<float>(k), mid.y}, {len, 0.12f, kThick + 0.06f}, yaw), Lit(shade));
+        for (const float t : {0.15f, 0.5f, 0.85f}) {
+            const glm::vec2 p = glm::mix(p0, p1, t) + out * (kThick * 0.5f + 0.2f);
+            b.Mesh().AddBox(Transform({p.x, y + kHeight - 2.95f, p.y}, {0.45f, 0.75f, 0.4f}, yaw), Lit(shade * 1.08f));
+        }
         for (const float t : {0.25f, 0.75f}) {
             const glm::vec2 p = glm::mix(p0, p1, t) + out * (kThick * 0.5f - 0.3f);
             b.Mesh().AddBox(Transform({p.x, y + kHeight + 0.6f, p.y}, {1.1f, 1.2f, 0.6f}, yaw), stone());
+            const glm::vec2 slit = glm::mix(p0, p1, t) + out * (kThick * 0.5f + 0.01f);
+            b.Mesh().AddBox(Transform({slit.x, y + kHeight + 0.6f, slit.y}, {0.14f, 0.7f, 0.04f}, yaw), Lit(glm::vec3(0.03f, 0.03f, 0.035f)));
+            b.Mesh().AddBox(Transform({p.x, y + kHeight + 1.25f, p.y}, {1.2f, 0.12f, 0.7f}, yaw), Lit(shade * 1.1f)); // a capstone
         }
         if (i % 11 == 5 && !nearGate(mid, 30.0f)) tower(mid, 4.4f, 16.0f);
     }
@@ -997,10 +1071,18 @@ void PropBuilder::RoyalCastle(glm::vec2 c, float g)
         const float yaw = std::atan2(-(b - a).y, (b - a).x);
         SolidBox(P(mid.x, kWallHeight * 0.5f - 0.5f, mid.y), {len, kWallHeight + 1.0f, kThick}, stone(), yaw);
         m_mb.AddBox(Transform(P(mid.x + out.x * 0.15f, kWallHeight - 2.2f, mid.y + out.y * 0.15f), {len, 0.35f, kThick + 0.3f}, yaw), stone());
+        const glm::vec3 shade = kLimestone * 0.78f;
+        m_mb.AddBox(Transform(P(mid.x, 0.3f, mid.y), {len, 2.0f, kThick + 0.9f}, yaw), Lit(shade));
+        for (int k = 1; k <= 3; ++k) m_mb.AddBox(Transform(P(mid.x, 2.1f * static_cast<float>(k), mid.y), {len, 0.12f, kThick + 0.06f}, yaw), Lit(shade));
         const glm::vec2 dir = (b - a) / len;
         for (float t = 1.0f; t < len - 0.5f; t += 2.0f) {
             const glm::vec2 p = a + dir * t + out * (kThick * 0.5f - 0.3f);
             m_mb.AddBox(Transform(P(p.x, kWallHeight + 0.6f, p.y), {1.0f, 1.2f, 0.6f}, yaw), stone());
+            m_mb.AddBox(Transform(P(p.x, kWallHeight + 1.25f, p.y), {1.1f, 0.12f, 0.7f}, yaw), Lit(shade * 1.15f));
+            const glm::vec2 slit = a + dir * t + out * (kThick * 0.5f + 0.01f);
+            m_mb.AddBox(Transform(P(slit.x, kWallHeight + 0.6f, slit.y), {0.14f, 0.7f, 0.04f}, yaw), Lit(glm::vec3(0.03f, 0.03f, 0.035f)));
+            const glm::vec2 corbel = a + dir * t + out * (kThick * 0.5f + 0.2f);
+            m_mb.AddBox(Transform(P(corbel.x, kWallHeight - 2.75f, corbel.y), {0.45f, 0.7f, 0.4f}, yaw), Lit(shade * 1.08f));
         }
     };
     wall({-H, H}, {H, H}, {0.0f, 1.0f});
@@ -1013,6 +1095,7 @@ void PropBuilder::RoyalCastle(glm::vec2 c, float g)
     auto tower = [&](glm::vec2 at, float radius, float height) {
         m_mb.AddCylinder(Transform(P(at.x, height * 0.5f - 0.5f, at.y), {radius * 2.0f, height + 1.0f, radius * 2.0f}), 18, stone());
         m_collision.AddCylinder({c.x + at.x, c.y + at.y}, radius, g - 1.0f, g + height);
+        parts::TowerStonework(*this, P(at.x, 0.0f, at.y), radius, height, kLimestone * 0.92f);
         m_mb.AddCylinder(Transform(P(at.x, height + 0.4f, at.y), {radius * 2.3f, 0.8f, radius * 2.3f}), 18, stone());
         for (int i = 0; i < 10; ++i) {
             const float a = 2.0f * kPi * static_cast<float>(i) / 10.0f;
@@ -1020,7 +1103,7 @@ void PropBuilder::RoyalCastle(glm::vec2 c, float g)
                 std::atan2(-std::cos(a), -std::sin(a))), stone());
         }
         const float roof = radius * 2.2f;
-        m_mb.AddCone(Transform(P(at.x, height + 0.8f + roof * 0.5f, at.y), {radius * 2.4f, roof, radius * 2.4f}), 16, Lit(kRoof * R(0.9f, 1.1f)));
+        parts::ConeRoof(*this, P(at.x, height + 0.8f, at.y), radius * 1.2f, roof, Lit(kRoof * R(0.9f, 1.1f)));
         const float top = height + 0.8f + roof;
         m_mb.AddSphere(Transform(P(at.x, top + 0.2f, at.y), glm::vec3(0.45f)), 4, 6, Lit(kGold));
         Beam(P(at.x, top + 0.2f, at.y), P(at.x, top + 2.6f, at.y), 0.08f, Lit(kGold));
@@ -1075,12 +1158,14 @@ void PropBuilder::RoyalCastle(glm::vec2 c, float g)
     constexpr float kKeepHeight = 16.0f;
     SolidBox(P(keep.x, kKeepHeight * 0.5f - 0.5f, keep.y), {half.x * 2.0f, kKeepHeight + 1.0f, half.y * 2.0f}, stone());
     m_mb.AddBox(P(keep.x, kKeepHeight - 0.2f, keep.y), {half.x * 2.0f + 0.6f, 0.5f, half.y * 2.0f + 0.6f}, stone());
-    m_mb.AddCone(Transform(P(keep.x, kKeepHeight + 3.5f, keep.y), {half.x * 2.0f * 1.42f, 7.0f, half.y * 2.0f * 1.42f}, kPi * 0.25f), 4, Lit(kRoof));
+    parts::Frame(*this, P(keep.x, 0.0f, keep.y), 0.0f).HipRoof(half.x, half.y, kKeepHeight, 7.0f, Lit(kRoof));
     for (const float sx : {-1.0f, 1.0f}) {
         for (const float sz : {-1.0f, 1.0f}) {
             const glm::vec3 t = P(keep.x + sx * half.x, 0.0f, keep.y + sz * half.y);
             m_mb.AddCylinder(Transform(t + glm::vec3(0, 10.0f, 0), {3.6f, 20.0f, 3.6f}), 12, stone());
-            m_mb.AddCone(Transform(t + glm::vec3(0, 23.0f, 0), {4.4f, 6.0f, 4.4f}), 12, Lit(kRoof));
+            parts::TowerStonework(*this, t, 1.8f, 20.0f, kLimestone * 0.92f);
+            m_mb.AddCylinder(Transform(t + glm::vec3(0, 20.1f, 0), {4.2f, 0.4f, 4.2f}), 14, Lit(kLimestone * 0.9f));
+            parts::ConeRoof(*this, t + glm::vec3(0, 20.0f, 0), 2.2f, 6.0f, Lit(kRoof), 14);
             m_mb.AddSphere(Transform(t + glm::vec3(0, 26.2f, 0), glm::vec3(0.35f)), 4, 6, Lit(kGold));
         }
     }
@@ -1088,7 +1173,8 @@ void PropBuilder::RoyalCastle(glm::vec2 c, float g)
         const glm::vec3 t = P(keep.x, 0.0f, keep.y + 1.5f);
         m_mb.AddCylinder(Transform(t + glm::vec3(0, 19.0f, 0), {7.0f, 12.0f, 7.0f}), 16, stone());
         m_mb.AddCylinder(Transform(t + glm::vec3(0, 25.3f, 0), {7.8f, 0.7f, 7.8f}), 16, stone());
-        m_mb.AddCone(Transform(t + glm::vec3(0, 31.0f, 0), {8.2f, 11.0f, 8.2f}), 16, Lit(kRoof));
+        parts::TowerStonework(*this, t + glm::vec3(0, 13.0f, 0), 3.5f, 12.0f, kLimestone * 0.92f);
+        parts::ConeRoof(*this, t + glm::vec3(0, 25.5f, 0), 4.1f, 11.0f, Lit(kRoof));
         Beam(t + glm::vec3(0, 36.4f, 0), t + glm::vec3(0, 41.0f, 0), 0.1f, Lit(kGold));
         m_mb.AddBox(Transform(t + glm::vec3(1.6f, 40.0f, 0), {3.0f, 1.5f, 0.06f}, 0.15f), Lit(kRoyalBlue));
         m_mb.AddBox(Transform(t + glm::vec3(1.6f, 40.0f, 0.04f), {0.6f, 0.6f, 0.05f}, 0.15f, 0.0f, kPi * 0.25f), Lit(kGold));
@@ -1141,7 +1227,7 @@ void PropBuilder::RoyalCastle(glm::vec2 c, float g)
     for (const glm::vec2 mid : {glm::vec2(-H, 0.0f), glm::vec2(H, 0.0f), glm::vec2(0.0f, H)}) {
         SolidBox(P(mid.x, 6.5f, mid.y), {5.0f, 13.0f, 5.0f}, stone());
         m_mb.AddBox(P(mid.x, 13.3f, mid.y), {5.6f, 0.6f, 5.6f}, stone());
-        m_mb.AddCone(Transform(P(mid.x, 15.6f, mid.y), {6.4f, 4.0f, 6.4f}, kPi * 0.25f), 4, Lit(kRoof));
+        parts::PyramidRoof(*this, P(mid.x, 13.6f, mid.y), 6.4f / 2.84f, 6.4f / 2.84f, 4.0f, Lit(kRoof));
         m_mb.AddBox(P(mid.x + (mid.x > 0.0f ? 2.55f : mid.x < 0.0f ? -2.55f : 0.0f), 9.0f, mid.y + (mid.y > 0.0f ? 2.55f : 0.0f)), {mid.x == 0.0f ? 0.8f : 0.1f, 1.4f, mid.x == 0.0f ? 0.1f : 0.8f},
             Glow(kWindow * 0.6f));
     }
@@ -1195,7 +1281,7 @@ void PropBuilder::RoyalCastle(glm::vec2 c, float g)
                 const glm::vec3 t = P(mid.x, 0.0f, mid.y);
                 m_mb.AddCylinder(Transform(t + glm::vec3(0.0f, 3.5f, 0.0f), {5.6f, 11.0f, 5.6f}), 14, stone());
                 m_collision.AddCylinder({t.x, t.z}, 2.8f, t.y - 2.0f, t.y + 9.0f);
-                m_mb.AddCone(Transform(t + glm::vec3(0.0f, 11.2f, 0.0f), {6.4f, 4.4f, 6.4f}), 14, Lit(kRoof * R(0.9f, 1.1f)));
+                parts::ConeRoof(*this, t + glm::vec3(0.0f, 9.0f, 0.0f), 3.2f, 4.4f, Lit(kRoof * R(0.9f, 1.1f)), 14);
                 m_mb.AddBox(Transform(t + glm::vec3(out.x * 2.8f, 5.0f, out.y * 2.8f), {0.25f, 0.9f, 0.1f}, std::atan2(out.x, out.y)), Glow(kWindow * 0.6f));
             }
         }
@@ -1205,7 +1291,7 @@ void PropBuilder::RoyalCastle(glm::vec2 c, float g)
             const glm::vec3 t = P(std::cos(a) * kR, 0.0f, std::sin(a) * kR);
             m_mb.AddCylinder(Transform(t + glm::vec3(0.0f, 4.0f, 0.0f), {5.0f, 12.0f, 5.0f}), 14, stone());
             m_collision.AddCylinder({t.x, t.z}, 2.5f, t.y - 2.0f, t.y + 10.0f);
-            m_mb.AddCone(Transform(t + glm::vec3(0.0f, 12.0f, 0.0f), {5.8f, 4.0f, 5.8f}), 14, Lit(kRoof));
+            parts::ConeRoof(*this, t + glm::vec3(0.0f, 10.0f, 0.0f), 2.9f, 4.0f, Lit(kRoof), 14);
             Beam(t + glm::vec3(0.0f, 14.0f, 0.0f), t + glm::vec3(0.0f, 16.4f, 0.0f), 0.07f, Lit(kGold));
             m_mb.AddBox(Transform(t + glm::vec3(0.7f, 16.0f, 0.0f), {1.4f, 0.6f, 0.05f}, R(-0.4f, 0.4f)), Lit(kRoyalBlue));
         }
@@ -1236,7 +1322,7 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
     // beside Thornfield's.
     b.Mesh().AddHeightGrid({kDreadwood.x - 290.0f, kDreadwood.y - 290.0f}, {kDreadwood.x + 290.0f, kWoods.y - 250.0f}, 232, 192, tutorial::TerrainHeight, tutorial::TerrainColor);
     b.Mesh().AddHeightGrid({kFarm.x + 110.0f, kWoods.y - 250.0f}, {kDreadwood.x + 290.0f, kFarm.y + 114.0f}, 72, 98, tutorial::TerrainHeight, tutorial::TerrainColor);
-    b.Mesh().AddBox(glm::vec3(kCenter.x, tutorial::kSeaLevel - 1.0f, kCenter.y), glm::vec3(2400.0f, 2.0f, 2400.0f), glm::vec4(0.025f, 0.07f, 0.1f, 1.0f));
+    b.Mesh().AddBox(glm::vec3(kCenter.x, tutorial::kSeaLevel - 1.0f, kCenter.y), glm::vec3(2400.0f, 2.0f, 2400.0f), OpenWater({0.025f, 0.07f, 0.1f}));
 
     StoneCircle(b, kArrival);
     BuildVillage(b);

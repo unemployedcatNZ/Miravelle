@@ -38,6 +38,31 @@ std::uint32_t MeshBuilder::Push(const glm::vec3& position, const glm::vec3& norm
     return static_cast<std::uint32_t>(m_vertices.size() - 1);
 }
 
+void MeshBuilder::AddProfile(std::initializer_list<Ring> rings, int segments)
+{
+    if (rings.size() < 2 || segments < 3) return;
+    const auto count = static_cast<std::uint32_t>(segments);
+    const Ring* rows = rings.begin();
+    for (std::size_t j = 0; j < rings.size(); ++j) {
+        const Ring& ring = rows[j];
+        const Ring& lower = rows[j == 0 ? 0 : j - 1];
+        const Ring& upper = rows[std::min(j + 1, rings.size() - 1)];
+        const auto base = static_cast<std::uint32_t>(m_vertices.size());
+        for (std::uint32_t i = 0; i < count; ++i) {
+            const float a = glm::two_pi<float>() * static_cast<float>(i) / static_cast<float>(count);
+            const float x = std::sin(a), z = std::cos(a);
+            const auto point = [x, z](const Ring& r) {
+                return r.center + glm::vec3(x * r.radii.x, 0, z * r.radii.y);
+            };
+            const glm::vec3 tangent(z * ring.radii.x, 0, -x * ring.radii.y);
+            Push(point(ring), glm::normalize(glm::cross(tangent, point(upper) - point(lower))), ring.color);
+            if (j == 0) continue;
+            const auto l = base + i, r = base + (i + 1) % count;
+            m_indices.insert(m_indices.end(), {l - count, r - count, l, l, r - count, r});
+        }
+    }
+}
+
 bool MeshBuilder::Wreck(glm::mat4& t, glm::vec4& color) const
 {
     if (!m_ruin) return true;

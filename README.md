@@ -85,7 +85,7 @@ For planned maintenance on Windows, run the [world stop command](docs/DATABASE_O
 
 PostgreSQL restarts preserve reservations. A newly started world takes exclusive ownership, processes its local save journal and then clears abandoned reservations. Do not start a replacement while the old world is recovering from an outage. A replaced world cannot resume writing to the database.
 
-**Upgrade together to protocol 34.** Deploy the client, both servers, gameplay definitions and world exports together. The world checks collision, trees, rocks and gameplay rules before accepting a login or reconnect. Display text and artwork can differ. If refused, press Esc to return to character selection, install the matching build and restart. For development, run `./scripts/build.ps1 -CheckWorld` to check the exports. Developer sessions use the same compatibility check.
+**Upgrade together to protocol 35.** Deploy the client, both servers, gameplay definitions and world exports together. The world checks collision, trees, rocks and gameplay rules before accepting a login or reconnect. Display text and artwork can differ. If refused, press Esc to return to character selection, install the matching build and restart. For development, run `./scripts/build.ps1 -CheckWorld` to check the exports. Developer sessions use the same compatibility check.
 
 **Upgrading from before protocol 33.** Character selection now distinguishes an unavailable list from an empty account. Retry refreshes the list without repeating a create or delete. Deploy the client, both servers and quest files together. Back up the database before upgrading. The server reads positional quest progress from earlier versions and writes permanent objective IDs on the next save. Earlier servers cannot read the new format reliably. See [the quest guide](docs/QUESTS.md#objectives).
 
@@ -117,6 +117,22 @@ build/debug/bin/Miravelle.exe --export-collision assets/world/velthymyr.collisio
 ```
 
 The join check covers collision, trees and rocks. The Release build script also runs the client exporter in a separate build folder and compares both files byte for byte with the tracked assets. A mismatch fails the build and leaves the new files for review. The export requires a desktop with working OpenGL. Use `./scripts/build.ps1 -CheckWorld` for the same check in Debug.
+
+## Mainland weather
+
+Protocol 35 sends a forecast on world entry, reconnect and each weather change. The server picks a new pattern after a variable interval. Rain, fog, wind and lightning vary within a pattern. Weather affects presentation only. Velthymyr retains its story lighting. For a local preview, launch the client with `--offline --weather storm` on the mainland. Multiplayer ignores the preview flag.
+
+Administrators can press Enter and type `/weather help` even before unlocking general chat. Commands and replies are private. The server logs changes with the administrator's name. An override affects everyone on the mainland, including players who join later.
+
+| Command | Result |
+|---|---|
+| `/weather status` | Show the target weather, automatic or admin mode and time remaining |
+| `/weather storm 10 instant` | Start a storm immediately for ten minutes |
+| `/weather random 5` | Blend into a different random pattern for five minutes |
+| `/weather clear` | Hold clear skies until released or the server restarts |
+| `/weather auto` | Resume the natural cycle, with an optional `instant` suffix |
+
+Choose `clear`, `cloudy`, `overcast`, `rain`, `heavy`, `storm`, `fog`, `densefog` or `random`. Optionally append a whole number of minutes (1–1440), then `instant` to skip blending. The timer includes the transition. Normal transitions last 30–180 seconds. An expired override automatically blends back into natural weather.
 
 ## Database backups
 

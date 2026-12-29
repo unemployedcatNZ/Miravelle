@@ -15,6 +15,8 @@ struct GameSettings {
     bool ambientOcclusion = true; // soft shading where things meet
     bool bloom = true;            // glow around bright things
     bool outlines = true;         // soft inked edges
+    bool lightShafts = true;      // rays of sunlight past trees and towers
+    bool grass = true;            // swaying grass around you
 
     // Camera
     float mouseSensitivity = 1.0f; // multiplier

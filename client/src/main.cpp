@@ -33,6 +33,8 @@ mv::ClientOptions ParseOptions(int argc, char* argv[])
             const float x = std::strtof(argv[++i], nullptr);
             const float z = std::strtof(argv[++i], nullptr);
             options.spawn = glm::vec2(x, z);
+        } else if (arg == "--weather" && i + 1 < argc) {
+            options.weather = mv::weather::Parse(argv[++i]);
         } else if (arg == "--time" && i + 1 < argc) {
             options.timeOfDay = std::strtof(argv[++i], nullptr) / 24.0f;
         } else if (arg == "--moveto" && i + 2 < argc) {

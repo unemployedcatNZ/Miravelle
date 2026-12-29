@@ -83,7 +83,10 @@ public:
     // Talking: the mouth moves and the head nods a little while true. Eyes blink on their own.
     void SetTalking(bool talking) { m_talking = talking; }
     // Where the middle of the face is, relative to the feet (for framing a portrait).
-    static constexpr float kFaceHeight = 1.15f; // the middle of the (big, chibi) face
+    static constexpr float kNeckY = 1.56f;
+    static constexpr float kBodyHeightScale = 0.76f;
+    static constexpr float kHeadSize = 1.18f;
+    static constexpr float kFaceHeight = kNeckY * kBodyHeightScale + 0.18f * kHeadSize;
 
     // Counts axe blows that have landed, for the game to react to each one.
     int ChopsLanded() const { return m_chopsLanded; }

@@ -74,6 +74,8 @@ void GameSettings::Load(const std::string& path)
         else if (key == "ambient_occlusion") Read(value, ambientOcclusion);
         else if (key == "bloom") Read(value, bloom);
         else if (key == "outlines") Read(value, outlines);
+        else if (key == "light_shafts") Read(value, lightShafts);
+        else if (key == "grass") Read(value, grass);
         else if (key == "mouse_sensitivity") Read(value, mouseSensitivity, 0.25f, 3.0f);
         else if (key == "turn_speed") Read(value, turnSpeed, 0.25f, 3.0f);
         else if (key == "invert_tilt") Read(value, invertTilt);
@@ -104,6 +106,8 @@ void GameSettings::Save(const std::string& path) const
          << "ambient_occlusion = " << b(ambientOcclusion) << "\n"
          << "bloom = " << b(bloom) << "\n"
          << "outlines = " << b(outlines) << "\n"
+         << "light_shafts = " << b(lightShafts) << "\n"
+         << "grass = " << b(grass) << "\n"
          << "[camera]\n"
          << "mouse_sensitivity = " << mouseSensitivity << "\n"
          << "turn_speed = " << turnSpeed << "\n"

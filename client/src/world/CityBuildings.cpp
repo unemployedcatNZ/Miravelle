@@ -1,4 +1,5 @@
 #include "CityBuildings.h"
+#include "BuildingParts.h"
 
 #include "miravelle/shared/world/MainlandTerrain.h"
 #include "miravelle/shared/world/TutorialTerrain.h"
@@ -8,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <random>
 #include <utility>
 #include <vector>
 
@@ -29,36 +31,8 @@ const glm::vec3 kWater{0.04f, 0.10f, 0.12f};
 
 float Ground(float x, float z) { return tutorial::TerrainHeight(x, z); }
 
-// A building's own frame: positions and boxes given in local coordinates (front along +Z), turned and placed.
-struct Frame {
-    PropBuilder& b;
-    glm::mat4 L;
-    float yaw;
-    Frame(PropBuilder& builder, const glm::vec3& g, float y) : b(builder), L(glm::rotate(glm::translate(glm::mat4(1.0f), g), y, glm::vec3(0, 1, 0))), yaw(y) {}
-    glm::vec3 P(float x, float y, float z) const { return glm::vec3(L * glm::vec4(x, y, z, 1.0f)); }
-    void Box(float x, float y, float z, const glm::vec3& size, const glm::vec4& color, float turn = 0.0f, float pitch = 0.0f, float roll = 0.0f) const
-    {
-        b.Mesh().AddBox(Transform(P(x, y, z), size, yaw + turn, pitch, roll), color);
-    }
-    void Solid(float x, float y, float z, const glm::vec3& size, const glm::vec4& color) const { b.SolidBox(P(x, y, z), size, color, yaw); }
-    // A pitched roof over a box `w` x `d` (half sizes) from `eaves` up to `ridge`, its ridge along local X; gables filled.
-    void GableRoof(float w, float d, float eaves, float ridge, const glm::vec4& tiles, const glm::vec4& gable, float overhang = 0.5f) const
-    {
-        const float rise = ridge - eaves, run = d + overhang;
-        const float slope = std::sqrt(rise * rise + run * run), angle = std::atan2(rise, run);
-        for (const float side : {-1.0f, 1.0f}) Box(0.0f, eaves + rise * 0.5f, side * run * 0.5f, {w * 2.0f + overhang * 2.0f, 0.3f, slope}, tiles, 0.0f, side * angle);
-        for (const float x : {-w, w}) {
-            const glm::vec3 a = P(x, eaves, -d), c = P(x, eaves, d), top = P(x, ridge, 0.0f);
-            b.Mesh().AddTriangle(a, top, c, gable);
-            b.Mesh().AddTriangle(a, c, top, gable);
-        }
-    }
-    // A hipped roof: four slopes up to a point (a pyramid over the box).
-    void HipRoof(float w, float d, float eaves, float height, const glm::vec4& tiles) const
-    {
-        b.Mesh().AddCone(Transform(P(0.0f, eaves + height * 0.5f, 0.0f), {w * 2.0f * 1.42f, height, d * 2.0f * 1.42f}, yaw + kPi * 0.25f), 4, tiles);
-    }
-};
+using parts::Frame;
+using parts::Trim;
 
 // A tall window of coloured glass in a stone frame, in a wall facing local ±Z (across = false) or ±X (across = true).
 void Stained(const Frame& f, float x, float y, float z, float w, float h, bool across)
@@ -77,10 +51,11 @@ void Stained(const Frame& f, float x, float y, float z, float w, float h, bool a
 
 void RowHouses(PropBuilder& b, const glm::vec3& g, float yaw, int count, float depth, bool shops)
 {
-    static const glm::vec3 kPlaster[] = {{0.64f, 0.56f, 0.42f}, {0.62f, 0.47f, 0.30f}, {0.55f, 0.55f, 0.52f}, {0.60f, 0.42f, 0.36f},
-        {0.47f, 0.52f, 0.55f}, {0.66f, 0.60f, 0.50f}, {0.50f, 0.56f, 0.44f}};
-    static const glm::vec3 kTiles[] = {{0.34f, 0.13f, 0.08f}, {0.07f, 0.12f, 0.30f}, {0.20f, 0.12f, 0.08f}, {0.28f, 0.10f, 0.07f}, {0.12f, 0.13f, 0.15f}};
+    static const glm::vec3 kPlaster[] = {{0.70f, 0.62f, 0.47f}, {0.66f, 0.51f, 0.33f}, {0.62f, 0.60f, 0.55f}, {0.64f, 0.46f, 0.39f},
+        {0.52f, 0.57f, 0.60f}, {0.72f, 0.66f, 0.55f}, {0.55f, 0.60f, 0.47f}};
+    static const glm::vec3 kTiles[] = {{0.40f, 0.15f, 0.09f}, {0.10f, 0.15f, 0.32f}, {0.26f, 0.15f, 0.10f}, {0.34f, 0.12f, 0.08f}, {0.15f, 0.16f, 0.18f}};
     static const glm::vec3 kAwning[] = {{0.55f, 0.08f, 0.06f}, {0.08f, 0.22f, 0.45f}, {0.12f, 0.35f, 0.12f}, {0.6f, 0.45f, 0.08f}, {0.35f, 0.1f, 0.35f}};
+    static const glm::vec3 kShutter[] = {{0.10f, 0.22f, 0.14f}, {0.32f, 0.08f, 0.06f}, {0.10f, 0.16f, 0.30f}, {0.25f, 0.17f, 0.08f}, {0.45f, 0.38f, 0.22f}};
     Frame f(b, g, yaw);
     const glm::vec4 timber = Lit(kTimber);
     float x = 0.0f;
@@ -95,54 +70,124 @@ void RowHouses(PropBuilder& b, const glm::vec3& g, float yaw, int count, float d
         const int storeys = b.Chance(0.35f) ? 3 : 2;
         const float top = 3.3f * static_cast<float>(storeys) + b.R(-0.3f, 0.4f);
         const glm::vec4 plaster = Lit(kPlaster[static_cast<int>(b.R(0.0f, 6.99f))] * b.R(0.9f, 1.06f));
-        const glm::vec4 tiles = Lit(kTiles[static_cast<int>(b.R(0.0f, 4.99f))] * b.R(0.85f, 1.1f));
-        const glm::vec4 stone = Lit(glm::vec3(0.36f, 0.33f, 0.29f) * b.R(0.85f, 1.1f));
-        // The body, collision for the whole of it; a stone ground floor under plaster.
+        const glm::vec4 tilesColor = Lit(kTiles[static_cast<int>(b.R(0.0f, 4.99f))] * b.R(0.85f, 1.1f));
+        const glm::vec4 stone = Lit(glm::vec3(0.40f, 0.37f, 0.32f) * b.R(0.85f, 1.1f));
+        // The finer detail draws from its own numbers, so everything else in the town is laid out as it always was.
+        std::mt19937 rng(static_cast<unsigned>(std::abs(g.x * 131.0f + g.z * 71.0f + cx * 17.0f)) + static_cast<unsigned>(i) * 7919u);
+        Frame roof(b, g, yaw);
+        roof.L = glm::translate(f.L, glm::vec3(cx, 0.0f, 0.0f));
+        Trim t{roof, rng};
+        const glm::vec4 shutter = Lit(kShutter[static_cast<int>(t.R(0.0f, 4.99f))] * t.R(0.85f, 1.1f));
+        const glm::vec4 frame = Lit(glm::vec3(0.55f, 0.5f, 0.42f) * t.R(0.9f, 1.1f));
+        const glm::vec4 beam = Lit(kTimber * t.R(0.85f, 1.25f));
+        const bool framed = t.Chance(0.7f); // half-timbered, or plain plaster over stone
+        const float jetty = framed ? 0.3f : 0.0f; // each upper floor leans a little further over the street
+
+        // The body (collision for the whole of it), and a stone ground floor under plaster on a footing.
         f.b.SolidBox(f.P(cx, top * 0.5f - 0.4f, 0.0f), {w, top + 0.8f, depth * 2.0f}, plaster, yaw);
         f.Box(cx, 1.6f, 0.0f, {w + 0.04f, 3.2f, depth * 2.0f + 0.04f}, stone);
-        f.Box(cx - hw + 0.08f, top * 0.5f, depth + 0.03f, {0.16f, top, 0.06f}, timber); // a post between the houses
-        // A roof of its own: ridge along the terrace, or a gable to the street now and then.
-        const float ridge = top + depth * b.R(0.75f, 1.0f);
-        Frame roof(b, f.P(cx, 0.0f, 0.0f) - glm::vec3(0.0f, 0.0f, 0.0f), yaw);
-        roof.L = glm::translate(f.L, glm::vec3(cx, 0.0f, 0.0f));
+        f.Box(cx, 0.15f, 0.0f, {w + 0.06f, 0.5f, depth * 2.0f + 0.2f}, Lit(glm::vec3(stone) * 0.8f));
+        // Corner stones, long and short in turn, and the ground floor's courses.
+        for (int k = 0; k < 6; ++k) {
+            const float len = k % 2 == 0 ? 0.6f : 0.35f;
+            const glm::vec4 q = Lit(glm::vec3(stone) * t.R(1.05f, 1.25f));
+            roof.Box(-hw + len * 0.5f, 0.4f + 0.5f * static_cast<float>(k) + 0.24f, depth + 0.05f, {len, 0.46f, 0.08f}, q);
+        }
+        roof.Box(0.0f, 3.18f, depth + 0.06f, {w + 0.04f, 0.14f, 0.12f}, Lit(glm::vec3(stone) * 0.75f)); // a string course
+
+        // Upper floors: each a step further out, framed in dark oak with braces in the bays.
+        for (int s = 1; s < storeys; ++s) {
+            const float y0 = 3.3f * static_cast<float>(s), out = jetty * static_cast<float>(s);
+            const float front = depth + out;
+            if (out > 0.0f) {
+                roof.Box(0.0f, y0 + 1.65f, out * 0.5f, {w - 0.02f, 3.3f, depth * 2.0f + out}, plaster);
+                for (const float bx : {-hw + 0.2f, hw - 0.2f}) roof.Box(bx, y0 - 0.25f, front - out * 0.5f - 0.05f, {0.14f, 0.14f, out + 0.5f}, beam, 0.0f, 0.6f); // brackets
+            }
+            if (framed) {
+                roof.Box(0.0f, y0 + 0.08f, front + 0.04f, {w, 0.18f, 0.1f}, beam);
+                roof.Box(0.0f, y0 + 3.22f, front + 0.04f, {w, 0.16f, 0.1f}, beam);
+                for (const float px : {-hw + 0.08f, -hw * 0.18f, hw * 0.18f, hw - 0.08f}) roof.Box(px, y0 + 1.65f, front + 0.04f, {0.15f, 3.2f, 0.09f}, beam);
+                // Braces between the corner posts and the windows.
+                const float bayW = hw * 0.82f - 0.1f, braceLen = std::sqrt(bayW * bayW * 0.25f + 2.6f * 2.6f * 0.25f) * 2.0f;
+                for (const float sx : {-1.0f, 1.0f}) {
+                    if (!t.Chance(0.75f)) continue;
+                    const float bx = sx * (hw * 0.18f + (hw - 0.08f - hw * 0.18f) * 0.5f);
+                    roof.Box(bx, y0 + 0.75f, front + 0.04f, {0.12f, std::min(braceLen * 0.45f, 1.4f), 0.08f}, beam, 0.0f, 0.0f, sx * 0.75f);
+                }
+            }
+            for (const float wx : {-hw * 0.5f, hw * 0.5f}) {
+                const glm::vec4 glass = t.Chance(0.75f) ? Glow(kWindow * t.R(0.45f, 0.75f)) : Lit(glm::vec3(0.05f, 0.06f, 0.08f));
+                const float ww = std::min(0.85f, hw * 0.55f);
+                t.Window(wx, y0 + 1.75f, front + 0.06f, ww, 1.2f, glass, framed ? beam : frame, stone, framed ? nullptr : &shutter);
+            }
+        }
+        // The roof, over the furthest-out floor: ridge along the terrace, or a gable to the street now and then.
+        const float reach = depth + jetty * static_cast<float>(storeys - 1);
+        const float ridge = top + reach * b.R(0.75f, 1.0f);
         if (b.Chance(0.3f)) {
             Frame turned = roof;
             turned.L = glm::rotate(roof.L, kPi * 0.5f, glm::vec3(0, 1, 0));
             turned.yaw = yaw + kPi * 0.5f;
-            turned.GableRoof(depth, hw, top, top + hw * 1.4f, tiles, plaster, 0.25f);
+            Trim tt{turned, rng};
+            tt.TiledRoof(reach, hw, top, top + hw * 1.4f, glm::vec3(tilesColor), plaster, beam, 0.25f);
+            // A gable to the street is often framed too.
+            if (framed) {
+                roof.Box(0.0f, top + hw * 0.6f, reach + 0.04f, {0.14f, hw * 1.2f, 0.08f}, beam);
+                roof.Box(0.0f, top + 0.08f, reach + 0.04f, {w, 0.16f, 0.1f}, beam);
+            }
         } else {
-            roof.GableRoof(hw, depth, top, ridge, tiles, plaster, 0.35f);
-        }
-        if (b.Chance(0.6f)) roof.Box(b.R(-hw + 0.6f, hw - 0.6f), ridge - 0.4f, -depth * 0.3f, {0.7f, 2.6f, 0.7f}, stone);
-        // Windows above; the ground floor a shop (wide window, awning, goods outside) or a door and a window.
-        for (int s = 1; s < storeys; ++s) {
-            for (const float wx : {-hw * 0.45f, hw * 0.45f}) {
-                roof.Box(wx, 3.3f * static_cast<float>(s) + 1.6f, depth + 0.04f, {0.8f, 1.25f, 0.08f}, b.Chance(0.75f) ? Glow(kWindow * b.R(0.45f, 0.75f)) : timber);
-                roof.Box(wx, 3.3f * static_cast<float>(s) + 0.92f, depth + 0.12f, {1.0f, 0.12f, 0.2f}, stone);
+            t.TiledRoof(hw, reach, top, ridge, glm::vec3(tilesColor), plaster, beam, 0.35f);
+            if (t.Chance(0.4f)) { // a dormer window looking out of the roof
+                const float dz = reach * 0.45f, dy = top + (ridge - top) * 0.45f;
+                roof.Box(0.0f, dy + 0.4f, dz, {1.3f, 1.5f, 1.2f}, plaster);
+                t.Window(0.0f, dy + 0.45f, dz + 0.62f, 0.6f, 0.8f, Glow(kWindow * t.R(0.4f, 0.65f)), beam, stone, nullptr);
+                roof.Box(0.0f, dy + 1.3f, dz, {1.5f, 0.12f, 1.45f}, Lit(glm::vec3(tilesColor) * 0.9f));
             }
         }
+        if (b.Chance(0.6f)) {
+            // A chimney stack with a cap and pots.
+            const float chx = b.R(-hw + 0.6f, hw - 0.6f), chy = ridge - 0.4f;
+            roof.Box(chx, chy, -reach * 0.3f, {0.7f, 2.6f, 0.7f}, stone);
+            roof.Box(chx, chy + 1.35f, -reach * 0.3f, {0.86f, 0.14f, 0.86f}, Lit(glm::vec3(stone) * 0.8f));
+            for (const float px : {-0.16f, 0.16f}) {
+                b.Mesh().AddCylinder(Transform(roof.P(chx + px, chy + 1.62f, -reach * 0.3f), {0.2f, 0.42f, 0.2f}, yaw), 8, Lit(glm::vec3(0.45f, 0.22f, 0.12f)));
+            }
+        }
+
+        // The ground floor: a shop (wide window, awning, goods outside) or a door and a window.
         const bool shop = shops && b.Chance(0.7f);
+        const glm::vec4 door = Lit(glm::vec3(0.22f, 0.12f, 0.06f) * b.R(0.8f, 1.2f));
         if (shop) {
-            roof.Box(-hw * 0.25f, 1.5f, depth + 0.05f, {w * 0.55f, 1.5f, 0.08f}, Glow(kWindow * b.R(0.5f, 0.8f)));
-            roof.Box(hw * 0.6f, 1.15f, depth + 0.05f, {0.95f, 2.3f, 0.1f}, Lit(glm::vec3(0.22f, 0.12f, 0.06f) * b.R(0.8f, 1.2f)));
-            // The awning: stripes of a colour and cream, sloping out over the street.
+            const float sw = w * 0.5f;
+            t.Window(-hw * 0.25f, 1.55f, depth + 0.06f, sw, 1.5f, Glow(kWindow * b.R(0.5f, 0.8f)), beam, stone, nullptr);
+            t.Door(hw * 0.6f, depth + 0.06f, door, stone);
+            // The awning: stripes of a colour and cream, sloping out over the street, with a scalloped edge.
             const glm::vec3 colour = kAwning[static_cast<int>(b.R(0.0f, 4.99f))];
             const int stripes = 5;
             for (int k = 0; k < stripes; ++k) {
                 const float sx = -hw + (static_cast<float>(k) + 0.5f) * w / stripes;
-                roof.Box(sx, 2.75f, depth + 0.75f, {w / stripes + 0.01f, 0.05f, 1.6f}, Lit(k % 2 == 0 ? colour : glm::vec3(0.62f, 0.58f, 0.48f)), 0.0f, 0.38f);
+                const glm::vec4 c = Lit(k % 2 == 0 ? colour : glm::vec3(0.68f, 0.64f, 0.53f));
+                roof.Box(sx, 2.75f, depth + 0.75f, {w / stripes + 0.01f, 0.05f, 1.6f}, c, 0.0f, 0.38f);
+                roof.Box(sx, 2.38f, depth + 1.5f, {w / stripes - 0.05f, 0.22f, 0.03f}, c);
             }
             if (b.Chance(0.6f)) b.Crate(roof.P(-hw * 0.5f, 0.0f, depth + 1.1f), 0.55f);
             if (b.Chance(0.4f)) b.Barrel(roof.P(-hw + 0.5f, 0.0f, depth + 1.0f), false);
+            // A hanging sign on an iron arm.
             roof.Box(0.0f, 3.25f, depth + 0.35f, {0.08f, 0.5f, 0.8f}, Lit(glm::vec3(0.2f, 0.12f, 0.06f)), kPi * 0.5f);
+            roof.Box(0.0f, 3.55f, depth + 0.4f, {0.04f, 0.04f, 0.8f}, Lit(glm::vec3(0.06f, 0.06f, 0.065f)));
         } else {
-            roof.Box(hw * 0.3f, 1.15f, depth + 0.05f, {0.95f, 2.3f, 0.1f}, Lit(glm::vec3(0.22f, 0.12f, 0.06f) * b.R(0.8f, 1.2f)));
-            roof.Box(-hw * 0.45f, 1.7f, depth + 0.05f, {0.8f, 1.0f, 0.08f}, b.Chance(0.8f) ? Glow(kWindow * b.R(0.45f, 0.7f)) : timber);
-            if (b.Chance(0.4f)) roof.Box(-hw * 0.45f, 1.1f, depth + 0.25f, {1.0f, 0.25f, 0.35f}, Lit(glm::vec3(0.12f, 0.25f, 0.06f))); // a window box
+            t.Door(hw * 0.3f, depth + 0.06f, door, stone);
+            t.Window(-hw * 0.45f, 1.7f, depth + 0.06f, 0.8f, 1.0f, b.Chance(0.8f) ? Glow(kWindow * b.R(0.45f, 0.7f)) : timber, beam, stone, &shutter);
+            if (b.Chance(0.4f)) roof.Box(-hw * 0.45f, 0.75f, depth + 0.25f, {1.0f, 0.25f, 0.35f}, Lit(glm::vec3(0.12f, 0.25f, 0.06f))); // a box of herbs
         }
-        roof.Box(hw * (shop ? 0.6f : 0.3f), 2.55f, depth + 0.25f, {0.22f, 0.26f, 0.22f}, Glow(kLamp));
+        // A lamp on a bracket beside the door.
+        const float lx = hw * (shop ? 0.6f : 0.3f) - 0.75f;
+        roof.Box(lx, 2.3f, depth + 0.2f, {0.04f, 0.04f, 0.35f}, Lit(glm::vec3(0.06f, 0.06f, 0.065f)));
+        roof.Box(lx, 2.12f, depth + 0.35f, {0.22f, 0.3f, 0.22f}, Glow(kLamp));
+        roof.Box(lx, 2.32f, depth + 0.35f, {0.3f, 0.08f, 0.3f}, Lit(glm::vec3(0.06f, 0.06f, 0.065f)));
     }
 }
+
 
 void Mansion(PropBuilder& b, const glm::vec3& g, float yaw, float w, float d)
 {
@@ -178,6 +223,11 @@ void Mansion(PropBuilder& b, const glm::vec3& g, float yaw, float w, float d)
                 f.Box(x, y, side * (d + 0.04f), {0.95f, 1.9f, 0.08f}, b.Chance(0.82f) ? window : Lit(glm::vec3(0.1f, 0.12f, 0.16f)));
                 f.Box(x, y - 1.05f, side * (d + 0.12f), {1.2f, 0.14f, 0.22f}, quoin);
                 f.Box(x, y + 1.08f, side * (d + 0.1f), {1.2f, 0.2f, 0.16f}, quoin);
+                // Stone surround and mullions, and a keystone over it.
+                for (const float s : {-1.0f, 1.0f}) f.Box(x + s * 0.53f, y, side * (d + 0.08f), {0.12f, 1.95f, 0.12f}, quoin);
+                f.Box(x, y, side * (d + 0.07f), {0.06f, 1.9f, 0.06f}, quoin);
+                f.Box(x, y + 0.35f, side * (d + 0.07f), {0.95f, 0.06f, 0.06f}, quoin);
+                f.Box(x, y + 1.2f, side * (d + 0.14f), {0.3f, 0.3f, 0.12f}, Lit(glm::vec3(quoin) * 1.08f));
             }
         }
     }
@@ -222,8 +272,18 @@ void Workshop(PropBuilder& b, const glm::vec3& g, float yaw)
     back.GableRoof(w, d, h, h + 2.6f, tiles, stone);
     f.Solid(w - 1.0f, h + 2.2f, -2.0f - d * 0.5f, {1.3f, 4.8f, 1.3f}, stone); // the big chimney
     f.Box(w - 1.0f, h + 4.7f, -2.0f - d * 0.5f, {1.5f, 0.3f, 1.5f}, stone);
-    f.Box(-1.2f, 1.2f, -2.0f + d + 0.05f, {1.2f, 2.4f, 0.1f}, Lit(glm::vec3(0.2f, 0.11f, 0.06f)));
-    f.Box(1.4f, 1.8f, -2.0f + d + 0.05f, {1.0f, 1.0f, 0.08f}, Glow(kWindow * b.R(0.5f, 0.8f)));
+    {
+        std::mt19937 rng(static_cast<unsigned>(std::abs(g.x * 151.0f + g.z * 43.0f)) * 2654435761u);
+        Frame front = f;
+        front.L = glm::translate(f.L, glm::vec3(0.0f, 0.0f, -2.0f));
+        Trim t{front, rng};
+        const glm::vec4 beam = Lit(kTimber * 1.1f);
+        t.Door(-1.2f, d + 0.06f, Lit(glm::vec3(0.2f, 0.11f, 0.06f)), stone);
+        t.Window(1.4f, 1.8f, d + 0.06f, 0.9f, 0.9f, Glow(kWindow * b.R(0.5f, 0.8f)), beam, stone, &wood);
+        // A trade sign on an iron arm.
+        t.f.Box(-2.4f, 3.0f, d + 0.6f, {0.08f, 0.6f, 0.8f}, wood);
+        t.f.Box(-2.4f, 3.36f, d + 0.4f, {0.04f, 0.04f, 0.8f}, Lit(glm::vec3(0.06f, 0.06f, 0.065f)));
+    }
     // An open shed to one side: posts and a sloping roof.
     for (const float z : {1.2f, 3.6f}) b.Beam(f.P(-w - 2.6f, 0.0f, z - 2.0f), f.P(-w - 2.6f, 2.6f, z - 2.0f), 0.18f, wood);
     f.Box(-w - 1.3f, 2.9f, -0.8f, {3.0f, 0.15f, 3.6f}, tiles, 0.0f, 0.0f, 0.2f);
@@ -344,7 +404,7 @@ void Cathedral(PropBuilder& b, const glm::vec3& g, float yaw)
 void Fountain(PropBuilder& b, const glm::vec3& g, float radius)
 {
     const glm::vec4 stone = Lit(kLimestone * 1.15f);
-    const glm::vec4 water = Lit(kWater * 1.4f);
+    const glm::vec4 water = StillWater(kWater * 1.4f);
     b.Mesh().AddCylinder(Transform(g + glm::vec3(0.0f, 0.35f, 0.0f), {radius * 2.0f, 0.7f, radius * 2.0f}), 24, stone);
     b.Collision().AddCylinder({g.x, g.z}, radius, g.y - 0.5f, g.y + 0.8f);
     b.Mesh().AddDisc(g + glm::vec3(0.0f, 0.64f, 0.0f), radius - 0.3f, 24, water);
@@ -466,7 +526,7 @@ void Stables(PropBuilder& b, const glm::vec3& g, float yaw)
     f.Box(0.0f, H - 0.4f, D, {0.25f, 0.3f, 0.25f}, Glow(kLamp));
     // In front: a trough, more hay, a cart.
     f.Box(-4.0f, 0.4f, D + 1.8f, {3.0f, 0.8f, 0.8f}, dark);
-    f.Box(-4.0f, 0.75f, D + 1.8f, {2.7f, 0.05f, 0.55f}, Lit(kWater * 1.5f));
+    f.Box(-4.0f, 0.75f, D + 1.8f, {2.7f, 0.05f, 0.55f}, StillWater(kWater * 1.5f));
     b.Haystack(f.P(6.0f, 0.0f, D + 2.2f));
     b.Cart(f.P(W + 3.0f, 0.0f, 1.0f), yaw + 0.4f, 0.0f, false);
 }
@@ -550,8 +610,8 @@ void Bandstand(PropBuilder& b, const glm::vec3& g)
 
 void Pond(PropBuilder& b, glm::vec2 c, float radius, float level)
 {
-    b.Mesh().AddDisc({c.x, level, c.y}, radius + 0.4f, 40, Lit(kWater));
-    b.Mesh().AddDisc({c.x, level + 0.004f, c.y}, radius * 0.6f, 28, Lit(kWater * 0.7f));
+    b.Mesh().AddDisc({c.x, level, c.y}, radius + 0.4f, 40, OpenWater(kWater));
+    b.Mesh().AddDisc({c.x, level + 0.004f, c.y}, radius * 0.6f, 28, OpenWater(kWater * 0.7f));
     for (int i = 0; i < 14; ++i) {
         const float a = b.R(0.0f, 2.0f * kPi), d = b.R(radius * 0.4f, radius * 0.9f);
         b.Mesh().AddDisc({c.x + std::cos(a) * d, level + 0.01f, c.y + std::sin(a) * d}, b.R(0.25f, 0.5f), 7, Lit(glm::vec3(0.07f, 0.16f, 0.05f)));
@@ -566,7 +626,7 @@ void Pond(PropBuilder& b, glm::vec2 c, float radius, float level)
 
 void River(PropBuilder& b, const glm::vec2* points, int count, float halfWidth, float level)
 {
-    const glm::vec4 water = Lit(kWater);
+    const glm::vec4 water = OpenWater(kWater);
     const glm::vec4 foam = Glow(glm::vec3(0.45f, 0.55f, 0.6f));
     // The water in strips, each a little wider than the channel so the banks hide its edges. It stops at the cliff top.
     float fall = -1.0f;

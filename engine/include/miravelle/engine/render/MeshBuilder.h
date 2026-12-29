@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <initializer_list>
 #include <vector>
 
 namespace mv {
@@ -47,6 +48,14 @@ public:
 
     // Adds a raw triangle with a computed flat normal.
     void AddTriangle(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, const glm::vec4& color);
+
+    // Open-ended surface through elliptical rings, ordered bottom to top in model space.
+    struct Ring {
+        glm::vec3 center;
+        glm::vec2 radii;
+        glm::vec4 color;
+    };
+    void AddProfile(std::initializer_list<Ring> rings, int segments);
 
     // Wreckage: a way to burn or break down everything built while it's set (the same area, after a disaster).
     struct Ruin {

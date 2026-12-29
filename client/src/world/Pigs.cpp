@@ -2,6 +2,7 @@
 
 #include "miravelle/engine/render/MeshBuilder.h"
 
+#include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
@@ -21,44 +22,50 @@ constexpr float kLegHeight = 0.24f;
 
 PigModel::PigModel()
 {
-    // Body: a long rounded barrel with muddy legs-ends and belly. Built facing +Z, pivot at hip height.
+    // Body: a plump, rounded barrel, rump and shoulders fuller than the middle, mud splashed up the belly.
+    // Built facing +Z, pivot at hip height. Sculpted from smooth shapes, like the people.
+    auto lump = [](MeshBuilder& b, const glm::vec3& at, const glm::vec3& size, const glm::vec4& c) {
+        b.AddSmoothSphere(Transform(at, size), 10, 16, c);
+    };
     {
         MeshBuilder b;
-        b.AddBox({0.0f, 0.0f, 0.0f}, {0.5f, 0.42f, 0.85f}, kPink);
-        b.AddBox({0.0f, 0.03f, 0.0f}, {0.54f, 0.34f, 0.75f}, kPink);
-        b.AddBox({0.0f, -0.19f, 0.0f}, {0.42f, 0.06f, 0.7f}, kMud); // mud splashed on the belly
-        b.AddBox({0.12f, 0.12f, -0.15f}, {0.2f, 0.18f, 0.25f}, kPinkDark); // a darker patch
+        lump(b, {0.0f, 0.02f, 0.0f}, {0.52f, 0.44f, 0.9f}, kPink);
+        lump(b, {0.0f, 0.04f, -0.24f}, {0.5f, 0.44f, 0.46f}, kPink);  // the rump
+        lump(b, {0.0f, 0.05f, 0.24f}, {0.48f, 0.42f, 0.44f}, kPink);  // the shoulders
+        lump(b, {0.0f, -0.14f, 0.0f}, {0.42f, 0.16f, 0.72f}, kMud);   // mud splashed on the belly
+        lump(b, {0.13f, 0.14f, -0.14f}, {0.2f, 0.12f, 0.26f}, kPinkDark); // a darker patch
         m_body.emplace(b.Build());
     }
-    // Head, pivot at the neck: a face, a flat snout with nostrils, eyes and floppy ears.
+    // Head, pivot at the neck: a round face, a flat snout with nostrils, eyes with a glint and floppy ears.
     {
         MeshBuilder b;
-        b.AddBox({0.0f, 0.0f, 0.14f}, {0.36f, 0.32f, 0.3f}, kPink);
-        b.AddBox({0.0f, -0.04f, 0.32f}, {0.18f, 0.14f, 0.08f}, kPinkDark); // snout
-        b.AddBox({-0.04f, -0.04f, 0.365f}, {0.03f, 0.04f, 0.01f}, kEye);
-        b.AddBox({0.04f, -0.04f, 0.365f}, {0.03f, 0.04f, 0.01f}, kEye);
-        b.AddBox({-0.1f, 0.06f, 0.295f}, {0.04f, 0.04f, 0.01f}, kEye);
-        b.AddBox({0.1f, 0.06f, 0.295f}, {0.04f, 0.04f, 0.01f}, kEye);
-        b.AddBox(glm::rotate(glm::translate(glm::mat4(1.0f), {-0.14f, 0.17f, 0.12f}), 0.5f, glm::vec3(0, 0, 1)) *
-                     glm::scale(glm::mat4(1.0f), {0.12f, 0.04f, 0.14f}),
-            kPinkDark);
-        b.AddBox(glm::rotate(glm::translate(glm::mat4(1.0f), {0.14f, 0.17f, 0.12f}), -0.5f, glm::vec3(0, 0, 1)) *
-                     glm::scale(glm::mat4(1.0f), {0.12f, 0.04f, 0.14f}),
-            kPinkDark);
+        lump(b, {0.0f, 0.0f, 0.14f}, {0.36f, 0.33f, 0.34f}, kPink);
+        lump(b, {0.0f, -0.05f, 0.24f}, {0.26f, 0.2f, 0.2f}, kPink); // the jowls
+        b.AddTaper(Transform({0.0f, -0.04f, 0.31f}, {0.18f, 0.1f, 0.15f}, 0.0f, glm::half_pi<float>()), 16, 0.92f, kPinkDark); // snout
+        for (const float s : {-1.0f, 1.0f}) {
+            b.AddSmoothSphere(Transform({s * 0.035f, -0.04f, 0.37f}, {0.03f, 0.04f, 0.015f}), 6, 8, kEye); // nostrils
+            b.AddSmoothSphere(Transform({s * 0.1f, 0.06f, 0.29f}, glm::vec3(0.045f)), 6, 10, kEye);
+            b.AddSmoothSphere(Transform({s * 0.1f + 0.008f, 0.072f, 0.31f}, glm::vec3(0.012f)), 4, 6, {0.9f, 0.9f, 0.9f, 1.0f});
+            b.AddSmoothSphere(glm::rotate(glm::translate(glm::mat4(1.0f), {s * 0.14f, 0.16f, 0.13f}), -s * 0.6f, glm::vec3(0, 0, 1)) *
+                                  glm::rotate(glm::mat4(1.0f), 0.4f, glm::vec3(1, 0, 0)) * glm::scale(glm::mat4(1.0f), {0.13f, 0.035f, 0.17f}),
+                6, 10, kPinkDark); // ears, flopping forward
+        }
         m_head.emplace(b.Build());
     }
-    // Leg, pivot at the top, with a muddy trotter.
+    // Leg, pivot at the top: tapering to a muddy, cloven trotter.
     {
         MeshBuilder b;
-        b.AddBox({0.0f, -kLegHeight * 0.5f, 0.0f}, {0.1f, kLegHeight, 0.1f}, kPink);
-        b.AddBox({0.0f, -kLegHeight + 0.03f, 0.0f}, {0.11f, 0.06f, 0.11f}, kMud);
+        b.AddTaper(Transform({0.0f, -kLegHeight * 0.45f, 0.0f}, {0.12f, kLegHeight * 0.9f, 0.12f}), 14, 0.75f, kPink);
+        b.AddTaper(Transform({0.0f, -kLegHeight + 0.035f, 0.0f}, {0.1f, 0.07f, 0.11f}), 14, 0.9f, kMud);
         m_leg.emplace(b.Build());
     }
     // A short curly tail.
     {
         MeshBuilder b;
-        b.AddBox({0.0f, 0.03f, -0.03f}, {0.04f, 0.08f, 0.06f}, kPinkDark);
-        b.AddBox({0.0f, 0.07f, 0.0f}, {0.04f, 0.04f, 0.06f}, kPinkDark);
+        for (int i = 0; i < 6; ++i) {
+            const float a = static_cast<float>(i) * 1.1f;
+            b.AddSmoothSphere(Transform({0.02f * std::cos(a), 0.02f + 0.012f * static_cast<float>(i), -0.02f * std::sin(a) - 0.01f}, glm::vec3(0.025f)), 4, 6, kPinkDark);
+        }
         m_tail.emplace(b.Build());
     }
 

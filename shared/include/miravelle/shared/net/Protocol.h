@@ -11,6 +11,7 @@
 #include "miravelle/shared/game/Reports.h"
 #include "miravelle/shared/net/ByteStream.h"
 #include "miravelle/shared/world/CharacterMotor.h"
+#include "miravelle/shared/world/Weather.h"
 
 #include <cstdint>
 #include <map>
@@ -21,7 +22,7 @@
 
 namespace mv::net {
 
-inline constexpr std::uint32_t kProtocolVersion = 34;
+inline constexpr std::uint32_t kProtocolVersion = 35;
 inline constexpr std::uint16_t kDefaultPort = 27500;      // world server
 inline constexpr std::uint16_t kDefaultLoginPort = 27400; // login server
 inline constexpr int kTickRate = 20; // server simulation and update rate (per second)
@@ -98,7 +99,8 @@ enum class MessageType : std::uint8_t {
     MarketPrices,   // server -> client, what items are worth now (on joining, and whenever a price moves)
     CastSpell,      // client -> server, cast a spell from the action bar (at a creature, for those that need one)
 
-    Last = CastSpell, // keep this the last one above: anything past it is thrown away as unknown
+    Weather,        // server -> client, on entry and forecast changes
+    Last = Weather, // keep this the last one above: anything past it is thrown away as unknown
 };
 
 enum class RejectReason : std::uint8_t { VersionMismatch = 1, ServerFull, BadRequest, LoginRequired, ContentMismatch };
@@ -363,6 +365,13 @@ Creatures CreaturesFor(const game::CreatureWorld& world, const game::Fighter& fi
 // Chat. Lines are at most this many characters (UTF-8 code points); the server checks, trims and logs them.
 inline constexpr std::size_t kMaxChatLength = 200;
 enum class ChatChannel : std::uint8_t { Say = 0, System = 1 };
+struct Weather {
+    double serverTime = 0;
+    weather::Forecast forecast;
+};
+std::vector<std::uint8_t> Encode(const Weather& m);
+bool Decode(std::span<const std::uint8_t> data, Weather& m);
+
 struct ChatSay {
     std::string text;
 };
