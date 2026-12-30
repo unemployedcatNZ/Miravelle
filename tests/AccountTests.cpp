@@ -865,6 +865,12 @@ MV_TEST("Log in, make a character, enter the world, and be saved on leaving")
     MV_CHECK(Pump(tickBoth, client, got, [&] { return client.IsConnected(); }));
     const auto listed = [&] { return Last<net::CharacterList>(got, net::MessageType::CharacterList); };
 
+    // Even a create request must stop before authentication on a protocol mismatch.
+    client.Send(net::Channel::Reliable, net::Encode(net::AccountRequest{net::kProtocolVersion - 1, true, "hero@example.com", "the password"}));
+    MV_CHECK(Pump(tickBoth, client, got, [&] { return listed().has_value(); }));
+    MV_CHECK(listed() && !listed()->ok && listed()->message.find("update") != std::string::npos);
+    got.clear();
+
     // Wrong password for an account that doesn't exist yet.
     client.Send(net::Channel::Reliable, net::Encode(net::AccountRequest{net::kProtocolVersion, false, "hero@example.com", "the password"}));
     MV_CHECK(Pump(tickBoth, client, got, [&] { return listed().has_value(); }));

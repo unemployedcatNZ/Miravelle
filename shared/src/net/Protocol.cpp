@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 
 // The wire format of every message between the game, the login server and the world server.
@@ -22,6 +23,10 @@ namespace {
 
 constexpr std::size_t kMaxVersionLength = 32;
 constexpr std::size_t kMaxReasonLength = 512;
+constexpr std::size_t kMaxNameBytes = kMaxNameLength * 4;
+constexpr std::size_t kMaxCharacters = 32;
+constexpr std::size_t kMaxCooldowns = 32;
+constexpr std::size_t kMaxCreatures = 500;
 
 // Starts a message: its type byte first.
 ByteWriter Begin(MessageType type)
@@ -40,6 +45,52 @@ bool Open(std::span<const std::uint8_t> data, MessageType type, ByteReader& r)
 
 // A message decoded well only if nothing ran past the end and nothing was left over.
 bool Finish(const ByteReader& r) { return r.Ok() && r.AtEnd(); }
+
+bool DecodeEmpty(std::span<const std::uint8_t> data, MessageType type)
+{
+    return data.size() == 1 && PeekType(data) == type;
+}
+
+// Single-number packets use the same fixed-width member type in both directions.
+// The caller still checks game-specific bounds (e.g. slot indices).
+template <class T>
+std::vector<std::uint8_t> EncodeScalar(MessageType type, T value)
+{
+    ByteWriter w = Begin(type);
+    w.Put(value);
+    return w.Take();
+}
+
+template <class T>
+bool DecodeScalar(std::span<const std::uint8_t> data, MessageType type, T& value)
+{
+    ByteReader r(data);
+    if (!Open(data, type, r)) return false;
+    value = r.Get<T>();
+    return Finish(r);
+}
+
+bool GetRole(ByteReader& r, game::Role& role)
+{
+    const auto raw = r.Get<std::uint8_t>();
+    role = static_cast<game::Role>(raw);
+    return raw <= game::kHighestRole;
+}
+
+bool ValidStage(QuestStage stage)
+{
+    return stage == QuestStage::NotStarted || stage == QuestStage::Active || stage == QuestStage::Complete;
+}
+
+// The count on the wire must match the number of elements the encoder visits.
+template <class Count, std::size_t Limit>
+std::size_t PutCount(ByteWriter& w, std::size_t size)
+{
+    static_assert(Limit <= std::numeric_limits<Count>::max());
+    const auto count = std::min(size, Limit);
+    w.Put(static_cast<Count>(count));
+    return count;
+}
 
 // NaN or infinity in a position would spread through the simulation (and collision would never stop it), so they're
 // refused at the door.
@@ -133,7 +184,7 @@ bool Decode(std::span<const std::uint8_t> data, Hello& m)
     m.protocolVersion = r.Get<std::uint32_t>();
     if (m.protocolVersion != kProtocolVersion) return r.Ok();
     m.gameVersion = r.GetString(kMaxVersionLength);
-    m.name = r.GetString(kMaxNameLength * 4); // UTF-8; trimmed to kMaxNameLength characters by the server
+    m.name = r.GetString(kMaxNameBytes); // UTF-8; trimmed to kMaxNameLength characters by the server
     m.resumeToken = r.Get<std::uint64_t>();
     const bool hasSpawn = r.GetBool();
     const glm::vec2 spawn = r.GetVec2();
@@ -170,12 +221,11 @@ bool Decode(std::span<const std::uint8_t> data, Welcome& m)
     m.worldHash = r.Get<std::uint64_t>();
     m.resumed = r.GetBool();
     m.lastSequence = r.Get<std::uint32_t>();
-    m.name = r.GetString(kMaxNameLength * 4);
+    m.name = r.GetString(kMaxNameBytes);
     const bool finite = GetCharacter(r, m.state);
     m.yaw = r.Get<float>();
-    const auto role = r.Get<std::uint8_t>();
-    m.role = static_cast<game::Role>(role);
-    return finite && role <= game::kHighestRole && Finish(r);
+    const bool validRole = GetRole(r, m.role);
+    return finite && validRole && Finish(r);
 }
 
 std::vector<std::uint8_t> Encode(const Reject& m)
@@ -199,8 +249,7 @@ std::vector<std::uint8_t> Encode(const Input& m)
 {
     ByteWriter w = Begin(MessageType::Input);
     // The sender keeps to the same limit the receiver enforces, so an honest message is never refused for its size.
-    const std::size_t count = std::min(m.commands.size(), kMaxCommandsPerInput);
-    w.Put(static_cast<std::uint8_t>(count));
+    const auto count = PutCount<std::uint8_t, kMaxCommandsPerInput>(w, m.commands.size());
     for (std::size_t i = m.commands.size() - count; i < m.commands.size(); ++i) {
         const MoveCommand& c = m.commands[i];
         w.Put(c.sequence);
@@ -258,8 +307,7 @@ std::vector<std::uint8_t> Encode(const Snapshot& m)
 {
     ByteWriter w = Begin(MessageType::Snapshot);
     w.Put(m.serverTick);
-    const std::size_t count = std::min(m.entities.size(), kMaxEntitiesPerSnapshot);
-    w.Put(static_cast<std::uint8_t>(count));
+    const auto count = PutCount<std::uint8_t, kMaxEntitiesPerSnapshot>(w, m.entities.size());
     for (std::size_t i = 0; i < count; ++i) {
         PutEntity(w, m.entities[i]);
     }
@@ -294,26 +342,20 @@ bool Decode(std::span<const std::uint8_t> data, EntityEnter& m)
 {
     ByteReader r(data);
     if (!Open(data, MessageType::EntityEnter, r)) return false;
-    m.name = r.GetString(kMaxNameLength * 4);
+    m.name = r.GetString(kMaxNameBytes);
     m.appearance = r.Get<std::uint8_t>();
-    const auto role = r.Get<std::uint8_t>();
-    m.role = static_cast<game::Role>(role);
-    return role <= game::kHighestRole && GetEntity(r, m.state) && Finish(r);
+    const bool validRole = GetRole(r, m.role);
+    return validRole && GetEntity(r, m.state) && Finish(r);
 }
 
 std::vector<std::uint8_t> Encode(const EntityLeave& m)
 {
-    ByteWriter w = Begin(MessageType::EntityLeave);
-    w.Put(m.id);
-    return w.Take();
+    return EncodeScalar(MessageType::EntityLeave, m.id);
 }
 
 bool Decode(std::span<const std::uint8_t> data, EntityLeave& m)
 {
-    ByteReader r(data);
-    if (!Open(data, MessageType::EntityLeave, r)) return false;
-    m.id = r.Get<std::uint32_t>();
-    return Finish(r);
+    return DecodeScalar(data, MessageType::EntityLeave, m.id);
 }
 
 std::vector<std::uint8_t> Encode(const Goodbye& m)
@@ -361,8 +403,8 @@ std::vector<std::uint8_t> Encode(const CharacterList& m)
     // Keep ordinary refusals (including version mismatches) readable by older clients.
     w.Put<std::uint8_t>((m.ok ? 1 : 0) | (m.refreshFailed ? 2 : 0));
     w.PutString(m.message);
-    w.Put(static_cast<std::uint8_t>(std::min<std::size_t>(m.characters.size(), 32)));
-    for (std::size_t i = 0; i < std::min<std::size_t>(m.characters.size(), 32); ++i) {
+    const auto characters = PutCount<std::uint8_t, kMaxCharacters>(w, m.characters.size());
+    for (std::size_t i = 0; i < characters; ++i) {
         const CharacterInfo& c = m.characters[i];
         w.Put(c.id);
         w.PutString(c.name);
@@ -383,11 +425,11 @@ bool Decode(std::span<const std::uint8_t> data, CharacterList& m)
     m.refreshFailed = (flags & 2) != 0;
     m.message = r.GetString(kMaxReasonLength);
     const auto count = r.Get<std::uint8_t>();
-    if (count > 32 || (m.refreshFailed && count != 0)) return false;
+    if (count > kMaxCharacters || (m.refreshFailed && count != 0)) return false;
     m.characters.resize(count);
     for (CharacterInfo& c : m.characters) {
         c.id = r.Get<std::int64_t>();
-        c.name = r.GetString(kMaxNameLength * 4);
+        c.name = r.GetString(kMaxNameBytes);
         c.appearance = r.Get<std::uint8_t>();
         c.level = r.Get<std::uint16_t>();
         c.gear = r.Get<std::uint8_t>();
@@ -407,47 +449,36 @@ bool Decode(std::span<const std::uint8_t> data, CreateCharacterRequest& m)
 {
     ByteReader r(data);
     if (!Open(data, MessageType::CreateCharacter, r)) return false;
-    m.name = r.GetString(kMaxNameLength * 4);
+    m.name = r.GetString(kMaxNameBytes);
     m.appearance = r.Get<std::uint8_t>();
     return Finish(r);
 }
 
 std::vector<std::uint8_t> Encode(const DeleteCharacterRequest& m)
 {
-    ByteWriter w = Begin(MessageType::DeleteCharacter);
-    w.Put(m.id);
-    return w.Take();
+    return EncodeScalar(MessageType::DeleteCharacter, m.id);
 }
 
 bool Decode(std::span<const std::uint8_t> data, DeleteCharacterRequest& m)
 {
-    ByteReader r(data);
-    if (!Open(data, MessageType::DeleteCharacter, r)) return false;
-    m.id = r.Get<std::int64_t>();
-    return Finish(r);
+    return DecodeScalar(data, MessageType::DeleteCharacter, m.id);
 }
 
 std::vector<std::uint8_t> Encode(const PlayRequest& m)
 {
-    ByteWriter w = Begin(MessageType::PlayRequest);
-    w.Put(m.id);
-    return w.Take();
+    return EncodeScalar(MessageType::PlayRequest, m.id);
 }
 
 bool Decode(std::span<const std::uint8_t> data, PlayRequest& m)
 {
-    ByteReader r(data);
-    if (!Open(data, MessageType::PlayRequest, r)) return false;
-    m.id = r.Get<std::int64_t>();
-    return Finish(r);
+    return DecodeScalar(data, MessageType::PlayRequest, m.id);
 }
 
 std::vector<std::uint8_t> Encode(const ListCharactersRequest&) { return Begin(MessageType::ListCharacters).Take(); }
 
 bool Decode(std::span<const std::uint8_t> data, ListCharactersRequest&)
 {
-    ByteReader r(data);
-    return Open(data, MessageType::ListCharacters, r) && Finish(r);
+    return DecodeEmpty(data, MessageType::ListCharacters);
 }
 
 std::vector<std::uint8_t> Encode(const PlayTicket& m)
@@ -473,70 +504,49 @@ bool Decode(std::span<const std::uint8_t> data, PlayTicket& m)
 
 std::vector<std::uint8_t> Encode(const EquipItem& m)
 {
-    ByteWriter w = Begin(MessageType::EquipItem);
-    w.Put(m.bagSlot);
-    return w.Take();
+    return EncodeScalar(MessageType::EquipItem, m.bagSlot);
 }
 
 bool Decode(std::span<const std::uint8_t> data, EquipItem& m)
 {
-    ByteReader r(data);
-    if (!Open(data, MessageType::EquipItem, r)) return false;
-    m.bagSlot = r.Get<std::uint8_t>();
-    return Finish(r) && m.bagSlot < Inventory::kSlots;
+    return DecodeScalar(data, MessageType::EquipItem, m.bagSlot) && m.bagSlot < Inventory::kSlots;
 }
 
 std::vector<std::uint8_t> Encode(const DropItem& m)
 {
-    ByteWriter w = Begin(MessageType::DropItem);
-    w.Put(m.bagSlot);
-    return w.Take();
+    return EncodeScalar(MessageType::DropItem, m.bagSlot);
 }
 
 bool Decode(std::span<const std::uint8_t> data, DropItem& m)
 {
-    ByteReader r(data);
-    if (!Open(data, MessageType::DropItem, r)) return false;
-    m.bagSlot = r.Get<std::uint8_t>();
-    return Finish(r) && m.bagSlot < Inventory::kSlots;
+    return DecodeScalar(data, MessageType::DropItem, m.bagSlot) && m.bagSlot < Inventory::kSlots;
 }
 
 std::vector<std::uint8_t> Encode(const EatItem& m)
 {
-    ByteWriter w = Begin(MessageType::EatItem);
-    w.Put(m.bagSlot);
-    return w.Take();
+    return EncodeScalar(MessageType::EatItem, m.bagSlot);
 }
 
 bool Decode(std::span<const std::uint8_t> data, EatItem& m)
 {
-    ByteReader r(data);
-    if (!Open(data, MessageType::EatItem, r)) return false;
-    m.bagSlot = r.Get<std::uint8_t>();
-    return Finish(r) && m.bagSlot < Inventory::kSlots;
+    return DecodeScalar(data, MessageType::EatItem, m.bagSlot) && m.bagSlot < Inventory::kSlots;
 }
 
 std::vector<std::uint8_t> Encode(const OpenLoot& m)
 {
-    ByteWriter w = Begin(MessageType::OpenLoot);
-    w.Put(m.creature);
-    return w.Take();
+    return EncodeScalar(MessageType::OpenLoot, m.creature);
 }
 
 bool Decode(std::span<const std::uint8_t> data, OpenLoot& m)
 {
-    ByteReader r(data);
-    if (!Open(data, MessageType::OpenLoot, r)) return false;
-    m.creature = r.Get<std::uint32_t>();
-    return Finish(r);
+    return DecodeScalar(data, MessageType::OpenLoot, m.creature);
 }
 
 std::vector<std::uint8_t> Encode(const LootContents& m)
 {
     ByteWriter w = Begin(MessageType::LootContents);
     w.Put(m.creature);
-    const std::size_t count = std::min<std::size_t>(m.items.size(), 32);
-    w.Put(static_cast<std::uint8_t>(count));
+    const auto count = PutCount<std::uint8_t, 32>(w, m.items.size());
     for (std::size_t i = 0; i < count; ++i) {
         w.PutString(m.items[i].item);
         w.Put(static_cast<std::int32_t>(m.items[i].count));
@@ -580,17 +590,12 @@ bool Decode(std::span<const std::uint8_t> data, TakeLoot& m)
 
 std::vector<std::uint8_t> Encode(const PickUpItem& m)
 {
-    ByteWriter w = Begin(MessageType::PickUpItem);
-    w.Put(m.id);
-    return w.Take();
+    return EncodeScalar(MessageType::PickUpItem, m.id);
 }
 
 bool Decode(std::span<const std::uint8_t> data, PickUpItem& m)
 {
-    ByteReader r(data);
-    if (!Open(data, MessageType::PickUpItem, r)) return false;
-    m.id = r.Get<std::uint32_t>();
-    return Finish(r);
+    return DecodeScalar(data, MessageType::PickUpItem, m.id);
 }
 
 std::vector<std::uint8_t> Encode(const GroundState& m)
@@ -659,17 +664,12 @@ bool Decode(std::span<const std::uint8_t> data, BankDeposit& m)
 
 std::vector<std::uint8_t> Encode(const BankDepositAll& m)
 {
-    ByteWriter w = Begin(MessageType::BankDepositAll);
-    w.Put(m.tab);
-    return w.Take();
+    return EncodeScalar(MessageType::BankDepositAll, m.tab);
 }
 
 bool Decode(std::span<const std::uint8_t> data, BankDepositAll& m)
 {
-    ByteReader r(data);
-    if (!Open(data, MessageType::BankDepositAll, r)) return false;
-    m.tab = r.Get<std::uint8_t>();
-    return Finish(r) && m.tab < Bank::kTabs;
+    return DecodeScalar(data, MessageType::BankDepositAll, m.tab) && m.tab < Bank::kTabs;
 }
 
 std::vector<std::uint8_t> Encode(const BankWithdraw& m)
@@ -760,17 +760,12 @@ bool Decode(std::span<const std::uint8_t> data, GateStates& m)
 
 std::vector<std::uint8_t> Encode(const Attack& m)
 {
-    ByteWriter w = Begin(MessageType::Attack);
-    w.Put(m.creature);
-    return w.Take();
+    return EncodeScalar(MessageType::Attack, m.creature);
 }
 
 bool Decode(std::span<const std::uint8_t> data, Attack& m)
 {
-    ByteReader r(data);
-    if (!Open(data, MessageType::Attack, r)) return false;
-    m.creature = r.Get<std::uint32_t>();
-    return Finish(r);
+    return DecodeScalar(data, MessageType::Attack, m.creature);
 }
 
 std::vector<std::uint8_t> Encode(const StopAttack&)
@@ -780,8 +775,7 @@ std::vector<std::uint8_t> Encode(const StopAttack&)
 
 bool Decode(std::span<const std::uint8_t> data, StopAttack&)
 {
-    ByteReader r(data);
-    return Open(data, MessageType::StopAttack, r) && Finish(r);
+    return DecodeEmpty(data, MessageType::StopAttack);
 }
 
 std::vector<std::uint8_t> Encode(const CastSpell& m)
@@ -811,11 +805,9 @@ std::vector<std::uint8_t> Encode(const Creatures& m)
     w.Put(m.mana);
     w.Put(m.maxMana);
     w.Put(m.globalCooldown);
-    const auto spells = static_cast<std::uint8_t>(std::min<std::size_t>(m.cooldowns.size(), 32));
-    w.Put(spells);
+    const auto spells = PutCount<std::uint8_t, kMaxCooldowns>(w, m.cooldowns.size());
     for (std::size_t i = 0; i < spells; ++i) w.Put(m.cooldowns[i]);
-    const auto count = static_cast<std::uint16_t>(std::min<std::size_t>(m.creatures.size(), 500));
-    w.Put(count);
+    const auto count = PutCount<std::uint16_t, kMaxCreatures>(w, m.creatures.size());
     for (std::size_t i = 0; i < count; ++i) {
         const CreatureState& c = m.creatures[i];
         w.Put(c.id);
@@ -840,11 +832,11 @@ bool Decode(std::span<const std::uint8_t> data, Creatures& m)
     m.maxMana = r.Get<std::int32_t>();
     m.globalCooldown = r.Get<float>();
     const auto spells = r.Get<std::uint8_t>();
-    if (spells > 32) return false;
+    if (spells > kMaxCooldowns) return false;
     m.cooldowns.resize(spells);
     for (float& cd : m.cooldowns) cd = r.Get<float>();
     const auto count = r.Get<std::uint16_t>();
-    if (count > 500) return false;
+    if (count > kMaxCreatures) return false;
     m.creatures.resize(count);
     for (CreatureState& c : m.creatures) {
         c.id = r.Get<std::uint32_t>();
@@ -1002,8 +994,7 @@ constexpr std::size_t kMaxReportBytes = game::kMaxReportLength * 4;
 std::vector<std::uint8_t> Encode(const OpenedReports&) { return Begin(MessageType::OpenedReports).Take(); }
 bool Decode(std::span<const std::uint8_t> data, OpenedReports&)
 {
-    ByteReader r(data);
-    return Open(data, MessageType::OpenedReports, r) && Finish(r);
+    return DecodeEmpty(data, MessageType::OpenedReports);
 }
 
 std::vector<std::uint8_t> Encode(const SubmitReport& m)
@@ -1029,15 +1020,13 @@ bool Decode(std::span<const std::uint8_t> data, SubmitReport& m)
 std::vector<std::uint8_t> Encode(const RequestReports&) { return Begin(MessageType::RequestReports).Take(); }
 bool Decode(std::span<const std::uint8_t> data, RequestReports&)
 {
-    ByteReader r(data);
-    return Open(data, MessageType::RequestReports, r) && Finish(r);
+    return DecodeEmpty(data, MessageType::RequestReports);
 }
 
 std::vector<std::uint8_t> Encode(const ReportList& m)
 {
     ByteWriter w = Begin(MessageType::ReportList);
-    const std::size_t count = std::min(m.reports.size(), kMaxReportsListed);
-    w.Put(static_cast<std::uint16_t>(count));
+    const auto count = PutCount<std::uint16_t, kMaxReportsListed>(w, m.reports.size());
     for (std::size_t i = 0; i < count; ++i) {
         const ReportEntry& e = m.reports[i];
         w.Put(e.id);
@@ -1116,25 +1105,19 @@ bool Decode(std::span<const std::uint8_t> data, FinishTalk& m)
 
 std::vector<std::uint8_t> Encode(const StartChop& m)
 {
-    ByteWriter w = Begin(MessageType::StartChop);
-    w.Put(m.tree);
-    return w.Take();
+    return EncodeScalar(MessageType::StartChop, m.tree);
 }
 
 bool Decode(std::span<const std::uint8_t> data, StartChop& m)
 {
-    ByteReader r(data);
-    if (!Open(data, MessageType::StartChop, r)) return false;
-    m.tree = r.Get<std::uint32_t>();
-    return Finish(r);
+    return DecodeScalar(data, MessageType::StartChop, m.tree);
 }
 
 std::vector<std::uint8_t> Encode(const StopChop&) { return Begin(MessageType::StopChop).Take(); }
 
 bool Decode(std::span<const std::uint8_t> data, StopChop&)
 {
-    ByteReader r(data);
-    return Open(data, MessageType::StopChop, r) && Finish(r);
+    return DecodeEmpty(data, MessageType::StopChop);
 }
 
 std::vector<std::uint8_t> Encode(const StartSmelt&) { return Begin(MessageType::StartSmelt).Take(); }
@@ -1142,14 +1125,12 @@ std::vector<std::uint8_t> Encode(const StopSmelt&) { return Begin(MessageType::S
 
 bool Decode(std::span<const std::uint8_t> data, StartSmelt&)
 {
-    ByteReader r(data);
-    return Open(data, MessageType::StartSmelt, r) && Finish(r);
+    return DecodeEmpty(data, MessageType::StartSmelt);
 }
 
 bool Decode(std::span<const std::uint8_t> data, StopSmelt&)
 {
-    ByteReader r(data);
-    return Open(data, MessageType::StopSmelt, r) && Finish(r);
+    return DecodeEmpty(data, MessageType::StopSmelt);
 }
 
 std::vector<std::uint8_t> Encode(const StartFish&) { return Begin(MessageType::StartFish).Take(); }
@@ -1157,14 +1138,12 @@ std::vector<std::uint8_t> Encode(const StopFish&) { return Begin(MessageType::St
 
 bool Decode(std::span<const std::uint8_t> data, StartFish&)
 {
-    ByteReader r(data);
-    return Open(data, MessageType::StartFish, r) && Finish(r);
+    return DecodeEmpty(data, MessageType::StartFish);
 }
 
 bool Decode(std::span<const std::uint8_t> data, StopFish&)
 {
-    ByteReader r(data);
-    return Open(data, MessageType::StopFish, r) && Finish(r);
+    return DecodeEmpty(data, MessageType::StopFish);
 }
 
 std::vector<std::uint8_t> Encode(const StartCook&) { return Begin(MessageType::StartCook).Take(); }
@@ -1172,14 +1151,12 @@ std::vector<std::uint8_t> Encode(const StopCook&) { return Begin(MessageType::St
 
 bool Decode(std::span<const std::uint8_t> data, StartCook&)
 {
-    ByteReader r(data);
-    return Open(data, MessageType::StartCook, r) && Finish(r);
+    return DecodeEmpty(data, MessageType::StartCook);
 }
 
 bool Decode(std::span<const std::uint8_t> data, StopCook&)
 {
-    ByteReader r(data);
-    return Open(data, MessageType::StopCook, r) && Finish(r);
+    return DecodeEmpty(data, MessageType::StopCook);
 }
 
 std::vector<std::uint8_t> Encode(const ExamineThing& m)
@@ -1201,13 +1178,13 @@ std::vector<std::uint8_t> Encode(const DevSetupMessage& m)
 {
     ByteWriter w = Begin(MessageType::DevSetup);
     w.Put(m.setup.xp);
-    w.Put(static_cast<std::uint8_t>(std::min(m.setup.items.size(), kMaxDevEntries)));
-    for (std::size_t i = 0; i < std::min(m.setup.items.size(), kMaxDevEntries); ++i) {
+    const auto items = PutCount<std::uint8_t, kMaxDevEntries>(w, m.setup.items.size());
+    for (std::size_t i = 0; i < items; ++i) {
         w.PutString(m.setup.items[i].first);
         w.Put(static_cast<std::int32_t>(m.setup.items[i].second));
     }
-    w.Put(static_cast<std::uint8_t>(std::min(m.setup.quests.size(), kMaxDevEntries)));
-    for (std::size_t i = 0; i < std::min(m.setup.quests.size(), kMaxDevEntries); ++i) {
+    const auto quests = PutCount<std::uint8_t, kMaxDevEntries>(w, m.setup.quests.size());
+    for (std::size_t i = 0; i < quests; ++i) {
         w.PutString(m.setup.quests[i].first);
         w.Put(m.setup.quests[i].second);
     }
@@ -1233,7 +1210,7 @@ bool Decode(std::span<const std::uint8_t> data, DevSetupMessage& m)
     for (int i = 0; i < quests && r.Ok(); ++i) {
         std::string id = r.GetString(kMaxIdLength);
         const auto stage = r.Get<QuestStage>();
-        if (stage != QuestStage::NotStarted && stage != QuestStage::Active && stage != QuestStage::Complete) return false;
+        if (!ValidStage(stage)) return false;
         m.setup.quests.emplace_back(std::move(id), stage);
     }
     return Finish(r);
@@ -1383,7 +1360,7 @@ bool Decode(std::span<const std::uint8_t> data, Progress& m)
             done.push_back(r.GetBool());
             progress.push_back(r.Get<std::uint16_t>());
         }
-        if (stage != QuestStage::NotStarted && stage != QuestStage::Active && stage != QuestStage::Complete) return false;
+        if (!ValidStage(stage)) return false;
         c.quests.Restore(id, stage, done, progress, completedOrder, ids); // a quest this side doesn't have (older content) is left out
     }
     if (!Finish(r)) return false;
@@ -1394,8 +1371,7 @@ bool Decode(std::span<const std::uint8_t> data, Progress& m)
 std::vector<std::uint8_t> Encode(const GameEvents& m)
 {
     ByteWriter w = Begin(MessageType::GameEvents);
-    const std::size_t count = std::min(m.events.size(), kMaxEvents);
-    w.Put(static_cast<std::uint8_t>(count));
+    const auto count = PutCount<std::uint8_t, kMaxEvents>(w, m.events.size());
     for (std::size_t i = 0; i < count; ++i) {
         const game::Event& e = m.events[i];
         w.Put(e.type);

@@ -9,6 +9,7 @@ add_executable(miravelle_tests
     TextTests.cpp
     ExperienceTests.cpp
     NetTests.cpp
+    ProtocolTests.cpp
     ReconnectTests.cpp
     ../client/src/net/NetSession.cpp
     ../client/src/net/KnownServers.cpp

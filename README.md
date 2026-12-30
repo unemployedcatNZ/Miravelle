@@ -71,6 +71,8 @@ For a standalone Windows tester ZIP, run `./scripts/package-client.ps1` from Pow
 
 ## Playing online
 
+When changing network messages, follow the [protocol compatibility checklist](docs/PROTOCOL.md) for versioning and testing login and world connections.
+
 Start the login server and the world server, then the client (or use **Servers + Client**). The client opens on the
 login screen: make an account, make a character, and enter the world. Your character is saved when you leave, every
 minute while you play, and when the server shuts down.
