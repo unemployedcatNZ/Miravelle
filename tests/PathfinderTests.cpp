@@ -162,6 +162,58 @@ MV_TEST("Clicks on and around Miravelle's houses never set off an endless search
     MV_CHECK(most < 50000); // some can be reached, but only by a long way round behind the houses
 }
 
+MV_TEST("Both lands come down to beaches you can walk on, and nobody wades out of their depth")
+{
+    using namespace tutorial;
+    std::ifstream file(MV_WORLD_FILE, std::ios::binary);
+    const std::vector<std::uint8_t> data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    CollisionWorld world(TerrainHeight, kWorldMin, kWorldMax);
+    MV_CHECK(world.LoadShapes(data));
+    world.SetWadeFloor(kWadeFloor);
+    MV_CHECK(kDrownHeight < kWadeFloor);
+
+    // None of the land proper is flooded, and most of the shore is low and gentle.
+    int shore = 0, beach = 0;
+    for (float x = kWorldMin.x; x < kWorldMax.x; x += 5.0f) {
+        for (float z = kWorldMin.y; z < kWorldMax.y; z += 5.0f) {
+            const float coast = mainland::Contains(x, z) ? mainland::CoastDistance(x, z) : CliffDistance(x, z);
+            if (coast > 2.0f) MV_CHECK(TerrainHeight(x, z) > kSeaLevel + 0.5f);
+            if (coast < -9.0f && coast > -14.0f) {
+                ++shore;
+                if (const float h = TerrainHeight(x, z) - kSeaLevel; h > 0.0f && h < 3.0f) ++beach;
+            }
+        }
+    }
+    std::printf("     %d%% of the shore is beach\n", beach * 100 / shore);
+    MV_CHECK(beach * 100 > shore * 65);
+
+    // Walk out to sea from Velthymyr's north shore and Miravelle's east: stopped in the shallows, and able to come back.
+    const MotorSettings motor;
+    for (const auto& [from, out] : {std::pair{glm::vec2(-60.0f, 80.0f), glm::vec2(0.0f, 1.0f)}, std::pair{glm::vec2(845.0f, -2.0f), glm::vec2(-1.0f, 0.0f)}}) {
+        CharacterState state;
+        state.position = {from.x, TerrainHeight(from.x, from.y), from.y};
+        state.grounded = true;
+        float lowest = state.position.y;
+        const auto walk = [&](glm::vec2 way) {
+            for (int i = 0; i < 60 * 15; ++i) {
+                StepCharacter(state, {way, 6.0f, false}, world, 1.0f / 60.0f, motor);
+                lowest = std::min(lowest, state.position.y);
+            }
+        };
+        walk(out);
+        MV_CHECK(state.position.y < kSeaLevel && lowest > kDrownHeight);
+        Pathfinder finder(world, motor, glm::vec2(state.position.x, state.position.z) - 100.0f, glm::vec2(state.position.x, state.position.z) + 100.0f);
+        MV_CHECK(finder.FindPath(state.position, {from.x, TerrainHeight(from.x, from.y), from.y}, 60000).reachedGoal);
+        // Clicking on the open sea goes no deeper either.
+        const glm::vec2 sea = from + out * 70.0f;
+        for (const glm::vec3& p : finder.FindPath({from.x, TerrainHeight(from.x, from.y), from.y}, {sea.x, kSeaLevel, sea.y}, 60000).waypoints) {
+            MV_CHECK(world.TerrainHeight(p.x, p.z) >= kWadeFloor);
+        }
+        walk(-out);
+        MV_CHECK(state.position.y > kSeaLevel);
+    }
+}
+
 MV_TEST("The Western Road is open from the West Gate to Land's End, up to the vampires' courtyard and into the hospital's ward")
 {
     std::ifstream file(MV_WORLD_FILE, std::ios::binary);

@@ -23,7 +23,7 @@ inline constexpr float kMaxCommandSeconds = 0.1f;    // longer frames are sent a
 // The rules of an area that movement needs besides its shapes.
 struct WorldRules {
     glm::vec3 spawn{0.0f};
-    float killHeight = -1e9f; // falling below this (into the sea) sends you back to spawn
+    float killHeight = -1e9f; // falling below this (into deep sea) sends you back to spawn
 };
 
 // Clamps a command to what's allowed (and replaces nonsense like NaN), so client and server run the same thing.

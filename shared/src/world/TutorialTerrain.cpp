@@ -138,6 +138,36 @@ glm::vec3 SpawnPoint()
     return {RoadCenterX(z), TerrainHeight(RoadCenterX(z), z), z};
 }
 
+float ShoreHeight(float land, float coast, float x, float z)
+{
+    if (coast >= 2.0f) return land;
+    constexpr float kDeep = kSeaLevel - 10.0f;
+    if (coast < -75.0f) return kDeep;
+    // The waterline wanders in and out rather than following the edge of the land.
+    const float e = coast + (Fbm(x * 0.045f + 11.0f, z * 0.045f - 6.0f, 2) - 0.5f) * 9.0f * Smoothstep(1.0f, -8.0f, coast);
+    // The beach: meeting the sea about 20 m out, and on under it, shelving away past the shallows.
+    const float beach = std::max(kSeaLevel + (e + 20.0f) * 0.11f - std::max(-30.0f - e, 0.0f) * 0.3f, kDeep);
+    const float gentle = glm::mix(land, beach, Smoothstep(2.0f, -11.0f, coast));
+    // Bluffs: broken rock straight down into deep water.
+    const float bluff = std::max(Smoothstep(0.62f, 0.70f, Fbm(x * 0.011f - 31.0f, z * 0.011f + 23.0f, 2)), Smoothstep(13.0f, 19.0f, land));
+    if (bluff <= 0.0f) return gentle;
+    const float broken = (Fbm(x * 0.16f, z * 0.16f, 3) - 0.5f) * 5.0f;
+    const float steep = glm::mix(land, kSeaLevel - 5.0f, Smoothstep(1.0f, -10.0f, coast + broken * Smoothstep(1.5f, -2.0f, coast)));
+    return glm::mix(gentle, std::max(steep, kDeep), bluff);
+}
+
+glm::vec3 ShoreColor(const glm::vec3& land, float coast, const glm::vec3& p, float slope)
+{
+    if (coast > 1.0f) return land;
+    const float n = Fbm(p.x * 0.3f + 40.0f, p.z * 0.3f, 2);
+    const float ripple = Fbm(p.x * 0.09f, p.z * 0.09f + 3.0f, 2);
+    glm::vec3 sand = glm::mix(glm::vec3(0.50f, 0.41f, 0.27f), glm::vec3(0.60f, 0.51f, 0.35f), ripple) * (0.92f + 0.16f * n);
+    sand = glm::mix(sand * 0.52f, sand, Smoothstep(kSeaLevel + 0.1f, kSeaLevel + 0.75f, p.y + (n - 0.5f) * 0.4f)); // wet
+    // Grass gives way to it raggedly, partway down the bank; where it's steep, bare rock stays.
+    const float reach = Smoothstep(kSeaLevel + 2.3f, kSeaLevel + 1.3f, p.y + (n - 0.5f) * 1.6f + (ripple - 0.5f) * 1.2f);
+    return glm::mix(land, sand, reach * (1.0f - Smoothstep(0.22f, 0.4f, slope)));
+}
+
 float IslandCliffDistance(float x, float z)
 {
     // A circle, with a little roughness so the coastline looks natural rather than drawn.
@@ -330,10 +360,7 @@ float TerrainHeight(float x, float z)
         }
     }
 
-    // Cliffs dropping into the sea.
-    const float e = CliffDistance(x, z);
-    h = glm::mix(h, -70.0f, Smoothstep(4.0f, -5.0f, e));
-    return h;
+    return ShoreHeight(h, CliffDistance(x, z), x, z);
 }
 
 glm::vec4 TerrainColor(const glm::vec3& p, const glm::vec3& normal)
@@ -391,9 +418,10 @@ glm::vec4 TerrainColor(const glm::vec3& p, const glm::vec3& normal)
     c = glm::mix(c, rock * band, Smoothstep(0.25f, 0.5f, slope));
 
     // Wet, dark rock near the waterline.
-    c *= glm::mix(0.45f, 1.0f, Smoothstep(kSeaLevel - 2.0f, kSeaLevel + 6.0f, y));
+    c *= glm::mix(0.45f, 1.0f, Smoothstep(kSeaLevel - 0.5f, kSeaLevel + 1.2f, y + slope));
 
     c *= 0.88f + 0.24f * n2;
+    if (y < kSeaLevel + 4.5f) c = ShoreColor(c, CliffDistance(x, z), p, slope);
     return glm::vec4(c, 1.0f);
 }
 

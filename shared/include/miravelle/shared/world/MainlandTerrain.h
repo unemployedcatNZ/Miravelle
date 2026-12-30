@@ -16,9 +16,9 @@ namespace mv::mainland {
 const glm::vec2 kCenter{1150.0f, 0.0f};
 constexpr float kHalfSize = 350.0f;   // the square of the mainland's first terrain, about kCenter
 constexpr float kLandRadius = 300.0f; // its coast, roughly (the Whisperwood reaches out further south)
-// The square the map covers: the whole mainland, the Whisperwood and the Dreadwood included.
-const glm::vec2 kMapCenter{1190.0f, -450.0f};
-constexpr float kMapHalfSize = 790.0f;
+// The square the map covers: the whole mainland, the Whisperwood and the Dreadwood included, and its shallows.
+const glm::vec2 kMapCenter{1190.0f, -440.0f};
+constexpr float kMapHalfSize = 860.0f;
 // Anything east of this is the mainland's (the island's terrain stops well short of it).
 constexpr float kBorderX = 610.0f;
 
@@ -77,11 +77,13 @@ constexpr float kCathedralAngle = 1.885f;    // radians about kCity
 // yard 34 m along the ring by 18 m up the hill.
 const glm::vec2 kGraveyard = kCity + glm::vec2(std::cos(kCathedralAngle), std::sin(kCathedralAngle)) * 98.0f;
 
-// The Silverrun: a river in the meadows west of the walls (+X), from a spring pool in the north to a fall over the
-// sea cliffs in the south. The West Avenue crosses it on a stone bridge.
+// The Silverrun: a river in the meadows west of the walls (+X), from a spring pool in the north to the
+// sea in the south. The West Avenue crosses it on a stone bridge.
 inline constexpr glm::vec2 kRiver[] = {{1372.0f, 150.0f}, {1380.0f, 110.0f}, {1374.0f, 70.0f}, {1384.0f, 40.0f}, {1378.0f, 0.0f},
     {1388.0f, -45.0f}, {1380.0f, -95.0f}, {1372.0f, -145.0f}, {1368.0f, -200.0f}, {1362.0f, -240.0f}};
 constexpr float kRiverHalfWidth = 5.0f;
+// Its mouth: on from there, across the beach and into the sea.
+inline constexpr glm::vec2 kRiverMouth[] = {{1368.0f, -200.0f}, {1353.5f, -297.0f}};
 constexpr float kRiverLevel = 3.0f; // its surface: knee deep, you can wade it
 // Distance (m) to the middle of the river.
 float RiverDistance(float x, float z);

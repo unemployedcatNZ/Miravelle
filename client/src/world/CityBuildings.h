@@ -43,7 +43,7 @@ void Bench(PropBuilder& b, const glm::vec3& g, float yaw);
 void Bandstand(PropBuilder& b, const glm::vec3& g);
 // Still water: a disc at `level`, lily pads and reeds round the edge.
 void Pond(PropBuilder& b, glm::vec2 c, float radius, float level);
-// A river's water along `points` at `level`, `halfWidth` wide, with reeds on its banks; it spills over the sea cliffs
+// A river's water along `points` at `level`, `halfWidth` wide, with reeds on its banks; it runs out across the beach
 // where it reaches them.
 void River(PropBuilder& b, const glm::vec2* points, int count, float halfWidth, float level);
 

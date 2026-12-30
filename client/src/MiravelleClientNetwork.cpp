@@ -37,7 +37,7 @@ double MiravelleClient::LocalClock()
 void MiravelleClient::StartNetwork()
 {
     m_rules.spawn = m_scene->spawnPosition;
-    m_rules.killHeight = tutorial::kSeaLevel + 1.0f;
+    m_rules.killHeight = tutorial::kDrownHeight;
     m_worldHash = m_treeField.WorldHash(m_scene->collision->ShapesHash());
     if (PlayingOffline()) {
         MV_INFO("Playing offline");
@@ -397,7 +397,7 @@ void MiravelleClient::MovePlayer(const MoveInput& input, float deltaSeconds)
     }
     if (PlayingOffline()) {
         StepCharacter(m_player, input, *m_scene->collision, deltaSeconds, m_motor);
-        // Fell off the cliffs into the sea: back to the start.
+        // Fell off a bluff into the sea: back to the start.
         if (m_player.position.y < m_rules.killHeight) {
             MV_INFO("Fell into the sea; respawning");
             Respawn();

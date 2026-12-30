@@ -47,6 +47,10 @@ SceneLighting MakeMainlandLighting()
     l.skyZenith = glm::vec3(0.12f, 0.27f, 0.58f);
     l.skyHorizon = glm::vec3(0.60f, 0.68f, 0.74f);
     l.fogDensity = 0.0024f;
+    l.ocean = true;
+    l.seaLevel = tutorial::kSeaLevel;
+    l.seaColor = glm::vec3(0.025f, 0.15f, 0.24f);
+    l.coastMin = glm::vec2(tutorial::kWorldHalfSize, -1e6f); // not round Velthymyr, away to the east
     l.exposure = 1.0f;
     l.grade.saturation = 1.15f;
     l.shadowCenter = glm::vec3(mainland::kArrival.x, 0.0f, mainland::kArrival.y);
@@ -1321,6 +1325,8 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
     b.Mesh().AddHeightGrid(kCenter - glm::vec2(kHalfSize), kCenter + glm::vec2(kHalfSize), 280, 280, tutorial::TerrainHeight, tutorial::TerrainColor);
     // The Whisperwood's headland, south of that square (meeting it along its edge).
     b.Mesh().AddHeightGrid({kWoods.x - 250.0f, kWoods.y - 250.0f}, {kWoods.x + 250.0f, kCenter.y - kHalfSize}, 200, 156, tutorial::TerrainHeight, tutorial::TerrainColor);
+    // The Gloamhollow's beach, east of that.
+    b.Mesh().AddHeightGrid({kWoods.x - 290.0f, kWoods.y - 250.0f}, {kWoods.x - 250.0f, kCenter.y - kHalfSize}, 16, 156, tutorial::TerrainHeight, tutorial::TerrainColor);
     // Thornfield's headland, west of the Whisperwood's square (meeting it along its edge).
     b.Mesh().AddHeightGrid({kWoods.x + 250.0f, kWoods.y - 250.0f}, {kFarm.x + 110.0f, kFarm.y + 114.0f}, 80, 132, tutorial::TerrainHeight, tutorial::TerrainColor);
     // The Dreadwood's great headland, south of those two (meeting them along their edges), and its north-west corner
@@ -1330,7 +1336,7 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
     // The Westmoor, west of the first square (meeting it along its edge).
     b.Mesh().AddHeightGrid({kCenter.x + kHalfSize, kCenter.y - 420.0f}, {kCenter.x + 850.0f, kCenter.y + 180.0f}, 200, 240, tutorial::TerrainHeight, tutorial::TerrainColor);
     // Greymarsh, north of that.
-    b.Mesh().AddHeightGrid({kCenter.x + 530.0f, kCenter.y + 180.0f}, {kCenter.x + 790.0f, kCenter.y + 345.0f}, 104, 66, tutorial::TerrainHeight, tutorial::TerrainColor);
+    b.Mesh().AddHeightGrid({kCenter.x + 530.0f, kCenter.y + 180.0f}, {kCenter.x + 790.0f, kCenter.y + 360.0f}, 104, 72, tutorial::TerrainHeight, tutorial::TerrainColor);
     b.Mesh().AddBox(glm::vec3(kCenter.x + 400.0f, tutorial::kSeaLevel - 1.0f, kCenter.y), glm::vec3(3200.0f, 2.0f, 2400.0f), OpenWater({0.025f, 0.07f, 0.1f}));
 
     StoneCircle(b, kArrival);
@@ -1431,6 +1437,11 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
     westmoor::Moor(b);
     westmoor::VampireCastle(b);
     greymarsh::Hospital(b);
+    b.Shore({795.0f, -1250.0f}, {1995.0f, 360.0f}, 60000, [](float x, float z) {
+        const glm::vec2 mouth = kRiverMouth[1] - kRiverMouth[0], p = glm::vec2(x, z) - kRiverMouth[0]; // the Silverrun's kept clear
+        if (glm::distance(p, mouth * glm::clamp(glm::dot(p, mouth) / glm::dot(mouth, mouth), 0.0f, 1.0f)) < kRiverHalfWidth + 3.0f) return 1e9f;
+        return CoastDistance(x, z);
+    });
 
     const std::size_t triangles = b.Mesh().TriangleCount();
     MV_INFO("Mainland built: {} triangles, {} lights", triangles, lighting.pointLights.size());

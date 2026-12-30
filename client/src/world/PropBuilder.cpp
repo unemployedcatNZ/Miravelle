@@ -1,4 +1,6 @@
 #include "PropBuilder.h"
+
+#include "miravelle/shared/world/TutorialTerrain.h"
 #include "BuildingParts.h"
 
 #include <glm/gtc/constants.hpp>
@@ -130,6 +132,37 @@ void PropBuilder::Rock(const glm::vec3& center, float size, float soot, bool sol
     }
     if (solid) {
         m_collision.AddCylinder({center.x, center.z}, std::min(scale.x, scale.z) * 0.5f, center.y - scale.y, center.y + scale.y * 0.45f);
+    }
+}
+
+void PropBuilder::Shore(glm::vec2 min, glm::vec2 max, int tries, const std::function<float(float, float)>& coast)
+{
+    for (int i = 0; i < tries; ++i) {
+        const glm::vec2 p{R(min.x, max.x), R(min.y, max.y)};
+        const float pick = R(0.0f, 1.0f), size = R(0.0f, 1.0f), turn = R(0.0f, 2.0f * kPi);
+        const float e = coast(p.x, p.y);
+        if (e > -3.0f || e < -30.0f) continue;
+        const float ground = tutorial::TerrainHeight(p.x, p.y), above = ground - tutorial::kSeaLevel;
+        if (above < -1.0f || above > 3.0f) continue;
+        if (pick < 0.16f) {
+            // A boulder with a few smaller ones fallen about it.
+            const float big = 0.7f + size * size * 2.0f;
+            Rock({p.x, ground + big * 0.1f, p.y}, big, 0.0f, big > 1.2f);
+            for (int k = 0; k < 3; ++k) {
+                const glm::vec2 q = p + glm::vec2(std::cos(turn + static_cast<float>(k) * 1.9f), std::sin(turn + static_cast<float>(k) * 1.9f)) * (big + R(0.2f, 1.2f));
+                Rock({q.x, tutorial::TerrainHeight(q.x, q.y) + 0.05f, q.y}, R(0.2f, 0.65f));
+            }
+        } else if (pick < 0.24f && above > 0.15f && above < 1.4f) {
+            // Driftwood, bleached pale.
+            const glm::vec4 bleached(glm::vec3(0.36f, 0.33f, 0.29f) * R(0.85f, 1.1f), 1.0f);
+            const glm::vec2 dir(std::cos(turn), std::sin(turn));
+            const float half = 0.6f + size * 1.3f, thick = R(0.07f, 0.16f);
+            const auto on = [&](glm::vec2 q, float up) { return glm::vec3(q.x, tutorial::TerrainHeight(q.x, q.y) + up, q.y); };
+            Log(on(p - dir * half, thick * 0.6f), on(p + dir * half, thick * 0.9f), thick, bleached);
+            Log(on(p + dir * half * 0.3f, thick), on(p + dir * half * 0.3f + glm::vec2(-dir.y, dir.x) * 0.6f, 0.35f + thick), thick * 0.5f, bleached, 5);
+        } else if (pick > 0.35f && above > 1.0f) {
+            GrassTuft({p.x, ground, p.y});
+        }
     }
 }
 

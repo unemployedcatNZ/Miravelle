@@ -27,6 +27,17 @@ struct SceneLighting {
     glm::vec3 skyHorizon{0.6f, 0.6f, 0.6f};   // also used as the fog colour
     float fogDensity = 0.004f;
     float exposure = 1.0f;
+    // The ocean the land stands in, drawn out to the horizon in every direction (also past the last of the scene's own
+    // water, which should lie at this height).
+    bool ocean = false;
+    float seaLevel = 0.0f;
+    glm::vec3 seaColor{0.03f, 0.12f, 0.2f};
+    // Where this scene's land lies (x, z). The ground heights may cover other lands that aren't drawn, and surf mustn't
+    // break around those.
+    glm::vec2 coastMin{-1e6f}, coastMax{1e6f};
+    // Rocks standing in the sea that aren't part of the ground (x, z, radius), for surf to break round. Only the first
+    // Renderer::kMaxSeaRocks are used.
+    std::vector<glm::vec3> seaRocks;
     float wetness = 0.0f;                     // 0..1: rain darkens the ground and gives it a sheen
 
     // Shadows are rendered for a square area around this point (usually the player).
@@ -98,6 +109,7 @@ struct RenderView {
 class Renderer {
 public:
     static constexpr int kMaxPointLights = 16;
+    static constexpr int kMaxSeaRocks = 12; // matches the shader
     static constexpr int kShadowMapSize = 2048;
 
     Renderer();

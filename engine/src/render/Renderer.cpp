@@ -46,12 +46,140 @@ uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform vec3 uSkyZenith;
 uniform vec3 uSkyHorizon;
+uniform vec3 uSkyAmbient;
+uniform vec3 uCameraPos;
+uniform float uFogDensity;
+uniform float uTime;
+uniform int uOcean;      // 1: the land stands in an ocean, at this height and of this colour
+uniform float uSeaLevel;
+uniform vec3 uSeaColor;
+uniform vec2 uCoastMin;    // where this scene's own land is: surf breaks only there
+uniform vec2 uCoastMax;
+uniform int uSeaRockCount;
+uniform vec3 uSeaRocks[12]; // x, z, radius (Renderer::kMaxSeaRocks)
 
 vec3 FogColor(vec3 viewDir)
 {
     // Haze glows warmer when looking toward the sun.
     float sunAmount = pow(max(dot(viewDir, uSunDir), 0.0), 6.0);
     return mix(uSkyHorizon, uSunColor * 0.6 + uSkyHorizon * 0.4, sunAmount);
+}
+
+float Hash(vec3 p)
+{
+    return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+}
+
+// Smooth 3D value noise, 0..1: the slow wash of colour a painter's brush leaves.
+float Noise(vec3 p)
+{
+    vec3 i = floor(p);
+    vec3 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = mix(mix(Hash(i), Hash(i + vec3(1, 0, 0)), f.x), mix(Hash(i + vec3(0, 1, 0)), Hash(i + vec3(1, 1, 0)), f.x), f.y);
+    float b = mix(mix(Hash(i + vec3(0, 0, 1)), Hash(i + vec3(1, 0, 1)), f.x), mix(Hash(i + vec3(0, 1, 1)), Hash(i + vec3(1, 1, 1)), f.x), f.y);
+    return mix(a, b, f.z);
+}
+
+// Water's moving surface: a couple of long swells and two drifting layers of ripples, as a height in metres.
+float WaveHeight(vec2 p)
+{
+    float t = uTime;
+    return sin(dot(p, vec2(0.8, 0.6)) * 0.9 + t * 1.1) * 0.35
+         + sin(dot(p, vec2(-0.5, 0.85)) * 1.7 + t * 1.6) * 0.18
+         + (Noise(vec3(p * 0.55, t * 0.3)) - 0.5) * 0.9
+         + (Noise(vec3(p * 2.1 + 11.0, t * 0.75)) - 0.5) * 0.3;
+}
+
+// The colour of the sky seen in a direction (as the sky pass draws it, without the sun's disc).
+vec3 SkyColor(vec3 dir)
+{
+    return mix(FogColor(dir), uSkyZenith, pow(clamp(dir.y, 0.0, 1.0), 0.55));
+}
+
+// ---- The ocean ----
+// Shared by the scene (the water round the land) and the sky (everything beyond it, out to the horizon), so there's no
+// telling where one ends and the other begins.
+
+// How much haze lies over the sea this far off. In clear air it stays thin, so the sea meets the sky in a line rather
+// than fading into it; real fog and smoke swallow it like everything else.
+float SeaHaze(float dist)
+{
+    float thick = smoothstep(0.005, 0.013, uFogDensity);
+    float haze = 1.0 - exp(-pow(dist * uFogDensity * mix(0.3, 1.0, thick), 2.0) * 1.4);
+    return haze * mix(0.42, 1.0, thick);
+}
+
+// The sea without its waves: deep colour, and the sky lying on it. Real waves tilt toward you, so even far out they
+// show sky from well above the horizon, which is why the sea looks darker than the sky behind it.
+vec3 SeaBase(vec3 viewDir, vec3 n, float shadow)
+{
+    vec3 body = uSeaColor * (uSkyAmbient + uSunColor * max(uSunDir.y, 0.1) * mix(0.4, 1.0, shadow) * 0.8);
+    vec3 r = reflect(viewDir, n);
+    r = normalize(vec3(r.x, max(abs(r.y), 0.22), r.z));
+    float fresnel = 0.03 + 0.97 * pow(1.0 - clamp(dot(n, -viewDir), 0.0, 1.0), 5.0);
+    return mix(body, SkyColor(r), min(fresnel, 0.38));
+}
+
+vec3 SeaColor(vec3 pos, vec3 viewDir, float dist, float shadow)
+{
+    // How much sea one pixel covers here, stretched by the low angle. Waves smaller than that are left out: they'd
+    // only shimmer.
+    float pixel = dist * 0.0012 / max(-viewDir.y, 0.003);
+    float ripples = 1.0 / (1.0 + pixel * pixel * 6.0);
+    float swells = 1.0 / (1.0 + pixel * pixel * 0.03);
+    float reach = 1.0 / (1.0 + pixel * pixel * 0.0006);
+
+    vec2 p = pos.xz;
+    vec3 n = vec3(0.0, 1.0, 0.0);
+    float crest = 0.5;
+    if (swells > 0.03) {
+        // Rolling swells, long across the wind, riding in a drifting unevenness so no two rows match.
+        vec2 q = vec2(dot(p, vec2(0.8, 0.6)), dot(p, vec2(-0.6, 0.8)));
+        vec2 drift = vec2(uTime * 1.5, uTime * 0.2);
+        const float e = 1.0;
+        vec3 a = vec3((q + drift) * vec2(0.13, 0.045), uTime * 0.08);
+        crest = Noise(a) * 0.65 + Noise(a * vec3(2.3, 2.3, 1.7) + 9.0) * 0.35;
+        float along = Noise(a + vec3(e * 0.13, 0.0, 0.0)) * 0.65 + Noise((a + vec3(e * 0.13, 0.0, 0.0)) * vec3(2.3, 2.3, 1.7) + 9.0) * 0.35;
+        float tilt = (along - crest) * 1.6 * swells;
+        n = vec3(-tilt * 0.8, 1.0, -tilt * 0.6);
+        if (ripples > 0.03) {
+            const float s = 0.12;
+            float h = WaveHeight(p);
+            n.xz -= vec2(WaveHeight(p + vec2(s, 0.0)) - h, WaveHeight(p + vec2(0.0, s)) - h) / s * 0.2 * ripples;
+        }
+        n = normalize(n);
+    }
+    vec3 c = SeaBase(viewDir, n, shadow);
+
+    // Broad darker and lighter reaches, as wind and depth change across it, and the backs of the swells darker than
+    // their crests.
+    float patches = Noise(vec3(p * 0.011, uTime * 0.01)) * 0.6 + Noise(vec3(p * 0.034 + 5.0, uTime * 0.015)) * 0.4;
+    c *= 1.0 + (patches - 0.5) * 0.7 * reach;
+    c *= 1.0 + (crest - 0.5) * 0.9 * swells;
+    // White horses: here and there a crest breaks.
+    float breaking = smoothstep(0.72, 0.88, crest + (patches - 0.5) * 0.25);
+    if (breaking > 0.0) {
+        // Torn into streaks along the crest, finer the closer you are.
+        vec2 q = vec2(dot(p, vec2(0.8, 0.6)), dot(p, vec2(-0.6, 0.8)));
+        float torn = Noise(vec3(q * vec2(1.5, 0.45), uTime * 0.4)) * 0.6 + Noise(vec3(q * vec2(5.0, 2.2), uTime * 0.7)) * 0.4;
+        breaking *= smoothstep(0.42, 0.72, torn);
+    }
+    c = mix(c, (uSkyAmbient * 1.4 + uSunColor * 0.6) * vec3(0.86, 0.92, 0.95), breaking * 0.7 * swells);
+
+    // The sun's path across the water.
+    vec3 r = reflect(viewDir, n);
+    r.y = abs(r.y);
+    float toSun = max(dot(r, uSunDir), 0.0);
+    c += uSunColor * (pow(toSun, 180.0) * 2.5 + pow(toSun, 16.0) * 0.16) * shadow;
+    return c;
+}
+
+// What stands behind the world in a direction below the horizon, in few strokes: the far sea in its haze.
+vec3 FarSea(vec3 viewDir)
+{
+    float dist = (uCameraPos.y - uSeaLevel) / max(-viewDir.y, 0.0005);
+    return mix(SeaBase(viewDir, vec3(0.0, 1.0, 0.0), 1.0), FogColor(viewDir), SeaHaze(dist));
 }
 )";
 
@@ -64,11 +192,7 @@ out vec4 oColor;
 
 const int kMaxPointLights = 16;
 
-uniform vec3 uCameraPos;
-uniform vec3 uSkyAmbient;
 uniform vec3 uGroundAmbient;
-uniform float uFogDensity;
-uniform float uTime;
 uniform float uAlpha;
 uniform int uCharacter;
 uniform int uGhost;
@@ -88,22 +212,6 @@ uniform sampler2D uGroundHeights;
 uniform vec2 uGroundMin;
 uniform vec2 uGroundSize;
 uniform int uHasGround;
-
-float Hash(vec3 p)
-{
-    return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-}
-
-// Smooth 3D value noise, 0..1: the slow wash of colour a painter's brush leaves.
-float Noise(vec3 p)
-{
-    vec3 i = floor(p);
-    vec3 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    float a = mix(mix(Hash(i), Hash(i + vec3(1, 0, 0)), f.x), mix(Hash(i + vec3(0, 1, 0)), Hash(i + vec3(1, 1, 0)), f.x), f.y);
-    float b = mix(mix(Hash(i + vec3(0, 0, 1)), Hash(i + vec3(1, 0, 1)), f.x), mix(Hash(i + vec3(0, 1, 1)), Hash(i + vec3(1, 1, 1)), f.x), f.y);
-    return mix(a, b, f.z);
-}
 
 const vec2 kPoisson[12] = vec2[](
     vec2(-0.326, -0.406), vec2(-0.840, -0.074), vec2(-0.696, 0.457), vec2(-0.203, 0.621),
@@ -129,7 +237,6 @@ float SunShadow(vec3 worldPos, vec3 n, float nDotL)
     return sum / 12.0;
 }
 
-// Water's moving surface: a couple of long swells and two drifting layers of ripples, as a height in metres.
 // Brush strokes: short streaks of lighter and darker paint, each patch of them laid at its own angle, on whichever
 // face of the world the surface mostly looks along. Fades out with distance, where strokes would only shimmer.
 float Strokes(vec3 p, vec3 n, float dist)
@@ -142,15 +249,6 @@ float Strokes(vec3 p, vec3 n, float dist)
     return mix(stroke, 0.5, smoothstep(35.0, 90.0, dist));
 }
 
-float WaveHeight(vec2 p)
-{
-    float t = uTime;
-    return sin(dot(p, vec2(0.8, 0.6)) * 0.9 + t * 1.1) * 0.35
-         + sin(dot(p, vec2(-0.5, 0.85)) * 1.7 + t * 1.6) * 0.18
-         + (Noise(vec3(p * 0.55, t * 0.3)) - 0.5) * 0.9
-         + (Noise(vec3(p * 2.1 + 11.0, t * 0.75)) - 0.5) * 0.3;
-}
-
 vec3 WaterNormal(vec2 p, float dist)
 {
     const float e = 0.12;
@@ -161,10 +259,46 @@ vec3 WaterNormal(vec2 p, float dist)
     return normalize(vec3(-slope.x * calm, 1.0, -slope.y * calm));
 }
 
-// The colour of the sky seen in a direction (as the sky pass draws it, without the sun's disc).
-vec3 SkyColor(vec3 dir)
+bool IsSea() { return uOcean == 1 && vColor.a > 0.84 && abs(vWorldPos.y - uSeaLevel) < 0.2; }
+
+// Surf: broken water wherever land stands within a few metres, surging in and drawing back.
+vec3 WithSurf(vec3 c, float shadow)
 {
-    return mix(FogColor(dir), uSkyZenith, pow(clamp(dir.y, 0.0, 1.0), 0.55));
+    vec2 uv = (vWorldPos.xz - uGroundMin) / uGroundSize;
+    if (any(lessThan(vWorldPos.xz, uCoastMin)) || any(greaterThan(vWorldPos.xz, uCoastMax))) return c;
+    if (uHasGround == 0 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return c;
+    float depth = uSeaLevel - texture(uGroundHeights, uv).r;
+    float near = 0.0;
+    for (int i = 0; i < 12; ++i) {
+        // Nearer land counts for more.
+        near += step(vWorldPos.y, texture(uGroundHeights, uv + kPoisson[i] * 10.0 / uGroundSize).r) * 0.6;
+        near += step(vWorldPos.y, texture(uGroundHeights, uv + kPoisson[i] * 4.0 / uGroundSize).r) * 0.8;
+    }
+    near *= smoothstep(1.2, 3.0, depth) / 12.0; // against rocks, that is: beaches have waves of their own, below
+    for (int i = 0; i < uSeaRockCount; ++i) {
+        float off = distance(vWorldPos.xz, uSeaRocks[i].xy) - uSeaRocks[i].z;
+        near = max(near, 0.7 * (1.0 - smoothstep(0.0, 6.0, off)));
+    }
+    if (near <= 0.0 && depth > 6.0) return c;
+    float lace = Noise(vec3(vWorldPos.xz * 0.55, uTime * 0.35)) * 0.6 + Noise(vec3(vWorldPos.xz * 1.9, uTime * 0.7)) * 0.4;
+    float surge = 0.5 + 0.5 * sin(uTime * 0.8 - near * 7.0 + Noise(vec3(vWorldPos.xz * 0.06, 0.0)) * 12.0);
+    float foam = smoothstep(0.62, 0.95, lace * 0.8 + near * (0.45 + 0.4 * surge)) * smoothstep(0.0, 0.12, near);
+    vec3 shallow = c * vec3(1.05, 1.3, 1.25); // paler and greener over the rocks
+    c = mix(c, shallow, smoothstep(0.0, 0.5, near));
+    // Over a beach the bottom shows through: sand at the very edge, then clear turquoise, deepening to the open sea.
+    vec3 light = uSkyAmbient + uSunColor * max(uSunDir.y, 0.1) * mix(0.4, 1.0, shadow);
+    float d = max(depth, 0.0);
+    c = mix(c, light * vec3(0.05, 0.27, 0.28), exp(-d * 0.55) * 0.75);
+    c = mix(c, light * vec3(0.27, 0.27, 0.19), exp(-d * 2.6) * 0.75);
+    // Low waves rolling up it, one after another, each thinning to lace behind, and a wash that slides in and out.
+    float uneven = Noise(vec3(vWorldPos.xz * 0.09, 3.0)) * 5.0;
+    float roll = fract(depth * 0.75 + uTime * 0.11 + uneven * 0.35);
+    float line = smoothstep(0.80, 0.97, roll) * (1.0 - smoothstep(0.985, 1.0, roll)) + smoothstep(0.35, 0.95, roll) * 0.35;
+    line *= 1.0 - smoothstep(0.5, 1.9, depth);
+    float wash = 1.0 - smoothstep(0.0, 0.17 + 0.09 * sin(uTime * 0.7 + uneven * 1.6), depth);
+    float lacy = smoothstep(0.30, 0.68, lace);
+    foam = max(foam, clamp(line * (0.25 + lacy) + wash * (0.2 + 0.7 * lacy), 0.0, 1.0));
+    return mix(c, (uSkyAmbient * 1.5 + uSunColor * mix(0.35, 0.8, shadow)) * vec3(0.88, 0.93, 0.95), foam * 0.8);
 }
 
 vec3 ShadeWater(vec3 albedo, vec3 viewDir, float dist)
@@ -237,6 +371,15 @@ void main()
     vec3 color;
     if (!actor && vColor.a > 0.78 && vColor.a < 0.92 && n.y > 0.5) {
         // Water (its sides, where a box of it shows any, are shaded as plain surfaces below).
+        if (IsSea()) {
+            float shadow = SunShadow(vWorldPos, vec3(0.0, 1.0, 0.0), max(uSunDir.y, 0.05));
+            // Shadows are only known near the player: let them thin out before that runs out, not end in a line.
+            vec3 known = abs((uLightViewProj * vec4(vWorldPos, 1.0)).xyz);
+            shadow = mix(shadow, 1.0, smoothstep(0.55, 0.95, max(known.x, known.y)));
+            color = WithSurf(SeaColor(vWorldPos, viewDir, dist, shadow), shadow);
+            oColor = vec4(mix(color, FogColor(viewDir), SeaHaze(dist)), uAlpha);
+            return;
+        }
         color = ShadeWater(vColor.rgb * (0.9 + 0.2 * wash), viewDir, dist);
     } else if (vColor.a > 0.25 && vColor.a < (actor ? 0.6 : 0.75)) {
         // Steady glow (markers): full brightness, no lighting.
@@ -303,7 +446,14 @@ void main()
     // Exponential-squared distance fog, thicker near the ground (smoke settles low).
     float heightFactor = exp(-max(vWorldPos.y, 0.0) * 0.02);
     float fogAmount = 1.0 - exp(-pow(dist * uFogDensity, 2.0) * (0.6 + 0.8 * heightFactor));
-    color = mix(color, FogColor(viewDir), clamp(fogAmount, 0.0, 1.0));
+    fogAmount = clamp(fogAmount, 0.0, 1.0);
+    // (Above the horizon, out at sea, it melts into the sky it stands against.)
+    vec3 haze = uOcean == 1 ? mix(FogColor(viewDir), SkyColor(viewDir), smoothstep(0.5, 1.0, fogAmount)) : FogColor(viewDir);
+    // Land almost lost to the haze has the sea behind it, not sky, wherever it lies below the horizon.
+    if (uOcean == 1 && viewDir.y < 0.0 && fogAmount > 0.35 && uCameraPos.y > uSeaLevel) {
+        haze = mix(haze, FarSea(viewDir), smoothstep(0.35, 0.95, fogAmount));
+    }
+    color = mix(color, haze, fogAmount);
 
     float alpha = uAlpha;
     if (uGhost != 0) {
@@ -353,7 +503,6 @@ constexpr const char* kSkyFS = R"(
 in vec2 vNdc;
 out vec4 oColor;
 uniform mat4 uInvViewProj;
-uniform vec3 uCameraPos;
 
 void main()
 {
@@ -367,6 +516,12 @@ void main()
     float s = max(dot(dir, uSunDir), 0.0);
     sky += uSunColor * (pow(s, 900.0) * 3.0 + pow(s, 40.0) * 0.25);
 
+    if (uOcean == 1 && dir.y < 0.0 && uCameraPos.y > uSeaLevel) {
+        // Below the horizon the ocean goes on, past the last of the water drawn with the land.
+        float dist = (uCameraPos.y - uSeaLevel) / max(-dir.y, 0.0005);
+        vec3 sea = mix(SeaColor(uCameraPos + dir * dist, dir, dist, 1.0), FogColor(dir), SeaHaze(dist));
+        sky = mix(sky, sea, smoothstep(0.0, 0.003, -dir.y));
+    }
     oColor = vec4(sky, 1.0);
 }
 )";
@@ -710,9 +865,6 @@ in vec2 vGlowSoftness;
 in float vSize;
 in float vStreak;
 out vec4 oColor;
-uniform vec3 uCameraPos;
-uniform vec3 uSkyAmbient;
-uniform float uFogDensity;
 void main()
 {
     float r = vStreak > 0.5 ? max(abs(vCorner.x), smoothstep(0.3, 1.0, abs(vCorner.y))) : length(vCorner);
@@ -971,6 +1123,18 @@ void Renderer::Render(const RenderView& view, const SceneLighting& lighting, con
         shader.Set("uSkyZenith", lighting.skyZenith);
         shader.Set("uSkyHorizon", lighting.skyHorizon);
         shader.Set("uCameraPos", view.cameraPosition);
+        shader.Set("uSkyAmbient", lighting.skyAmbient);
+        shader.Set("uFogDensity", lighting.fogDensity);
+        shader.Set("uTime", lighting.time);
+        // Portraits and maps, which have no haze, have no horizon either.
+        shader.Set("uOcean", lighting.ocean && lighting.fogDensity > 0.0f ? 1 : 0);
+        shader.Set("uSeaLevel", lighting.seaLevel);
+        shader.Set("uSeaColor", lighting.seaColor);
+        shader.Set("uCoastMin", lighting.coastMin);
+        shader.Set("uCoastMax", lighting.coastMax);
+        const int seaRocks = std::min(static_cast<int>(lighting.seaRocks.size()), kMaxSeaRocks);
+        shader.Set("uSeaRockCount", seaRocks);
+        for (int i = 0; i < seaRocks; ++i) shader.Set("uSeaRocks[" + std::to_string(i) + "]", lighting.seaRocks[static_cast<std::size_t>(i)]);
     };
 
     // Sky: drawn first at maximum depth, without writing depth.

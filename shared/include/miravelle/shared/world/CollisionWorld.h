@@ -43,6 +43,10 @@ public:
     // `distance`, if given, gets how far along the ray the hit is.
     bool Raycast(const glm::vec3& origin, const glm::vec3& direction, float maxDistance, glm::vec3& hit, float* distance = nullptr) const;
 
+    // The sea: nobody can walk to where the ground lies below this (falling past it is another matter).
+    void SetWadeFloor(float height) { m_wadeFloor = height; }
+    float WadeFloor() const { return m_wadeFloor; }
+
     const glm::vec2& MinBounds() const { return m_min; }
     const glm::vec2& MaxBounds() const { return m_max; }
     std::size_t ShapeCount() const { return m_shapes.size(); }
@@ -74,6 +78,7 @@ private:
     static bool Contains(const Shape& s, glm::vec2 p, float margin);
 
     GroundFunction m_ground;
+    float m_wadeFloor = -1e9f;
     glm::vec2 m_min;
     glm::vec2 m_max;
     float m_cellSize = 8.0f;

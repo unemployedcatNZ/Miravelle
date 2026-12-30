@@ -639,7 +639,7 @@ void River(PropBuilder& b, const glm::vec2* points, int count, float halfWidth, 
 {
     const glm::vec4 water = OpenWater(kWater);
     const glm::vec4 foam = Glow(glm::vec3(0.45f, 0.55f, 0.6f));
-    // The water in strips, each a little wider than the channel so the banks hide its edges. It stops at the cliff top.
+    // The water in strips, each a little wider than the channel so the banks hide its edges. It stops where the land does.
     float fall = -1.0f;
     glm::vec2 fallAt{0.0f}, fallDir{0.0f};
     for (int i = 0; i + 1 < count; ++i) {
@@ -673,20 +673,33 @@ void River(PropBuilder& b, const glm::vec2* points, int count, float halfWidth, 
     }
     // The spring pool at the source.
     b.Mesh().AddDisc({points[0].x, level - 0.02f, points[0].y}, halfWidth + 3.5f, 28, water);
-    // Where it meets the cliff: a fall of white water down to the sea, and spray at its foot.
+    // Where the land ends it runs on down across the beach, spreading and breaking up as it goes, into the sea.
     if (fall > 0.0f) {
         const float yaw = std::atan2(fallDir.x, fallDir.y);
         const float sea = tutorial::kSeaLevel;
-        const float height = level - sea;
-        for (int k = 0; k < 3; ++k) {
-            const glm::vec2 p = fallAt + fallDir * (1.5f + static_cast<float>(k) * 1.2f);
-            b.Mesh().AddBox(Transform({p.x, sea + height * 0.5f, p.y}, {halfWidth * 2.0f - static_cast<float>(k), height, 0.3f}, yaw, -0.12f * static_cast<float>(k)),
-                Glow(glm::vec3(0.55f, 0.65f, 0.7f) * (0.8f - 0.15f * static_cast<float>(k))));
+        const auto surface = [&](float t) {
+            const glm::vec2 p = fallAt + fallDir * t;
+            return std::min(level - 0.02f, std::max(Ground(p.x, p.y) + 0.45f, sea - 0.05f));
+        };
+        float along = -1.2f, from = level - 0.02f;
+        while (along < 70.0f && from > sea) {
+            const float to = std::min(from, surface(along + 1.5f));
+            const glm::vec2 p = fallAt + fallDir * (along + 0.75f);
+            const float drop = from - to;
+            const float width = (halfWidth + 1.0f) * 2.0f + std::max(along, 0.0f) * 0.12f;
+            b.Mesh().AddBox(Transform({p.x, (from + to) * 0.5f - 0.02f, p.y}, {width, 0.04f, std::sqrt(1.5f * 1.5f + drop * drop) + 0.15f}, yaw, std::atan2(drop, 1.5f)), water);
+            // White where it tumbles, by its own numbers: nothing else moves.
+            if (drop > 0.25f) {
+                for (int k = 0; k < 4; ++k) {
+                    const float side = std::sin(along * 7.3f + static_cast<float>(k) * 2.1f) * halfWidth * 0.75f;
+                    const glm::vec2 q = p + glm::vec2(-fallDir.y, fallDir.x) * side;
+                    b.Mesh().AddBox(Transform({q.x, (from + to) * 0.5f + 0.02f, q.y}, {0.12f + 0.06f * static_cast<float>(k), 0.02f, 1.1f}, yaw, std::atan2(drop, 1.5f)), foam);
+                }
+            }
+            from = to;
+            along += 1.5f;
         }
-        for (int k = 0; k < 10; ++k) {
-            const glm::vec2 p = fallAt + fallDir * b.R(3.0f, 8.0f) + glm::vec2(-fallDir.y, fallDir.x) * b.R(-halfWidth, halfWidth);
-            b.Mesh().AddSphere(Transform({p.x, sea + 0.3f, p.y}, glm::vec3(b.R(1.2f, 2.4f), b.R(0.5f, 1.0f), b.R(1.2f, 2.4f))), 3, 6, Glow(glm::vec3(0.5f, 0.6f, 0.65f)));
-        }
+        for (int k = 0; k < 50; ++k) b.R(0.0f, 1.0f); // as many random numbers as the waterfall here once took, so all built after stays put
     }
 }
 

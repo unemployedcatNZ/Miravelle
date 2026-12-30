@@ -59,6 +59,9 @@ public:
     // A box you can't walk through (or can stand on, if low enough).
     void SolidBox(const glm::vec3& center, const glm::vec3& size, const glm::vec4& color, float yaw = 0.0f);
     void Rock(const glm::vec3& center, float size, float soot = 0.0f, bool solid = false);
+    // What the sea leaves along a shore: boulders, driftwood, and tufts of grass where the sand begins, scattered over the
+    // beaches between min and max. `coast`: distance to the edge of the land proper (see tutorial::ShoreHeight).
+    void Shore(glm::vec2 min, glm::vec2 max, int tries, const std::function<float(float, float)>& coast);
     void RubblePile(const glm::vec3& center, float radius, int count, float soot = 0.3f);
     void ScorchMark(float x, float z, float radius);
 

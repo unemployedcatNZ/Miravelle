@@ -160,6 +160,7 @@ std::unique_ptr<mv::CollisionWorld> LoadWorld(const std::string& file, const cha
     const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     using namespace mv::tutorial;
     auto world = std::make_unique<mv::CollisionWorld>(TerrainHeight, kWorldMin, kWorldMax);
+    world->SetWadeFloor(kWadeFloor);
     if (!world->LoadShapes(bytes)) {
         throw std::runtime_error("The world file " + path.string() + " is damaged or not a world file");
     }
@@ -223,7 +224,7 @@ int main(int argc, char* argv[])
         }
         mv::net::WorldRules rules;
         rules.spawn = mv::tutorial::SpawnPoint();
-        rules.killHeight = mv::tutorial::kSeaLevel + 1.0f;
+        rules.killHeight = mv::tutorial::kDrownHeight;
         if (options.config.allowSpawnRequests) {
             MV_INFO("Developer mode: clients may choose where they start");
         }

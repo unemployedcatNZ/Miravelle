@@ -51,6 +51,17 @@ void StepCharacter(CharacterState& state, const MoveInput& input, const Collisio
             next = pos;
         }
 
+        // Wading out, the water gets too deep to go on: slide along the shallows instead. (Not when dropping in from a
+        // height, and never in the way of coming back out.)
+        const auto tooDeep = [&](glm::vec2 p) {
+            const float bottom = world.TerrainHeight(p.x, p.y);
+            return bottom < world.WadeFloor() && bottom < state.position.y && state.position.y < world.WadeFloor() + 2.0f;
+        };
+        if (tooDeep(next)) {
+            const glm::vec2 alongX(next.x, pos.y), alongZ(pos.x, next.y);
+            next = !tooDeep(alongX) ? alongX : !tooDeep(alongZ) ? alongZ : pos;
+        }
+
         // Step up onto low ledges and stairs as we walk.
         if (state.grounded) {
             const float ground = world.GroundHeight(next.x, next.y, state.position.y, s.stepHeight);

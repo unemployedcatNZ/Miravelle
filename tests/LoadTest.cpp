@@ -66,6 +66,7 @@ void Serve(const std::string &connection, Database &db, const std::vector<game::
                 "Cannot install monitoring probe");
     }
     auto map = std::make_unique<CollisionWorld>(tutorial::TerrainHeight, tutorial::kWorldMin, tutorial::kWorldMax);
+    map->SetWadeFloor(tutorial::kWadeFloor);
     Require(map->LoadShapes(Read("velthymyr.collision")), "Invalid collision file");
     ServerConfig cfg;
     cfg.port = port;
@@ -77,7 +78,7 @@ void Serve(const std::string &connection, Database &db, const std::vector<game::
     cfg.autosaveSeconds = interval;
     cfg.allowGuests = true; // optional observer
     cfg.allowSpawnRequests = true;
-    net::WorldRules rules{tutorial::SpawnPoint(), tutorial::kSeaLevel + 1.0f};
+    net::WorldRules rules{tutorial::SpawnPoint(), tutorial::kDrownHeight};
     WorldServer world(cfg, std::move(map), rules, trees);
     Require(world.Start(), "Cannot start test world");
     std::ofstream out("ticks.csv");
@@ -177,7 +178,7 @@ void Seed(Database &db, std::vector<Player> &players, const std::vector<game::Tr
     std::vector<int> timber;
     for (int i = 0; i < int(trees.size()); ++i) {
         const auto &t = trees[i];
-        if (!t.rock && t.base.y > tutorial::kSeaLevel + 2 && glm::distance(glm::vec2(t.base.x, t.base.z), square) < 58) timber.push_back(i);
+        if (!t.rock && t.base.y > tutorial::kSeaLevel && glm::distance(glm::vec2(t.base.x, t.base.z), square) < 58) timber.push_back(i);
     }
     std::shuffle(timber.begin(), timber.end(), rng);
     for (int i = 0; i < int(players.size()); ++i) {
@@ -200,7 +201,7 @@ void Seed(Database &db, std::vector<Player> &players, const std::vector<game::Tr
             const auto &t = trees[p.tree];
             p.pos = {t.base.x + t.trunkRadius + 0.7f, t.base.z};
         }
-        Require(tutorial::TerrainHeight(p.pos.x, p.pos.y) > tutorial::kSeaLevel + 1.0f, "Invalid underwater spawn");
+        Require(tutorial::TerrainHeight(p.pos.x, p.pos.y) > tutorial::kSeaLevel, "Invalid underwater spawn");
         const auto name = "Ranger" + std::to_string(i + 1);
         auto owner = account.Int(0, 0);
         if (endurance && i > 0) {

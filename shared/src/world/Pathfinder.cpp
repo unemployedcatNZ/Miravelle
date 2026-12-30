@@ -64,6 +64,7 @@ bool Pathfinder::Standable(glm::vec2 p, float fromHeight, float& height) const
     if (m_world.TerrainHeight(p.x, p.y) > fromHeight + m_motor.stepHeight) {
         return false;
     }
+    if (m_world.TerrainHeight(p.x, p.y) < m_world.WadeFloor()) return false; // too deep to wade
     height = m_world.GroundHeight(p.x, p.y, fromHeight, m_motor.stepHeight);
     if (height < fromHeight - kMaxDrop) {
         return false; // a ledge or cliff edge

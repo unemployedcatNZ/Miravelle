@@ -371,10 +371,15 @@ float Height(float x, float z)
         h = glm::mix(h, glm::mix(gentle, kHospitalLevel, Smoothstep(0.03f, 0.7f, along)), lane);
         h = glm::mix(h, kHospitalLevel, 1.0f - Smoothstep(kHospitalFlat, kHospitalFlat + 22.0f, r));
     }
-    // Cliffs down to the sea.
+    // Down to the sea.
     const float coast = CoastDistance(x, z);
-    h = glm::mix(h, tutorial::kSeaLevel - 10.0f, Smoothstep(-2.0f, 12.0f, -coast));
     h += (1.0f - Smoothstep(0.0f, 10.0f, coast)) * Smoothstep(-2.0f, 0.0f, coast) * (Fbm(x * 0.2f, z * 0.2f, 2) - 0.5f) * 3.0f;
+    h = tutorial::ShoreHeight(h, coast, x, z);
+    // The Silverrun's bed runs on across the beach.
+    if (coast < 6.0f) {
+        const float mouth = 1.0f - Smoothstep(kRiverHalfWidth - 1.5f, kRiverHalfWidth + 2.5f, SegmentDistance({x, z}, kRiverMouth[0], kRiverMouth[1]));
+        h -= 0.7f * mouth * Smoothstep(6.0f, -2.0f, coast) * Smoothstep(tutorial::kSeaLevel - 0.3f, tutorial::kSeaLevel + 0.8f, h);
+    }
     return h;
 }
 
@@ -506,11 +511,10 @@ glm::vec4 Color(const glm::vec3& p, const glm::vec3& normal)
     // The path: packed earth and pale gravel.
     const float path = 1.0f - Smoothstep(1.6f, 2.8f, std::min(PathDistance(p.x, p.z), VillageRoadDistance(p.x, p.z) - 0.6f));
     c = glm::mix(c, glm::vec3(0.28f, 0.22f, 0.14f) * (0.85f + 0.3f * n2), path);
-    // Bare rock where it's steep: the sea cliffs.
+    // Bare rock where it's steep: the bluffs and crags.
     const glm::vec3 rock = glm::mix(glm::vec3(0.30f, 0.28f, 0.25f), glm::vec3(0.115f, 0.108f, 0.12f), p.x > kWestmoorStart ? VampireBlight(p.x, p.z) : 0.0f);
     c = glm::mix(c, rock * (0.8f + 0.3f * n1), Smoothstep(0.35f, 0.6f, slope));
-    // Sand and shingle at the foot of the cliffs.
-    if (p.y < tutorial::kSeaLevel + 4.0f) c = glm::vec3(0.32f, 0.29f, 0.22f);
+    if (p.y < tutorial::kSeaLevel + 4.5f) c = tutorial::ShoreColor(c, CoastDistance(p.x, p.z), p, slope);
     return glm::vec4(c, 1.0f);
 }
 

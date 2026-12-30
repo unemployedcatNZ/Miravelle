@@ -3,6 +3,7 @@
 #include "miravelle/shared/game/Game.h"
 #include "miravelle/shared/game/Inventory.h"
 #include "miravelle/shared/game/Skills.h"
+#include "miravelle/shared/world/TutorialTerrain.h"
 
 #include <format>
 #include <nlohmann/json.hpp>
@@ -844,6 +845,7 @@ std::uint64_t CompatibilityId(std::uint64_t worldHash)
 {
     RulesHash hash{worldHash};
     hash.Number(GetContent().gameplayHash);
+    hash.Number(tutorial::kTerrainVersion); // the ground is code, so the world's own fingerprint doesn't cover it
     return hash.value;
 }
 

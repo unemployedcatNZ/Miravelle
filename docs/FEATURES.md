@@ -184,7 +184,7 @@ Miravelle's central idea is that **your decisions change how people react to you
 
 | Feature | Status | Priority | Notes |
 |---|---|---|---|
-| Starting island of Velthymyr | ✅ Done | — | Circular island with the war-torn castle, village, woods and sea. Tutorial only; players can never return. |
+| Starting island of Velthymyr | ✅ Done | — | Circular island with the war-torn castle, village, woods and beaches, with open ocean to the horizon. Tutorial only; players can never return. |
 | Leaving Velthymyr for the mainland | ✅ Done | — | Quest progression controls access to the mainland. |
 | The mainland | 🟡 Partial | P0 | Several settlements exist. More regions and encounters are planned. |
 | Zones and streaming | ⬜ Not started | P0 | Loading parts of a large world as you move; today the whole island is built at start-up. |

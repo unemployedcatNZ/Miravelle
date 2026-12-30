@@ -23,7 +23,7 @@ namespace mv {
 //   - Gatehouse in the south wall (z = -30); the main road runs south past a ruined siege camp.
 //   - Keep in the north half of the courtyard.
 //   - Abandoned village around (-118, -42), reached by a lane leaving the road below the gate.
-//   - Velthymyr is a circle of radius 158 m centred at (-75, -70), ringed by sea cliffs that pass
+//   - Velthymyr is a circle of radius 158 m centred at (-75, -70), its shore passing
 //     just beyond the castle's north and outer walls.
 struct TutorialCastleScene {
     Mesh mesh;

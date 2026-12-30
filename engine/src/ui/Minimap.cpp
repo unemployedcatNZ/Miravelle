@@ -64,7 +64,7 @@ void main()
     vec2 world = uCenter + (uRight * p.x + uUp * p.y) * uRadius;
     vec4 clip = uMapViewProj * vec4(world.x, 0.0, world.y, 1.0);
     vec2 uv = clip.xy * 0.5 + 0.5;
-    vec3 col = (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) ? vec3(0.02, 0.03, 0.04) : texture(uMap, uv).rgb;
+    vec3 col = texture(uMap, clamp(uv, 0.0, 1.0)).rgb; // past the map's edge, more of the sea found there
     col *= mix(1.15, 0.75, smoothstep(0.55, 0.92, r)); // brighter middle, darker rim
 
     // Quest areas: a golden wash with faint stripes and a bright, slightly ragged edge.
