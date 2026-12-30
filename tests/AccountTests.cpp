@@ -1602,12 +1602,15 @@ MV_TEST("Database jobs pin quest and item definitions together across publicatio
         auto next = game::GetContent();
         const auto version = game::ContentVersion();
         const auto title = next.quests.front().title;
-        const auto name = next.items.front().name;
+        std::weak_ptr retired = next.ItemSnapshot();
+        auto items = next.Items();
+        const auto name = items.front().name;
         next.quests.front().title += "!";
-        next.items.front().name += "!";
+        items.front().name += "!";
+        next.ReplaceItems(std::move(items));
         worker.Post([&sync, title, name, version](Database&) -> DatabaseWorker::Reply {
             const auto& data = game::GetContent();
-            const auto* item = FindItem(data.items.front().id);
+            const auto* item = FindItem(data.Items().front().id);
             sync.arrive_and_wait();
             sync.arrive_and_wait();
             game::ContentReadScope nested;
@@ -1618,9 +1621,11 @@ MV_TEST("Database jobs pin quest and item definitions together across publicatio
         });
         sync.arrive_and_wait();
         game::SetContent(std::move(next));
+        MV_CHECK(!retired.expired()); // The blocked job still owns the old definitions.
         sync.arrive_and_wait();
         worker.Drain(5);
         MV_CHECK(worker.Pending() == 0);
+        if (i > 0) MV_CHECK(retired.expired()); // Only the first revision is also held by original.
         MV_CHECK(game::GetContent().quests.front().title == title + "!" && AllItems().front().name == name + "!");
     }
     game::SetContent(original);

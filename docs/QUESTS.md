@@ -16,6 +16,12 @@ Start the game as usual (`MiravelleLogin`, `MiravelleServer --dev`, then `Mirave
 server and the game read the files in `assets/data` directly, and **reload them within a second of you saving**.
 The game shows "Quests reloaded." when it picks up a change.
 
+Each content revision shares the previous item catalogue when every item field matches. A change to an item's
+name, description or icon publishes a new catalogue even if gameplay compatibility stays the same. Bags, banks
+and equipped slots keep item IDs and look up definitions when needed. Keep a definition pointer only for the
+current update or read scope. A reader that needs item data across updates can hold `GetContent().ItemSnapshot()`.
+The old catalogue is released when its last reader or saved snapshot lets go.
+
 Each database job reads one revision of quests, NPCs, creatures and items. If the world reloads while a character
 is signing in, the server checks their inventory against the new items and refreshes objectives before entry.
 If an item is incompatible, the server refuses that login and leaves the stored inventory intact. Restore the item

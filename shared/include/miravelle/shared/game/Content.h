@@ -19,6 +19,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -152,12 +153,21 @@ struct Content {
     std::vector<QuestDef> quests; // in file name order
     std::vector<NpcDialogue> npcs;
     std::vector<CreatureDef> creatures;
-    std::vector<ItemDef> items;
     std::uint64_t gameplayHash = 0; // computed on publication, independent of display text and artwork
+
+    // Content copies share immutable definitions. Edit a local copy and replace it as a unit.
+    using Catalogue = std::vector<ItemDef>;
+    const Catalogue& Items() const { return *m_items; }
+    std::shared_ptr<const Catalogue> ItemSnapshot() const { return m_items; }
+    void ReplaceItems(Catalogue items) { m_items = std::make_shared<const Catalogue>(std::move(items)); }
 
     const QuestDef* FindQuest(const std::string& id) const;
     const CreatureDef* FindCreature(const std::string& id) const;
     const NpcDialogue* FindNpc(const std::string& id) const;
+
+private:
+    friend void SetContent(Content content);
+    std::shared_ptr<const Catalogue> m_items = std::make_shared<const Catalogue>();
 };
 
 // Parses and checks one file's text. Problems are added to `errors` as "<file>: <field>: <what's wrong>".

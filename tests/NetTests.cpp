@@ -274,10 +274,16 @@ MV_TEST("Compatibility rejects stale collision, resources and gameplay rules bef
     };
     refused(variant([](auto& data) { ++data.quests.front().xpReward; }));
     refused(variant([](auto& data) { ++data.quests.front().objectives.front().count; }));
-    refused(variant([](auto& data) { ++data.items.front().value; }));
+    refused(variant([](auto& data) {
+        auto items = data.Items();
+        ++items.front().value;
+        data.ReplaceItems(std::move(items));
+    }));
     refused(variant([](auto& data) { ++data.creatures.front().health; }));
     MV_CHECK(variant([](auto& data) {
-        data.items.front().description += "!";
+        auto items = data.Items();
+        items.front().description += "!";
+        data.ReplaceItems(std::move(items));
         data.quests.front().offer = {"New words."};
         data.creatures.front().deathWords = "Farewell.";
         data.npcs.front().lines.front().pages = {"Greetings."};

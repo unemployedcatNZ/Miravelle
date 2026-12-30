@@ -7,6 +7,7 @@
 #include "ui/QuestJournal.h"
 #include "ui/SettingsWindow.h"
 #include "miravelle/engine/render/RenderTarget.h"
+#include "miravelle/shared/game/Combat.h"
 
 #include <SDL3/SDL.h>
 #include <glad/glad.h>
@@ -111,7 +112,8 @@ void Capture(int w, int h)
     shot("journal", drawJournal);
     journal.HandleWheel({w * 0.6f, h * 0.5f}, -1000);
     shot("reward", drawJournal);
-    Inventory inventory;
+    game::Character wearer;
+    auto& inventory = wearer.bag;
     SetItems({{"sample", name, message, ItemIcon::Bread, true}});
     inventory.Add("sample", 42);
     BagWindow bag(assets);
@@ -125,6 +127,16 @@ void Capture(int w, int h)
     shot("menu", drawBag);
     if (bag.MenuChoiceAt({w - 48, h - 32}, inventory) != BagWindow::Choice::DepositAll)
         throw std::runtime_error("Last menu action is unreachable");
+    // Keep the same open bag and equipped slot while the catalogue is replaced.
+    wearer.gear.Set(EquipSlot::Head, "cap");
+    for (int i = 1; i <= 8; ++i) {
+        ItemDef cap{"cap", "Cap", message, ItemIcon::StoneHelmet, false, EquipSlot::Head};
+        cap.armour = i;
+        SetItems({{"sample", name + std::to_string(i), message, ItemIcon::Bread, true}, cap});
+        drawBag();
+        if (game::Armour(wearer) != i || inventory.Count("sample") != 42)
+            throw std::runtime_error("Open inventory lost items or retained stale equipment");
+    }
     SettingsWindow settings(assets);
     settings.Open();
     shot("settings", [&] { settings.Draw(canvas, w, h, {}, GameSettings{}); });

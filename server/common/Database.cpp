@@ -203,8 +203,11 @@ void DatabaseWorker::Run()
         }
         // Character construction, item validation and quest restoration must see
         // the same revision even if the world reloads between database queries.
-        game::ContentReadScope content;
-        Reply reply = job(m_db);
+        Reply reply;
+        {
+            game::ContentReadScope content;
+            reply = job(m_db);
+        } // Release the job's revision before advertising an idle worker.
         {
             std::lock_guard lock(m_mutex);
             m_replies.push_back(std::move(reply));

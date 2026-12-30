@@ -205,6 +205,37 @@ MV_TEST("Items come from their data files, each with a value")
     MV_CHECK(FindItem("cooked_trout") && FindItem("cooked_trout")->heals == 8);
 }
 
+MV_TEST("Dialogue reloads reuse the catalogue and changed items retire after the last reader")
+{
+    const auto original = game::GetContent();
+    auto character = game::NewCharacter();
+    MV_CHECK(character.bag.Add("logs", 3) == 3);
+    character.gear.Set(EquipSlot::Head, "stone_helmet");
+    const auto originalRules = game::CompatibilityId(1);
+    for (int i = 0; i < 32; ++i) {
+        auto next = game::GetContent();
+        next.npcs.front().lines.front().pages = {std::to_string(i)};
+        next.ReplaceItems(AllItems()); // Simulate parsing unchanged item files again.
+        game::SetContent(std::move(next));
+        MV_CHECK(game::GetContent().ItemSnapshot() == original.ItemSnapshot());
+    }
+    for (int i = 1; i <= 32; ++i) {
+        std::weak_ptr retired = game::GetContent().ItemSnapshot();
+        auto items = AllItems();
+        const auto name = "Logs " + std::to_string(i);
+        for (auto& item : items) {
+            if (item.id == "logs") item.name = name;
+            if (item.id == "stone_helmet" && i > 1) item.armour = i;
+        }
+        SetItems(std::move(items));
+        if (i == 1) MV_CHECK(game::CompatibilityId(1) == originalRules); // Display-only edit.
+        else MV_CHECK(retired.expired() && game::Armour(character) == i);
+        MV_CHECK(character.bag.Count("logs") == 3 && FindItem("logs")->name == name);
+        MV_CHECK(character.gear.In(EquipSlot::Head) == "stone_helmet");
+    }
+    game::SetContent(original);
+}
+
 MV_TEST("Retired item IDs must map directly to one current definition")
 {
     std::vector<std::string> errors;
@@ -213,19 +244,22 @@ MV_TEST("Retired item IDs must map directly to one current definition")
         "items/logs.json", item, errors));
     MV_CHECK(item.legacyIds == std::vector<std::string>{"old_logs"});
     game::Content content;
-    content.items.push_back(item);
+    auto first = item;
+    content.ReplaceItems({first});
     game::CheckContent(content, errors);
     MV_CHECK(errors.empty());
     item.id = "other";
-    content.items.push_back(item);
+    content.ReplaceItems({first, item});
     game::CheckContent(content, errors);
     MV_CHECK(Mentions(errors, "legacyIds"));
     errors.clear();
-    content.items.back().legacyIds = {"logs"};
+    item.legacyIds = {"logs"};
+    content.ReplaceItems({first, item});
     game::CheckContent(content, errors);
     MV_CHECK(Mentions(errors, "legacyIds"));
     errors.clear();
-    content.items.back().legacyIds = {"a", "a"};
+    item.legacyIds = {"a", "a"};
+    content.ReplaceItems({first, item});
     game::CheckContent(content, errors);
     MV_CHECK(Mentions(errors, "legacyIds"));
 }

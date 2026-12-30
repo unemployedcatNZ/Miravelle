@@ -301,7 +301,7 @@ std::uint64_t GameplayHash(const Content& data)
         h.List(q.onComplete, action);
         h.List(q.itemRewards, [&](const ItemReward& r) { h.Fields(r.item, r.count); });
     });
-    h.List(data.items, [&](const ItemDef& i) {
+    h.List(data.Items(), [&](const ItemDef& i) {
         h.Fields(i.id, i.stackable, i.slot, i.damageMin, i.damageMax, i.armour, i.heals, i.currency, i.tool, i.toolTier, i.value);
         h.List(i.legacyIds, id);
     });
@@ -685,20 +685,20 @@ void CheckContent(const Content& content, std::vector<std::string>& errors)
     const auto npcKnown = [](const std::string& id) { return id.empty() || FindNpc(id) != nullptr; };
     // Items: the ones being loaded with this content, or those already in use (tests set content without items).
     const auto findItem = [&](const std::string& id) -> const ItemDef* {
-        if (content.items.empty()) return FindItem(id);
-        for (const ItemDef& item : content.items) {
+        if (content.Items().empty()) return FindItem(id);
+        for (const ItemDef& item : content.Items()) {
             if (item.id == id) return &item;
         }
         return nullptr;
     };
     const auto itemKnown = [&](const std::string& id) { return id.empty() || findItem(id) != nullptr; };
     std::set<std::string> itemIds;
-    for (const ItemDef& item : content.items) {
+    for (const ItemDef& item : content.Items()) {
         if (!itemIds.insert(item.id).second) errors.push_back("items/" + item.id + ".json: id: another item already uses \"" + item.id + "\"");
     }
 
     // Reserve canonical IDs first so neither file ordering nor a rename chain can change the result.
-    for (const ItemDef& item : content.items) {
+    for (const ItemDef& item : content.Items()) {
         for (const auto& old : item.legacyIds) {
             if (old.empty() || !itemIds.insert(old).second) {
                 errors.push_back("items/" + item.id + ".json: legacyIds: empty, repeated or already in use: " + old);
@@ -807,7 +807,9 @@ bool LoadContent(const std::filesystem::path& directory, std::vector<std::string
             list.push_back(std::move(item));
         }
     };
-    load("items", content.items, &ParseItem);
+    Content::Catalogue items;
+    load("items", items, &ParseItem);
+    content.ReplaceItems(std::move(items));
     load("quests", content.quests, &ParseQuest);
     load("npcs", content.npcs, &ParseNpc);
     load("creatures", content.creatures, &ParseCreature);
@@ -819,14 +821,23 @@ bool LoadContent(const std::filesystem::path& directory, std::vector<std::string
 
 void SetContent(Content content)
 {
-    // Quest-only fixtures and development folders inherit the current catalogue.
-    if (content.items.empty()) content.items = GetContent().items;
+    // Quest-only fixtures inherit the catalogue. A full reload also parses items,
+    // so compare every field (including display text excluded from gameplayHash).
+    auto& reader = Current();
+    const auto& previous = reader.data->m_items;
+    if (content.Items().empty() || (content.m_items != previous && content.Items() == *previous)) {
+        content.m_items = previous;
+    }
     content.gameplayHash = GameplayHash(content);
     auto next = std::make_shared<const Content>(std::move(content));
     auto& live = Published();
-    std::lock_guard lock(live.mutex);
-    live.data = std::move(next);
-    ++live.version;
+    {
+        std::lock_guard lock(live.mutex);
+        live.data = std::move(next);
+        ++live.version;
+    }
+    // The publishing thread need not retain the old revision until its next lookup.
+    if (!reader.depth) reader.data.reset();
 }
 
 std::uint64_t CompatibilityId(std::uint64_t worldHash)
@@ -837,7 +848,12 @@ std::uint64_t CompatibilityId(std::uint64_t worldHash)
 }
 
 ContentReadScope::ContentReadScope() { ++Current().depth; }
-ContentReadScope::~ContentReadScope() { --Current().depth; }
+ContentReadScope::~ContentReadScope()
+{
+    auto& reader = Current();
+    // Idle workers must release their last job's definitions, even if no more jobs arrive.
+    if (--reader.depth == 0) reader.data.reset();
+}
 
 const Content& GetContent() { return *Current().data; }
 

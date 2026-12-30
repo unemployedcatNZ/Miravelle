@@ -17,11 +17,11 @@ const ItemDef* FindItem(const std::string& id)
 void SetItems(std::vector<ItemDef> items)
 {
     auto content = game::GetContent();
-    content.items = std::move(items);
+    content.ReplaceItems(std::move(items));
     game::SetContent(std::move(content));
 }
 
-const std::vector<ItemDef>& AllItems() { return game::GetContent().items; }
+const std::vector<ItemDef>& AllItems() { return game::GetContent().Items(); }
 
 // Maps the icon names used in the item files to the icons the client knows how to draw. An unknown name is reported
 // as a failure, so content validation can catch a typo before the game runs.
