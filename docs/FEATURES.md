@@ -26,7 +26,7 @@ Each feature has a **status** and a **priority**.
 
 Miravelle is a playable online prototype. Players can create accounts and characters, explore Velthymyr and the mainland, complete quests, gather resources, fight creatures, use a bank and report problems to staff. The login server issues tickets and the world server runs gameplay.
 
-At this milestone the content directory contains 42 quest files, 121 NPC dialogue files, 29 item definitions and eight creature definitions. NPC placement and world geometry still live in C++. The mainland includes Brightwater, Whisperwood and Dreadmere. Eight residents in Dreadmere share stories of the town and its mysterious fiddler.
+At this milestone the content directory contains 42 quest files, 121 NPC dialogue files, 29 item definitions and nine creature definitions. NPC placement and world geometry still live in C++. The mainland includes Brightwater, Whisperwood and Dreadmere. Eight residents in Dreadmere share stories of the town and its mysterious fiddler.
 
 Before a closed alpha, test recovery across restarts, rehearse database restores, measure server capacity and play through the complete onboarding sequence. Reputation and lasting player choices remain major design goals.
 
@@ -95,6 +95,8 @@ Creature spawns can need a finished quest: the goblin war band south-west of the
 attacked) is only seen and fought by characters who have finished Dressed for Battle.
 Ten level 11 rogues hold a camp in the crags east of the castle, up a track from the end of the East Avenue. They are
 as strong as Thornfield's Risen Farmhands, attack anyone who comes close, and are there for everyone from the start.
+Eight Unfaithful Acolytes, the same again in strength, haunt Kingsreach Graveyard inside the city. They attack whoever
+comes into the yard, but leave people passing in the street alone.
 
 | Feature | Status | Priority |
 |---|---|---|

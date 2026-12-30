@@ -27,6 +27,22 @@ int Roll(glm::ivec2 range, std::mt19937& random)
 
 } // namespace
 
+glm::vec2 CreatureSpawn::At(glm::vec2 local) const
+{
+    if (turn == 0.0f) return center + local;
+    const float c = std::cos(turn), s = std::sin(turn);
+    return center + glm::vec2(c * local.x - s * local.y, s * local.x + c * local.y);
+}
+
+glm::vec2 CreatureSpawn::Nearest(glm::vec2 p, bool chasing) const
+{
+    const glm::vec2 half = chasing ? halfSize + chase : halfSize;
+    if (turn == 0.0f) return glm::clamp(p, center - half, center + half);
+    const float c = std::cos(turn), s = std::sin(turn);
+    const glm::vec2 d = p - center;
+    return At(glm::clamp(glm::vec2(c * d.x + s * d.y, c * d.y - s * d.x), -half, half));
+}
+
 const std::vector<CreatureSpawn>& TutorialSpawns()
 {
     static const std::vector<CreatureSpawn> spawns = [] {
@@ -79,7 +95,26 @@ const std::vector<CreatureSpawn>& TutorialSpawns()
         rogues.center = mainland::kRogueCamp + glm::vec2(0.0f, -3.0f);
         rogues.halfSize = {14.0f, 13.0f};
         rogues.count = 10;
-        return std::vector<CreatureSpawn>{pigs, goblins, general, wizards, aldwin, zombies, rogues};
+        // Unfaithful Acolytes in Kingsreach Graveyard: pacing the aisle between the headstones, and on the grass either
+        // side of the tomb. They keep to where there are no graves to walk through, but come out among them after
+        // whoever they're fighting. From the aisle they don't notice people passing in the street.
+        // x runs out toward the street, z along the yard.
+        const glm::vec2 out(std::cos(mainland::kCathedralAngle), std::sin(mainland::kCathedralAngle)), along(-out.y, out.x);
+        CreatureSpawn aisle;
+        aisle.creature = "unfaithful_acolyte";
+        aisle.turn = mainland::kCathedralAngle;
+        aisle.center = mainland::kGraveyard + out * 2.7f;
+        aisle.halfSize = {0.6f, 14.5f};
+        aisle.chase = {5.0f, 0.5f};
+        aisle.count = 4;
+        CreatureSpawn left = aisle;
+        left.center = mainland::kGraveyard - out * 5.9f - along * 8.7f;
+        left.halfSize = {1.2f, 4.0f};
+        left.chase = {1.0f, 2.0f};
+        left.count = 2;
+        CreatureSpawn right = left;
+        right.center = mainland::kGraveyard - out * 5.9f + along * 8.7f;
+        return std::vector<CreatureSpawn>{pigs, goblins, general, wizards, aldwin, zombies, rogues, aisle, left, right};
     }();
     return spawns;
 }
@@ -328,7 +363,8 @@ void CreatureWorld::Prepare(const Character& c, Fighter& f)
 glm::vec2 CreatureWorld::RandomSpot(const CreatureSpawn& spawn, std::mt19937& random) const
 {
     std::uniform_real_distribution<float> x(-spawn.halfSize.x, spawn.halfSize.x), z(-spawn.halfSize.y, spawn.halfSize.y);
-    return spawn.center + glm::vec2(x(random), z(random));
+    const float right = x(random);
+    return spawn.At({right, z(random)});
 }
 
 bool CreatureWorld::Walk(Creature& c, glm::vec2 to, float speed, const CreatureSpawn& spawn, float dt)
@@ -340,8 +376,7 @@ bool CreatureWorld::Walk(Creature& c, glm::vec2 to, float speed, const CreatureS
     // Only set off once roughly facing the way, so it turns on the spot like an animal does.
     if (std::abs(AngleDelta(c.yaw, want)) > 0.6f) return false;
     const float step = std::min(glm::length(d), speed * dt);
-    const glm::vec2 next = glm::clamp(c.position + glm::vec2(std::sin(c.yaw), std::cos(c.yaw)) * step, spawn.center - spawn.halfSize,
-        spawn.center + spawn.halfSize);
+    const glm::vec2 next = spawn.Nearest(c.position + glm::vec2(std::sin(c.yaw), std::cos(c.yaw)) * step, true);
     const bool moved = glm::distance(next, c.position) > 1e-4f;
     c.position = next;
     return moved;
@@ -634,7 +669,7 @@ void CreatureWorld::Update(float dt, std::vector<Combatant>& players, std::mt199
         case Creature::State::Fight: {
             Combatant* foe = findPlayer(c.foe);
             // Give up on someone who has gone, died or walked well away from its patch, and calm down.
-            const glm::vec2 nearest = foe ? glm::clamp(foe->position, spawn.center - spawn.halfSize, spawn.center + spawn.halfSize) : glm::vec2(0.0f);
+            const glm::vec2 nearest = foe ? spawn.Nearest(foe->position, true) : glm::vec2(0.0f);
             if (!foe || !CanSee(*foe->character, c) || glm::distance(foe->position, nearest) > 10.0f) {
                 c.state = Creature::State::Wander;
                 c.foe = 0;

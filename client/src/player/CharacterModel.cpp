@@ -172,7 +172,7 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
                           {{0, 0.69f, -0.04f}, {0.15f, 0.14f}, look.cloth}},
                          24);
         }
-        if (look.dagger) { // a bandolier from shoulder to hip, throwing knives in it
+        if (look.dagger && !look.robe) { // a bandolier from shoulder to hip, throwing knives in it
             Soft(b, Transform({0.02f, 0.32f, 0.0f}, {0.075f, 0.72f, 0.33f}, 0.0f, 0.0f, 0.55f), kLeather);
             for (int i = 0; i < 4; ++i) {
                 const float k = static_cast<float>(i) * 0.09f;
@@ -334,7 +334,7 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         }
         if (look.hood) {
             // Drawn up over the head and falling to a slack point behind, open at the face, its edge rolled back.
-            Lump(b, {0.0f, 0.365f, -0.01f}, {0.325f, 0.2f, 0.335f}, look.hair, 5, 14); // the hairline, under it
+            Lump(b, {0.0f, 0.355f, 0.005f}, {0.29f, 0.18f, 0.31f}, look.hair, 5, 14); // the hairline, under it
             const glm::vec4 inside(glm::vec3(look.cloth) * 0.4f, 1.0f);
             const auto hood = [](float u, float v) {
                 const float a = glm::pi<float>() + 0.95f - u * (glm::pi<float>() + 1.9f), up = std::max(0.0f, std::sin(a));

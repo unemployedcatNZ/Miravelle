@@ -41,7 +41,7 @@ struct CharacterAppearance {
     bool crown = false;
     bool cape = false;
     // A rogue's things: a deep hood drawn up over the hair and a scarf across the nose and mouth (both cloth colour,
-    // the scarf darker), a bandolier of throwing knives, and a steel dagger in place of the sword.
+    // the scarf darker), a bandolier of throwing knives (not over a robe), and a steel dagger in place of the sword.
     bool hood = false;
     bool mask = false;
     bool dagger = false;

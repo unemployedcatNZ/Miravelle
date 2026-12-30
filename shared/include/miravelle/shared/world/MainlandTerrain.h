@@ -2,6 +2,8 @@
 
 #include <glm/glm.hpp>
 
+#include <cmath>
+
 // Miravelle, the mainland, where Joshua sends you once Velthymyr has burned. It shares one world with the island
 // (one set of collision shapes, one server), far enough out to sea that neither can be seen from the other, and
 // there's no way back across.
@@ -70,6 +72,10 @@ constexpr float kPondLevel = 4.05f; // its surface
 // Kingsreach Cathedral, between the ring streets in the north of the city, its length along the ring.
 const glm::vec2 kCathedral{1109.8f, 163.6f}; // kCity + 130 m at 108 degrees
 constexpr float kCathedralAngle = 1.885f;    // radians about kCity
+
+// Kingsreach Graveyard, on the foot of the castle hill across the inner ring from the cathedral, facing it: a walled
+// yard 34 m along the ring by 18 m up the hill.
+const glm::vec2 kGraveyard = kCity + glm::vec2(std::cos(kCathedralAngle), std::sin(kCathedralAngle)) * 98.0f;
 
 // The Silverrun: a river in the meadows west of the walls (+X), from a spring pool in the north to a fall over the
 // sea cliffs in the south. The West Avenue crosses it on a stone bridge.

@@ -335,8 +335,6 @@ void Table(PropBuilder& b, glm::vec3 at, float yaw)
 // Kingsreach's graveyard: on the foot of the castle hill across the inner ring from the cathedral. A low stone wall,
 // a lychgate facing the street, a gravel path up to a family tomb, rows of headstones, crosses, tomb chests and obelisks
 // following the slope, yews in the corners.
-const glm::vec2 kGraveyard = mainland::kCity + glm::vec2(std::cos(mainland::kCathedralAngle), std::sin(mainland::kCathedralAngle)) * 98.0f;
-
 void Graveyard(PropBuilder& b)
 {
     using namespace mainland;

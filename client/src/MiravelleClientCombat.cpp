@@ -150,7 +150,7 @@ float GoblinScale(const std::string& kind)
 {
     const game::CreatureDef* def = game::GetContent().FindCreature(kind);
     const float base = def && def->model == "skeleton"                                                      ? 0.92f
-                       : def && (def->model == "dark_wizard" || def->model == "knight" || def->model == "zombie" || def->model == "rogue") ? 1.0f
+                       : def && (def->model == "dark_wizard" || def->model == "knight" || def->model == "zombie" || def->model == "rogue" || def->model == "acolyte") ? 1.0f
                                                                                                                   : kGoblinScale; // people are full-sized
     return base * (def ? def->scale : 1.0f);
 }
@@ -222,6 +222,25 @@ CharacterAppearance GoblinLook(std::uint32_t id, const std::string& kind)
         look.trousers = {0.075f, 0.065f, 0.06f, 1.0f};
         look.skin = glm::mix(glm::vec4(0.30f, 0.18f, 0.12f, 1.0f), glm::vec4(0.62f, 0.43f, 0.32f, 1.0f), t);
         look.hair = glm::mix(glm::vec4(0.05f, 0.035f, 0.03f, 1.0f), glm::vec4(0.28f, 0.13f, 0.05f, 1.0f), t);
+        return look;
+    }
+    if (const game::CreatureDef* def = game::GetContent().FindCreature(kind); def && def->model == "acolyte") {
+        // Unfaithful Acolytes: the cathedral's pale habits gone grey with grave dirt, under blood-dark hoods and sashes.
+        const std::uint32_t pick = (id * 2654435761u) >> 8;
+        const float t = static_cast<float>(pick % 1000u) / 1000.0f;
+        look.travelPack = false;
+        look.robe = true;
+        look.hood = true;
+        look.dagger = true; // for the rite
+        look.female = pick % 2 == 0;
+        look.mask = pick % 3 == 0;
+        look.beard = !look.female && !look.mask && pick % 5 < 3;
+        look.tunic = glm::mix(glm::vec4(0.17f, 0.155f, 0.13f, 1.0f), glm::vec4(0.27f, 0.25f, 0.21f, 1.0f), t);
+        look.cloth = glm::mix(glm::vec4(0.055f, 0.008f, 0.012f, 1.0f), glm::vec4(0.10f, 0.012f, 0.016f, 1.0f), t);
+        look.leather = {0.07f, 0.045f, 0.03f, 1.0f};
+        look.trousers = {0.06f, 0.055f, 0.05f, 1.0f};
+        look.skin = glm::mix(glm::vec4(0.40f, 0.30f, 0.26f, 1.0f), glm::vec4(0.62f, 0.52f, 0.47f, 1.0f), t); // wan
+        look.hair = glm::mix(glm::vec4(0.04f, 0.03f, 0.03f, 1.0f), glm::vec4(0.42f, 0.40f, 0.38f, 1.0f), pick % 4 == 0 ? 1.0f : 0.0f);
         return look;
     }
     if (const game::CreatureDef* def = game::GetContent().FindCreature(kind); def && def->model == "skeleton") {
@@ -374,7 +393,7 @@ void MiravelleClient::UpdateCreatures(float dt)
                 const CharacterAppearance look = GoblinLook(id, v.kind);
                 model = std::make_unique<CharacterModel>(look);
                 const game::CreatureDef* def = game::GetContent().FindCreature(v.kind);
-                if (def && (def->model == "skeleton" || def->model == "rogue")) { // a rogue's "sword" is a dagger
+                if (def && (def->model == "skeleton" || def->model == "rogue" || def->model == "acolyte")) { // the last two's "sword" is a dagger
                     model->SetHoldingSword(true);
                     model->SetSwingingSword(true);
                 } else if (def && def->model == "knight") {
