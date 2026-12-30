@@ -67,6 +67,8 @@ For a newer database, install matching login and world binaries. For an incomple
 recover a [compatible backup](docs/BACKUPS.md) into a separate database and verify it before switching.
 Never lower the version number or delete the version table to bypass the check.
 
+For a standalone Windows tester ZIP, run `./scripts/package-client.ps1` from PowerShell 7.2 or newer. See the [closed alpha release checklist](docs/RELEASE.md) for prerequisites, clean-PC verification, upgrades and rollback.
+
 ## Playing online
 
 Start the login server and the world server, then the client (or use **Servers + Client**). The client opens on the

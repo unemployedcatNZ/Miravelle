@@ -115,6 +115,7 @@ struct ClientOptions {
     std::string serverHost = "127.0.0.1";
     std::uint16_t serverPort = net::kDefaultPort;
     bool offline = false;
+    bool packageSmoke = false; // Render offline with default settings, independent of the tester's profile.
     // The login server: --login-server host[:port].
     std::string loginHost = "127.0.0.1";
     std::uint16_t loginPort = net::kDefaultLoginPort;

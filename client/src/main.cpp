@@ -3,6 +3,7 @@
 
 #include "miravelle/shared/Log.h"
 #include "miravelle/shared/Version.h"
+#include "miravelle/shared/net/Protocol.h"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h> // lets SDL provide the correct entry point on each platform
@@ -125,6 +126,11 @@ mv::ClientOptions ParseOptions(int argc, char* argv[])
             options.depositFirst = true;
         } else if (arg == "--guest") {
             options.guest = true;
+        } else if (arg == "--package-smoke" && i + 1 < argc) {
+            options.packageSmoke = true;
+            options.offline = true;
+            options.shotPath = argv[++i];
+            options.shotSeconds = 1.0f;
         } else if (arg == "--offline") {
             options.offline = true;
         } else if (arg == "--name" && i + 1 < argc) {
@@ -160,7 +166,7 @@ int main(int argc, char* argv[])
         return 0;
     }
     mv::log::Init("client");
-    MV_INFO("{} client v{}", mv::kGameName, mv::kVersion);
+    MV_INFO("{} client v{} protocol {}", mv::kGameName, mv::kVersion, mv::net::kProtocolVersion);
 
     // Anything that escapes the game (a shader that won't compile, no usable graphics driver) ends here: it's logged and
     // shown in a message box, so the player sees why the game closed instead of it just vanishing.
@@ -168,7 +174,7 @@ int main(int argc, char* argv[])
     bool exporting = false;
     try {
         const auto options = ParseOptions(argc, argv);
-        exporting = !options.exportCollision.empty();
+        exporting = !options.exportCollision.empty() || options.packageSmoke;
         if (!exporting && !diagnostics.Start(mv::Diagnostics::Directory())) MV_WARN("Client diagnostics unavailable");
         mv::MiravelleClient client(options);
         exitCode = client.Run();

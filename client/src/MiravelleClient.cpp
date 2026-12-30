@@ -92,7 +92,9 @@ void MiravelleClient::OnStart()
     {
         std::vector<std::string> errors;
         std::filesystem::path dir = AssetsDirectory() + "data";
+#ifndef NDEBUG
         if (std::error_code ec; std::filesystem::is_directory(std::filesystem::path(MIRAVELLE_SOURCE_DATA) / "quests", ec)) dir = MIRAVELLE_SOURCE_DATA;
+#endif
         if (game::LoadContent(dir, errors)) {
             MV_INFO("Loaded {} quests", game::GetContent().quests.size());
         } else {
@@ -189,8 +191,10 @@ void MiravelleClient::OnStart()
         const auto it = m_characterFaces.find(look);
         return it == m_characterFaces.end() ? 0u : it->second->Texture();
     });
-    m_settingsPath = GameSettings::DefaultPath();
-    m_settings.Load(m_settingsPath);
+    if (!m_options.packageSmoke) {
+        m_settingsPath = GameSettings::DefaultPath();
+        m_settings.Load(m_settingsPath);
+    }
     ApplySettings();
     MV_INFO("Scene ready in {} ms", SDL_GetTicks() - start);
     Respawn();
