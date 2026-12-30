@@ -3,6 +3,7 @@
 
 #include "CityBuildings.h"
 #include "RogueCamp.h"
+#include "Westmoor.h"
 #include "Whisperwood.h"
 
 #include "miravelle/shared/world/MainlandTerrain.h"
@@ -1325,7 +1326,9 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
     // beside Thornfield's.
     b.Mesh().AddHeightGrid({kDreadwood.x - 290.0f, kDreadwood.y - 290.0f}, {kDreadwood.x + 290.0f, kWoods.y - 250.0f}, 232, 192, tutorial::TerrainHeight, tutorial::TerrainColor);
     b.Mesh().AddHeightGrid({kFarm.x + 110.0f, kWoods.y - 250.0f}, {kDreadwood.x + 290.0f, kFarm.y + 114.0f}, 72, 98, tutorial::TerrainHeight, tutorial::TerrainColor);
-    b.Mesh().AddBox(glm::vec3(kCenter.x, tutorial::kSeaLevel - 1.0f, kCenter.y), glm::vec3(2400.0f, 2.0f, 2400.0f), OpenWater({0.025f, 0.07f, 0.1f}));
+    // The Westmoor, west of the first square (meeting it along its edge).
+    b.Mesh().AddHeightGrid({kCenter.x + kHalfSize, kCenter.y - 420.0f}, {kCenter.x + 850.0f, kCenter.y + 180.0f}, 200, 240, tutorial::TerrainHeight, tutorial::TerrainColor);
+    b.Mesh().AddBox(glm::vec3(kCenter.x + 400.0f, tutorial::kSeaLevel - 1.0f, kCenter.y), glm::vec3(3200.0f, 2.0f, 2400.0f), OpenWater({0.025f, 0.07f, 0.1f}));
 
     StoneCircle(b, kArrival);
     BuildVillage(b);
@@ -1365,7 +1368,7 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         if (glm::distance(p, kHollow) < kHollowRadius + 36.0f + margin) return false; // nothing grows by the Gloamhollow
         if (WoodsAt(p.x, p.y) > 0.02f || TrailDistance(p.x, p.y) < 4.0f + margin) return false; // the Whisperwood has its own
         return PathDistance(p.x, p.y) > 4.0f + margin && glm::distance(p, kArrival) > 18.0f + margin &&
-               glm::distance(p, kCastleHill) > kPlateauRadius + 4.0f + margin && CoastDistance(p.x, p.y) > 8.0f &&
+               glm::distance(p, kCastleHill) > kPlateauRadius + 4.0f + margin && OldCoastDistance(p.x, p.y) > 8.0f &&
                glm::distance(p, kVillage) > kVillageRadius + 16.0f + margin && VillageRoadDistance(p.x, p.y) > 4.0f + margin &&
                FieldAt(p.x, p.y) == 0 && RiverDistance(p.x, p.y) > kRiverHalfWidth + 3.0f + margin && StreetDistance(p.x, p.y) > 4.0f + margin &&
                glm::distance(p, kWindmills[0]) > 8.0f && glm::distance(p, kWindmills[1]) > 8.0f && glm::distance(p, kMill) > 10.0f;
@@ -1380,13 +1383,14 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         if (!b.Chance(crags ? 0.45f : chance) || !open(p, 1.0f)) continue;
         const glm::vec3 base(p.x, Ground(p.x, p.y), p.y);
         const auto grow = [&] {
-            if (hillside || crags || CoastDistance(p.x, p.y) < 30.0f || b.Chance(0.25f)) {
+            if (hillside || crags || OldCoastDistance(p.x, p.y) < 30.0f || b.Chance(0.25f)) {
                 b.PineTree(base, b.R(7.0f, 13.0f));
             } else {
                 b.BroadleafTree(base, b.R(6.0f, 10.0f));
             }
         };
-        if (rogues::Clears(p, 2.0f)) b.Hidden(grow); // cleared for the rogues' camp, everything else left where it was
+        // Cleared for the rogues' camp and the Western Road, everything else left where it was.
+        if (rogues::Clears(p, 2.0f) || westmoor::Clears(p, 2.0f)) b.Hidden(grow);
         else grow();
     }
     for (int i = 0; i < 1100; ++i) {
@@ -1394,7 +1398,7 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         const glm::vec2 p = kCenter + glm::vec2(std::cos(a), std::sin(a)) * d;
         if (!open(p, 0.0f)) continue;
         const auto bush = [&] { b.Bush({p.x, Ground(p.x, p.y), p.y}, b.R(0.6f, 1.4f)); };
-        if (rogues::Clears(p, 1.0f)) b.Hidden(bush);
+        if (rogues::Clears(p, 1.0f) || westmoor::Clears(p, 1.0f)) b.Hidden(bush);
         else bush();
     }
     // Grass and flowers: in the meadows outside the walls, the gardens and verges within.
@@ -1402,7 +1406,7 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         const float a = b.R(0.0f, 2.0f * kPi), d = std::sqrt(b.R(0.0f, 1.0f)) * kLandRadius;
         const glm::vec2 p = kCenter + glm::vec2(std::cos(a), std::sin(a)) * d;
         if (glm::distance(p, kCity) < kWallRadius + 6.0f && (StreetDistance(p.x, p.y) < 4.0f || b.Chance(0.5f))) continue;
-        if (PathDistance(p.x, p.y) < 2.2f || CoastDistance(p.x, p.y) < 4.0f || glm::distance(p, kCastleHill) < kPlateauRadius) continue;
+        if (PathDistance(p.x, p.y) < 2.2f || OldCoastDistance(p.x, p.y) < 4.0f || glm::distance(p, kCastleHill) < kPlateauRadius) continue;
         if (glm::distance(p, kArrival) < 3.5f) continue;
         if (WoodsAt(p.x, p.y) > 0.2f || TrailDistance(p.x, p.y) < 2.5f || glm::distance(p, kHollow) < kHollowRadius + 30.0f) continue;
         if (glm::distance(p, kVillage) < kVillageRadius + 4.0f || VillageRoadDistance(p.x, p.y) < 2.4f) continue;
@@ -1416,11 +1420,13 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
                 b.GrassTuft(base);
             }
         };
-        if (rogues::Clears(p, -2.0f)) b.Hidden(tuft);
+        if (rogues::Clears(p, -2.0f) || westmoor::Clears(p, 0.0f)) b.Hidden(tuft);
         else tuft();
     }
-    // Last, so its random numbers move nothing else.
+    // Last, so their random numbers move nothing else.
     rogues::Camp(b);
+    westmoor::Moor(b);
+    westmoor::VampireCastle(b);
 
     const std::size_t triangles = b.Mesh().TriangleCount();
     MV_INFO("Mainland built: {} triangles, {} lights", triangles, lighting.pointLights.size());
@@ -1452,6 +1458,9 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         {kMill, MapIcon::Village, "Silverrun Mill"},
         {kCrags + glm::vec2(8.0f, 42.0f), MapIcon::Mine, "The Crags"},
         {kRogueCamp, MapIcon::Camp, "The Rogues' Camp"},
+        {kWidowsFork, MapIcon::Camp, "Widow's Fork"},
+        {kVampireCastle, MapIcon::Castle, "Castle Vesperrath", true},
+        {kLandsEnd, MapIcon::Camp, "Land's End"},
     };
     return scene;
 }

@@ -57,9 +57,56 @@ float SegmentDistance(glm::vec2 p, glm::vec2 a, glm::vec2 b)
     return glm::distance(p, a + ab * t);
 }
 
+// Distance to a road through `points`; `along`: how far along it the nearest point is, 0 to 1.
+template <std::size_t N>
+float RoadDistance(const glm::vec2 (&points)[N], glm::vec2 p, float* along)
+{
+    float best = 1e9f, total = 0.0f, at = 0.0f;
+    for (std::size_t i = 0; i + 1 < N; ++i) {
+        const glm::vec2 a = points[i], ab = points[i + 1] - a;
+        const float len = glm::length(ab), t = std::clamp(glm::dot(p - a, ab) / (len * len), 0.0f, 1.0f);
+        if (const float d = glm::distance(p, a + ab * t); d < best) {
+            best = d;
+            at = total + t * len;
+        }
+        total += len;
+    }
+    if (along) *along = at / total;
+    return best;
+}
+
+// The Westmoor's coast (see kWesternRoad): land either side of both roads, and round the castle's crag.
+float WestmoorCoast(float x, float z)
+{
+    const float ragged = (Fbm(x * 0.017f - 8.0f, z * 0.017f + 21.0f, 3) - 0.5f) * 44.0f;
+    const glm::vec2 v = glm::vec2(x, z) - kVampireCastle;
+    const float r = glm::length(v);
+    const glm::vec2 dir = r > 0.01f ? v / r : glm::vec2(1.0f, 0.0f);
+    const float crag = 88.0f + (Fbm(dir.x * 2.7f + 12.0f, dir.y * 2.7f - 33.0f, 3) - 0.5f) * 30.0f;
+    return std::max({52.0f + ragged - WesternRoadDistance(x, z), 48.0f + ragged - VampireRoadDistance(x, z), crag - r});
+}
+
+constexpr float kWestmoorStart = 1330.0f; // it reaches nothing east of here
+
 } // namespace
 
+float WesternRoadDistance(float x, float z) { return RoadDistance(kWesternRoad, {x, z}, nullptr); }
+float VampireRoadDistance(float x, float z, float* along) { return RoadDistance(kVampireRoad, {x, z}, along); }
+
+float VampireBlight(float x, float z)
+{
+    const glm::vec2 p(x, z);
+    const float near = 1.0f - Smoothstep(95.0f, 215.0f, glm::distance(p, kVampireCastle));
+    return near * Smoothstep(kWestmoorStart + 100.0f, kWestmoorStart + 200.0f, x);
+}
+
 float CoastDistance(float x, float z)
+{
+    const float old = OldCoastDistance(x, z);
+    return x > kWestmoorStart && z > -480.0f ? std::max(old, WestmoorCoast(x, z)) : old;
+}
+
+float OldCoastDistance(float x, float z)
 {
     const glm::vec2 d = glm::vec2(x, z) - kCenter;
     const float r = glm::length(d);
@@ -187,7 +234,7 @@ int FieldAt(float x, float z, glm::vec2* local)
 {
     const glm::vec2 p(x, z);
     const float r = glm::distance(p, kCity);
-    if (r < kWallRadius + 14.0f || CoastDistance(x, z) < 18.0f || WoodsAt(x, z) > 0.05f || TrailDistance(x, z) < 5.0f) return 0;
+    if (r < kWallRadius + 14.0f || OldCoastDistance(x, z) < 18.0f || WoodsAt(x, z) > 0.05f || TrailDistance(x, z) < 5.0f) return 0;
     // North and south of the walls only, clear of the roads and the river's valley.
     const glm::vec2 d = (p - kCity) / r;
     if (std::abs(d.y) < 0.55f) return 0;
@@ -277,6 +324,24 @@ float Height(float x, float z)
         const float hall = 1.0f - Smoothstep(26.0f, 42.0f, glm::distance(glm::vec2(x, z), kDreadmereHall));
         h = glm::mix(h, kDreadmereLevel + (Fbm(x * 0.06f - 4.0f, z * 0.06f + 2.0f, 2) - 0.5f) * 0.3f, std::max(town, hall));
     }
+    // The Westmoor: the Western Road smoothed out along its rolling heath; the castle's crag heaped up in broken rock
+    // about a level top, its road climbing to the gate at an even slope with the land banked up either side.
+    if (x > kWestmoorStart && z > -480.0f) {
+        const float road = 1.0f - Smoothstep(2.5f, 16.0f, WesternRoadDistance(x, z));
+        const float gentle = 4.6f + (Fbm(x * 0.012f, z * 0.012f, 2) - 0.5f) * 7.0f;
+        h = glm::mix(h, gentle, road * Smoothstep(1404.0f, 1440.0f, x));
+        const float r = glm::distance(glm::vec2(x, z), kVampireCastle);
+        if (r < 330.0f) {
+            const float crag = 1.0f - Smoothstep(kVampireCragTop, 118.0f, r);
+            const float ridge = 1.0f - std::abs(2.0f * Fbm(x * 0.04f + 13.0f, z * 0.04f + 6.0f, 4) - 1.0f);
+            h = glm::mix(h, kVampireCastleLevel, crag) + crag * (1.0f - crag) * 4.0f * (ridge * ridge - 0.35f) * 9.0f;
+            float along = 0.0f;
+            const float d = VampireRoadDistance(x, z, &along);
+            const float climb = glm::mix(gentle, kVampireCastleLevel, Smoothstep(0.02f, 0.98f, along) * 0.35f + 0.65f * along);
+            h = glm::mix(h, climb, 1.0f - Smoothstep(3.5f, 26.0f, d));
+            h = glm::mix(h, kVampireCastleLevel, 1.0f - Smoothstep(kVampireCragTop - 3.0f, kVampireCragTop + 3.0f, r));
+        }
+    }
     // Cliffs down to the sea.
     const float coast = CoastDistance(x, z);
     h = glm::mix(h, tutorial::kSeaLevel - 10.0f, Smoothstep(-2.0f, 12.0f, -coast));
@@ -333,6 +398,20 @@ glm::vec4 Color(const glm::vec3& p, const glm::vec3& normal)
         const float track = 1.0f - Smoothstep(1.5f, 3.0f, RogueTrackDistance(p.x, p.z) + (n2 - 0.5f));
         c = glm::mix(c, glm::mix(glm::vec3(0.15f, 0.115f, 0.075f), glm::vec3(0.25f, 0.19f, 0.12f), n1) * (0.8f + 0.35f * n2), std::max(camp, track) * 0.9f);
     }
+    // The Westmoor: tawny heath, purple where the heather is out, bare black earth and dead grass in the castle's shadow;
+    // the Western Road, rutted earth, and the paler, broken paving of the road up to the castle.
+    if (p.x > 1404.0f && p.z > -480.0f) {
+        const float moor = Smoothstep(1430.0f, 1500.0f, p.x);
+        glm::vec3 heath = glm::mix(glm::vec3(0.095f, 0.115f, 0.04f), glm::vec3(0.19f, 0.165f, 0.07f), n1) * (0.8f + 0.4f * n2);
+        if (n1 > 0.5f && n2 > 0.45f) heath = glm::mix(heath, glm::vec3(0.17f, 0.075f, 0.17f), Smoothstep(0.5f, 0.62f, n1) * Smoothstep(0.45f, 0.65f, n2) * 0.8f);
+        c = glm::mix(c, heath, moor);
+        const glm::vec3 dead = glm::mix(glm::vec3(0.035f, 0.033f, 0.036f), glm::vec3(0.095f, 0.085f, 0.065f), n1) * (0.8f + 0.45f * n2);
+        c = glm::mix(c, dead, VampireBlight(p.x, p.z) * 0.95f);
+        const float road = 1.0f - Smoothstep(2.0f, 3.2f, WesternRoadDistance(p.x, p.z) + (n2 - 0.5f));
+        c = glm::mix(c, glm::vec3(0.22f, 0.165f, 0.105f) * (0.8f + 0.35f * n2), road);
+        const float paved = 1.0f - Smoothstep(1.8f, 3.0f, VampireRoadDistance(p.x, p.z) + (n2 - 0.5f) * 1.6f);
+        c = glm::mix(c, glm::vec3(0.13f, 0.12f, 0.12f) * (0.75f + 0.45f * n2), paved);
+    }
     // River and pond beds: dark mud and stones; the banks a little darker and wetter.
     {
         const float river = RiverDistance(p.x, p.z);
@@ -388,7 +467,8 @@ glm::vec4 Color(const glm::vec3& p, const glm::vec3& normal)
     const float path = 1.0f - Smoothstep(1.6f, 2.8f, std::min(PathDistance(p.x, p.z), VillageRoadDistance(p.x, p.z) - 0.6f));
     c = glm::mix(c, glm::vec3(0.28f, 0.22f, 0.14f) * (0.85f + 0.3f * n2), path);
     // Bare rock where it's steep: the sea cliffs.
-    c = glm::mix(c, glm::vec3(0.30f, 0.28f, 0.25f) * (0.8f + 0.3f * n1), Smoothstep(0.35f, 0.6f, slope));
+    const glm::vec3 rock = glm::mix(glm::vec3(0.30f, 0.28f, 0.25f), glm::vec3(0.115f, 0.108f, 0.12f), p.x > kWestmoorStart ? VampireBlight(p.x, p.z) : 0.0f);
+    c = glm::mix(c, rock * (0.8f + 0.3f * n1), Smoothstep(0.35f, 0.6f, slope));
     // Sand and shingle at the foot of the cliffs.
     if (p.y < tutorial::kSeaLevel + 4.0f) c = glm::vec3(0.32f, 0.29f, 0.22f);
     return glm::vec4(c, 1.0f);

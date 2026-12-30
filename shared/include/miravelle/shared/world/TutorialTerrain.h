@@ -11,7 +11,7 @@ constexpr float kSeaLevel = -52.0f;
 constexpr float kWorldHalfSize = 420.0f; // the island's square (its terrain and map)
 // The whole world the collision shapes cover: the island, and the mainland far out to the east (MainlandTerrain.h).
 const glm::vec2 kWorldMin{-420.0f, -1260.0f};
-const glm::vec2 kWorldMax{1750.0f, 420.0f};
+const glm::vec2 kWorldMax{2000.0f, 420.0f};
 
 // The island of Velthymyr: a circle of land, centred inland so the castle sits on the coast.
 const glm::vec2 kIslandCenter{-75.0f, -70.0f};

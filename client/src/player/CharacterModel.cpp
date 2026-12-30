@@ -189,6 +189,21 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
                 const float ripple = 0.016f * v * std::cos(u * 5.0f * glm::two_pi<float>());
                 return glm::vec3(side * (0.235f + 0.06f * v) * wide, 0.55f - hem, -0.185f - 0.12f * v + 0.1f * side * side * (1.0f - 0.45f * v) + ripple);
             }, look.cloth, glm::vec4(glm::vec3(look.cloth) * 0.45f, 1.0f));
+        } else if (look.vampire) {
+            // A cloak to the ankles, falling in deep folds, and the high collar standing up behind the head.
+            const glm::vec4 velvet{0.02f, 0.016f, 0.024f, 1.0f};
+            b.AddCloth(30, 12, [wide](float u, float v) {
+                const float side = 2.0f * u - 1.0f;
+                const float ripple = 0.03f * v * std::cos(u * 6.0f * glm::two_pi<float>());
+                return glm::vec3(side * (0.245f + 0.13f * v) * wide, 0.57f - 1.28f * v, -0.17f - 0.2f * v + 0.15f * side * side * (1.0f - 0.2f * v) + ripple);
+            }, velvet, look.cloth);
+            b.AddCloth(24, 5, [wide](float u, float v) {
+                const float a = (2.0f * u - 1.0f) * 2.15f, up = 1.0f - v;
+                const float r = (0.15f + 0.135f * up) * (0.6f + 0.4f * wide);
+                const float point = 0.3f + 0.07f * std::sin(std::abs(a) * 1.35f) - 0.05f * std::abs(a) / 2.15f;
+                return glm::vec3(std::sin(a) * r, 0.53f + point * up, -std::cos(a) * r - 0.015f);
+            }, velvet, look.cloth);
+            Lump(b, {0.0f, 0.5f, 0.165f}, {0.07f, 0.07f, 0.04f}, {0.75f, 0.03f, 0.04f, 1.0f}, 5, 10); // a ruby at the throat
         } else if (look.cape) {
             SoftBand(b, Transform({0.0f, 0.58f, -0.1f}, {0.42f * wide, 0.08f, 0.16f}), 10, look.cloth * 0.8f); // gathered at the shoulders
             Soft(b, Transform({0.0f, 0.22f, -0.2f}, {0.5f * wide, 0.72f, 0.04f}, 0.0f, -0.05f), look.cloth);
@@ -390,7 +405,7 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
             layer({0, 0.004f, 0}, {0.084f, 0.055f, 0.023f}, ink);
             layer({0, 0, 0.003f}, {0.078f, 0.049f, 0.024f}, {0.92f, 0.88f, 0.8f, 1});
             layer({-s * 0.004f, 0, 0.012f}, {0.046f, 0.05f, 0.012f}, ink);
-            layer({-s * 0.004f, -0.005f, 0.016f}, {0.038f, 0.036f, 0.009f}, {0.045f, 0.37f, 0.34f, 1});
+            layer({-s * 0.004f, -0.005f, 0.016f}, {0.038f, 0.036f, 0.009f}, look.vampire ? glm::vec4(2.4f, 0.12f, 0.07f, 0.0f) : glm::vec4(0.045f, 0.37f, 0.34f, 1));
             layer({-s * 0.004f, 0.004f, 0.019f}, {0.024f, 0.034f, 0.008f}, ink);
             layer({0.006f, 0.011f, 0.023f}, {0.012f, 0.012f, 0.005f}, {1, 1, 1, 0.5f});
         }
@@ -402,6 +417,9 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         const float front = look.mask ? 0.05f : look.beard ? 0.172f : 0.145f; // behind a mask, out of sight
         const glm::vec4 colour = look.female ? glm::vec4(0.55f, 0.2f, 0.22f, 1.0f) : glm::vec4(0.32f, 0.1f, 0.09f, 1.0f);
         Lump(b, {0.0f, 0.0f, front}, {0.048f, 0.009f, 0.008f}, colour, 3, 8);
+        if (look.vampire) { // fangs
+            for (const float s : {-1.0f, 1.0f}) b.AddTaper(Transform({s * 0.014f, -0.013f, front + 0.003f}, {0.011f, 0.022f, 0.008f}, 0.0f, glm::pi<float>()), 6, 0.1f, {0.95f, 0.93f, 0.88f, 1.0f});
+        }
         m_mouth.emplace(b.Build());
     }
     if (look.staff) {

@@ -162,6 +162,36 @@ MV_TEST("Clicks on and around Miravelle's houses never set off an endless search
     MV_CHECK(most < 50000); // some can be reached, but only by a long way round behind the houses
 }
 
+MV_TEST("The Western Road is open from the West Gate to Land's End, and up to the vampires' courtyard")
+{
+    std::ifstream file(MV_WORLD_FILE, std::ios::binary);
+    const std::vector<std::uint8_t> data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    CollisionWorld world(tutorial::TerrainHeight, tutorial::kWorldMin, tutorial::kWorldMax);
+    MV_CHECK(world.LoadShapes(data));
+    Pathfinder finder(world, MotorSettings{}, mainland::kMapCenter - mainland::kMapHalfSize, mainland::kMapCenter + mainland::kMapHalfSize);
+    const auto on = [&](glm::vec2 p) { return glm::vec3(p.x, world.TerrainHeight(p.x, p.y), p.y); };
+    const auto follow = [&](std::vector<glm::vec2> points) {
+        for (std::size_t i = 0; i + 1 < points.size(); ++i) {
+            const auto route = finder.FindPath(on(points[i]), on(points[i + 1]), 60000);
+            MV_CHECK(route.reachedGoal);
+        }
+    };
+    std::vector<glm::vec2> west{mainland::kGates[1] - glm::vec2(12.0f, 0.0f)};
+    west.insert(west.end(), std::begin(mainland::kWesternRoad), std::end(mainland::kWesternRoad));
+    follow(west);
+    std::vector<glm::vec2> castle(std::begin(mainland::kVampireRoad), std::end(mainland::kVampireRoad));
+    castle.push_back(mainland::kVampireCastle + glm::vec2(0.0f, 20.0f));
+    castle.push_back(mainland::kVampireCastle + glm::vec2(0.0f, 3.0f));
+    follow(castle);
+    // Nothing solid stands where the vampires walk.
+    for (float x = -16.5f; x <= 16.5f; x += 1.5f) {
+        for (float z = 2.0f; z <= 24.0f; z += 1.5f) {
+            const glm::vec2 p = mainland::kVampireCastle + glm::vec2(x, z);
+            MV_CHECK(glm::distance(world.ResolveCircle(p, 0.3f, mainland::kVampireCastleLevel, 1.8f, 0.3f), p) < 0.05f);
+        }
+    }
+}
+
 MV_TEST("Clicking a solid block walks beside it")
 {
     CollisionWorld world = FlatWorld();

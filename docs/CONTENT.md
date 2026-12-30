@@ -103,6 +103,7 @@ Value is the base price before market changes. For renames see [saved item compa
 | [`risen_skeleton`](../assets/data/creatures/risen_skeleton.json) | Risen Skeleton | skeleton | 1 | 40 | 0 |
 | [`rogue`](../assets/data/creatures/rogue.json) | Rogue | rogue | 11 | 85 | 175 |
 | [`unfaithful_acolyte`](../assets/data/creatures/unfaithful_acolyte.json) | Unfaithful Acolyte | acolyte | 11 | 85 | 175 |
+| [`vampire`](../assets/data/creatures/vampire.json) | Vampire | vampire | 11 | 85 | 175 |
 | [`zombie`](../assets/data/creatures/zombie.json) | Risen Farmhand | zombie | 11 | 85 | 175 |
 
 ## NPC dialogue

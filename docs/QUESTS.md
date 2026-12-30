@@ -206,7 +206,7 @@ Each kind of creature you can fight has a file in `assets/data/creatures/`. For 
 | `oneAtATime` | A hostile creature waits while its target is already fighting |
 | `spares` | A sparring partner stops at one remaining player health point |
 | `deathWords` | Message on death or after sparing the player |
-| `model` | Visual model. Supported names are `pig`, `goblin`, `dark_wizard`, `knight`, `zombie`, `skeleton`, `rogue` and `acolyte`. |
+| `model` | Visual model. Supported names are `pig`, `goblin`, `dark_wizard`, `knight`, `zombie`, `skeleton`, `rogue`, `acolyte` and `vampire`. |
 | `damage` | the least and most each of its blows does |
 | `attackSeconds` | the time between its blows |
 | `temper` | `passive` (runs away when hit), `defensive` (fights back, the default) or `hostile` (attacks anyone who comes within `aggroRange` metres, 6 by default) |

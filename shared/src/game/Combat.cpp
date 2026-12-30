@@ -114,7 +114,14 @@ const std::vector<CreatureSpawn>& TutorialSpawns()
         left.count = 2;
         CreatureSpawn right = left;
         right.center = mainland::kGraveyard - out * 5.9f + along * 8.7f;
-        return std::vector<CreatureSpawn>{pigs, goblins, general, wizards, aldwin, zombies, rogues, aisle, left, right};
+        // Vampires in the courtyard of Castle Vesperrath, out at the end of the road over the Westmoor. Their patch is
+        // the open middle of it, between the gate and the steps of the keep.
+        CreatureSpawn vampires;
+        vampires.creature = "vampire";
+        vampires.center = mainland::kVampireCastle + glm::vec2(0.0f, 13.0f);
+        vampires.halfSize = {16.5f, 11.0f};
+        vampires.count = 10;
+        return std::vector<CreatureSpawn>{pigs, goblins, general, wizards, aldwin, zombies, rogues, aisle, left, right, vampires};
     }();
     return spawns;
 }

@@ -5,6 +5,11 @@
 #include <cstdio>
 #include <string_view>
 
+#ifdef _MSC_VER
+#include <crtdbg.h>
+#include <cstdlib>
+#endif
+
 namespace mv::test {
 
 namespace {
@@ -33,6 +38,15 @@ int RunBackupCheck(std::string_view mode);
 int main(int argc, char** argv)
 {
     using namespace mv::test;
+    std::setvbuf(stdout, nullptr, _IONBF, 0); // so a crash or a hang shows which test it was in
+#ifdef _MSC_VER
+    // A failed assertion is printed and ends the run, rather than waiting behind a dialog for somebody to click it.
+    for (const int kind : {_CRT_ASSERT, _CRT_ERROR}) {
+        _CrtSetReportMode(kind, _CRTDBG_MODE_FILE);
+        _CrtSetReportFile(kind, _CRTDBG_FILE_STDERR);
+    }
+    _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+#endif
     std::vector<std::string> errors;
     if (!mv::game::LoadContent(MV_DATA_DIR, errors)) {
         for (const std::string& e : errors) std::printf("  %s\n", e.c_str());

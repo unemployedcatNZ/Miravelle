@@ -98,6 +98,27 @@ inline constexpr glm::vec2 kRogueTrack[] = {{950.0f, -40.0f}, {937.0f, -25.0f}, 
 // Distance (m) to the middle of the track; `along`: how far up it the nearest point is (0 at the road, 1 at the camp).
 float RogueTrackDistance(float x, float z, float* along = nullptr);
 
+// The Westmoor: a long headland reaching out to sea past the West Gate and the Silverrun, bare heath and wind-bent pine.
+// The Western Road runs the length of it from the end of the West Avenue to an old beacon tower at Land's End. A little
+// over half way, at Widow's Fork, a second road turns off south and climbs to the vampires' castle.
+inline constexpr glm::vec2 kWesternRoad[] = {{1404.0f, 40.0f}, {1440.0f, 46.0f}, {1482.0f, 30.0f}, {1526.0f, 53.0f}, {1572.0f, 36.0f},
+    {1616.0f, 46.0f}, {1660.0f, 28.0f}, {1706.0f, 47.0f}, {1752.0f, 34.0f}, {1798.0f, 58.0f}, {1844.0f, 50.0f}, {1892.0f, 66.0f}};
+const glm::vec2 kWidowsFork = kWesternRoad[6];
+const glm::vec2 kLandsEnd{1904.0f, 70.0f};
+// Castle Vesperrath: black towers on a crag of its own, sheer to the sea behind, its gate facing north (+Z) down the road.
+const glm::vec2 kVampireCastle{1758.0f, -262.0f};
+constexpr float kVampireCastleLevel = 31.0f; // the crag's flat top
+constexpr float kVampireCastleHalf = 30.0f;  // from its middle to its curtain walls
+constexpr float kVampireCragTop = 47.0f;     // flat out to here
+inline constexpr glm::vec2 kVampireRoad[] = {{1660.0f, 28.0f}, {1688.0f, -14.0f}, {1664.0f, -58.0f}, {1690.0f, -102.0f}, {1738.0f, -122.0f},
+    {1746.0f, -162.0f}, {1758.0f, -196.0f}, {1758.0f, -230.0f}};
+// Distance (m) to the middle of the Western Road, and to the road up to the castle; `along`: how far up that one the
+// nearest point is (0 at the fork, 1 at the gate).
+float WesternRoadDistance(float x, float z);
+float VampireRoadDistance(float x, float z, float* along = nullptr);
+// How far the castle's shadow has soured the land: 0 out on the moor, 1 round the crag.
+float VampireBlight(float x, float z);
+
 // The Whisperwood: an old, deep forest on a broad headland south of the city, where the light goes strange. A trail
 // winds through it from the end of the South Avenue to a clearing at its far end, where the Heroes' Guild still keeps
 // its hall, hidden and quiet.
@@ -158,5 +179,8 @@ glm::vec4 Color(const glm::vec3& position, const glm::vec3& normal);
 float PathDistance(float x, float z);
 // Distance (m) to the coast; negative out at sea.
 float CoastDistance(float x, float z);
+// The same without the Westmoor: the coast as it ran before that was raised. What grows on the main land is placed by
+// it, so that all of it stays where it was.
+float OldCoastDistance(float x, float z);
 
 } // namespace mv::mainland

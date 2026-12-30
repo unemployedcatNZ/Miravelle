@@ -45,6 +45,8 @@ struct CharacterAppearance {
     bool hood = false;
     bool mask = false;
     bool dagger = false;
+    // A vampire's: burning red eyes, fangs, and a long cloak with a high, flared collar, lined in the cloth colour.
+    bool vampire = false;
 };
 
 // A character sculpted from rounded and tapered shapes (stylised, a little heroic in proportion), jointed at the

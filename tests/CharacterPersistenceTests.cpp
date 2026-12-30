@@ -35,6 +35,7 @@ struct Fixture {
         const auto account = store::CreateAccount(db, "save@example.com", "a good password").accountId;
         const auto id = store::CreateCharacter(db, account, "Aldric", {}).characterId;
         character = store::LoadCharacter(db, id).value();
+        character.position = glm::vec3(0.0f); // the world always gives a character one before saving them
         if (store::ClaimCharacter(db, id, &character.session) != Admission::Claimed) throw std::runtime_error("No claim");
         journal = root / db.Exec("SELECT journal_id FROM world_generation").Text(0, 0) / (std::to_string(id) + ".save");
     }

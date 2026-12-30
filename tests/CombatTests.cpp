@@ -51,7 +51,7 @@ MV_TEST("Killing a pig gives XP, pork and the quest objective; it fights back, t
     MV_CHECK(game::LoadContent(MV_DATA_DIR, errors));
     Fight f;
     f.character.quests.SetStage("kill_pig", QuestStage::Active);
-    MV_CHECK(f.world.All().size() == 42); // 4 pigs, 5 goblins, the Goblin General, 5 dark wizards, Sir Aldwin sparring, 8 zombies, 10 rogues, 8 acolytes
+    MV_CHECK(f.world.All().size() == 52); // 4 pigs, 5 goblins, the Goblin General, 5 dark wizards, Sir Aldwin sparring, 8 zombies, 10 rogues, 8 acolytes, 10 vampires
     const std::uint32_t pig = f.world.All()[0].id;
 
     MV_CHECK(f.world.StartAttack(f.fighter, pig, f.own));
@@ -108,7 +108,7 @@ MV_TEST("Creature reports survive the trip")
     const net::Creatures sent = net::CreaturesFor(f.world, f.fighter, f.character, 1);
     net::Creatures got;
     MV_CHECK(net::Decode(net::Encode(sent), got));
-    MV_CHECK(got.creatures.size() == 30 && got.target == sent.target && got.maxHealth == 20);
+    MV_CHECK(got.creatures.size() == 40 && got.target == sent.target && got.maxHealth == 20);
     MV_CHECK(got.creatures[2].kind == "pig" && got.creatures[2].position == sent.creatures[2].position);
     net::Attack attack;
     MV_CHECK(net::Decode(net::Encode(net::Attack{42}), attack) && attack.creature == 42);
@@ -129,7 +129,7 @@ MV_TEST("Goblins outside the castle are only seen, and only fight, once Dressed 
 
     // Not yet: they aren't sent, don't notice you, and can't be fought.
     MV_CHECK(!f.world.CanSee(f.character, *goblin));
-    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 30); // the pigs, Thornfield's zombies, the rogues and the acolytes
+    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 40); // the pigs, Thornfield's zombies, the rogues, the acolytes and the vampires
     for (int i = 0; i < 40; ++i) f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
     MV_CHECK(f.world.Find(id)->state == game::Creature::State::Wander && !Has(f.own, game::EventType::PlayerHurt));
     f.fighter.target = id;
@@ -138,7 +138,7 @@ MV_TEST("Goblins outside the castle are only seen, and only fight, once Dressed 
 
     // Ready: there they are. They leave you alone until you strike, then fight back.
     f.character.quests.SetStage("dressed_for_battle", QuestStage::Complete);
-    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 35);
+    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 45);
     for (int i = 0; i < 40; ++i) f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
     MV_CHECK(f.world.Find(id)->state == game::Creature::State::Wander && !Has(f.own, game::EventType::PlayerHurt));
     MV_CHECK(f.world.StartAttack(f.fighter, id, f.own));
@@ -225,6 +225,42 @@ MV_TEST("Unfaithful Acolytes keep to Kingsreach Graveyard, fight among its grave
         }
     }
     MV_CHECK(inside() == 8);
+}
+
+MV_TEST("Vampires keep the courtyard of Castle Vesperrath, at the end of a road you can walk from the West Gate")
+{
+    std::vector<std::string> errors;
+    MV_CHECK(game::LoadContent(MV_DATA_DIR, errors));
+    const game::CreatureDef* vampire = game::GetContent().FindCreature("vampire");
+    const game::CreatureDef* rogue = game::GetContent().FindCreature("rogue");
+    MV_CHECK(vampire && rogue && vampire->name == "Vampire" && vampire->level == rogue->level && vampire->health == rogue->health);
+    MV_CHECK(vampire->xp == rogue->xp && vampire->damageMin == rogue->damageMin && vampire->damageMax == rogue->damageMax);
+    Fight f;
+    game::CreatureWorld::Prepare(f.character, f.fighter);
+    int count = 0;
+    std::uint32_t id = 0;
+    for (const game::Creature& c : f.world.All()) {
+        if (c.kind != "vampire") continue;
+        ++count;
+        id = c.id;
+        const glm::vec2 d = glm::abs(c.position - mainland::kVampireCastle);
+        MV_CHECK(std::max(d.x, d.y) < mainland::kVampireCastleHalf - 2.0f);
+        MV_CHECK(std::abs(mainland::Height(c.position.x, c.position.y) - mainland::kVampireCastleLevel) < 0.1f);
+    }
+    MV_CHECK(count == 10);
+    for (int i = 0; i < 200 && !Has(f.own, game::EventType::PlayerHurt); ++i) f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
+    MV_CHECK(Has(f.own, game::EventType::PlayerHurt));
+    // Both roads stay on dry land, with no step of a metre rising more than an easy climb.
+    const auto walk = [](const glm::vec2* points, std::size_t n) {
+        for (std::size_t i = 0; i + 1 < n; ++i) {
+            for (float t = 0.0f; t < 1.0f; t += 0.02f) {
+                const glm::vec2 p = glm::mix(points[i], points[i + 1], t), q = p + glm::normalize(points[i + 1] - points[i]);
+                MV_CHECK(std::abs(mainland::Height(q.x, q.y) - mainland::Height(p.x, p.y)) < 0.4f && mainland::CoastDistance(p.x, p.y) > 12.0f);
+            }
+        }
+    };
+    walk(mainland::kWesternRoad, std::size(mainland::kWesternRoad));
+    walk(mainland::kVampireRoad, std::size(mainland::kVampireRoad));
 }
 
 MV_TEST("Kyron's Holding the Gate counts goblin kills up to eight, and the count survives the trip")
@@ -476,7 +512,7 @@ MV_TEST("Morrigan makes you a Necromancer: robes on, mana, and Shadow Blast and 
     const std::uint32_t minionId = minion->id;
     game::Fighter other;
     MV_CHECK(!f.world.StartAttack(other, minionId, f.own));
-    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 31); // the pigs, the zombies, the rogues, the acolytes, and it
+    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 41); // the pigs, the zombies, the rogues, the acolytes, the vampires, and it
     for (int i = 0; i < 1300; ++i) f.Step(near);
     MV_CHECK(f.world.Find(minionId) == nullptr);
 }

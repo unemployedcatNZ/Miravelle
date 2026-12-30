@@ -20,6 +20,7 @@
 #include "ui/BankWindow.h"
 #include "ui/CharacterWindow.h"
 #include "world/ChoppableTree.h"
+#include "world/Westmoor.h"
 #include "world/Particles.h"
 #include "world/Weather.h"
 #include "world/MineableRock.h"
@@ -436,7 +437,7 @@ private:
     static bool IsGoblin(const CreatureView& v)
     {
         const game::CreatureDef* def = game::GetContent().FindCreature(v.kind);
-        return def && (def->model == "goblin" || def->model == "dark_wizard" || def->model == "knight" || def->model == "zombie" || def->model == "skeleton" || def->model == "rogue" || def->model == "acolyte");
+        return def && (def->model == "goblin" || def->model == "dark_wizard" || def->model == "knight" || def->model == "zombie" || def->model == "skeleton" || def->model == "rogue" || def->model == "acolyte" || def->model == "vampire");
     }
     float CreatureHeight(const CreatureView& v) const;
     void AppendGoblinDrawItems(const CharacterModel& model, const CreatureView& v, glm::vec3 feet, std::vector<DrawItem>& items) const;
@@ -602,6 +603,7 @@ private:
     float m_lightning = 0.0f;      // a flash's brightness, dying away
     double m_lastWeatherTime = -1; // avoid replaying thunder on entry
     float m_rainSound = 0.0f;      // seconds until the rain's hiss is played again
+    std::optional<westmoor::Bats> m_bats; // about Castle Vesperrath, made when first come near
     float m_gloom = 0.0f;   // 0 outside the Dreadwood, easing to 1 under its everlasting dusk
 };
 
