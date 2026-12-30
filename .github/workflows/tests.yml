@@ -3,6 +3,25 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
+  ui:
+    name: UI screenshots
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare synthetic UI with reviewed screenshots
+        shell: pwsh
+        run: ./scripts/test-ui.ps1
+      - name: Retain UI references, captures and differences
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-regressions
+          retention-days: 14
+          path: |
+            build/ui-check/*/x64/reference/*.png
+            build/ui-check/*/x64/ui-preview/*.png
+            build/ui-check/*/x64/difference/*.png
+            build/ui-check/*/*.log
   analysis:
     name: C++ static analysis
     runs-on: windows-latest

@@ -14,6 +14,7 @@ add_executable(miravelle_client
     src/ui/StaffReportsWindow.cpp
     src/ui/QuestJournal.cpp
     src/ui/MenuBar.cpp
+    src/ui/Hud.cpp
     src/ui/SidePanel.cpp
     src/ui/BagWindow.cpp
     src/ui/BankWindow.cpp

@@ -6,6 +6,7 @@
 #include "miravelle/shared/world/MainlandTerrain.h"
 #include "miravelle/shared/world/TutorialTerrain.h"
 #include "ui/Theme.h"
+#include "ui/Hud.h"
 
 #include "miravelle/shared/Log.h"
 
@@ -172,12 +173,6 @@ void MiravelleClient::OnStart()
     m_hintTitleFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontDisplay, 26.0f);
     m_hintFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontRegular, 18.0f);
     m_menuBar = std::make_unique<MenuBar>(AssetsDirectory());
-    m_menuBar->Add({"character", "Character", "C", MenuBar::Icon::Character});
-    m_menuBar->Add({"skills", "Skills", "K", MenuBar::Icon::Skills});
-    m_menuBar->Add({"quests", "Quest Log", "Q", MenuBar::Icon::QuestLog});
-    m_menuBar->Add({"bag", "Bag", "B", MenuBar::Icon::Bag});
-    m_menuBar->Add({"settings", "Settings", "Esc", MenuBar::Icon::Settings});
-    m_menuBar->Add({"logout", "Log Out or Exit", "", MenuBar::Icon::Power});
     m_logoutMenu = std::make_unique<LogoutMenu>(AssetsDirectory());
     m_bagWindow = std::make_unique<BagWindow>(AssetsDirectory());
     m_lootWindow = std::make_unique<LootWindow>(AssetsDirectory());
@@ -1173,61 +1168,9 @@ void MiravelleClient::DrawClock(int screenWidth)
 
 void MiravelleClient::DrawExperienceBar(int screenWidth, int screenHeight)
 {
-    using namespace ui;
-    if (!m_hudFont || !m_bannerFont) {
-        return;
-    }
-    // A hairline bar along the bottom of the screen, left of the menu bar, with the level in a small pill.
-    const float w = static_cast<float>(screenWidth), h = static_cast<float>(screenHeight);
-    const float right = (m_menuBar->BarMin().x > 0.0f ? m_menuBar->BarMin().x : w - 260.0f) - 18.0f;
-    const std::string level = std::to_string(m_character.experience.Level());
-    const glm::vec2 pillMin(18.0f, h - 18.0f - 30.0f);
-    const glm::vec2 pillMax(pillMin.x + std::max(30.0f, m_bannerFont->Measure("Lv " + level) + 22.0f), h - 18.0f);
-    const float cy = (pillMin.y + pillMax.y) * 0.5f;
-    const glm::vec2 barMin(pillMax.x + 14.0f, cy - 4.5f), barMax(right, cy + 4.5f);
-
-    const int shownLevel = static_cast<int>(m_xpBarShown);
-    const float fill = m_character.experience.IsMaxLevel() && shownLevel >= experience::kMaxLevel ? 1.0f : m_xpBarShown - static_cast<float>(shownLevel);
-
-    m_canvas->Begin(screenWidth, screenHeight);
-    m_canvas->Shadow(barMin, barMax + glm::vec2(0.0f, 3.0f), kShadow, 3.0f, 8.0f);
-    m_canvas->Rect(barMin - 2.0f, barMax + 2.0f, kPanelSolid, 6.0f, 1.0f, kBorderStrong);
-    ProgressBar(*m_canvas, barMin, barMax, fill, kStar);
-    for (int i = 1; i < 10; ++i) {
-        const float tx = barMin.x + (barMax.x - barMin.x) * i / 10.0f;
-        Stud(*m_canvas, {tx, cy}, i == 5 ? 6.0f : 3.0f, fill * 10.0f >= i ? kOnAccent : kGold);
-    }
-    Stud(*m_canvas, {barMax.x + 3.0f, cy}, 6.0f);
-    if (fill > 0.0f) {
-        // A soft glow at the leading edge.
-        const float x = barMin.x + (barMax.x - barMin.x) * std::clamp(fill, 0.0f, 1.0f);
-        m_canvas->Shadow({x - 3.0f, barMin.y}, {x, barMax.y}, WithAlpha(kAccent, 0.55f), 2.0f, 8.0f);
-    }
-    // The level pill.
-    m_canvas->Shadow(pillMin, pillMax, kShadow, 15.0f, 10.0f);
-    m_canvas->Rect(pillMin, pillMax, kPanelSolid, 15.0f, 1.5f, kGold);
-    m_canvas->Rect(pillMin + 3.0f, pillMax - 3.0f, {0, 0, 0, 0}, 12.0f, 1.0f, WithAlpha(kGold, 0.35f));
-    const float lvW = m_hudFont->Measure("Lv ");
-    const float numW = m_bannerFont->Measure(level);
-    const float tx = (pillMin.x + pillMax.x - lvW - numW) * 0.5f;
-    TextMid(*m_canvas, *m_hudFont, tx, cy, "Lv", kTextFaint);
-    TextMid(*m_canvas, *m_bannerFont, tx + lvW, cy, level, kAccent);
-
-    // Hovering the bar shows the numbers.
-    const glm::vec2 mouse = CursorPixels();
-    if (mouse.x >= pillMin.x && mouse.x <= barMax.x && mouse.y >= pillMin.y - 6.0f && mouse.y <= h) {
-        const std::string text = m_character.experience.IsMaxLevel()
-            ? std::format("Level {}  \xC2\xB7  {} XP", m_character.experience.Level(), m_character.experience.Total())
-            : std::format("Level {}  \xC2\xB7  {} / {} XP  \xC2\xB7  {} to level {}", m_character.experience.Level(), m_character.experience.IntoLevel(),
-                  m_character.experience.LevelSize(), m_character.experience.LevelSize() - m_character.experience.IntoLevel(), m_character.experience.Level() + 1);
-        const float tw = m_hudFont->Measure(text);
-        const glm::vec2 at(std::clamp(mouse.x - tw * 0.5f, 12.0f, w - tw - 12.0f), pillMin.y - 16.0f - m_hudFont->LineHeight());
-        const glm::vec2 tMin = at - glm::vec2(12.0f, 7.0f), tMax = at + glm::vec2(tw + 12.0f, m_hudFont->LineHeight() + 7.0f);
-        m_canvas->Shadow(tMin, tMax, kShadow, 8.0f, 10.0f);
-        m_canvas->Rect(tMin, tMax, kPanelSolid, 8.0f, 1.0f, kBorderStrong);
-        m_canvas->Text(*m_hudFont, at, text, kText);
-    }
-    m_canvas->End();
+    if (!m_hudFont || !m_bannerFont) return;
+    const ui::Hud hud{*m_canvas, *m_hudFont, *m_bannerFont, m_plateFont.get()};
+    hud.ExperienceBar(screenWidth, screenHeight, m_menuBar->BarMin().x, CursorPixels(), m_character.experience, m_xpBarShown);
 }
 
 void MiravelleClient::DrawQuestHud(int screenWidth, int screenHeight)

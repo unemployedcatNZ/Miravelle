@@ -34,10 +34,13 @@ target_compile_definitions(miravelle_tests PRIVATE MV_DATA_DIR="${CMAKE_SOURCE_D
 
 add_test(NAME miravelle_tests COMMAND miravelle_tests)
 
-# Manual rendering check. The ordinary suite does not need a graphics context.
+# Separate rendering checks. The ordinary suite does not need a graphics context.
 find_package(Stb REQUIRED)
 add_executable(miravelle_ui_preview EXCLUDE_FROM_ALL
     UiPreview.cpp
+    UiCompare.cpp
+    ../client/src/ui/Hud.cpp
+    ../client/src/ui/MenuBar.cpp
     ../client/src/Diagnostics.cpp
     ../client/src/ui/AccountScreen.cpp
     ../client/src/ui/BagWindow.cpp

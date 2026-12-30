@@ -211,7 +211,22 @@ Push-Location build/debug
 try { & ./bin/miravelle_ui_preview.exe } finally { Pop-Location }
 ```
 
-The preview draws synthetic account, dialogue, inventory, journal and settings screens to `build/debug/ui-preview/` at 800×600, 1280×720, 1920×1080 and 3440×1440. It checks that all 14 questions and the last banking action can be clicked. Inspect the PNGs for overlap, clipping and readable labels. No server, account or saved settings are needed.
+The preview draws synthetic account, HUD, dialogue, inventory, journal and settings screens to `build/debug/ui-preview/` at 800×600, 1280×720, 1920×1080 and 3440×1440. It checks that all 14 questions and the last banking action can be clicked. Inspect the PNGs for overlap, clipping and readable labels. No server, account or saved settings are needed.
+
+### UI screenshot regression tests
+
+Run `./scripts/test-ui.ps1` on Windows x64 in PowerShell 7.4+ with the build prerequisites and Windows `tar.exe`. The same command runs on pushes and pull requests. It builds the Release preview, downloads and verifies a pinned Mesa archive on first use, then loads the software renderer beside an isolated copy of the preview. The game binaries and player profile are untouched.
+
+Each run captures 12 states at 1280×720, 1920×1080 and 3440×1440. These include login, character selection, deletion and creation, the HUD, dialogue and journal scroll positions, a bag tooltip, a banking menu and settings. Synthetic data, a fixed cursor per view and frozen time keep the frames repeatable. The HUD uses the game's unit frames, experience bar and menu. Live portraits, the 3D world and minimap are outside this check.
+
+The script prints a fresh `build/ui-check/<run>` directory. Under `x64`, compare `reference` with `ui-preview`. The `difference` folder highlights changed pixels in pink against a dimmed capture. A difference greater than four in any 8-bit RGBA channel fails the image, even for one pixel. Missing, extra, unreadable and resized images also fail. Download the **ui-regressions** artifact from a failed GitHub run within 14 days for the PNGs and render logs.
+
+For deliberate changes, inspect all affected resolutions at full size for clipped text, spacing, overlaps and missing controls. Copy only reviewed captures into [tests/ui-baselines](tests/ui-baselines), rerun the check and include the changed PNGs and rationale in the same pull request. For example, from the repository root after reviewing a single changed image, replace `<run>` below with the printed folder name.
+
+```powershell
+Copy-Item -LiteralPath 'build/ui-check/<run>/x64/ui-preview/1280-hud.png' -Destination 'tests/ui-baselines/1280-hud.png'
+./scripts/test-ui.ps1
+```
 
 In game, scroll over the dialogue or use **Up** and **Down** for long conversations. Scroll over either side of the quest log to move the list or the selected quest independently.
 

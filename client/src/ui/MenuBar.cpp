@@ -22,6 +22,12 @@ MenuBar::MenuBar(const std::string& assetsDirectory)
     m_font = Font::Load(assetsDirectory + "fonts/" + kFontMedium, 14.0f);
     m_keyFont = Font::Load(assetsDirectory + "fonts/" + kFontSemiBold, 12.0f);
     m_badgeFont = Font::Load(assetsDirectory + "fonts/" + kFontSemiBold, 13.0f);
+    Add({"character", "Character", "C", MenuBar::Icon::Character});
+    Add({"skills", "Skills", "K", MenuBar::Icon::Skills});
+    Add({"quests", "Quest Log", "Q", MenuBar::Icon::QuestLog});
+    Add({"bag", "Bag", "B", MenuBar::Icon::Bag});
+    Add({"settings", "Settings", "Esc", MenuBar::Icon::Settings});
+    Add({"logout", "Log Out or Exit", "", MenuBar::Icon::Power});
 }
 
 MenuBar::Button* MenuBar::Find(const std::string& id)
