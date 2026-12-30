@@ -83,6 +83,14 @@ float RiverDistance(float x, float z);
 // The crags: rocky hills out past the east gate, beyond Brightwater.
 const glm::vec2 kCrags{905.0f, 55.0f};
 constexpr float kCragsRadius = 70.0f;
+// The rogues' camp: a hollow in the crags due east of the castle, walled in by rock on every side but the south, where
+// a rough track climbs to it from the end of the East Avenue.
+const glm::vec2 kRogueCamp{902.0f, 36.0f};
+constexpr float kRogueCampRadius = 25.0f; // its floor, levelled
+constexpr float kRogueCampLevel = 9.0f;
+inline constexpr glm::vec2 kRogueTrack[] = {{950.0f, -40.0f}, {937.0f, -25.0f}, {919.0f, -12.0f}, {906.0f, 0.0f}, {902.0f, 14.0f}};
+// Distance (m) to the middle of the track; `along`: how far up it the nearest point is (0 at the road, 1 at the camp).
+float RogueTrackDistance(float x, float z, float* along = nullptr);
 
 // The Whisperwood: an old, deep forest on a broad headland south of the city, where the light goes strange. A trail
 // winds through it from the end of the South Avenue to a clearing at its far end, where the Heroes' Guild still keeps

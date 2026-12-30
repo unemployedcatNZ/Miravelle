@@ -40,6 +40,11 @@ struct CharacterAppearance {
     // A king's things: a gold crown, and a cape (cloth colour) from the shoulders to the backs of the knees.
     bool crown = false;
     bool cape = false;
+    // A rogue's things: a deep hood drawn up over the hair and a scarf across the nose and mouth (both cloth colour,
+    // the scarf darker), a bandolier of throwing knives, and a steel dagger in place of the sword.
+    bool hood = false;
+    bool mask = false;
+    bool dagger = false;
 };
 
 // A character sculpted from rounded and tapered shapes (stylised, a little heroic in proportion), jointed at the

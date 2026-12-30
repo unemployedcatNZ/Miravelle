@@ -57,6 +57,10 @@ public:
     };
     void AddProfile(std::initializer_list<Ring> rings, int segments);
 
+    // Smooth-shaded cloth, seen from both sides: point(u, v) for u and v from 0 to 1. `front` is the colour on the side
+    // facing cross(along u, along v), `back` the colour on the other.
+    void AddCloth(int columns, int rows, const std::function<glm::vec3(float, float)>& point, const glm::vec4& front, const glm::vec4& back);
+
     // Wreckage: a way to burn or break down everything built while it's set (the same area, after a disaster).
     struct Ruin {
         // How high anything still stands at (x, z): shapes wholly above are gone, upright ones reaching past are cut

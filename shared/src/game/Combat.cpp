@@ -72,7 +72,14 @@ const std::vector<CreatureSpawn>& TutorialSpawns()
         zombies.center = mainland::kFarm;
         zombies.halfSize = {22.0f, 22.0f};
         zombies.count = 8;
-        return std::vector<CreatureSpawn>{pigs, goblins, general, wizards, aldwin, zombies};
+        // Rogues in their camp in the crags, east of the castle. Their patch is the open floor of it, clear of the
+        // tents and fires round the edge (creatures don't walk round things).
+        CreatureSpawn rogues;
+        rogues.creature = "rogue";
+        rogues.center = mainland::kRogueCamp + glm::vec2(0.0f, -3.0f);
+        rogues.halfSize = {14.0f, 13.0f};
+        rogues.count = 10;
+        return std::vector<CreatureSpawn>{pigs, goblins, general, wizards, aldwin, zombies, rogues};
     }();
     return spawns;
 }

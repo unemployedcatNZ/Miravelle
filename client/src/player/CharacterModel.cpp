@@ -162,7 +162,34 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
             }
             Limb(b, 0.56f, 0.64f, 0.24f, 0.2f, 0.9f, kMetal); // gorget
         }
-        if (look.cape) {
+        if (look.hood) { // its cowl, gathered round the neck and shoulders
+            const glm::vec4 fold(glm::vec3(look.cloth) * 0.75f, 1.0f);
+            b.AddProfile({{{0, 0.475f, -0.02f}, {0.262f * wide, 0.185f}, fold},
+                          {{0, 0.5f, -0.02f}, {0.268f * wide, 0.19f}, look.cloth},
+                          {{0, 0.56f, -0.025f}, {0.25f * wide, 0.18f}, look.cloth},
+                          {{0, 0.61f, -0.03f}, {0.19f * wide, 0.16f}, look.cloth},
+                          {{0, 0.65f, -0.035f}, {0.155f, 0.145f}, fold},
+                          {{0, 0.69f, -0.04f}, {0.15f, 0.14f}, look.cloth}},
+                         24);
+        }
+        if (look.dagger) { // a bandolier from shoulder to hip, throwing knives in it
+            Soft(b, Transform({0.02f, 0.32f, 0.0f}, {0.075f, 0.72f, 0.33f}, 0.0f, 0.0f, 0.55f), kLeather);
+            for (int i = 0; i < 4; ++i) {
+                const float k = static_cast<float>(i) * 0.09f;
+                const glm::vec3 at(0.11f - k * 0.62f, 0.2f + k, 0.158f + 0.01f * std::sin(static_cast<float>(i) * 1.05f));
+                b.AddBox(Transform(at, {0.02f, 0.1f, 0.014f}, 0.0f, 0.0f, -1.0f), {0.55f, 0.56f, 0.6f, 1.0f});
+                b.AddBox(Transform(at + glm::vec3(0.052f, 0.034f, 0.003f), {0.026f, 0.045f, 0.02f}, 0.0f, 0.0f, -1.0f), kDark);
+            }
+        }
+        if (look.cape && look.hood) {
+            // A rogue's short cape: hanging in folds from the cowl, its hem worn ragged.
+            b.AddCloth(24, 8, [wide](float u, float v) {
+                const float side = 2.0f * u - 1.0f;
+                const float hem = v * (0.86f + 0.035f * std::sin(u * 23.0f) + 0.03f * std::sin(u * 41.0f + 1.0f));
+                const float ripple = 0.016f * v * std::cos(u * 5.0f * glm::two_pi<float>());
+                return glm::vec3(side * (0.235f + 0.06f * v) * wide, 0.55f - hem, -0.185f - 0.12f * v + 0.1f * side * side * (1.0f - 0.45f * v) + ripple);
+            }, look.cloth, glm::vec4(glm::vec3(look.cloth) * 0.45f, 1.0f));
+        } else if (look.cape) {
             SoftBand(b, Transform({0.0f, 0.58f, -0.1f}, {0.42f * wide, 0.08f, 0.16f}), 10, look.cloth * 0.8f); // gathered at the shoulders
             Soft(b, Transform({0.0f, 0.22f, -0.2f}, {0.5f * wide, 0.72f, 0.04f}, 0.0f, -0.05f), look.cloth);
             Soft(b, Transform({0.0f, -0.4f, -0.25f}, {0.56f * wide, 0.58f, 0.04f}, 0.0f, -0.12f), look.cloth * 0.92f);
@@ -248,7 +275,7 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         if (look.tonsure) {
             // Shaved crown, a ring of hair left all the way round.
             Limb(b, 0.2f, 0.27f, 0.325f, 0.315f, 1.0f, kHair, 0.0f, -0.01f, 14);
-        } else if (!look.headscarf) {
+        } else if (!look.headscarf && !look.hood) {
             Lump(b, {0.0f, 0.275f, -0.02f}, {0.345f, 0.26f, 0.34f}, kHair, 6, 14); // hair over the crown
             Lump(b, {0.0f, 0.2f, -0.065f}, {0.335f, 0.3f, 0.25f}, kHair, 5, 12);   // and down the back of the head
             // Curved locks sweep away from an off-centre part.
@@ -290,7 +317,7 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
             Lump(b, {0.0f, 0.22f, -0.1f}, {0.3f, 0.2f, 0.2f}, look.cloth, 4, 10);
             Lump(b, {0.0f, 0.16f, -0.18f}, {0.08f, 0.08f, 0.07f}, look.cloth * 0.9f, 3, 6); // knot
             Soft(b, {0.0f, 0.255f, 0.14f}, {0.2f, 0.03f, 0.02f}, kHair);
-        } else if (look.female) {
+        } else if (look.female && !look.hood) {
             // Long hair: over the shoulders at the back, framing the face, and a braid down the back.
             Limb(b, -0.06f, 0.24f, 0.3f, 0.16f, 1.0f, kHair, 0.0f, -0.1f);
             for (const float s : {-1.0f, 1.0f}) Limb(b, 0.02f, 0.25f, 0.06f, 0.11f, 1.2f, kHair, s * 0.13f, 0.02f, 8);
@@ -304,6 +331,35 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
             if (look.longBeard) {
                 b.AddTaper(Transform({0.0f, -0.12f, 0.12f}, {0.2f, 0.4f, 0.1f}, 0.0f, glm::pi<float>() + 0.15f), 16, 0.08f, kHair);
             }
+        }
+        if (look.hood) {
+            // Drawn up over the head and falling to a slack point behind, open at the face, its edge rolled back.
+            Lump(b, {0.0f, 0.365f, -0.01f}, {0.325f, 0.2f, 0.335f}, look.hair, 5, 14); // the hairline, under it
+            const glm::vec4 inside(glm::vec3(look.cloth) * 0.4f, 1.0f);
+            const auto hood = [](float u, float v) {
+                const float a = glm::pi<float>() + 0.95f - u * (glm::pi<float>() + 1.9f), up = std::max(0.0f, std::sin(a));
+                const float round = std::pow(std::max(0.0f, std::cos(v * glm::half_pi<float>())), 0.62f);
+                const float front = 0.075f + 0.045f * up, back = -0.29f;
+                return glm::vec3(std::cos(a) * 0.2f * round * (1.0f - 0.12f * up * up),
+                                 0.255f - 0.04f * v + std::sin(a) * 0.245f * round + 0.012f * up,
+                                 front + (back - front) * std::sin(v * glm::half_pi<float>()));
+            };
+            b.AddCloth(26, 12, hood, look.cloth, inside);
+            b.AddCloth(30, 8, [&](float u, float v) {
+                const glm::vec3 edge = hood(u, 0.0f), from = glm::normalize(edge - glm::vec3(0.0f, 0.25f, edge.z));
+                const float t = v * glm::two_pi<float>();
+                return edge + (from * std::cos(t) + glm::vec3(0.0f, 0.0f, std::sin(t))) * 0.017f;
+            }, glm::vec4(glm::vec3(look.cloth) * 1.25f, 1.0f), glm::vec4(glm::vec3(look.cloth) * 1.25f, 1.0f));
+        }
+        if (look.mask) {
+            const glm::vec4 scarf(glm::vec3(look.cloth) * 0.55f, 1.0f), fold(glm::vec3(look.cloth) * 0.4f, 1.0f);
+            b.AddProfile({{{0, 0.02f, 0.035f}, {0.06f, 0.07f}, fold},
+                          {{0, 0.05f, 0.042f}, {0.092f, 0.1f}, scarf},
+                          {{0, 0.09f, 0.03f}, {0.12f, 0.126f}, scarf},
+                          {{0, 0.12f, 0.02f}, {0.142f, 0.141f}, fold},
+                          {{0, 0.152f, 0.012f}, {0.158f, 0.155f}, scarf},
+                          {{0, 0.172f, 0.004f}, {0.156f, 0.158f}, fold}},
+                         30);
         }
         if (look.crown) {
             const glm::vec4 gold{0.85f, 0.65f, 0.2f, 1.0f};
@@ -343,7 +399,7 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
     {
         MeshBuilder b;
         // In front of the beard when there is one, so it still shows.
-        const float front = look.beard ? 0.172f : 0.145f;
+        const float front = look.mask ? 0.05f : look.beard ? 0.172f : 0.145f; // behind a mask, out of sight
         const glm::vec4 colour = look.female ? glm::vec4(0.55f, 0.2f, 0.22f, 1.0f) : glm::vec4(0.32f, 0.1f, 0.09f, 1.0f);
         Lump(b, {0.0f, 0.0f, front}, {0.048f, 0.009f, 0.008f}, colour, 3, 8);
         m_mouth.emplace(b.Build());
@@ -480,12 +536,22 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
     {
         // A sword, held like the axe (arm space: the hand is at y = -0.62, the blade runs out along +Z).
         MeshBuilder b;
-        b.AddBox({0, -0.63f, 0.06f}, {0.05f, 0.05f, 0.22f}, strap);              // grip
-        b.AddBox({0, -0.63f, -0.07f}, {0.07f, 0.07f, 0.06f}, edge);              // pommel
-        b.AddBox({0, -0.63f, 0.19f}, {0.06f, 0.3f, 0.05f}, edge);                // crossguard
-        b.AddBox({0, -0.63f, 0.62f}, {0.03f, 0.1f, 0.82f}, plate);               // blade
-        b.AddBox({0, -0.63f, 1.05f}, {0.03f, 0.06f, 0.06f}, plate);              // point
-        b.AddBox({0.017f, -0.63f, 0.6f}, {0.005f, 0.02f, 0.72f}, edge);          // fuller
+        if (look.dagger) {
+            // A rogue's dagger instead: a leather grip, a brass guard, a leaf of steel narrowing to its point.
+            const glm::vec4 steel{0.6f, 0.62f, 0.67f, 1.0f}, bright{0.8f, 0.82f, 0.86f, 1.0f};
+            b.AddBox({0, -0.63f, 0.05f}, {0.045f, 0.05f, 0.18f}, kLeather);
+            b.AddBox({0, -0.63f, -0.055f}, {0.06f, 0.06f, 0.045f}, brass);
+            b.AddBox({0, -0.63f, 0.155f}, {0.05f, 0.2f, 0.035f}, brass);
+            b.AddTaper(Transform({0, -0.63f, 0.33f}, {0.035f, 0.32f, 0.1f}, 0.0f, glm::half_pi<float>()), 6, 0.8f, steel);
+            b.AddTaper(Transform({0, -0.63f, 0.56f}, {0.028f, 0.15f, 0.08f}, 0.0f, glm::half_pi<float>()), 6, 0.05f, bright);
+        } else {
+            b.AddBox({0, -0.63f, 0.06f}, {0.05f, 0.05f, 0.22f}, strap);              // grip
+            b.AddBox({0, -0.63f, -0.07f}, {0.07f, 0.07f, 0.06f}, edge);              // pommel
+            b.AddBox({0, -0.63f, 0.19f}, {0.06f, 0.3f, 0.05f}, edge);                // crossguard
+            b.AddBox({0, -0.63f, 0.62f}, {0.03f, 0.1f, 0.82f}, plate);               // blade
+            b.AddBox({0, -0.63f, 1.05f}, {0.03f, 0.06f, 0.06f}, plate);              // point
+            b.AddBox({0.017f, -0.63f, 0.6f}, {0.005f, 0.02f, 0.72f}, edge);          // fuller
+        }
         m_sword.emplace(b.Build());
     }
     {

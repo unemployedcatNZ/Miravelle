@@ -396,7 +396,7 @@ void PropBuilder::Hidden(const std::function<void()>& build)
     m_mb = MeshBuilder{};
     std::vector<TreeSpec> discard;
     std::vector<TreeSpec>* sink = m_treeSink;
-    if (m_treeSink) m_treeSink = &discard;
+    m_treeSink = &discard; // even where trees go into the mesh: this way they leave no collision behind either
     build();
     m_treeSink = sink;
     m_mb = std::move(kept);

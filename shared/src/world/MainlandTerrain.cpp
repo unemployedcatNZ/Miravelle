@@ -102,6 +102,23 @@ float TrailDistance(float x, float z)
     return best;
 }
 
+float RogueTrackDistance(float x, float z, float* along)
+{
+    const glm::vec2 p(x, z);
+    float best = 1e9f, total = 0.0f, at = 0.0f;
+    for (std::size_t i = 0; i + 1 < std::size(kRogueTrack); ++i) {
+        const glm::vec2 a = kRogueTrack[i], ab = kRogueTrack[i + 1] - a;
+        const float len = glm::length(ab), t = std::clamp(glm::dot(p - a, ab) / (len * len), 0.0f, 1.0f);
+        if (const float d = glm::distance(p, a + ab * t); d < best) {
+            best = d;
+            at = total + t * len;
+        }
+        total += len;
+    }
+    if (along) *along = at / total;
+    return best;
+}
+
 float DreadmereStreetDistance(float x, float z)
 {
     const glm::vec2 p(x, z), T = kDreadmere;
@@ -212,6 +229,14 @@ float Height(float x, float z)
         const float ridge = 1.0f - std::abs(2.0f * Fbm(x * 0.035f + 5.0f, z * 0.035f - 2.0f, 4) - 1.0f);
         h += crag * (4.0f + 15.0f * ridge * ridge);
     }
+    // The rogues' hollow cut into them, and the track worn up to it at an even climb.
+    if (glm::distance(glm::vec2(x, z), kRogueCamp) < 105.0f) {
+        float along = 0.0f;
+        const float track = 1.0f - Smoothstep(2.5f, 9.0f, RogueTrackDistance(x, z, &along));
+        h = glm::mix(h, glm::mix(3.2f, kRogueCampLevel, Smoothstep(0.1f, 1.0f, along)), track * Smoothstep(0.0f, 0.12f, along));
+        const float floor = 1.0f - Smoothstep(kRogueCampRadius, kRogueCampRadius + 11.0f, glm::distance(glm::vec2(x, z), kRogueCamp));
+        h = glm::mix(h, kRogueCampLevel + (Fbm(x * 0.08f + 4.0f, z * 0.08f, 2) - 0.5f) * 0.3f, floor);
+    }
     // The Silverrun's valley, its bed below the water, and the spring pool it rises in.
     {
         const float d = RiverDistance(x, z);
@@ -301,6 +326,12 @@ glm::vec4 Color(const glm::vec3& p, const glm::vec3& normal)
     {
         const float crag = 1.0f - glm::clamp((glm::distance(xz, kCrags) - kCragsRadius * 0.3f) / (kCragsRadius * 0.6f), 0.0f, 1.0f);
         c = glm::mix(c, glm::vec3(0.31f, 0.30f, 0.27f) * (0.75f + 0.4f * n1), glm::clamp(crag * (0.4f + slope * 3.0f) * (0.6f + n2), 0.0f, 1.0f));
+    }
+    // The rogues' camp: bare, trampled earth, and the track up to it.
+    if (glm::distance(xz, kRogueCamp) < 105.0f) {
+        const float camp = 1.0f - Smoothstep(kRogueCampRadius - 6.0f, kRogueCampRadius + 3.0f, glm::distance(xz, kRogueCamp) + (n1 - 0.5f) * 8.0f);
+        const float track = 1.0f - Smoothstep(1.5f, 3.0f, RogueTrackDistance(p.x, p.z) + (n2 - 0.5f));
+        c = glm::mix(c, glm::mix(glm::vec3(0.15f, 0.115f, 0.075f), glm::vec3(0.25f, 0.19f, 0.12f), n1) * (0.8f + 0.35f * n2), std::max(camp, track) * 0.9f);
     }
     // River and pond beds: dark mud and stones; the banks a little darker and wetter.
     {

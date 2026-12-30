@@ -2,6 +2,7 @@
 #include "TutorialCastle.h"
 
 #include "CityBuildings.h"
+#include "RogueCamp.h"
 #include "Whisperwood.h"
 
 #include "miravelle/shared/world/MainlandTerrain.h"
@@ -1047,7 +1048,11 @@ void BuildCountryside(PropBuilder& b)
         const glm::vec2 p = kCrags + glm::vec2(std::cos(a), std::sin(a)) * d;
         if (CoastDistance(p.x, p.y) < 6.0f || StreetDistance(p.x, p.y) < 4.0f) continue;
         const float size = b.R(0.8f, 1.0f) * (d < kCragsRadius * 0.6f ? b.R(1.5f, 4.5f) : b.R(0.6f, 2.0f));
-        b.Rock(at(p) + glm::vec3(0.0f, size * 0.2f, 0.0f), size, 0.0f, size > 1.5f);
+        // The rogues have cleared their camp (hidden, not skipped, so everything after it stays where it was).
+        const bool cleared = rogues::Clears(p, size * 0.6f);
+        const auto rock = [&] { b.Rock(at(p) + glm::vec3(0.0f, size * 0.2f, 0.0f), size, 0.0f, size > 1.5f && !cleared); };
+        if (cleared) b.Hidden(rock);
+        else rock();
     }
 }
 
@@ -1376,17 +1381,23 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         const bool crags = glm::distance(p, kCrags) < kCragsRadius;
         if (!b.Chance(crags ? 0.45f : chance) || !open(p, 1.0f)) continue;
         const glm::vec3 base(p.x, Ground(p.x, p.y), p.y);
-        if (hillside || crags || CoastDistance(p.x, p.y) < 30.0f || b.Chance(0.25f)) {
-            b.PineTree(base, b.R(7.0f, 13.0f));
-        } else {
-            b.BroadleafTree(base, b.R(6.0f, 10.0f));
-        }
+        const auto grow = [&] {
+            if (hillside || crags || CoastDistance(p.x, p.y) < 30.0f || b.Chance(0.25f)) {
+                b.PineTree(base, b.R(7.0f, 13.0f));
+            } else {
+                b.BroadleafTree(base, b.R(6.0f, 10.0f));
+            }
+        };
+        if (rogues::Clears(p, 2.0f)) b.Hidden(grow); // cleared for the rogues' camp, everything else left where it was
+        else grow();
     }
     for (int i = 0; i < 1100; ++i) {
         const float a = b.R(0.0f, 2.0f * kPi), d = std::sqrt(b.R(0.0f, 1.0f)) * kLandRadius;
         const glm::vec2 p = kCenter + glm::vec2(std::cos(a), std::sin(a)) * d;
         if (!open(p, 0.0f)) continue;
-        b.Bush({p.x, Ground(p.x, p.y), p.y}, b.R(0.6f, 1.4f));
+        const auto bush = [&] { b.Bush({p.x, Ground(p.x, p.y), p.y}, b.R(0.6f, 1.4f)); };
+        if (rogues::Clears(p, 1.0f)) b.Hidden(bush);
+        else bush();
     }
     // Grass and flowers: in the meadows outside the walls, the gardens and verges within.
     for (int i = 0; i < 12000; ++i) {
@@ -1400,12 +1411,18 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         if (RiverDistance(p.x, p.y) < kRiverHalfWidth + 0.5f || glm::distance(p, kPond) < kPondRadius + 0.5f || FieldAt(p.x, p.y) == 3) continue;
         if (StreetDistance(p.x, p.y) < 3.5f) continue;
         const glm::vec3 base(p.x, Ground(p.x, p.y), p.y);
-        if (b.Chance(0.4f)) {
-            Flower(b, base);
-        } else {
-            b.GrassTuft(base);
-        }
+        const auto tuft = [&] {
+            if (b.Chance(0.4f)) {
+                Flower(b, base);
+            } else {
+                b.GrassTuft(base);
+            }
+        };
+        if (rogues::Clears(p, -2.0f)) b.Hidden(tuft);
+        else tuft();
     }
+    // Last, so its random numbers move nothing else.
+    rogues::Camp(b);
 
     const std::size_t triangles = b.Mesh().TriangleCount();
     MV_INFO("Mainland built: {} triangles, {} lights", triangles, lighting.pointLights.size());
@@ -1435,7 +1452,8 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         {kPark, MapIcon::Well, "The King's Garden"},
         {kPlazas[0], MapIcon::Market, "Market Cross"},
         {kMill, MapIcon::Village, "Silverrun Mill"},
-        {kCrags, MapIcon::Mine, "The Crags"},
+        {kCrags + glm::vec2(8.0f, 42.0f), MapIcon::Mine, "The Crags"},
+        {kRogueCamp, MapIcon::Camp, "The Rogues' Camp"},
     };
     return scene;
 }

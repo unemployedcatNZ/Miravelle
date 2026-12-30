@@ -63,6 +63,37 @@ void MeshBuilder::AddProfile(std::initializer_list<Ring> rings, int segments)
     }
 }
 
+void MeshBuilder::AddCloth(int columns, int rows, const std::function<glm::vec3(float, float)>& point, const glm::vec4& front, const glm::vec4& back)
+{
+    if (columns < 1 || rows < 1) return;
+    constexpr float kStep = 0.01f;
+    const auto normal = [&](float u, float v) {
+        // Measured just inside the edges, where a surface may close to a point.
+        u = std::clamp(u, 2.0f * kStep, 1.0f - 2.0f * kStep);
+        v = std::clamp(v, 2.0f * kStep, 1.0f - 2.0f * kStep);
+        const glm::vec3 n = glm::cross(point(u + kStep, v) - point(u - kStep, v), point(u, v + kStep) - point(u, v - kStep));
+        const float length = glm::length(n);
+        return length > 1e-12f ? n / length : glm::vec3(0.0f, 1.0f, 0.0f);
+    };
+    const auto stride = static_cast<std::uint32_t>(columns + 1);
+    for (const float side : {1.0f, -1.0f}) {
+        const auto base = static_cast<std::uint32_t>(m_vertices.size());
+        for (int j = 0; j <= rows; ++j) {
+            for (int i = 0; i <= columns; ++i) {
+                const float u = static_cast<float>(i) / static_cast<float>(columns), v = static_cast<float>(j) / static_cast<float>(rows);
+                Push(point(u, v), normal(u, v) * side, side > 0.0f ? front : back);
+            }
+        }
+        for (std::uint32_t j = 0; j < static_cast<std::uint32_t>(rows); ++j) {
+            for (std::uint32_t i = 0; i + 1 < stride; ++i) {
+                const std::uint32_t a = base + j * stride + i, b = a + 1, c = a + stride, d = c + 1;
+                if (side > 0.0f) m_indices.insert(m_indices.end(), {a, b, d, a, d, c});
+                else m_indices.insert(m_indices.end(), {a, d, b, a, c, d});
+            }
+        }
+    }
+}
+
 bool MeshBuilder::Wreck(glm::mat4& t, glm::vec4& color) const
 {
     if (!m_ruin) return true;
