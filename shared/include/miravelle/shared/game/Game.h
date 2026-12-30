@@ -91,10 +91,21 @@ int GiveItem(Character& c, const std::string& item, int count, const std::string
 void GainExperience(Character& c, std::int64_t amount, const std::string& reason, Events& events);
 void UnlockSkill(Character& c, const std::string& skill, Events& events);
 void GainSkillXp(Character& c, const std::string& skill, std::int64_t amount, Events& events);
+
+// Container transfers are shared by the offline client and authoritative world.
+// Rejections may report a warning but never change the containers.
+enum class TransferStatus { Applied, Locked, InvalidSlot, Empty, InvalidItem, BagFull, BankFull, StackLimit, NoChange };
+
+struct TransferResult {
+    TransferStatus status;
+    int moved = 0; // units transferred, or slots emptied for Deposit All
+    explicit operator bool() const { return status == TransferStatus::Applied; }
+};
+
 // Puts on (or takes in hand) the item in this bag slot. Whatever was in its place goes back into the bag.
-bool Equip(Character& c, int bagSlot, Events& events);
+TransferResult Equip(Character& c, int bagSlot, Events& events);
 // Takes off this slot's item and puts it in the bag (if there's room).
-bool Unequip(Character& c, EquipSlot slot, Events& events);
+TransferResult Unequip(Character& c, EquipSlot slot, Events& events);
 // ---- Items on the ground ----
 
 // Something a player dropped. Only they see it, and it lasts kLifetime seconds before it's gone for good.
@@ -188,9 +199,9 @@ inline constexpr const char* kToolbeltQuest = "the_keeper_of_the_stones";
 bool HasToolbelt(const Character& c);
 // Moves the tools in the bag onto the toolbelt (where the belt is empty for that kind, or they're better). Does
 // nothing without a toolbelt. Returns true if anything moved.
-bool BeltTools(Character& c, Events& events);
+TransferResult BeltTools(Character& c, Events& events);
 // Takes a tool off the belt and puts it in the bag (to hold it, say). False if there's none, or the bag is full.
-bool TakeFromBelt(Character& c, ToolKind kind, Events& events);
+TransferResult TakeFromBelt(Character& c, ToolKind kind, Events& events);
 // A Word with the Tellers: Ysolde sends you to the Bank of Brightwater, and any teller there opens an account for
 // you. From then on talking to a teller opens the bank.
 inline constexpr const char* kBankQuest = "a_word_with_the_tellers";
@@ -201,13 +212,13 @@ bool IsTeller(const std::string& npc);
 bool NearTeller(glm::vec2 position);
 // Puts `count` of what's in a bag slot into the bank (count <= 0, or more than there is: all of it; for things that
 // don't stack in the bag, that many of the same item from across the bag). A new kind of item goes in `tab`.
-bool BankDeposit(Character& c, int bagSlot, int count, int tab, Events& events);
-// Everything in the bag into the bank. Returns how many slots it emptied.
-int BankDepositAll(Character& c, int tab, Events& events);
+TransferResult BankDeposit(Character& c, int bagSlot, int count, int tab, Events& events);
+// All slots move together or none do. On success moved counts emptied slots.
+TransferResult BankDepositAll(Character& c, int tab, Events& events);
 // Takes up to `count` from a bank slot into the bag (count <= 0: as many as fit).
-bool BankWithdraw(Character& c, int index, int count, Events& events);
+TransferResult BankWithdraw(Character& c, int index, int count, Events& events);
 // Moves a bank slot onto another (swapping them), within a tab or into another one.
-bool BankMove(Character& c, int from, int to, Events& events);
+TransferResult BankMove(Character& c, int from, int to, Events& events);
 // Whether the character has a fishing rod (in the bag or on the belt).
 bool HasFishingRod(const Character& c);
 // If the character is standing in the wrong land (on the island once they belong on the mainland, or the other way

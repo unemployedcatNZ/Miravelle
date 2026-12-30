@@ -242,7 +242,7 @@ void MiningAndBanking(Session& s)
 
     s.action = "deposit both bars";
     const auto slot = Slot(c, "stone_bar");
-    Check(game::BankDeposit(c, slot, 2, 0, own), "offline deposit refused");
+    Check(game::BankDeposit(c, slot, 2, 0, own).status == game::TransferStatus::Applied, "offline deposit refused");
     Check(c.bank.Count("stone_bar") == 2 && !c.bag.Has("stone_bar"),
         "expected both bars banked, got " + Summary(c));
     s.Send(net::BankDeposit{slot, 2, 0});
@@ -253,7 +253,7 @@ void MiningAndBanking(Session& s)
 
     s.action = "withdraw one bar";
     const auto index = c.bank.Find("stone_bar");
-    Check(game::BankWithdraw(c, index, 1, own), "offline withdrawal refused");
+    Check(game::BankWithdraw(c, index, 1, own).status == game::TransferStatus::Applied, "offline withdrawal refused");
     Check(c.bank.Count("stone_bar") == 1 && c.bag.Count("stone_bar") == 1,
         "expected one bar in each location, got " + Summary(c));
     s.Send(net::BankWithdraw{static_cast<std::uint16_t>(index), 1});
@@ -261,6 +261,53 @@ void MiningAndBanking(Session& s)
     s.Logout();
     s.action = "reconnect after withdrawal";
     s.Login(counter);
+    s.Logout();
+}
+
+void TransferLimits(Session& s)
+{
+    auto& c = s.offline;
+    const auto* teller = game::FindNpc("teller_wim");
+    Check(teller != nullptr, "missing teller");
+    const auto at = teller->position - glm::vec2(2, 0);
+    s.Place(at, [](game::Character& player) {
+        player.quests.SetStage(game::kMainlandQuest, QuestStage::Complete);
+        player.quests.SetStage(game::kToolbeltQuest, QuestStage::Complete);
+        player.quests.SetStage(game::kBankQuest, QuestStage::Complete);
+        player.bag.Add("stone_sword");
+        player.bag.Add("logs", 3);
+        player.bank.Deposit("logs", Bank::kMaxStack - 2, 0);
+        player.belt.Set(ToolKind::Axe, "stone_axe");
+        game::RefreshQuests(player.quests);
+        game::UpdateObjectives(player);
+    });
+    s.Start({}, {});
+    s.Login(at);
+    game::Events events;
+    s.action = "refuse a bulk deposit at the stack limit";
+    Check(game::BankDepositAll(c, 0, events).status == game::TransferStatus::StackLimit, "expected stack refusal");
+    s.Send(net::BankDepositAll{0});
+    s.Match();
+    s.Logout();
+    s.Login(at);
+
+    s.action = "fill the bank stack exactly and equip a belted tool";
+    const auto logs = Slot(c, "logs");
+    Check(game::BankDeposit(c, logs, 2, 0, events).moved == 2, "deposit refused");
+    s.Send(net::BankDeposit{logs, 2, 0});
+    s.Match();
+    Check(game::TakeFromBelt(c, ToolKind::Axe, events).moved == 1, "belt removal refused");
+    s.Send(net::TakeTool{ToolKind::Axe});
+    s.Match();
+    const auto axe = Slot(c, "stone_axe");
+    Check(game::Equip(c, axe, events).moved == 1, "equip refused");
+    s.Send(net::EquipItem{axe});
+    s.Match();
+    s.Logout();
+    s.Login(at);
+    Check(s.online.bank.Count("logs") == Bank::kMaxStack && s.online.bag.Count("logs") == 1 &&
+        s.online.bag.Count("stone_sword") == 1 && s.online.belt.In(ToolKind::Axe).empty() &&
+        s.online.gear.In(EquipSlot::MainHand) == "stone_axe", "transfer state changed on login");
     s.Logout();
 }
 
@@ -300,7 +347,7 @@ void CombatAndRespawn(Session& s)
 
     s.action = "equip sword";
     const auto sword = Slot(c, "stone_sword");
-    Check(game::Equip(c, sword, own), "offline equip refused");
+    Check(game::Equip(c, sword, own).status == game::TransferStatus::Applied, "offline equip refused");
     Check(c.gear.Wearing("stone_sword") && !c.bag.Has("stone_sword"),
         "expected sword moved to main hand, got " + Summary(c));
     s.Send(net::EquipItem{sword});
@@ -340,4 +387,9 @@ MV_TEST("Offline and multiplayer mining, smelting and banking agree across fresh
 MV_TEST("Offline and multiplayer combat, loot, equipment and respawn agree across fresh logins")
 {
     Run(CombatAndRespawn);
+}
+
+MV_TEST("Rejected and successful bank, toolbelt and equipment transfers survive fresh logins")
+{
+    Run(TransferLimits);
 }

@@ -26,25 +26,6 @@ Character NewCharacter()
 
 // ---- Rewards ----
 
-int GiveItem(Character& c, const std::string& item, int count, const std::string& message, Events& events)
-{
-    if (const ItemDef* def = FindItem(item); def && def->currency) {
-        if (count <= 0) return 0;
-        c.coins += count;
-        events.push_back({.type = EventType::ItemReceived, .id = item, .text = message, .count = count});
-        return count;
-    }
-    const int added = c.bag.Add(item, count);
-    if (added == 0) {
-        events.push_back({.type = EventType::Message, .text = "Your bag is too full to hold any more.", .warning = true});
-        return 0;
-    }
-    events.push_back({.type = EventType::ItemReceived, .id = item, .text = message, .count = added});
-    if (const ItemDef* def = FindItem(item); def && def->Tool()) BeltTools(c, events); // straight onto the belt
-    UpdateObjectives(c);
-    return added;
-}
-
 // ---- The toolbelt ----
 
 bool HasToolbelt(const Character& c) { return c.quests.Stage(kToolbeltQuest) == QuestStage::Complete; }
@@ -63,131 +44,7 @@ bool NearTeller(glm::vec2 position)
     return false;
 }
 
-bool BankDeposit(Character& c, int bagSlot, int count, int tab, Events& events)
-{
-    if (!HasBank(c) || bagSlot < 0 || bagSlot >= Inventory::kSlots) return false;
-    const Inventory::Slot from = c.bag.Slots()[static_cast<std::size_t>(bagSlot)];
-    const ItemDef* def = from.item.empty() ? nullptr : FindItem(from.item);
-    if (!def) return false;
-    const int have = c.bag.Count(def->id);
-    const int want = count <= 0 ? have : std::min(count, have);
-    const int stored = c.bank.Deposit(def->id, want, tab);
-    if (stored <= 0) {
-        events.push_back({.type = EventType::Message, .text = "Your bank is full.", .warning = true});
-        return false;
-    }
-    // This slot's first (so the one you clicked empties), then the rest from wherever they are.
-    int left = stored;
-    if (def->stackable) {
-        c.bag.SetSlot(bagSlot, from.count > left ? Inventory::Slot{from.item, from.count - left} : Inventory::Slot{});
-    } else {
-        c.bag.SetSlot(bagSlot, {});
-        if (--left > 0) c.bag.Remove(def->id, left);
-    }
-    events.push_back({.type = EventType::BankChanged, .id = def->id, .count = stored});
-    UpdateObjectives(c);
-    return true;
-}
-
-int BankDepositAll(Character& c, int tab, Events& events)
-{
-    if (!HasBank(c)) return 0;
-    int emptied = 0;
-    bool full = false;
-    for (int i = 0; i < Inventory::kSlots; ++i) {
-        const Inventory::Slot slot = c.bag.Slots()[static_cast<std::size_t>(i)];
-        if (slot.item.empty()) continue;
-        if (c.bank.Deposit(slot.item, slot.count, tab) == slot.count) {
-            c.bag.SetSlot(i, {});
-            ++emptied;
-        } else {
-            full = true;
-        }
-    }
-    if (full) events.push_back({.type = EventType::Message, .text = "Your bank is full.", .warning = true});
-    if (emptied > 0) events.push_back({.type = EventType::BankChanged, .count = emptied});
-    UpdateObjectives(c);
-    return emptied;
-}
-
-bool BankWithdraw(Character& c, int index, int count, Events& events)
-{
-    if (!HasBank(c) || index < 0 || index >= Bank::kSlots) return false;
-    const Bank::Slot slot = c.bank.At(index);
-    const ItemDef* def = slot.item.empty() ? nullptr : FindItem(slot.item);
-    if (!def) return false;
-    // In the bag a stack takes one slot; anything else, one slot each.
-    int room = def->stackable ? (c.bag.Has(def->id) || c.bag.FreeSlots() > 0 ? slot.count : 0) : c.bag.FreeSlots();
-    const int want = std::min(count <= 0 ? slot.count : count, std::min(slot.count, room));
-    if (want <= 0) {
-        events.push_back({.type = EventType::Message, .text = "Your bag is full.", .warning = true});
-        return false;
-    }
-    const int added = c.bag.Add(def->id, want);
-    c.bank.Take(index, added);
-    events.push_back({.type = EventType::BankChanged, .id = def->id, .count = -added});
-    BeltTools(c, events); // a tool taken out goes on the belt, as ever
-    UpdateObjectives(c);
-    return added > 0;
-}
-
-bool BankMove(Character& c, int from, int to, Events& events)
-{
-    if (!HasBank(c) || from < 0 || to < 0 || from >= Bank::kSlots || to >= Bank::kSlots || from == to) return false;
-    if (c.bank.At(from).item.empty()) return false;
-    // Onto a slot in use: they swap. Anywhere else in a tab: to the end of it (or of a new tab, just past the last).
-    if (c.bank.At(to).item.empty()) {
-        const int tab = std::min(Bank::TabOf(to), c.bank.Tabs());
-        if (tab >= Bank::kTabs || tab == Bank::TabOf(from) && c.bank.Used(tab) == 1) return false;
-        to = c.bank.FirstFree(tab);
-        if (to < 0) return false;
-    }
-    c.bank.Swap(from, to);
-    c.bank.Tidy();
-    events.push_back({.type = EventType::BankChanged});
-    return true;
-}
-
 bool HasFishingRod(const Character& c) { return c.bag.Has("fishing_rod") || c.belt.Has("fishing_rod"); }
-
-bool BeltTools(Character& c, Events& events)
-{
-    if (!HasToolbelt(c)) return false;
-    bool moved = false;
-    for (int i = 0; i < Inventory::kSlots; ++i) {
-        const Inventory::Slot slot = c.bag.Slots()[static_cast<std::size_t>(i)];
-        const ItemDef* def = slot.item.empty() ? nullptr : FindItem(slot.item);
-        if (!def || !def->Tool()) continue;
-        const std::string old = c.belt.In(def->tool);
-        const ItemDef* oldDef = old.empty() ? nullptr : FindItem(old);
-        if (oldDef && oldDef->toolTier >= def->toolTier) continue; // as good already: this one stays in the bag
-        // On the belt; whatever was there goes back in the bag, in this one's place.
-        c.belt.Set(def->tool, def->id);
-        c.bag.SetSlot(i, oldDef ? Inventory::Slot{oldDef->id, 1} : Inventory::Slot{});
-        events.push_back({.type = EventType::Message,
-            .text = oldDef ? std::format("You put the {} on your toolbelt, and your old {} back in your bag.", def->name, oldDef->name)
-                           : std::format("You put the {} on your toolbelt.", def->name)});
-        moved = true;
-    }
-    return moved;
-}
-
-bool TakeFromBelt(Character& c, ToolKind kind, Events& events)
-{
-    if (kind >= ToolKind::Count) return false;
-    const std::string item = c.belt.In(kind);
-    if (item.empty()) return false;
-    if (c.bag.FreeSlots() == 0) {
-        events.push_back({.type = EventType::Message, .text = "Your bag is full.", .warning = true});
-        return false;
-    }
-    c.bag.Add(item, 1);
-    c.belt.Set(kind, {});
-    const ItemDef* def = FindItem(item);
-    events.push_back({.type = EventType::Message, .text = std::format("You take the {} off your toolbelt.", def ? def->name : item)});
-    UpdateObjectives(c);
-    return true;
-}
 
 void GainExperience(Character& c, std::int64_t amount, const std::string& reason, Events& events)
 {
@@ -679,45 +536,6 @@ std::string QuestMarkerFor(const Character& c, const std::string& npc)
         if (q.giver == npc && OnOffer(c, q)) return "!";
     }
     return {};
-}
-
-bool Equip(Character& c, int bagSlot, Events& events)
-{
-    if (bagSlot < 0 || bagSlot >= Inventory::kSlots) return false;
-    const Inventory::Slot from = c.bag.Slots()[static_cast<std::size_t>(bagSlot)];
-    const ItemDef* def = from.item.empty() ? nullptr : FindItem(from.item);
-    if (!def || !def->Equippable()) {
-        if (def) events.push_back({.type = EventType::Message, .text = "You can't equip " + def->name + ".", .warning = true});
-        return false;
-    }
-    // A swap: what was in the slot takes the item's place in the bag.
-    const std::string previous = c.gear.In(def->slot);
-    c.bag.SetSlot(bagSlot, previous.empty() ? Inventory::Slot{} : Inventory::Slot{previous, 1});
-    c.gear.Set(def->slot, def->id);
-    if (!previous.empty()) {
-        events.push_back({.type = EventType::Unequipped, .id = previous, .count = static_cast<std::int32_t>(def->slot)});
-    }
-    events.push_back({.type = EventType::Equipped, .id = def->id, .count = static_cast<std::int32_t>(def->slot)});
-    BeltTools(c, events); // a tool swapped out of your hand goes back on the belt
-    UpdateObjectives(c);
-    return true;
-}
-
-bool Unequip(Character& c, EquipSlot slot, Events& events)
-{
-    if (slot >= EquipSlot::Count) return false;
-    const std::string item = c.gear.In(slot);
-    if (item.empty()) return false;
-    if (c.bag.FreeSlots() == 0) {
-        events.push_back({.type = EventType::Message, .text = "Your bag is full.", .warning = true});
-        return false;
-    }
-    c.bag.Add(item, 1);
-    c.gear.Set(slot, {});
-    events.push_back({.type = EventType::Unequipped, .id = item, .count = static_cast<std::int32_t>(slot)});
-    BeltTools(c, events); // a tool taken out of your hand goes back on the belt
-    UpdateObjectives(c);
-    return true;
 }
 
 const GroundItem* GroundItems::Find(std::uint32_t id) const

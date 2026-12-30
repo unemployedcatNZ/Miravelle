@@ -69,6 +69,19 @@ The [replication interface](../server/src/WorldReplication.h) borrows player dat
 - [Content publication](../shared/src/game/Content.cpp) compares the entire item catalogue, including display fields. A dialogue edit can reuse the previous catalogue. Changed definitions survive while a reader owns them.
 - Store IDs in durable state. A pointer from `FindItem` is borrowed. An operation that needs an older item definition across updates can keep `GetContent().ItemSnapshot()`. See [item migrations](ITEM_MIGRATIONS.md) before changing IDs.
 
+## Item transfers
+
+[ItemTransfers.cpp](../shared/src/game/ItemTransfers.cpp) handles bag, equipment, toolbelt and bank transactions for offline play and the world server. [Inventory.cpp](../shared/src/game/Inventory.cpp) supplies the underlying slot operations. Multiplayer clients send requests. [WorldGameplay](../server/src/WorldGameplay.cpp) checks proximity to a teller using the authoritative position before dispatching bank operations. The shared rules check account unlocks.
+
+A transfer returns a status and the quantity moved. A refusal moves zero items and may emit a warning. Successful changes use the existing progress and event messages. The result type stays inside the process.
+
+- A deposit takes from the selected slot first. A nonpositive quantity means all available copies. A deposit that would exceed the bank stack limit is refused.
+- **Deposit all** stages the entire bank change before clearing the bag. If one slot fails, both containers retain their original contents. On success the result counts emptied bag slots.
+- Withdrawals of non-stackable items take as many as fit. A stack that would overflow the bag count is refused. The bank loses exactly the quantity the bag accepted.
+- Equipping swaps the previous item into the selected bag slot. Eligible tools move to an unlocked belt. When returning equipment or a tool to the bag, the source clears only after the bag accepts it.
+
+[Game tests](../tests/GameTests.cpp) check container limits and unchanged progress on refusal. [Gameplay session tests](../tests/GameplaySessionTests.cpp) compare offline state with server replies and freshly loaded characters.
+
 ## Saving and recovery
 
 A character stays reserved through admission, ordinary saves, reconnect grace and retries. The world writes a local journal before database submission. A final save commits character changes and releases the reservation together. An unconfirmed save can block re-entry to prevent a stale load.

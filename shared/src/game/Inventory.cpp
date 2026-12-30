@@ -2,6 +2,7 @@
 #include "miravelle/shared/game/Content.h"
 
 #include <algorithm>
+#include <limits>
 #include <vector>
 
 namespace mv {
@@ -192,6 +193,7 @@ int Inventory::Add(const std::string& item, int count)
     if (def->stackable) {
         for (Slot& slot : m_slots) {
             if (slot.item == item) {
+                if (slot.count > std::numeric_limits<int>::max() - count) return 0;
                 slot.count += count;
                 return count;
             }
@@ -219,6 +221,7 @@ int Inventory::Add(const std::string& item, int count)
 // Removes up to `count`, from the first slots holding the item onward, and returns how many were removed.
 int Inventory::Remove(const std::string& item, int count)
 {
+    if (count <= 0) return 0;
     int removed = 0;
     for (Slot& slot : m_slots) {
         if (removed == count) {

@@ -111,7 +111,7 @@ struct Journey {
         game::Events events;
         for (int i = 0; i < Inventory::kSlots; ++i) {
             if (c.bag.Slots()[i].item == item) {
-                Require(game::Equip(c, i, events), "cannot equip " + item);
+                Require(game::Equip(c, i, events).status == game::TransferStatus::Applied, "cannot equip " + item);
                 break;
             }
         }

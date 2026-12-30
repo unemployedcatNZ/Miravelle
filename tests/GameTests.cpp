@@ -18,6 +18,7 @@
 #include <fstream>
 #include <filesystem>
 #include <iterator>
+#include <limits>
 #include <functional>
 #include <thread>
 
@@ -995,6 +996,67 @@ MV_TEST("Ysolde sends you to the bank, and any teller opens an account")
     MV_CHECK(std::any_of(events.begin(), events.end(), [](const game::Event& e) { return e.type == game::EventType::BankOpened && e.id == "teller_hollis"; }));
 }
 
+MV_TEST("Rejected item transfers preserve the bag, gear, belt, bank and quest progress")
+{
+    using game::TransferStatus;
+    auto c = game::NewCharacter();
+    game::Events events;
+    const auto rejected = [&](TransferStatus expected, const auto& transfer) {
+        const auto before = net::Encode(net::Progress{c});
+        events.clear();
+        const auto result = transfer();
+        MV_CHECK(!result && result.status == expected && result.moved == 0);
+        MV_CHECK(net::Encode(net::Progress{c}) == before);
+        for (const auto& event : events) MV_CHECK(event.type == game::EventType::Message && event.warning);
+    };
+    c.bag.Add("stone_sword");
+    c.bag.Add("logs", 5);
+    rejected(TransferStatus::Locked, [&] { return game::BankDepositAll(c, 0, events); });
+    c.quests.SetStage(game::kBankQuest, QuestStage::Complete);
+    c.quests.SetStage(game::kToolbeltQuest, QuestStage::Complete);
+    rejected(TransferStatus::InvalidSlot, [&] { return game::BankDeposit(c, 1, 1, Bank::kTabs, events); });
+    rejected(TransferStatus::InvalidSlot, [&] { return game::BankMove(c, -1, 2, events); });
+    rejected(TransferStatus::Empty, [&] { return game::BankWithdraw(c, 0, 1, events); });
+    rejected(TransferStatus::InvalidItem, [&] { return game::Equip(c, 1, events); });
+
+    // Room for the sword and only two logs. A failed batch must credit neither.
+    c.bank.Deposit("logs", Bank::kMaxStack - 2, 0);
+    rejected(TransferStatus::StackLimit, [&] { return game::BankDepositAll(c, 0, events); });
+    rejected(TransferStatus::StackLimit, [&] { return game::BankDeposit(c, 1, 0, 0, events); });
+    MV_CHECK(game::BankDeposit(c, 1, 2, 0, events).moved == 2);
+    MV_CHECK(c.bank.Count("logs") == Bank::kMaxStack && c.bag.Count("logs") == 3);
+
+    c.bag.SetSlot(1, {"logs", std::numeric_limits<int>::max() - 1});
+    rejected(TransferStatus::StackLimit, [&] { return game::BankWithdraw(c, 0, 2, events); });
+    MV_CHECK(game::BankWithdraw(c, 0, 1, events).moved == 1);
+    MV_CHECK(c.bag.Count("logs") == std::numeric_limits<int>::max());
+    c.bank.Deposit("stone_sword", 4, 0);
+    c.bag.Add("stone_helmet", Inventory::kSlots);
+    c.gear.Set(EquipSlot::Head, "stone_helmet");
+    c.belt.Set(ToolKind::Axe, "stone_axe");
+    rejected(TransferStatus::BagFull, [&] { return game::Unequip(c, EquipSlot::Head, events); });
+    rejected(TransferStatus::BagFull, [&] { return game::TakeFromBelt(c, ToolKind::Axe, events); });
+    rejected(TransferStatus::BagFull, [&] { return game::BankWithdraw(c, 1, 0, events); });
+    c.bag.Remove("stone_helmet", 2);
+    MV_CHECK(game::BankWithdraw(c, 1, 0, events).moved == 2);
+    MV_CHECK(c.bag.Count("stone_sword") == 3 && c.bank.Count("stone_sword") == 2);
+}
+
+MV_TEST("A full bank refuses new items and can still grow existing stacks")
+{
+    auto c = game::NewCharacter();
+    c.quests.SetStage(game::kBankQuest, QuestStage::Complete);
+    game::Events events;
+    // Synthetic occupied slots model a bank larger than today's item catalogue.
+    for (int i = 0; i < Bank::kSlots; ++i) c.bank.SetSlot(i, {"stone", 1});
+    c.bag.Add("stone");
+    c.bag.Add("logs");
+    MV_CHECK(game::BankDepositAll(c, 0, events).status == game::TransferStatus::BankFull);
+    MV_CHECK(c.bank.At(0).count == 1 && c.bag.Has("stone") && c.bag.Has("logs"));
+    MV_CHECK(game::BankDeposit(c, 0, 1, 0, events).moved == 1);
+    MV_CHECK(c.bank.At(0).count == 2 && !c.bag.Has("stone"));
+}
+
 MV_TEST("The bank stacks everything, in tabs, and gives it back")
 {
     game::Character c = game::NewCharacter();
@@ -1015,7 +1077,7 @@ MV_TEST("The bank stacks everything, in tabs, and gives it back")
     // Part of a stack, then the rest: onto the same stack, packed after the swords.
     MV_CHECK(game::BankDeposit(c, slotOf("logs"), 10, 0, events));
     MV_CHECK(c.bag.Count("logs") == 30 && c.bank.Find("logs") == 1 && c.bank.Count("logs") == 10);
-    MV_CHECK(game::BankDepositAll(c, 0, events) > 0);
+    MV_CHECK(game::BankDepositAll(c, 0, events).moved > 0);
     MV_CHECK(c.bag.FreeSlots() == Inventory::kSlots && c.bank.Count("logs") == 40);
 
     // A tab far past the last can't be skipped to: putting something in it makes tab 2.
