@@ -26,6 +26,8 @@
 2. [Monitor the world](MONITORING.md) and [configure and verify backups](BACKUPS.md).
 3. [Rehearse database interruptions and shutdown](DATABASE_OUTAGES.md) before deploying a [Windows release](RELEASE.md).
 
+See the [anti-cheat review and expansion plan](ANTI_CHEAT.md) for current safeguards, gaps in enforcement and proposed tests.
+
 ## Interpret performance reports
 
 Read the workload and build details with each measurement. Local loopback results describe the measured machine and data set. Capacity on a deployment host needs a separate run.
