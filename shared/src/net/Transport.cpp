@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cstring>
 #include <mutex>
+#include <string_view>
 #include <thread>
 #include <unordered_map>
 
@@ -109,6 +110,12 @@ bool ReadHandshake(const ENetPacket* packet, std::uint8_t kind, PublicKey& key)
     return true;
 }
 
+// The most one incoming message (or one connection's undelivered messages) may take up on a server. Far above anything
+// the game sends; ENet's own limit of 32 MB per connection would let a few of them fill the server's memory.
+constexpr std::size_t kMaxServerBacklog = 1024 * 1024;
+// A connection that hasn't swapped keys in this time is closed: it isn't the game.
+constexpr auto kHandshakeTime = std::chrono::seconds(5);
+
 void ConfigurePeer(ENetPeer* peer) { enet_peer_timeout(peer, 0, kTimeoutMs / 2, kTimeoutMs); }
 
 std::string PeerAddress(const ENetPeer* peer)
@@ -174,7 +181,11 @@ struct NetServer::Impl {
     struct Peer {
         ENetPeer* peer;
         Secure secure;
+        std::chrono::steady_clock::time_point since = std::chrono::steady_clock::now();
     };
+    std::size_t maxPerAddress = 0;
+    bool countLoopback = false;
+    std::chrono::steady_clock::time_point lastSweep{};
     std::unordered_map<std::uint32_t, std::unique_ptr<Peer>> peers;
 
     static std::uint32_t IdOf(const ENetPeer* peer) { return static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(peer->data)); }
@@ -190,6 +201,28 @@ struct NetServer::Impl {
             p->peer->data = nullptr;
             peers.erase(id);
         }
+    }
+    bool TooManyFrom(const ENetAddress& address) const
+    {
+        if (!maxPerAddress) return false;
+        char text[64] = {};
+        enet_address_get_host_ip(&address, text, sizeof(text));
+        if (!countLoopback && std::string_view(text).starts_with("127.")) return false;
+        std::size_t count = 0;
+        for (const auto& [id, p] : peers) count += p->peer->address.host == address.host;
+        return count >= maxPerAddress;
+    }
+    // Closes connections that never swapped keys. Nobody has been told about them, so there's nobody to tell.
+    void CloseSilent()
+    {
+        const auto now = std::chrono::steady_clock::now();
+        if (now - lastSweep < std::chrono::seconds(1)) return;
+        lastSweep = now;
+        std::vector<std::uint32_t> silent;
+        for (const auto& [id, p] : peers) {
+            if (!p->secure.ready && now - p->since > kHandshakeTime) silent.push_back(id);
+        }
+        for (const std::uint32_t id : silent) Drop(id);
     }
 };
 
@@ -213,7 +246,16 @@ bool NetServer::Listen(std::uint16_t port, std::size_t maxClients, std::optional
     if (loopbackOnly && enet_address_set_host_ip(&address, "127.0.0.1") != 0) return false;
     address.port = port;
     m_impl->host = enet_host_create(&address, maxClients, kChannelCount, 0, 0);
-    return m_impl->host != nullptr;
+    if (!m_impl->host) return false;
+    m_impl->host->maximumPacketSize = kMaxServerBacklog;
+    m_impl->host->maximumWaitingData = kMaxServerBacklog;
+    return true;
+}
+
+void NetServer::LimitPerAddress(std::size_t most, bool countLoopback)
+{
+    m_impl->maxPerAddress = most;
+    m_impl->countLoopback = countLoopback;
 }
 
 std::uint32_t NetServer::BytesSent() const { return m_impl->host ? m_impl->host->totalSentData : 0; }
@@ -224,6 +266,7 @@ const PublicKey& NetServer::Key() const { return m_impl->identity.publicKey; }
 void NetServer::Poll(std::vector<NetEvent>& out, std::uint32_t waitMs)
 {
     if (!m_impl->host) return;
+    m_impl->CloseSilent();
     ENetEvent event;
     std::vector<std::uint8_t> plain;
     int result;
@@ -231,6 +274,12 @@ void NetServer::Poll(std::vector<NetEvent>& out, std::uint32_t waitMs)
         waitMs = 0;
         switch (event.type) {
         case ENET_EVENT_TYPE_CONNECT: {
+            if (m_impl->TooManyFrom(event.peer->address)) {
+                MV_WARN("Too many connections from {}; closing the newest", PeerAddress(event.peer));
+                event.peer->data = nullptr;
+                enet_peer_disconnect_now(event.peer, 0);
+                break;
+            }
             const std::uint32_t id = m_impl->nextId++;
             event.peer->data = reinterpret_cast<void*>(static_cast<std::uintptr_t>(id));
             ConfigurePeer(event.peer);

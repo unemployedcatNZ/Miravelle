@@ -12,6 +12,8 @@ void WorldServer::Community::HandleChat(Player& player, const net::ChatSay& say)
     constexpr double kChatBurst = 4.0, kChatRefillSeconds = 1.5;
     const std::string text = game::CleanChat(say.text);
     if (text.empty()) return;
+    // Staff dealing with trouble aren't made to wait between commands.
+    if (player.role != game::Role::Player && m_server.m_guard.TryCommand(player, text)) return;
     player.chatTokens = std::min(kChatBurst, player.chatTokens + (m_server.m_time - player.chatRefilledAt) / kChatRefillSeconds);
     player.chatRefilledAt = m_server.m_time;
     if (player.chatTokens < 1.0) {
@@ -34,6 +36,7 @@ void WorldServer::Community::HandleChat(Player& player, const net::ChatSay& say)
         Tell(player, reply.text);
         return;
     }
+    if (m_server.m_guard.TryCommand(player, text)) return;
     if (!game::CanChat(player.character)) {
         Tell(player, "Complete Speak Up to use general chat.");
         return;
@@ -60,17 +63,35 @@ void WorldServer::Community::Tell(const Player& player, const std::string& text)
     m_server.m_net.Send(player.peer, net::Channel::Reliable, net::Encode(net::ChatLine{net::ChatChannel::System, "", text}));
 }
 
+void WorldServer::Community::TellStaff(const std::string& text)
+{
+    for (const auto& [id, staff] : m_server.m_players) {
+        if (staff.peer != 0 && staff.role != game::Role::Player) Tell(staff, text);
+    }
+}
+
+void WorldServer::Community::ShowStaffReports()
+{
+    for (const auto& [id, staff] : m_server.m_players) {
+        if (staff.peer != 0 && staff.role != game::Role::Player) SendReports(id);
+    }
+}
+
 bool WorldServer::Community::TryHandle(Player& player, net::MessageType type, const std::vector<std::uint8_t>& data)
 {
+    const auto malformed = [&] { m_server.m_guard.Caught(player, anticheat::Offence::BadMessage); };
     switch (type) {
     case net::MessageType::ChatSay: {
         net::ChatSay say;
         if (net::Decode(data, say)) HandleChat(player, say);
+        else malformed();
         return true;
     }
     case net::MessageType::OpenedReports: {
         net::OpenedReports m;
-        if (net::Decode(data, m) && game::CanReport(player.character) && game::CreditOpenReports(player.character)) {
+        if (!net::Decode(data, m)) {
+            malformed();
+        } else if (game::CanReport(player.character) && game::CreditOpenReports(player.character)) {
             m_server.m_net.Send(player.peer, net::Channel::Reliable, net::Encode(net::Progress{player.character}));
         }
         return true;
@@ -78,19 +99,25 @@ bool WorldServer::Community::TryHandle(Player& player, net::MessageType type, co
     case net::MessageType::SubmitReport: {
         net::SubmitReport report;
         if (net::Decode(data, report)) Submit(player, report);
+        else malformed();
         return true;
     }
     case net::MessageType::RequestReports: {
         net::RequestReports request;
-        if (net::Decode(data, request)) {
-            if (player.role == game::Role::Player) MV_WARN("{} asked for the reports without being staff", player.name);
-            else SendReports(player.id);
+        if (!net::Decode(data, request)) {
+            malformed();
+        } else if (player.role == game::Role::Player) {
+            MV_WARN("{} asked for the reports without being staff", player.name);
+            m_server.m_guard.Caught(player, anticheat::Offence::Forbidden);
+        } else {
+            SendReports(player.id);
         }
         return true;
     }
     case net::MessageType::UpdateReport: {
         net::UpdateReport report;
         if (net::Decode(data, report)) Update(player, report);
+        else malformed();
         return true;
     }
     default:
@@ -133,9 +160,7 @@ void WorldServer::Community::Submit(Player& player, const net::SubmitReport& m)
             case store::ReportResult::Filed:
                 Tell(it->second, "Thank you. Your report about " + reported + " has been sent to the staff.");
                 // Staff in the world see it straight away.
-                for (const auto& [staffId, staff] : m_server.m_players) {
-                    if (staff.peer != 0 && staff.role != game::Role::Player) SendReports(staffId);
-                }
+                ShowStaffReports();
                 break;
             case store::ReportResult::NoSuchCharacter: Tell(it->second, "There's no one called " + reported + "."); it->second.lastReportAt = -1000.0; break;
             case store::ReportResult::Yourself: Tell(it->second, "You can't report yourself."); it->second.lastReportAt = -1000.0; break;
@@ -149,6 +174,7 @@ void WorldServer::Community::Update(Player& player, const net::UpdateReport& m)
 {
     if (player.role == game::Role::Player) {
         MV_WARN("{} tried to change a report without being staff", player.name);
+        m_server.m_guard.Caught(player, anticheat::Offence::Forbidden);
         return;
     }
     if (!m_server.m_db) return;

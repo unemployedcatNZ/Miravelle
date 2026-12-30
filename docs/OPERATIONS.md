@@ -36,6 +36,40 @@ Run `MiravelleLogin.exe --set-role <character> <player|mod|admin>` against the i
 
 Players unlock reports during *Keeping the Peace*. Mods and admins can review reports, set a status and leave a staff note. Test with a regular character as well as a staff character. Keep reports and private logs out of public bug descriptions.
 
+## Anti-cheat
+
+The world decides positions, hits, loot and money itself, so a modified game can ask for things but never simply take them. The anti-cheat deals with whoever keeps asking. Each offence adds points and points fade by one every two seconds, so an isolated oddity caused by lag comes to nothing.
+
+| Offence | Points |
+|---|---|
+| More seconds of movement than have really passed | 15 for every 3 seconds gained |
+| A step the game could never make | 10 |
+| A message that doesn't decode, or that only servers send | 10 |
+| Far more messages than playing takes (the excess is ignored) | 10 |
+| Using the bank, a gate or an NPC from too far away | 4 |
+| Asking for developer or staff powers without having them | 20 |
+
+Repeats of the same offence within a second count once. At 30 points staff in the world are told. At 60 the player is saved and removed, and a *Cheating* report from "Anti-cheat" joins the players' reports. An account removed three times in a day is suspended for a day. Nothing is ever banned for good automatically.
+
+Two signs of a bot are reported for review and never punished by themselves: starting the same work 41 times with perfectly even timing, and playing 12 hours without a ten-minute break. Watch the player before deciding.
+
+The points and limits are in [AntiCheat.cpp](../server/src/AntiCheat.cpp).
+
+Mods and admins type these in the chat box. Replies are private, and each action is logged with the staff member's name. Put a name with spaces in "quotes".
+
+| Command | Who | Result |
+|---|---|---|
+| `/staff` | Mod, Admin | List the commands |
+| `/kick <name> [reason]` | Mod, Admin | Remove someone from the world. They can come straight back. |
+| `/record <name>` | Mod, Admin | Show the newest entries about their account |
+| `/suspend <name> <30m, 12h or 7d> <reason>` | Mod, Admin | Suspend the account. Mods up to 7 days, admins up to 365. |
+| `/ban <name> <reason>` | Admin | Suspend the account for good |
+| `/unban <name>` | Admin | End any suspension |
+
+A suspension covers every character on the account, takes effect at once, and shows the player the reason. Nobody can act against staff of their own rank or higher. `/kick` checks the character. Suspensions check every character on the account.
+
+Suspensions and the record are in the tables `account_suspensions` and `cheat_log`, added by schema 13.
+
 ## Mainland weather
 
 Protocol 35 sends a forecast on world entry, reconnect and each weather change. The server picks a new pattern after a variable interval. Rain, fog, wind and lightning vary within a pattern. Weather affects presentation only. Velthymyr retains its story lighting. For a local preview, launch the client with `--offline --weather storm` on the mainland. Multiplayer ignores the preview flag.

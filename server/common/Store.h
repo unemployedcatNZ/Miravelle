@@ -25,6 +25,7 @@ bool Migrate(Database& db);
 struct AccountResult {
     std::int64_t accountId = 0; // 0: failed
     std::string error;          // why, for the player
+    bool suspended = false;     // the password was right, but the account may not play
 };
 AccountResult CreateAccount(Database& db, const std::string& email, const std::string& password);
 AccountResult Login(Database& db, const std::string& email, const std::string& password);
@@ -101,5 +102,34 @@ bool ClearPrice(Database& db, const std::string& item);
 
 // Makes a character a Mod, an Admin, or a player again. False if there's no character by that name.
 bool SetRole(Database& db, const std::string& characterName, game::Role role);
+
+// ---- Suspensions and the cheating record ----
+// Suspensions belong to the account, so they cover all its characters.
+
+// Why this account may not play, for the player to read; empty if it may. Nothing if the database couldn't be read.
+std::optional<std::string> Suspended(Database& db, std::int64_t accountId);
+
+struct SuspendResult {
+    enum class Status { Done, NoSuchCharacter, NotAllowed, NotSuspended, Failed } status = Status::Failed;
+    std::int64_t accountId = 0;
+    std::string name;  // the character, spelled as they spell it
+    std::string until; // empty: for good
+};
+// Suspends the account a character belongs to. `minutes`: 0 for good. Staff can't suspend an account that has a
+// character ranked as high as they are. Tickets it holds stop working.
+SuspendResult Suspend(Database& db, const std::string& characterName, std::int64_t minutes, const std::string& reason,
+    const std::string& staffName, game::Role staffRole);
+SuspendResult LiftSuspension(Database& db, const std::string& characterName, const std::string& staffName);
+
+// What the anti-cheat (or staff) did about someone. `accountId` and `characterId` 0 for guests.
+enum class CheatAction { Flagged, Kicked, Review, StaffKick };
+bool LogCheat(Database& db, std::int64_t accountId, std::int64_t characterId, const std::string& name, CheatAction action, const std::string& detail);
+// After an automatic kick: suspends the account for a day if it has been kicked this often in the last one.
+inline constexpr int kKicksBeforeSuspension = 3;
+bool SuspendIfRepeated(Database& db, std::int64_t accountId);
+
+// The newest entries about a character's account, suspensions included, one line each. Nothing if there's no such
+// character (or the database couldn't be read).
+std::optional<std::vector<std::string>> CheatRecord(Database& db, const std::string& characterName, std::size_t limit);
 
 } // namespace mv::store

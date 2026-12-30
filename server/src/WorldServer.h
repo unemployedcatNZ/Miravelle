@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AntiCheat.h"
 #include "CharacterPersistence.h"
 #include "Database.h"
 #include "Store.h"
@@ -24,6 +25,7 @@
 #include <memory>
 #include <random>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -132,7 +134,9 @@ private:
         game::ActivityState Activities() { return {chop, smelt, fish, cook, fighter}; }
         bool moving = false;
         CharacterPersistence::Session persistence;
+        std::int64_t accountId = 0; // 0 for guests
         game::Role role = game::Role::Player;
+        anticheat::Watch watch;
         // Chat flood control: a few lines at once, then one every kChatRefillSeconds.
         double chatTokens = 4.0;
         double chatRefilledAt = 0.0;
@@ -149,6 +153,8 @@ private:
         void Expire();
         void DisconnectAll();
         void ServiceShutdown();
+        // Saves someone and puts them out of the world, telling them why. They can't resume; `id` is gone afterwards.
+        void Kick(std::uint32_t id, const std::string& message);
 
     private:
         WorldServer& m_server;
@@ -175,7 +181,8 @@ private:
 
     private:
         WorldServer& m_server;
-        static void HandleInput(Player& player, const net::Input& input);
+        void HandleInput(Player& player, const net::Input& input);
+        void Malformed(Player& player);
     };
 
     class Community {
@@ -183,18 +190,42 @@ private:
         explicit Community(WorldServer& server) : m_server(server) {}
         // False only for unrelated message types. Malformed requests are consumed.
         bool TryHandle(Player& player, net::MessageType type, const std::vector<std::uint8_t>& data);
+        void Tell(const Player& player, const std::string& text);
+        void TellStaff(const std::string& text);
+        void ShowStaffReports(); // brings the list up to date for every Mod and Admin in the world
 
     private:
         WorldServer& m_server;
         void HandleChat(Player& player, const net::ChatSay& say);
-        void Tell(const Player& player, const std::string& text);
         void Submit(Player& player, const net::SubmitReport& report);
         void Update(Player& player, const net::UpdateReport& report);
         void SendReports(std::uint32_t playerId);
     };
 
-    void Save(Player& player, bool leaving = false);
     using Clock = std::chrono::steady_clock;
+
+    // Fair play: notices what the real game would never send, and removes people who keep sending it.
+    class Guard {
+    public:
+        explicit Guard(WorldServer& server) : m_server(server) {}
+        double Now() const;
+        // Whether to handle a message at all (false: this player is sending far too many).
+        bool Allow(Player& player, net::MessageType type);
+        void Caught(Player& player, anticheat::Offence offence);
+        // Acts on everything noticed. Once a tick, when nothing holds on to a player.
+        void Enforce();
+        // Handles a staff command typed in chat. False if it isn't one.
+        bool TryCommand(Player& player, std::string_view text);
+
+    private:
+        WorldServer& m_server;
+        Clock::time_point m_started = Clock::now();
+        void Record(const Player& player, store::CheatAction action, const std::string& detail);
+        void File(const Player& player, const std::string& detail);
+        void RemoveAccount(std::int64_t accountId, const std::string& message);
+    };
+
+    void Save(Player& player, bool leaving = false);
     void RecordMetrics(Clock::time_point now, double tickMs);
     WorldMetrics m_metrics;
     std::size_t m_autosavesThisTick = 0, m_dbJobs = 0;
@@ -230,6 +261,7 @@ private:
     Sessions m_sessions{*this};
     Gameplay m_gameplay{*this};
     Community m_community{*this};
+    Guard m_guard{*this};
     std::optional<ShutdownResult> m_shutdown;
     std::unique_ptr<DatabaseWorker> m_db;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true); // database replies check this first

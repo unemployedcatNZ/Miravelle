@@ -22,6 +22,7 @@ add_executable(miravelle_tests
     ContentTests.cpp
     CombatTests.cpp
     AccountTests.cpp
+    AntiCheatTests.cpp
     ../client/src/ui/AccountScreen.cpp
 )
 

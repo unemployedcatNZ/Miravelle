@@ -24,7 +24,8 @@ Keep the one-byte message tag and little-endian 32-bit version at the beginning 
 | --- | --- |
 | [Sessions](../server/src/WorldSessions.cpp) | Handshakes, compatibility, ticket admission, peer bindings, replacement, reconnect grace, expiry, logout and shutdown disconnects. Counts disconnects, replacements and explicit logouts separately. |
 | [Community](../server/src/WorldCommunity.cpp) | Chat, commands, throttling, report submission and staff moderation. Consumes recognized messages even when malformed or unauthorized. |
-| [Gameplay](../server/src/WorldGameplay.cpp) | Movement input and gameplay requests from admitted players. Validates actions and ignores unsupported types. |
+| [Guard](../server/src/WorldGuard.cpp) | Message limits for admitted players, [cheating offences](OPERATIONS.md#anti-cheat), removals and staff commands. A malformed or server-only message counts as an offence, so the client must never send one. |
+| [Gameplay](../server/src/WorldGameplay.cpp) | Movement input and gameplay requests from admitted players. Validates actions and reports unsupported types to Guard. |
 | [Replication](../server/src/WorldReplication.cpp) | Computes visibility, announces departures and arrivals, batches snapshots and sends creature and authoritative player updates. |
 
 The network pump can collect events between ticks. Each tick advances weather, dispatches queued events in order and then expires handshakes and disconnected players. A resume in that batch can reclaim the character before expiry. Movement and gameplay simulation run next. The world then polls database replies, schedules autosaves, submits writes, checks content reloads and sends updates. Simulation timing ends before replication. The run loop records tick metrics after the tick completes.

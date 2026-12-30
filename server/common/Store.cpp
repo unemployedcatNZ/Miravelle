@@ -165,6 +165,31 @@ const char* const kMigrations[] = {
     ALTER TABLE character_sessions ADD COLUMN session_id UUID NOT NULL DEFAULT gen_random_uuid(),
                                    ADD COLUMN saved_sequence BIGINT NOT NULL DEFAULT 0;
     )sql",
+    // 13: accounts that may not play, and what the anti-cheat saw. Names are kept too, so entries outlive characters.
+    R"sql(
+    CREATE TABLE account_suspensions (
+        id         BIGSERIAL PRIMARY KEY,
+        account_id BIGINT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        reason     TEXT NOT NULL,
+        issued_by  TEXT NOT NULL,                  -- the Mod or Admin, or 'Anti-cheat'
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        expires_at TIMESTAMPTZ,                    -- NULL: for good
+        lifted_by  TEXT,                           -- NULL: still in force until it expires
+        lifted_at  TIMESTAMPTZ
+    );
+    CREATE INDEX account_suspensions_by_account ON account_suspensions(account_id, created_at);
+    CREATE TABLE cheat_log (
+        id             BIGSERIAL PRIMARY KEY,
+        account_id     BIGINT REFERENCES accounts(id) ON DELETE SET NULL,     -- NULL for guests
+        character_id   BIGINT REFERENCES characters(id) ON DELETE SET NULL,
+        character_name TEXT NOT NULL,
+        action         SMALLINT NOT NULL,          -- store::CheatAction: 0 flagged, 1 kicked, 2 review, 3 staff kick
+        detail         TEXT NOT NULL,
+        created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX cheat_log_by_account ON cheat_log(account_id, created_at);
+    CREATE INDEX cheat_log_by_character ON cheat_log(character_id); -- deleting a character looks it up
+    )sql",
 };
 
 std::string Lower(const std::string& s)
@@ -216,7 +241,8 @@ bool CheckLayout(Database& db, int version)
             (8,'character_toolbelt','item'), (9,'character_bank','item'), (10,'item_prices','price'),
             (11,'character_sessions','character_id'), (11,'world_generation','generation'),
             (12,'world_generation','journal_id'), (12,'character_sessions','session_id'),
-            (12,'character_sessions','saved_sequence')
+            (12,'character_sessions','saved_sequence'),
+            (13,'account_suspensions','expires_at'), (13,'cheat_log','action')
         )
         SELECT relation || '.' || field FROM expected e
         WHERE (since <= $1::integer) <> EXISTS (
@@ -323,6 +349,10 @@ AccountResult Login(Database& db, const std::string& email, const std::string& p
     const std::string hash = r.Text(0, 1);
     if (crypto_pwhash_str_verify(hash.c_str(), password.c_str(), password.size()) != 0) return {0, kWrong};
     const std::int64_t id = r.Int(0, 0);
+    // Only told to someone who knows the password.
+    const auto refusal = Suspended(db, id);
+    if (!refusal) return {0, "The server can't check your login right now. Please try again."};
+    if (!refusal->empty()) return {0, *refusal, true};
     db.Exec("UPDATE accounts SET last_login = now() WHERE id = $1", {Str(id)});
     return {id, {}};
 }
@@ -403,6 +433,10 @@ bool ReleaseCharacter(Database& db, std::int64_t id)
     return db.Exec("DELETE FROM character_sessions WHERE character_id = $1", {Str(id)}).Ok();
 }
 
+// True in SQL for a suspension that's in force.
+static const std::string kInForce = "(lifted_at IS NULL AND (expires_at IS NULL OR expires_at > now()))";
+static const std::string kWhen = "to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') || ' UTC'";
+
 std::string IssueTicket(Database& db, std::int64_t accountId, std::int64_t characterId)
 {
     std::uint8_t bytes[32];
@@ -411,7 +445,8 @@ std::string IssueTicket(Database& db, std::int64_t accountId, std::int64_t chara
     db.Exec("DELETE FROM login_tickets WHERE expires_at < now()");
     const Database::Result r =
         db.Exec("INSERT INTO login_tickets (ticket_hash, account_id, character_id, expires_at) "
-                "SELECT $1, $2, id, now() + interval '2 minutes' FROM characters WHERE id = $3 AND account_id = $2 RETURNING character_id",
+                "SELECT $1, $2, id, now() + interval '2 minutes' FROM characters WHERE id = $3 AND account_id = $2 "
+                "AND NOT EXISTS (SELECT 1 FROM account_suspensions s WHERE s.account_id = $2 AND " + kInForce + ") RETURNING character_id",
             {HashTicket(ticket), Str(accountId), Str(characterId)});
     return r.Ok() && r.Rows() == 1 ? ticket : std::string();
 }
@@ -420,7 +455,9 @@ std::optional<SavedCharacter> RedeemTicket(Database& db, const std::string& tick
 {
     if (ticket.size() != 64) return std::nullopt;
     const Database::Result r =
-        db.Exec("DELETE FROM login_tickets WHERE ticket_hash = $1 AND expires_at > now() RETURNING character_id", {HashTicket(ticket)});
+        db.Exec("DELETE FROM login_tickets t WHERE ticket_hash = $1 AND expires_at > now() AND NOT EXISTS "
+                "(SELECT 1 FROM account_suspensions s WHERE s.account_id = t.account_id AND " + kInForce + ") "
+                "RETURNING character_id", {HashTicket(ticket)});
     if (r.Rows() != 1) return std::nullopt;
     return LoadCharacter(db, r.Int(0, 0));
 }
@@ -737,6 +774,120 @@ bool SetRole(Database& db, const std::string& characterName, game::Role role)
     const Database::Result r = db.Exec("UPDATE characters SET role = $2 WHERE name_key = lower($1) RETURNING id",
         {game::TidyName(characterName), Str(std::int64_t{static_cast<int>(role)})});
     return r.Ok() && r.Rows() == 1;
+}
+
+// ---- Suspensions and the cheating record ----
+
+std::optional<std::string> Suspended(Database& db, std::int64_t accountId)
+{
+    // The longest one, if there are several.
+    const Database::Result r = db.Exec("SELECT reason, " + kWhen + " FROM account_suspensions WHERE account_id = $1 AND " + kInForce +
+        " ORDER BY expires_at DESC NULLS FIRST LIMIT 1", {Str(accountId)});
+    if (!r.Ok()) {
+        MV_ERROR("Couldn't check account {} for suspensions: {}", accountId, r.Error());
+        return std::nullopt;
+    }
+    if (!r.Rows()) return "";
+    return (r.IsNull(0, 1) ? std::string("This account is suspended.") : "This account is suspended until " + r.Text(0, 1) + ".") +
+        " Reason: " + r.Text(0, 0);
+}
+
+namespace {
+
+struct Owner {
+    SuspendResult result;
+    std::int64_t highestRole = 0; // of any of the account's characters
+};
+
+Owner FindOwner(Database& db, const std::string& characterName)
+{
+    Owner owner;
+    const Database::Result r = db.Exec("SELECT c.account_id, c.name, (SELECT max(role) FROM characters WHERE account_id = c.account_id) "
+        "FROM characters c WHERE name_key = lower($1)", {game::TidyName(characterName)});
+    if (!r.Ok()) return owner;
+    if (!r.Rows()) {
+        owner.result.status = SuspendResult::Status::NoSuchCharacter;
+        return owner;
+    }
+    owner.result.accountId = r.Int(0, 0);
+    owner.result.name = r.Text(0, 1);
+    owner.highestRole = r.Int(0, 2);
+    return owner;
+}
+
+} // namespace
+
+SuspendResult Suspend(Database& db, const std::string& characterName, std::int64_t minutes, const std::string& reason,
+    const std::string& staffName, game::Role staffRole)
+{
+    Owner owner = FindOwner(db, characterName);
+    if (!owner.result.accountId) return owner.result;
+    if (owner.highestRole >= static_cast<std::int64_t>(staffRole)) {
+        owner.result.status = SuspendResult::Status::NotAllowed;
+        return owner.result;
+    }
+    const bool ok = db.Transaction([&](Database& d) {
+        const std::string account = Str(owner.result.accountId);
+        const Database::Result r = d.Exec("INSERT INTO account_suspensions (account_id, reason, issued_by, expires_at) "
+            "VALUES ($1, $2, $3, CASE WHEN $4::bigint > 0 THEN now() + $4::bigint * interval '1 minute' END) RETURNING " + kWhen,
+            {account, reason, staffName, Str(minutes)});
+        if (!r.Ok() || !d.Exec("DELETE FROM login_tickets WHERE account_id = $1", {account}).Ok()) return false;
+        owner.result.until = r.IsNull(0, 0) ? "" : r.Text(0, 0);
+        return true;
+    });
+    owner.result.status = ok ? SuspendResult::Status::Done : SuspendResult::Status::Failed;
+    if (!ok) MV_ERROR("Couldn't suspend the account of {}", owner.result.name);
+    return owner.result;
+}
+
+SuspendResult LiftSuspension(Database& db, const std::string& characterName, const std::string& staffName)
+{
+    Owner owner = FindOwner(db, characterName);
+    if (!owner.result.accountId) return owner.result;
+    const Database::Result r = db.Exec("UPDATE account_suspensions SET lifted_by = $2, lifted_at = now() WHERE account_id = $1 AND " +
+        kInForce + " RETURNING id", {Str(owner.result.accountId), staffName});
+    owner.result.status = !r.Ok() ? SuspendResult::Status::Failed : r.Rows() ? SuspendResult::Status::Done : SuspendResult::Status::NotSuspended;
+    return owner.result;
+}
+
+bool LogCheat(Database& db, std::int64_t accountId, std::int64_t characterId, const std::string& name, CheatAction action, const std::string& detail)
+{
+    const auto id = [](std::int64_t v) { return v > 0 ? std::optional(Str(v)) : std::nullopt; };
+    const Database::Result r = db.Exec("INSERT INTO cheat_log (account_id, character_id, character_name, action, detail) VALUES ($1, $2, $3, $4, $5)",
+        {id(accountId), id(characterId), name, Str(std::int64_t{static_cast<int>(action)}), detail});
+    if (!r.Ok()) MV_ERROR("Couldn't record what the anti-cheat did about {}: {}", name, r.Error());
+    return r.Ok();
+}
+
+bool SuspendIfRepeated(Database& db, std::int64_t accountId)
+{
+    // Kicks from before the last suspension have been paid for, whether it ran out or was lifted.
+    const Database::Result r = db.Exec("INSERT INTO account_suspensions (account_id, reason, issued_by, expires_at) "
+        "SELECT $1::bigint, 'Repeatedly removed by the anti-cheat system.', 'Anti-cheat', now() + interval '1 day' "
+        "WHERE (SELECT count(*) FROM cheat_log WHERE account_id = $1::bigint AND action = $2::smallint AND created_at > now() - interval '1 day' "
+        "AND created_at > COALESCE((SELECT max(created_at) FROM account_suspensions WHERE account_id = $1::bigint), '-infinity')) >= $3::bigint "
+        "RETURNING id", {Str(accountId), Str(std::int64_t{static_cast<int>(CheatAction::Kicked)}), Str(std::int64_t{kKicksBeforeSuspension})});
+    if (!r.Ok()) MV_ERROR("Couldn't check account {} for repeated kicks: {}", accountId, r.Error());
+    return r.Ok() && r.Rows() == 1;
+}
+
+std::optional<std::vector<std::string>> CheatRecord(Database& db, const std::string& characterName, std::size_t limit)
+{
+    const Owner owner = FindOwner(db, characterName);
+    if (!owner.result.accountId) return std::nullopt;
+    const Database::Result r = db.Exec(
+        "SELECT to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') || ' ' || line FROM ("
+        " SELECT created_at AS at, character_name || (CASE action WHEN 0 THEN ' flagged: ' WHEN 1 THEN ' removed: ' WHEN 2 THEN ' to review: '"
+        "  ELSE ' kicked by staff: ' END) || detail AS line FROM cheat_log WHERE account_id = $1"
+        " UNION ALL"
+        " SELECT created_at, 'suspended by ' || issued_by || (CASE WHEN expires_at IS NULL THEN ' for good' ELSE ' until ' || " + kWhen + " END)"
+        "  || (CASE WHEN lifted_by IS NULL THEN '' ELSE ' (lifted by ' || lifted_by || ')' END) || ': ' || reason"
+        "  FROM account_suspensions WHERE account_id = $1"
+        ") entries ORDER BY at DESC LIMIT $2", {Str(owner.result.accountId), Str(static_cast<std::int64_t>(limit))});
+    if (!r.Ok()) return std::nullopt;
+    std::vector<std::string> lines;
+    for (int i = 0; i < r.Rows(); ++i) lines.push_back(r.Text(i, 0));
+    return lines;
 }
 
 namespace {

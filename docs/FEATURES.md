@@ -289,10 +289,10 @@ Use [developer shortcuts](DEVELOPMENT.md) offline or on a private developer worl
 |---|---|---|---|
 | Authoritative gameplay | ✅ Done | P0 | The world validates gameplay requests. Keep developer worlds private. |
 | Encrypted connections | ✅ Done | — | The client remembers each server's key after first contact. |
-| Rate limiting and protection against floods | 🟡 Partial | P0 | Login, chat and reports have limits. Test under sustained load. |
-| Speed, teleport and bot detection | 🟡 Partial | P1 | Server movement budgets limit command processing. Broader detection remains open. |
+| Rate limiting and protection against floods | 🟡 Partial | P0 | Login, chat, reports and every world message have limits, by connection and by address. Test under sustained load. Large attacks on the network itself need protection from the hosting provider. |
+| Speed, teleport and bot detection | ✅ Done | P1 | The [anti-cheat](OPERATIONS.md#anti-cheat) removes players who keep sending what the game never would, and puts bot-like play forward for staff to review. |
 | Reporting players | 🟡 Partial | P1 | [Staff review](OPERATIONS.md#roles-and-reports) is available. Reporting from a name or chat line remains open. |
-| Bans and account suspensions | ⬜ Not started | P0 | |
+| Bans and account suspensions | ✅ Done | P0 | Staff [commands](OPERATIONS.md#anti-cheat) in the chat box. A banned player can still make a new account. |
 
 ### 9.4 Legal and business
 

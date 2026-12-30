@@ -15,6 +15,13 @@ namespace {
 // Slowing down password guessing: after this many wrong passwords for one email, logins for it are refused for a while.
 constexpr int kFailuresBeforeLock = 5;
 constexpr auto kLockTime = std::chrono::seconds(30);
+// The same for one address, whatever the emails: failed logins and new accounts together. Generous, since a household
+// or a whole campus can share an address.
+constexpr int kTriesPerAddress = 30;
+constexpr auto kAddressWindow = std::chrono::minutes(10);
+constexpr std::size_t kConnectionsPerAddress = 16;
+// Requests one connection may make: a burst, then a steady rate. The game's screens never come near it.
+constexpr double kRequestBurst = 30.0, kRequestsPerSecond = 5.0;
 
 // Emails are compared without regard to case, so Foo@x.com and foo@x.com share one count of failed tries.
 std::string EmailKey(std::string email)
@@ -45,6 +52,7 @@ bool LoginServer::Start()
         MV_ERROR("Couldn't listen on port {}", m_config.port);
         return false;
     }
+    m_net.LimitPerAddress(kConnectionsPerAddress);
     MV_INFO("Login server listening on port {}, key {}", m_config.port, net::ToHex(m_net.Key()));
     return true;
 }
@@ -60,6 +68,34 @@ void LoginServer::Refuse(std::uint32_t peer, std::string message)
     list.ok = false;
     list.message = std::move(message);
     Send(peer, list);
+}
+
+// The tries made from this connection's address lately (without the port, which differs for every connection).
+LoginServer::AddressTries& LoginServer::TriesFrom(std::uint32_t peer)
+{
+    const std::string address = m_net.Address(peer);
+    AddressTries& tries = m_addressTries[address.substr(0, address.rfind(':'))];
+    const auto now = std::chrono::steady_clock::now();
+    if (now - tries.since > kAddressWindow) tries = {0, now};
+    return tries;
+}
+
+// Made-up emails and passing addresses would otherwise be remembered for as long as the server runs.
+void LoginServer::ForgetOldTries()
+{
+    constexpr std::size_t kMany = 10000;
+    const auto now = std::chrono::steady_clock::now();
+    if (m_attempts.size() > kMany) std::erase_if(m_attempts, [&](const auto& a) { return a.second.lockedUntil <= now; });
+    if (m_addressTries.size() > kMany) std::erase_if(m_addressTries, [&](const auto& a) { return now - a.second.since > kAddressWindow; });
+}
+
+bool LoginServer::TooFast(Session& session)
+{
+    const auto now = std::chrono::steady_clock::now();
+    const double passed = std::chrono::duration<double>(now - session.refilledAt).count();
+    session.requests = std::min(kRequestBurst, session.requests + passed * kRequestsPerSecond) - 1.0;
+    session.refilledAt = now;
+    return session.requests < 0.0;
 }
 
 // One step: handle what has arrived, run the database's finished replies, and send what they produced.
@@ -133,6 +169,12 @@ void LoginServer::Handle(std::uint32_t peer, const std::vector<std::uint8_t>& da
     auto it = m_sessions.find(peer);
     if (it == m_sessions.end()) return;
     Session& session = it->second;
+    if (TooFast(session)) {
+        MV_WARN("Connection {} from {} is flooding the login server; closing it", peer, m_net.Address(peer));
+        m_sessions.erase(it);
+        m_net.Disconnect(peer);
+        return;
+    }
     const auto type = net::PeekType(data);
     if (!type) return;
     if (session.busy) {
@@ -152,6 +194,13 @@ void LoginServer::Handle(std::uint32_t peer, const std::vector<std::uint8_t>& da
         if (session.accountId != 0) return; // already logged in on this connection
         const std::string key = EmailKey(m.email);
         const auto now = std::chrono::steady_clock::now();
+        ForgetOldTries();
+        AddressTries& tries = TriesFrom(peer);
+        if (tries.count >= kTriesPerAddress) {
+            Refuse(peer, "Too many tries from your connection. Please wait a few minutes and try again.");
+            return;
+        }
+        if (m.createAccount) ++tries.count;
         Attempts& attempts = m_attempts[key];
         if (attempts.lockedUntil > now) {
             Refuse(peer, "Too many tries. Please wait a little and try again.");
@@ -167,8 +216,10 @@ void LoginServer::Handle(std::uint32_t peer, const std::vector<std::uint8_t>& da
                 if (it == m_sessions.end()) return;
                 if (result.accountId == 0) {
                     it->second.busy = false;
-                    // Only failed logins count towards the lock; a refused new account (email taken) isn't guessing.
-                    if (!create) {
+                    // Only failed logins count towards the lock; a refused new account (email taken) isn't guessing, and
+                    // a suspended account's password was right.
+                    if (!create && !result.suspended) {
+                        ++TriesFrom(peer).count;
                         Attempts& a = m_attempts[key];
                         if (++a.failures >= kFailuresBeforeLock) {
                             a.failures = 0;
@@ -234,13 +285,15 @@ void LoginServer::Handle(std::uint32_t peer, const std::vector<std::uint8_t>& da
             // A one-time ticket for this character, which the world server will check against the database. It's
             // refused (empty) if the character isn't this account's.
             const std::string ticket = store::IssueTicket(db, account, m.id);
-            return [this, alive, peer, ticket] {
+            // Suspended since logging in? Then say so.
+            const std::string refusal = ticket.empty() ? store::Suspended(db, account).value_or("") : "";
+            return [this, alive, peer, ticket, refusal] {
                 if (!*alive) return;
                 auto it = m_sessions.find(peer);
                 if (it == m_sessions.end()) return;
                 it->second.busy = false;
                 if (ticket.empty()) {
-                    Refuse(peer, "Couldn't enter the world with that character.");
+                    Refuse(peer, refusal.empty() ? "Couldn't enter the world with that character." : refusal);
                     return;
                 }
                 Send(peer, net::PlayTicket{ticket, m_config.worldHost, m_config.worldPort});

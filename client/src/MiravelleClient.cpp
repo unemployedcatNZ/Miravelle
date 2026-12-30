@@ -1884,6 +1884,10 @@ void MiravelleClient::UpdateChat()
         m_chat->AddLine("", "Use --weather when starting offline. Admin commands require multiplayer.", ChatBox::Kind::System, m_time);
         return;
     }
+    if (text.starts_with("/")) {
+        m_chat->AddLine("", "Staff commands require multiplayer.", ChatBox::Kind::System, m_time);
+        return;
+    }
     Hear(m_characterName.empty() ? "Traveller" : m_characterName, text);
     game::CreditChat(m_character);
 }

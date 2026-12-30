@@ -88,9 +88,13 @@ void WorldServer::Sessions::HandleEvent(const net::NetEvent& event)
         const auto playerIt = m_peerToPlayer.find(event.peer);
         Player* player = playerIt == m_peerToPlayer.end() ? nullptr : &m_server.m_players.at(playerIt->second);
         if (!type) {
+            if (player) m_server.m_guard.Caught(*player, anticheat::Offence::BadMessage);
             break;
         }
-        if (*type == net::MessageType::Hello && !player && !m_awaitingTicket.contains(event.peer)) {
+        if (player && *type != net::MessageType::Goodbye && !m_server.m_guard.Allow(*player, *type)) break;
+        // One Hello per connection. A later one could follow a goodbye in the same batch, and would let in someone whose
+        // connection is already closed: a character nobody controls that never leaves.
+        if (*type == net::MessageType::Hello && !player && m_awaitingHello.contains(event.peer)) {
             net::Hello hello;
             if (net::Decode(event.data, hello)) {
                 HandleHello(event.peer, hello);
@@ -251,6 +255,7 @@ void WorldServer::Sessions::ArriveWithTicket(std::uint32_t peer, const std::opti
     player.id = id;
     player.persistence = m_server.m_persistence.StartSession(*saved, m_server.m_tickCount);
     player.name = saved->name;
+    player.accountId = saved->accountId;
     player.appearance = saved->appearance.Pack();
     player.role = saved->role;
     player.character = saved->character;
@@ -276,6 +281,7 @@ void WorldServer::Sessions::Admit(std::uint32_t peer, Player& player, bool resum
     player.action = net::Action::None;
     player.Activities().Interrupt(game::ActivityChange::Reset);
     player.moving = false;
+    player.watch.Connected(m_server.m_guard.Now());
     m_peerToPlayer[peer] = player.id;
 
     net::Welcome welcome;
@@ -303,6 +309,17 @@ void WorldServer::Sessions::Reject(std::uint32_t peer, net::RejectReason reason,
 {
     m_server.m_net.Send(peer, net::Channel::Reliable, net::Encode(net::Reject{reason, message}));
     m_server.m_net.Disconnect(peer);
+}
+
+void WorldServer::Sessions::Kick(std::uint32_t id, const std::string& message)
+{
+    const auto it = m_server.m_players.find(id);
+    if (it == m_server.m_players.end()) return;
+    if (const std::uint32_t peer = it->second.peer) {
+        m_server.m_net.Send(peer, net::Channel::Reliable, net::Encode(net::Goodbye{message}));
+        m_server.m_net.Disconnect(peer);
+    }
+    RemovePlayer(id, "removed");
 }
 
 void WorldServer::Sessions::RemovePlayer(std::uint32_t id, const char* why)

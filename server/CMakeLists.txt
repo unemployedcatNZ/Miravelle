@@ -6,6 +6,8 @@ add_library(miravelle_server_core STATIC
     src/WorldSessions.cpp
     src/WorldGameplay.cpp
     src/WorldCommunity.cpp
+    src/WorldGuard.cpp
+    src/AntiCheat.cpp
     src/WorldReplication.cpp
     src/WorldServer.cpp
 )

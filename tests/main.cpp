@@ -61,8 +61,12 @@ int main(int argc, char** argv)
         const std::string_view mode(argv[1]);
         if (mode == "--backup-seed" || mode == "--backup-check" || mode == "--restore-check") return RunBackupCheck(mode);
     }
-    int failedTests = 0, skipped = 0;
+    // --only <text>: just the tests with that in their name, while working on something.
+    const std::string_view only = argc == 3 && std::string_view(argv[1]) == "--only" ? argv[2] : "";
+    int ran = 0, failedTests = 0, skipped = 0;
     for (const TestCase& test : Registry()) {
+        if (std::string_view(test.name).find(only) == std::string_view::npos) continue;
+        ++ran;
         const int before = g_failures;
         try {
             test.body();
@@ -75,7 +79,7 @@ int main(int argc, char** argv)
         std::printf("[%s] %s\n", ok ? " OK " : "FAIL", test.name);
         if (!ok) ++failedTests;
     }
-    std::printf("\n%zu tests, %d failed, %d skipped\n", Registry().size(), failedTests, skipped);
+    std::printf("\n%d tests, %d failed, %d skipped\n", ran, failedTests, skipped);
     if (skipped && argc == 2 && std::string_view(argv[1]) == "--require-all") {
         std::printf("The isolated test run requires every test to execute. Check the [SKIP] lines above.\n");
         return 1;

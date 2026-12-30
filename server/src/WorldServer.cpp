@@ -16,6 +16,8 @@ namespace {
 constexpr double kMaxTimeBudget = 0.5;
 // More queued than this (seconds of movement) means the client is far ahead or misbehaving: drop the backlog.
 constexpr double kMaxQueuedSeconds = 2.0;
+// Enough for a household or a computer room behind one address, but not for one computer to fill the world.
+constexpr std::size_t kConnectionsPerAddress = 16;
 
 } // namespace
 
@@ -105,6 +107,7 @@ WorldServer::ShutdownResult WorldServer::Shutdown()
 bool WorldServer::Start()
 {
     if (m_shutdown) return false;
+    m_net.LimitPerAddress(kConnectionsPerAddress);
     if (!m_net.Listen(m_config.port, m_config.maxPlayers + 16, m_config.identity, m_config.loopbackOnly)) {
         MV_ERROR("Couldn't open port {} (is another server already running?)", m_config.port);
         return false;
@@ -253,6 +256,7 @@ void WorldServer::Tick()
             RunCommands(player);
         }
     }
+    m_guard.Enforce();
     UpdateGameplay(tickSeconds);
 
     if (m_db) {

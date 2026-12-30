@@ -46,7 +46,7 @@ The default rate is 20 Hz, giving each tick 50 ms. [Transport](../shared/src/net
 
 | Order | Work | Why it matters |
 |---|---|---|
-| 1 | Advance weather and drain queued network events | [Sessions](../server/src/WorldSessions.cpp) handles admission and disconnection. Admitted messages go to [Community](../server/src/WorldCommunity.cpp) for chat and moderation or [Gameplay](../server/src/WorldGameplay.cpp) for actions. |
+| 1 | Advance weather and drain queued network events | [Sessions](../server/src/WorldSessions.cpp) handles admission and disconnection. Admitted messages go to [Community](../server/src/WorldCommunity.cpp) for chat and moderation or [Gameplay](../server/src/WorldGameplay.cpp) for actions. [Guard](../server/src/WorldGuard.cpp) watches for cheating and removes players after movement has run. |
 | 2 | Expire pending handshakes and disconnected characters | A resume received on the last eligible tick is handled before expiry. |
 | 3 | Apply movement budgets and simulate activities, combat and resources | A client can queue input. The server limits how much movement it runs. |
 | 4 | Poll database replies, schedule autosaves and submit writes | Only the simulation thread applies replies to live players. |

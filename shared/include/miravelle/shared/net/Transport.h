@@ -60,6 +60,9 @@ public:
     // Without an identity, a new one is made up (fine for tests; clients will see a different key each run).
     bool Listen(std::uint16_t port, std::size_t maxClients, std::optional<ServerIdentity> identity = std::nullopt,
         bool loopbackOnly = false);
+    // At most this many connections at once from one address (0: any number), so one computer can't take every place.
+    // Connections from this computer itself aren't counted unless asked (tests and load drivers open many).
+    void LimitPerAddress(std::size_t most, bool countLoopback = false);
     // Cumulative UDP payload bytes, including ENet overhead. Counters wrap at 2^32.
     std::uint32_t BytesSent() const;
     std::uint32_t BytesReceived() const;
