@@ -1,8 +1,8 @@
-# Miravelle: Features for Production and Release
+# Miravelle feature roadmap
 
-This document lists everything Miravelle needs before it can go live as a playable MMORPG: what exists today, what is partly done, and what is still to build. It is the roadmap from the current prototype to launch.
+This roadmap tracks game features and release goals. For implementation work see [open issues](https://github.com/unemployedcatNZ/Miravelle/issues). Roadmap priorities describe release goals and can differ from issue labels.
 
-Last updated 19 December 2026 for the persistence and validation milestone.
+[Current build](#1-where-we-are-today) · [Core gameplay](#4-core-gameplay) · [World](#5-world) · [Operations](#9-release-and-live-operations) · [Testing](#10-quality-and-testing) · [Suggested order](#11-suggested-order)
 
 ## How to read this
 
@@ -26,9 +26,9 @@ Each feature has a **status** and a **priority**.
 
 Miravelle is a playable online prototype. Players can create accounts and characters, explore Velthymyr and the mainland, complete quests, gather resources, fight creatures, use a bank and report problems to staff. The login server issues tickets and the world server runs gameplay.
 
-At this milestone the content directory contains 42 quest files, 121 NPC dialogue files, 29 item definitions and nine creature definitions. NPC placement and world geometry still live in C++. The mainland includes Brightwater, Whisperwood and Dreadmere. Eight residents in Dreadmere share stories of the town and its mysterious fiddler.
+The [content index](CONTENT.md) lists 42 quest files, 121 NPC dialogue files, 29 item definitions and nine creature definitions. NPC placement and world geometry still live in C++. The mainland includes Brightwater, Whisperwood and Dreadmere. Eight residents in Dreadmere share stories of the town and its mysterious fiddler.
 
-Before a closed alpha, test recovery across restarts, rehearse database restores, measure server capacity and play through the complete onboarding sequence. Reputation and lasting player choices remain major design goals.
+The [Windows CI workflow](../.github/workflows/tests.yml) exercises recovery, shutdown, restore, static analysis, UI screenshots and AddressSanitizer. Before distributing a build, repeat the [release checks](RELEASE.md) on the intended host and play through onboarding. Reputation and lasting player choices remain major design goals.
 
 ## 2. Online foundation (P0)
 
@@ -39,7 +39,7 @@ An MMORPG is only playable once many players share one world that the server con
 | Feature | Status | Priority | Notes |
 |---|---|---|---|
 | Client–server connection | ✅ Done | — | UDP through ENet, with reliable and unreliable channels. A connection that goes silent for 8 seconds counts as dropped. |
-| Message format | ✅ Done | — | Protocol 32 carries objective IDs. Deploy matching clients and servers. |
+| Message format | ✅ Done | — | [Protocol 35](PROTOCOL.md) includes the shared weather forecast. Deploy both servers, the client and matching data together. |
 | Authoritative server simulation | ✅ Done | — | See section 2.2. |
 | Server-side movement | ✅ Done | — | The server runs the same movement code as the client, on the island's solid shapes (`assets/world/velthymyr.collision`). It runs a player's movement only as fast as real time passes, so sending extra movement can't make them faster. |
 | Client prediction and correction | ✅ Done | — | Your character moves instantly. When the server answers, the client replays any moves the server hasn't confirmed yet, and smooths out small differences. |
@@ -186,7 +186,7 @@ Miravelle's central idea is that **your decisions change how people react to you
 | Zones and streaming | ⬜ Not started | P0 | Loading parts of a large world as you move; today the whole island is built at start-up. |
 | A level editor or world tools | ⬜ Not started | P0 | Places, props, NPCs and spawns are placed in code today. Designers need tools. |
 | Day and night | ⬜ Not started | P2 | |
-| Weather | ✅ Done | P2 | Eight mainland weather patterns, server-controlled transitions, wind, rain, fog, lightning and thunder. [Admin commands](../README.md#mainland-weather) support timed overrides. |
+| Weather | ✅ Done | P2 | Eight mainland weather patterns, server-controlled transitions, wind, rain, fog, lightning and thunder. [Admin commands](OPERATIONS.md#mainland-weather) support timed overrides. |
 | Water you can swim in | ⬜ Not started | P2 | |
 
 ---
@@ -254,6 +254,7 @@ Miravelle's central idea is that **your decisions change how people react to you
 
 | Feature | Status | Priority |
 |---|---|---|
+| Standalone [Windows tester ZIP](RELEASE.md) | ✅ Done | — |
 | Installer for Windows | ⬜ Not started | P0 |
 | Launcher with automatic updates (patching) | ⬜ Not started | P0 |
 | Code signing (so Windows trusts the download) | ⬜ Not started | P0 |
@@ -262,32 +263,32 @@ Miravelle's central idea is that **your decisions change how people react to you
 | Local client diagnostics for bug reports (Settings → Diagnostics or `--export-diagnostics`) | ✅ Done | — |
 | Minimum and recommended system requirements | ⬜ Not started | P1 |
 
-The release build preset already exists. The pipeline still needs automated builds and tests on every change.
+Pushes and pull requests run the [Windows checks](TESTING.md). Package the tester ZIP separately and verify it on a clean PC before distribution.
 
 ### 9.2 Servers and operations
 
-| Feature | Status | Priority |
-|---|---|---|
-| Hosting for login, world and database servers | ⬜ Not started | P0 |
-| Server monitoring, logs and alerts | 🟡 Partial (local log files only) | P0 |
-| Database backups and restore | ⬜ Not started | P0 |
-| Scheduled maintenance and graceful shutdown | 🟡 Partial | P0 | Shutdown attempts final saves. Maintenance scheduling remains open. |
-| Load testing (how many players a world holds) | ⬜ Not started | P0 |
-| Several worlds or a queue when full | ⬜ Not started | P1 |
-| Admin and game-master tools (teleport, give items, ban, inspect) | 🟡 Partial (Mod and Admin positions, shown beside names; set with `MiravelleLogin --set-role`. They get a Reports window to set each report's status (Open, In review, Resolved, Dismissed) and keep a note. No other powers yet) | P0 |
+| Feature | Status | Priority | Notes |
+|---|---|---|---|
+| Hosting for login, world and database servers | ⬜ Not started | P0 | Confirm capacity and restore procedures on the deployment host. |
+| [Monitoring](MONITORING.md) | 🟡 Partial | P0 | Local metrics and alert thresholds are implemented. External notification and hosted monitoring remain deployment work. |
+| [Database backups and restore](BACKUPS.md) | ✅ Done | P0 | Backup script, optional Windows schedule and isolated restore test. Verify the schedule on each host. |
+| Scheduled maintenance and graceful shutdown | 🟡 Partial | P0 | The [stop command](DATABASE_OUTAGES.md#planned-world-shutdown) drains saves and reports recovery needs. Maintenance scheduling remains open. |
+| [Load](LOAD_TEST.md) and [endurance](ENDURANCE.md) testing | ✅ Done | P0 | Loopback tests cover crowded and dispersed worlds. The alpha default is 100 characters including reconnect grace. Validate the actual host separately. |
+| Several worlds or a queue when full | ⬜ Not started | P1 | Run one authoritative world per database. |
+| [Staff tools](OPERATIONS.md#roles-and-reports) | 🟡 Partial | P0 | Mods and admins handle reports. Admins can also control weather. Broader account and character tools remain open. |
 
-The developer command-line options such as `--quest` and `--item` are a start, but they're client-side and not for live use.
+Use [developer shortcuts](DEVELOPMENT.md) offline or on a private developer world. They are separate from staff privileges.
 
 ### 9.3 Security and fair play
 
-| Feature | Status | Priority |
-|---|---|---|
-| Server validates every action (no trusting the client) | ✅ Done for everything in the game so far | P0 |
-| Encrypted connections | ✅ Done (every connection; clients remember each server's key) | — |
+| Feature | Status | Priority | Notes |
+|---|---|---|---|
+| Authoritative gameplay | ✅ Done | P0 | The world validates gameplay requests. Keep developer worlds private. |
+| Encrypted connections | ✅ Done | — | The client remembers each server's key after first contact. |
 | Rate limiting and protection against floods | 🟡 Partial | P0 | Login, chat and reports have limits. Test under sustained load. |
-| Speed, teleport and bot detection | ⬜ Not started | P1 |
-| Reporting players | 🟡 Partial (opens with the quest Keeping the Peace: the red ! menu button sends a report with the player's name, a category and what happened, stored in `reports` with its time and status. Mods and Admins see and handle them in the staff Reports window. Reporting someone straight from their name or a chat line to come) | P1 |
-| Bans and account suspensions | ⬜ Not started | P0 |
+| Speed, teleport and bot detection | 🟡 Partial | P1 | Server movement budgets limit command processing. Broader detection remains open. |
+| Reporting players | 🟡 Partial | P1 | [Staff review](OPERATIONS.md#roles-and-reports) is available. Reporting from a name or chat line remains open. |
+| Bans and account suspensions | ⬜ Not started | P0 | |
 
 ### 9.4 Legal and business
 
@@ -316,7 +317,7 @@ The developer command-line options such as `--quest` and `--item` are a start, b
 | Feature | Status | Priority | Notes |
 |---|---|---|---|
 | Automated tests | 🟡 Partial | P0 | Windows CI builds Debug and runs the suite against disposable PostgreSQL. Tests cover partial reads, failed logout saves, quest compatibility, network sessions and world assets. |
-| Performance targets and profiling | ⬜ Not started | P1 | For example a steady 60 frames per second on the minimum spec. |
+| Performance targets and profiling | 🟡 Partial | P1 | [World tick profiles](LOAD_TEST.md), [save queue](SAVE_QUEUE.md) and [journal timings](SAVE_JOURNAL.md) exist. Client minimum-spec targets remain open. |
 | Closed testing (alpha) | ⬜ Not started | P0 | |
 | Open beta and stress test | ⬜ Not started | P0 | |
 | Localisation (other languages) | ⬜ Not started | P2 | Text is English and hard-coded. Fonts support Western European letters only. |

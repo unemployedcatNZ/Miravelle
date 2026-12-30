@@ -1,0 +1,92 @@
+# Running a Miravelle world
+
+For first-time installation use [Windows setup](SETUP.md). For deployment and rollback use the [release checklist](RELEASE.md).
+
+## Network endpoints
+
+| Connection | Default | Who selects the address |
+|---|---|---|
+| Client to login | UDP 27400 | Client `--login-server host:port` |
+| Client to world | UDP 27500 | Login advertises `--world-host` and `--world-port`. Guests use `--server` directly. |
+| Both servers to PostgreSQL | Typically TCP 5432 | The `database` entry in `server.ini` |
+
+The advertised address is interpreted on the player's computer. The default `127.0.0.1` works when everything runs on one PC. For a private network, set the login server's `--world-host` to a name or address reachable by the clients. Match the world listener's `--port` to the advertised port. Omit `--loopback` on a world intended for other computers. Players only need the two game endpoints. Keep database access private.
+
+## Start and stop
+
+1. Check that PostgreSQL is available and the server account can read its settings and pending saves. Keep one world per database.
+2. Start the world and check the startup log for content errors, recovery and the listening port. Save the printed stop command. Start login with the intended world address.
+3. Test admission and logout with a test character. Watch [five-second summaries](MONITORING.md) for tick overruns, pending saves and alerts.
+4. For maintenance, stop new logins, run the printed `MiravelleServer.exe --stop <world-pid>` command and wait for the [shutdown result](DATABASE_OUTAGES.md#planned-world-shutdown). Preserve pending saves if shutdown reports an error.
+
+## Incident checklist
+
+| Symptom | First action | Follow-up |
+|---|---|---|
+| Login succeeds but world connection times out | Verify the advertised address and UDP port from the player's network | Check the world log and whether it was bound to loopback |
+| Server identity changed | Pause and verify the endpoint and identity with the operator | Check whether the server restarted with a different Windows profile or lost its key |
+| Compatibility refusal | Check all three binaries, rules and both exports | [Protocol checklist](PROTOCOL.md) |
+| Existing character cannot enter | Inspect the world log for a pending save, active session or incompatible item | [Save recovery](DATABASE_OUTAGES.md) and [item repair](ITEM_MIGRATIONS.md) |
+| Saves queue after a database interruption | Restore database availability and watch retries on the original world | [Save queue](SAVE_QUEUE.md) and [recovery limits](DATABASE_OUTAGES.md#remaining-loss-windows) |
+| Slow gameplay with low ping | Compare simulation, delivery and database timings | [Monitoring](MONITORING.md) and [load profiling](LOAD_TEST.md) |
+
+## Roles and reports
+
+Run `MiravelleLogin.exe --set-role <character> <player|mod|admin>` against the intended database. It performs the change and exits. Have the character leave and re-enter for the role to refresh. Use a separate test character for moderation checks and restore its ordinary role afterwards.
+
+Players unlock reports during *Keeping the Peace*. Mods and admins can review reports, set a status and leave a staff note. Test with a regular character as well as a staff character. Keep reports and private logs out of public bug descriptions.
+
+## Mainland weather
+
+Protocol 35 sends a forecast on world entry, reconnect and each weather change. The server picks a new pattern after a variable interval. Rain, fog, wind and lightning vary within a pattern. Weather affects presentation only. Velthymyr retains its story lighting. For a local preview, launch the client with `--offline --weather storm` on the mainland. Multiplayer ignores the preview flag.
+
+Administrators can press Enter and type `/weather help` even before unlocking general chat. Commands and replies are private. The server logs changes with the administrator's name. An override affects everyone on the mainland, including players who join later.
+
+| Command | Result |
+|---|---|
+| `/weather status` | Show the target weather, automatic or admin mode and time remaining |
+| `/weather storm 10 instant` | Start a storm immediately for ten minutes |
+| `/weather random 5` | Blend into a different random pattern for five minutes |
+| `/weather clear` | Hold clear skies until released or the server restarts |
+| `/weather auto` | Resume the natural cycle, with an optional `instant` suffix |
+
+Choose `clear`, `cloudy`, `overcast`, `rain`, `heavy`, `storm`, `fog`, `densefog` or `random`. Optionally append a whole number of minutes (1–1440), then `instant` to skip blending. The timer includes the transition. Normal transitions last 30–180 seconds. An expired override automatically blends back into natural weather.
+
+## Character saves and upgrades
+
+The default autosave interval is one minute. Logout and shutdown also trigger saves. A dropped connection enters [reconnect grace](PLAY.md#if-the-connection-drops) before final logout.
+
+Character reads use a single database snapshot. A query failure prevents entry. The world journals each snapshot before submitting it to PostgreSQL. Failed saves retry after 1, 2, 4, 8, 16 and then 30 seconds between attempts. A character that has left cannot rejoin from stale data while a save is pending. Shutdown allows ten seconds for retry processing. Restart the world under the same Windows account to replay unconfirmed saves. See [recovery and remaining loss windows](DATABASE_OUTAGES.md).
+
+**Item compatibility.** Keep saved item IDs stable. For an intentional rename, follow the [item migration and repair guide](ITEM_MIGRATIONS.md). Incompatible rows block entry and replacement saves until the data or definition is repaired.
+
+**Character saves and schema 12.** Stop both old servers cleanly before upgrading. Use the matching login and world builds with one world per database. The world reserves a character before admission and keeps that reservation during reconnect grace and retries. An ordinary autosave leaves it in place. The final save and release commit together. Only then can deletion succeed, which also revokes unused tickets.
+
+For planned maintenance on Windows, run the [world stop command](DATABASE_OUTAGES.md#planned-world-shutdown) printed at startup. Wait for the result before stopping PostgreSQL or replacing the world. Closing the console can interrupt saves.
+
+PostgreSQL restarts preserve reservations. A newly started world takes exclusive ownership, processes its local save journal and then clears abandoned reservations. Do not start a replacement while the old world is recovering from an outage. A replaced world cannot resume writing to the database.
+
+**Upgrade together to protocol 35.** Deploy the client, both servers, gameplay definitions and world exports together. The world checks collision, trees, rocks and gameplay rules before accepting a login or reconnect. Display text and artwork can differ. If refused, press Esc to return to character selection, install the matching build and restart. For development, run `./scripts/build.ps1 -CheckWorld` to check the exports. Developer sessions use the same compatibility check.
+
+**Upgrading from before protocol 33.** Character selection now distinguishes an unavailable list from an empty account. Retry refreshes the list without repeating a create or delete. Deploy the client, both servers and quest files together. Back up the database before upgrading. The server reads positional quest progress from earlier versions and writes permanent objective IDs on the next save. Earlier servers cannot read the new format reliably. See [the quest guide](QUESTS.md#objectives).
+
+Every connection is encrypted. The first time the client talks to a server it remembers that server's key (in
+`known_servers.ini`, beside the client's settings) and from then on refuses a server whose key has changed.
+
+## Files to protect
+
+| Path | Contents |
+|---|---|
+| `%APPDATA%\Miravelle\server.ini` | Database connection and server identity keys for the Windows account running the services |
+| `%APPDATA%\Miravelle\pending-saves` | Unconfirmed character saves. Preserve these during troubleshooting. |
+| `logs/` under the process working directory | Private logs that can include names, paths and connection details |
+| `known_servers.ini` beside client settings | Previously seen server identities |
+
+The client rotates its log at launch and at 1 MiB, keeping up to four older files. For a bug report, follow the [diagnostics procedure](PLAY.md#reporting-a-client-problem).
+
+## Database backups
+
+See [backup scheduling and recovery](BACKUPS.md) for the optional Windows task, permissions, retention and restore procedure.
+Run `./scripts/test-restore.ps1 -Preset release` after building to rehearse with a synthetic account in an isolated cluster.
+
+The backup schedule is opt-in. Check the latest successful archive and rehearse recovery into a separate database before an upgrade. Database dumps do not replace server identity keys or unconfirmed local saves.

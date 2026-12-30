@@ -12,9 +12,25 @@ The file name must match the `id` inside it, for example `logs_for_carla.json` h
 
 ## Trying out a change
 
-Start the game as usual (`MiravelleLogin`, `MiravelleServer --dev`, then `Miravelle`). On your own machine, both the
-server and the game read the files in `assets/data` directly, and **reload them within a second of you saving**.
-The game shows "Quests reloaded." when it picks up a change.
+Use a [Debug client and guest world](SETUP.md#guest-multiplayer) for a quick test, or add `--dev` to a private account world when testing existing characters. Check the loaded directory in the startup log.
+
+| Process | Where edits belong |
+|---|---|
+| Debug client | Uses the checkout's `assets/data` when available, otherwise the client's asset directory |
+| Release client | Reads its own asset directory. Rebuild to copy changes from the checkout. |
+| World with `--dev` | Prefers source data when available and watches for changes |
+| Standard world | Looks for `assets/data` relative to its working directory, then beside the executable. Restart with the updated files. |
+
+Save the file, allow a polling interval and check both logs. Close and reopen the conversation. A malformed edit keeps the previous valid revision in use. A changed gameplay rule can prevent a mismatched client from joining. See [protocol compatibility](PROTOCOL.md) and [testing](TESTING.md).
+
+### A dialogue edit from start to finish
+
+1. Find the speaker in the [dialogue index](CONTENT.md#npc-dialogue). Quest-specific lines belong to the quest itself.
+2. Edit a `pages` string in [Sister Verity's file](../assets/data/npcs/sister_verity.json). Leave the ID and conditions intact.
+3. Use the [Dreadmere preview](DEVELOPMENT.md#example-change-in-dreadmere). Check line wrapping and the final page. If another conversation plays, check [dialogue precedence](#who-says-what).
+4. Run `python scripts/content-index.py --check`. If the indexed metadata changed, regenerate with `python scripts/content-index.py`. Run the [full suite](TESTING.md#full-suite) for parser and cross-reference checks.
+
+### Reload lifetime
 
 Each content revision shares the previous item catalogue when every item field matches. A change to an item's
 name, description or icon publishes a new catalogue even if gameplay compatibility stays the same. Bags, banks
@@ -40,6 +56,8 @@ automated tests also load every file.
 
 ## A quest
 
+This simplified example illustrates the format. See the [live definition](../assets/data/quests/logs_for_carla.json) for current objectives and rewards.
+
 ```json
 {
     "id": "logs_for_carla",
@@ -48,7 +66,7 @@ automated tests also load every file.
     "giver": "carla",
     "turnIn": "carla",
 
-    "requires": { "quests": ["report_for_duty"], "level": 1 },
+    "requires": { "quests": ["help_carla"], "level": 1 },
 
     "description": "Shown in the Quest Log while it's under way.",
     "completedText": "Shown in the Quest Log once it's done.",
@@ -108,6 +126,8 @@ such as `speak_to_carla`. New steps start empty on active quests. Completed ques
 | `have_item` | you're carrying enough of the item (it un-ticks if you drop them) | `item`, `count` (default 1) |
 | `wear_item` | the item is equipped, worn or held (it un-ticks if you take it off) | `item` (something you can equip) |
 | `kill` | you've killed `count` of that creature (default 1) while the quest is under way; the tracker shows how many | `creature`, `count` |
+| `examine` | The player examines a world object | `thing` from `Examinables()`, as in [Something Dark](../assets/data/quests/something_dark.json) |
+| `lose_to` | A sparring opponent defeats the player and spares them | `creature` with `spares` enabled, as in [The Bladesworn's Challenge](../assets/data/quests/the_bladesworns_challenge.json) |
 | `chat` | you've said something in the chat box while the quest is under way | |
 | `open_reports` | you've opened the report window (the red ! menu button) while the quest is under way | |
 
@@ -180,7 +200,13 @@ Each kind of creature you can fight has a file in `assets/data/creatures/`. For 
 
 | Field | Meaning |
 |---|---|
-| `model` | how it's drawn. Only `pig` for now. |
+| `id`, `name` | File ID and displayed name |
+| `level`, `health` | Level and starting health. Defaults are 1 and 10. |
+| `scale` | Render scale from 0.2 to 5, default 1 |
+| `oneAtATime` | A hostile creature waits while its target is already fighting |
+| `spares` | A sparring partner stops at one remaining player health point |
+| `deathWords` | Message on death or after sparing the player |
+| `model` | Visual model. Supported names are `pig`, `goblin`, `dark_wizard`, `knight`, `zombie`, `skeleton`, `rogue` and `acolyte`. |
 | `damage` | the least and most each of its blows does |
 | `attackSeconds` | the time between its blows |
 | `temper` | `passive` (runs away when hit), `defensive` (fights back, the default) or `hostile` (attacks anyone who comes within `aggroRange` metres, 6 by default) |
@@ -189,7 +215,7 @@ Each kind of creature you can fight has a file in `assets/data/creatures/`. For 
 | `respawnSeconds` | how long until a new one turns up |
 | `loot` | items left on the corpse for the killer to loot; `chance` is a percentage (100 = always), and `countMax` (optional) makes the count a random number from `count` to it. `"item": "coins"` goes into the coin pouch, not the bag |
 
-Where creatures live, and how many, is still set in code (the four pigs in Chum's pen).
+Spawn positions and population are defined in [Combat.cpp](../shared/src/game/Combat.cpp). Changing a creature definition affects every spawn using that ID.
 
 ## An item
 
@@ -210,29 +236,23 @@ Where creatures live, and how many, is still set in code (the four pigs in Chum'
 | Field | |
 |---|---|
 | `id`, `name`, `description` | required; the id matches the file name |
-| `icon` | required; one of the icons the game can draw (the item ids below, plus `stone_chest` and `stone_legs` for the platebody and platelegs) |
+| `icon` | required; one of the icons the game can draw (see `ParseItemIcon` in [Inventory.cpp](../shared/src/game/Inventory.cpp) for accepted names) |
 | `value` | required; what one is worth in coins before the market moves it |
 | `stackable` | `true` if many fit in one bag slot |
-| `slot` | worn or held: `head`, `chest`, `hands`, `legs`, `feet`, `main_hand` or `off_hand` |
+| `slot` | worn or held: `head`, `chest`, `hands`, `legs`, `feet`, `main_hand`, `off_hand` or `back` |
 | `damage` | a weapon: the least and most it hits for |
 | `armour` | worn: softens every blow taken |
 | `heals` | food: health back for eating one |
 | `currency` | `true` for coins (kept in the coin pouch) |
 | `tool`, `toolTier` | `axe`, `pickaxe` or `fishing_rod`, and how good it is; it goes on the toolbelt, and a higher tier replaces a lower |
+| `legacyIds` | Previous IDs accepted when loading saved characters. See [item migrations](ITEM_MIGRATIONS.md) before renaming an item. |
 
 **Market prices.** Every item starts at its `value`. The world server keeps a market price for any item whose price
 has moved (in the `item_prices` table), sends the prices to every player, and tooltips show "Worth 40 coins". An
 item with no market price is at its `value`, so changing `value` moves it.
 
-## Ids you can use
+## IDs you can use
 
-| NPCs | Items | Skills | Creatures |
-|---|---|---|---|
-| `kyron`, `kylia`, `carla`, `chum`, `father_joshua`, `father_abraham`, `sam`, `jones`, `goblin_general`, `sebridon`, `tobin`, `rona` | `logs`, `stone_axe`, `raw_pork`, `stone_pickaxe`, `stone`, `stone_bar`, `stone_helmet`, `stone_platebody`, `stone_platelegs`, `stone_sword`, `fishing_rod`, `raw_trout`, `cooked_trout` | `lumbering`, `mining`, `fishing`, `cooking` | `pig` |
+Use the [generated content index](CONTENT.md) for shipped quest prerequisites, item IDs, creature models and dialogue files. An NPC can exist without an everyday dialogue file. Look up names and placement in [Game.cpp](../shared/src/game/Game.cpp). Some NPCs appear only at a particular quest stage, including the Goblin General during `the_dark_general`.
 
-NPCs, their names and where they stand are still set in code, as are skills; these will move into data too. An NPC can be set to turn up only once a quest has been taken (the Goblin General appears when you accept `the_dark_general`).
-
-## Coming later
-
-Dialogue choices, recording what the player decided, and reputation (section 4.6 of FEATURES.md) will add new kinds
-of `when` conditions and actions, and pages that offer choices. Existing files will keep working.
+Skill IDs include `lumbering`, `mining`, `fishing` and `cooking`. Use [CheckContent](../shared/src/game/Content.cpp) to see how actions are validated. [Quest journey tests](../tests/QuestJourneyTests.cpp) cover progression. For future dialogue choices and reputation see the [roadmap](FEATURES.md#46-decisions-and-reputation-core-pillar).

@@ -1,0 +1,94 @@
+# Developer commands
+
+Run examples from the repository root after a [Debug build](SETUP.md). Use disposable characters for shortcuts. Command-line credentials can appear in shell history and process listings. Use the login screen for real accounts.
+
+## Connection options
+
+| Program | Option | What it does |
+|---------|--------|--------------|
+| Client | `--login-server host[:port]` | Use a different login server (default `127.0.0.1:27400`) |
+| Client | `--login <email> <password>` | Developer option: log in on start |
+| Client | `--play <name>` | Developer option: with `--login`, go straight into the world as that character |
+| Client | `--guest` | Skip logging in and join the world server as an unsaved guest (only `--dev` servers allow it) |
+| Client | `--server host[:port]` | With `--guest`, which world server to join |
+| Client | `--name <name>` | With `--guest`, your name |
+| Client | `--offline` | Play without any server |
+| Login server | `--port <port>` | Listen on another UDP port (default 27400) |
+| Login server | `--world-host <host>`, `--world-port <port>` | Where to send players (default `127.0.0.1:27500`) |
+| Login server | `--set-role <character> <player\|mod\|admin>` | Make a character a Mod or Admin (or a player again), then stop. Takes effect the next time they enter the world |
+| Server | `--port <port>` | Listen on another UDP port (default 27500) |
+| Server | `--max-players <n>` | Override the [100-character alpha cap](LOAD_TEST.md), including characters in reconnect grace |
+| Server | `--dev` | Developer server: lets guests in, and accepts the client's developer options (`--spawn`, `--quest`, `--item`, `--xp`) |
+| Server | `--no-database` | With `--dev`, run without a database (guests only) |
+
+| Additional world option | Purpose |
+|---|---|
+| `--loopback` | Bind the world to the local machine for testing |
+| `--world <path>` | Read this collision file and its sibling with the `.trees` extension |
+| `--stop <world-pid>` | Request a [graceful stop](DATABASE_OUTAGES.md#planned-world-shutdown) as a separate command |
+
+## Reproduce a scene
+
+Run one example at a time. These commands use Debug and offline play. The full argument parser is in [main.cpp](../client/src/main.cpp) and field descriptions are in [MiravelleClient.h](../client/src/MiravelleClient.h).
+
+```powershell
+# Walk to Kyron and begin talking
+.\build\debug\bin\Miravelle.exe --offline --talk
+
+# Inspect the bag with a known quantity
+.\build\debug\bin\Miravelle.exe --offline --item logs 3 --bag
+
+# Check a mainland storm from the stone circle
+.\build\debug\bin\Miravelle.exe --offline --quest the_king_across_the_sea active --spawn 1150 -72 --weather storm
+
+# Save a PNG after three seconds and quit
+.\build\debug\bin\Miravelle.exe --offline --settings --shot build/settings-preview.png 3
+```
+
+| Task | Arguments |
+|---|---|
+| Place the character or a marker | `--spawn X Z`, `--moveto X Z`, `--waypoint X Z` |
+| Fix the camera | `--camera X Y Z targetX targetY targetZ` |
+| Preview time or weather | `--time hours`, `--weather storm`. See [weather names](OPERATIONS.md#mainland-weather). |
+| Inspect a conversation | `--select id`, `--talk-to id`, `--ask "button text"` |
+| Set up progress | `--quest id active` or `--quest id complete`, `--xp amount`, `--item id count` |
+| Open a panel | `--map`, `--questlog`, `--bag`, `--character`, `--skills`, `--settings` |
+| Check sample UI | `--sample-characters` for a synthetic list or `--offline --staff` for sample reports |
+| Try an interaction | `--gate`, `--chop`, `--fight`, `--loot` |
+
+A staged quest also marks earlier prerequisites complete for inspection. Use a fresh character to verify actual prerequisites and rewards. The multiplayer world decides which requests to honour. The offline weather option cannot override its forecast.
+
+## Landmarks
+
+The coordinates below are **X, Z** reference points in [MainlandTerrain.h](../shared/include/miravelle/shared/world/MainlandTerrain.h). They describe the centres of areas. A centre may contain scenery. Use the free camera for close inspection.
+
+| Landmark | X | Z |
+|---|---:|---:|
+| Stone circle arrival | 1150 | -72 |
+| Castle hill | 1150 | 40 |
+| Heroes' Guild | 1150 | -615 |
+| Thornfield Farm | 1440 | -614 |
+| Dreadmere well | 1440 | -965 |
+
+Start *The King Across the Sea* before previewing a mainland spawn. [WrongLand](../shared/src/game/Game.cpp) moves a character back to the region allowed by quest progress. From the farm, Dreadmere lies about 351 metres south along the same X coordinate.
+
+### Example change in Dreadmere
+
+To change Sister Verity's words, edit [sister_verity.json](../assets/data/npcs/sister_verity.json). To move her, find `kDreadmereFolk` in [Game.cpp](../shared/src/game/Game.cpp). Positions there are offsets from the well. Her offset of (-32, -2.3) corresponds to (1408, -967.3). Check nearby geometry, approach distance, facing and the ring at her feet. Follow the export check below for placement changes.
+
+```powershell
+.\build\debug\bin\Miravelle.exe --offline --quest the_king_across_the_sea active --spawn 1411 -967 --talk-to sister_verity
+```
+
+## World exports
+
+The server runs the game itself, using the island's solid shapes and trees from `assets/world/velthymyr.collision` and
+`velthymyr.trees`. Those files are made by the client. **After changing anything solid in the world, export it again:**
+
+```powershell
+build/debug/bin/Miravelle.exe --export-collision assets/world/velthymyr.collision
+```
+
+Rebuild after exporting to refresh the assets beside the executables. To compare without updating tracked files, run `./scripts/check-world.ps1 -Preset release` with an existing Release build. The check exports into a fresh directory under `build/release`.
+
+The join check covers collision, trees and rocks. The Release build script also runs the client exporter in a separate build folder and compares both files byte for byte with the tracked assets. A mismatch fails the build and leaves the new files for review. The export requires a desktop with working OpenGL. Use `./scripts/build.ps1 -CheckWorld` for the same check in Debug.

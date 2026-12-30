@@ -2,7 +2,7 @@
 
 ## Build a candidate
 
-Use a clean checkout of the intended commit, the Windows x64 [build prerequisites](../README.md), PowerShell 7.2+, Visual Studio with x64 C++ redistributables, PostgreSQL tools and an interactive desktop with OpenGL 4.6. From the repository root run
+Use a clean checkout of the intended commit, the Windows x64 [build prerequisites](SETUP.md#tools), PowerShell 7.2+, Visual Studio with x64 C++ redistributables, PostgreSQL tools and an interactive desktop with OpenGL 4.6. From the repository root run
 
 ```powershell
 ./scripts/package-client.ps1
