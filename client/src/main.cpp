@@ -1,4 +1,5 @@
 #include "MiravelleClient.h"
+#include "Diagnostics.h"
 
 #include "miravelle/shared/Log.h"
 #include "miravelle/shared/Version.h"
@@ -145,6 +146,19 @@ mv::ClientOptions ParseOptions(int argc, char* argv[])
 
 int main(int argc, char* argv[])
 {
+    auto& diagnostics = mv::Diagnostics::Client();
+    // Export before opening logs or initializing graphics, even if the game cannot start.
+    if (argc >= 2 && std::string_view(argv[1]) == "--export-diagnostics") {
+        const std::string_view session = argc == 3 ? argv[2] : "1";
+        if (argc > 3 || session.size() != 1 || session[0] < '1' || session[0] > '0' + static_cast<int>(mv::Diagnostics::kSessions)) return 2;
+        const auto dir = mv::Diagnostics::Directory();
+        if (!diagnostics.Export(dir, static_cast<unsigned>(session[0] - '1'))) {
+            std::fprintf(stderr, "Session unavailable or report could not be saved.\n");
+            return 1;
+        }
+        std::printf("Review before sharing: %s\n", reinterpret_cast<const char*>((dir / "report.txt").u8string().c_str()));
+        return 0;
+    }
     mv::log::Init("client");
     MV_INFO("{} client v{}", mv::kGameName, mv::kVersion);
 
@@ -155,10 +169,13 @@ int main(int argc, char* argv[])
     try {
         const auto options = ParseOptions(argc, argv);
         exporting = !options.exportCollision.empty();
+        if (!exporting && !diagnostics.Start(mv::Diagnostics::Directory())) MV_WARN("Client diagnostics unavailable");
         mv::MiravelleClient client(options);
         exitCode = client.Run();
+        diagnostics.Finish(exitCode == 0);
     } catch (const std::exception& e) {
         MV_FATAL("Fatal error: {}", e.what());
+        diagnostics.Finish(false, e.what());
         if (!exporting) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Miravelle", e.what(), nullptr);
         exitCode = 1;
     }

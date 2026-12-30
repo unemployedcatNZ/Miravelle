@@ -1,5 +1,7 @@
 add_executable(miravelle_tests
     main.cpp
+    DiagnosticsTests.cpp
+    ../client/src/Diagnostics.cpp
     CharacterMotorTests.cpp
     MeshBuilderTests.cpp
     PathfinderTests.cpp
@@ -22,6 +24,7 @@ add_executable(miravelle_tests
 
 find_package(SDL3 CONFIG REQUIRED)
 target_include_directories(miravelle_tests PRIVATE ../client/src)
+set_source_files_properties(../client/src/Diagnostics.cpp PROPERTIES COMPILE_DEFINITIONS "MIRAVELLE_BUILD_CONFIG=\"$<CONFIG>\"")
 target_link_libraries(miravelle_tests PRIVATE SDL3::SDL3 Miravelle::Engine Miravelle::Shared Miravelle::ServerCore Miravelle::LoginCore)
 miravelle_configure_target(miravelle_tests)
 # The tests play the real quests, straight from the source folder.

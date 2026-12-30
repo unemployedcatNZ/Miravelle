@@ -2,6 +2,7 @@ find_package(SDL3 CONFIG REQUIRED)
 
 add_executable(miravelle_client
     src/main.cpp
+    src/Diagnostics.cpp
     src/MiravelleClient.cpp
     src/player/CharacterModel.cpp
     src/player/ClickMarker.cpp
@@ -58,6 +59,7 @@ if(WIN32)
 endif()
 
 target_include_directories(miravelle_client PRIVATE src)
+set_source_files_properties(src/Diagnostics.cpp PROPERTIES COMPILE_DEFINITIONS "MIRAVELLE_BUILD_CONFIG=\"$<CONFIG>\"")
 find_package(Stb REQUIRED)
 target_include_directories(miravelle_client SYSTEM PRIVATE ${Stb_INCLUDE_DIR})
 target_link_libraries(miravelle_client PRIVATE

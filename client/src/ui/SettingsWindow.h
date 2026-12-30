@@ -58,6 +58,7 @@ private:
     int m_dragging = -1; // slider being dragged
     glm::vec2 m_panelMin{0.0f}, m_panelMax{0.0f}, m_closeMin{0.0f}, m_closeMax{0.0f};
     glm::vec2 m_resetMin{0.0f}, m_resetMax{0.0f}, m_doneMin{0.0f}, m_doneMax{0.0f};
+    glm::vec2 m_reportMin{0.0f}, m_reportMax{0.0f};
 };
 
 } // namespace mv

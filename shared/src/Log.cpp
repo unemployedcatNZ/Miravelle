@@ -1,6 +1,7 @@
 #include "miravelle/shared/Log.h"
 
 #include <spdlog/sinks/basic_file_sink.h>
+#include <spdlog/sinks/rotating_file_sink.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
 
 #include <chrono>
@@ -18,8 +19,13 @@ void Init(const std::string& appName)
     sinks.push_back(console);
 
     try {
-        // truncate = true: each run starts a fresh log file
-        auto file = std::make_shared<spdlog::sinks::basic_file_sink_mt>("logs/" + appName + ".log", true);
+        spdlog::sink_ptr file;
+        if (appName == "client") {
+            // Private troubleshooting logs. Never included in the shareable diagnostic report.
+            file = std::make_shared<spdlog::sinks::rotating_file_sink_mt>("logs/client.log", 1024 * 1024, 4, true);
+        } else {
+            file = std::make_shared<spdlog::sinks::basic_file_sink_mt>("logs/" + appName + ".log", true);
+        }
         file->set_pattern("[%Y-%m-%d %H:%M:%S.%e] [%n] [%l] %v");
         sinks.push_back(file);
     } catch (const spdlog::spdlog_ex&) {

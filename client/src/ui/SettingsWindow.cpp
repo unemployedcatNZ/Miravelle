@@ -1,4 +1,5 @@
 #include "SettingsWindow.h"
+#include "Diagnostics.h"
 
 #include "Theme.h"
 
@@ -123,6 +124,10 @@ bool SettingsWindow::HandleEvent(const SDL_Event& event, glm::vec2 mouse, GameSe
             Close();
             return true;
         }
+        if (m_reportMax.x > m_reportMin.x && Inside(mouse, m_reportMin, m_reportMax)) {
+            Diagnostics::Client().ShowExportDialog();
+            return true;
+        }
         if (Inside(mouse, m_resetMin, m_resetMax)) {
             settings = GameSettings{};
             m_changed = true;
@@ -171,7 +176,14 @@ void SettingsWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm
         return;
     }
     const float w = static_cast<float>(screenWidth), h = static_cast<float>(screenHeight);
-    const float s = std::clamp(std::min(h / 820.0f, w / 1300.0f), 0.75f, 2.5f);
+    // Reserve the footer before scaling. Clamping just the panel used to put
+    // the last gameplay option underneath the buttons on shorter screens.
+    int sections = 0;
+    for (std::size_t i = 0; i < m_items.size(); ++i) {
+        if (i == 0 || m_items[i].section != m_items[i - 1].section) ++sections;
+    }
+    const float height = 188.0f + 26.0f * sections + 31.0f * static_cast<float>(m_items.size());
+    const float s = std::clamp(std::min((h - 24.0f) / height, w / 1300.0f), 0.6f, 2.5f);
     if (std::abs(s - m_fontScale) > 0.04f) {
         LoadFonts(s);
     }
@@ -182,14 +194,7 @@ void SettingsWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm
     // Size the window to its contents.
     const float rowHeight = 31.0f * s;
     const float sectionHeight = 26.0f * s;
-    int sections = 0;
-    for (std::size_t i = 0; i < m_items.size(); ++i) {
-        if (i == 0 || m_items[i].section != m_items[i - 1].section) {
-            ++sections;
-        }
-    }
-    const float contentHeight = static_cast<float>(sections) * sectionHeight + static_cast<float>(m_items.size()) * rowHeight;
-    const glm::vec2 size(std::min(600.0f * s, w - 40.0f * s), std::min(contentHeight + 176.0f * s, h - 24.0f));
+    const glm::vec2 size(std::min(600.0f * s, w - 40.0f * s), height * s);
     m_panelMin = (glm::vec2(w, h) - size) * 0.5f;
     m_panelMax = m_panelMin + size;
 
@@ -273,12 +278,11 @@ void SettingsWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm
     m_doneMax = {right, by + 40.0f * s};
     m_doneMin = m_doneMax - glm::vec2(doneW, 40.0f * s);
     Button(canvas, *m_bodyFont, m_doneMin, m_doneMax, "Done", mouse, ButtonStyle::Primary, s);
-    const std::string hint = "Changes are saved automatically";
-    const float hw = m_smallFont->Measure(hint);
-    const float hx = (m_resetMax.x + m_doneMin.x - hw) * 0.5f;
-    if (hx > m_resetMax.x + 10.0f * s) {
-        TextMid(canvas, *m_smallFont, hx, by + 20.0f * s, hint, kTextFaint);
-    }
+    m_reportMin = {m_resetMax.x + 12.0f * s, by};
+    m_reportMax = {m_doneMin.x - 12.0f * s, m_doneMax.y};
+    if (m_reportMax.x - m_reportMin.x >= m_bodyFont->Measure("Diagnostics") + 12.0f * s)
+        Button(canvas, *m_bodyFont, m_reportMin, m_reportMax, "Diagnostics", mouse, ButtonStyle::Secondary, s);
+    else m_reportMax = m_reportMin;
     canvas.End();
 }
 

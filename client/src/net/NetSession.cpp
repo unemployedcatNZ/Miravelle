@@ -1,4 +1,5 @@
 #include "net/NetSession.h"
+#include "Diagnostics.h"
 
 #include "miravelle/shared/game/Market.h"
 #include "miravelle/shared/Log.h"
@@ -115,6 +116,7 @@ NetSession::Events NetSession::Poll(double localTime, std::optional<glm::vec2> s
             // Dropped while playing: forget everyone we could see (they'll be sent again) and try again shortly.
             if (Joined() || m_status == Status::Synchronizing) {
                 m_pendingWelcome.reset();
+                Diagnostics::Client().Record(Diagnostics::Event::LostConnection);
                 MV_WARN("Lost connection to the server");
                 events.notices.push_back("Lost connection to the server. Reconnecting...");
                 events.lostConnection = true;
@@ -124,6 +126,7 @@ NetSession::Events NetSession::Poll(double localTime, std::optional<glm::vec2> s
                 m_nextAttempt = localTime + 1.0;
             } else if (!m_toldUnreachable) { // couldn't connect at all: say so once, then keep trying quietly
                 m_toldUnreachable = true;
+                Diagnostics::Client().Record(Diagnostics::Event::Unreachable);
                 MV_INFO("No answer from {}:{}; will keep trying", m_settings.host, m_settings.port);
                 events.notices.push_back("Can't reach the world server. Trying again...");
             }
@@ -160,6 +163,7 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
         m_resumeToken = welcome.resumeToken;
         m_tickSeconds = 1.0 / std::max<int>(1, welcome.tickRate);
         m_remotes.clear();
+        Diagnostics::Client().Record(Diagnostics::Event::Joined);
         MV_INFO("Joined the world as {} (player {}){}", welcome.name, welcome.playerId, welcome.resumed ? ", carrying on where we were" : "");
         m_pendingWelcome = std::move(welcome);
         break;
@@ -167,6 +171,7 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
     case net::MessageType::Reject: {
         net::Reject reject;
         if (!net::Decode(data, reject)) break;
+        Diagnostics::Client().Record(Diagnostics::Event::Refused);
         MV_WARN("The server turned us away: {}", reject.message);
         m_status = Status::Refused;
         m_refusedReason = reject.message;
@@ -240,6 +245,7 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
             }
             if (Joined()) events.progress = std::move(progress.character);
         } else {
+            Diagnostics::Client().Record(Diagnostics::Event::InvalidCharacter);
             MV_WARN("Couldn't read our character from the server");
             if (m_status == Status::Synchronizing) {
                 Shutdown();

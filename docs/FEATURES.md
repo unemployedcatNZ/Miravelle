@@ -259,7 +259,7 @@ Miravelle's central idea is that **your decisions change how people react to you
 | Code signing (so Windows trusts the download) | ⬜ Not started | P0 |
 | Store page or download website | ⬜ Not started | P1 |
 | Release builds and build pipeline (continuous integration) | 🟡 Partial | P0 |
-| Crash reporting from players' machines | ⬜ Not started | P0 |
+| Local client diagnostics for bug reports (Settings → Diagnostics or `--export-diagnostics`) | ✅ Done | — |
 | Minimum and recommended system requirements | ⬜ Not started | P1 |
 
 The release build preset already exists. The pipeline still needs automated builds and tests on every change.

@@ -185,4 +185,19 @@ The opt-in Release target uses a disposable PostgreSQL cluster and a world bound
 ./scripts/build.ps1 -Clean           # wipe and rebuild
 ```
 
-The programs are written to `build/<debug|release>/bin/`. Logs go to a `logs/` folder next to them.
+The programs are written to `build/<debug|release>/bin/`. Private logs go to `logs/` under the working directory. The client rotates its log at launch and at 1 MiB, keeping up to four older files. These logs may include names, paths and connection details. Keep them private.
+
+### Reporting a client problem
+
+Open **Settings → Diagnostics** and choose **Current session** or **Previous session**. After a crash, restart once and choose **Previous session**. The client writes a local text file and shows its location. Nothing is sent automatically.
+
+If the game cannot start, open PowerShell in the folder containing `Miravelle.exe` and run
+
+```powershell
+.\Miravelle.exe --export-diagnostics     # Most recent session, including a failed launch
+.\Miravelle.exe --export-diagnostics 2   # One session earlier
+```
+
+Numbers 1 through 5 select sessions from newest to oldest. Export works without graphics or a login and does not start another session. Each export replaces `%APPDATA%\Miravelle\Miravelle\diagnostics\report.txt`. Check the timestamp and review the contents before attaching **only report.txt** to a bug report.
+
+The client keeps five summaries of up to 4 KiB each in the same folder. They contain the build, protocol, UTC time, exit status, available OpenGL driver and renderer details, and up to 24 recent diagnostic events. The events use predefined descriptions and exclude chat, account details, settings, tickets and raw error messages. An interrupted session has no recorded exit, which can also happen after a forced close or power loss. If the folder cannot be written, gameplay continues without recording the session.

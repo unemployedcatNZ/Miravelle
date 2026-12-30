@@ -1,4 +1,5 @@
 #include "MiravelleClient.h"
+#include "Diagnostics.h"
 #include <stdexcept>
 #include "world/DayNight.h"
 
@@ -81,6 +82,8 @@ MiravelleClient::~MiravelleClient() = default;
 
 void MiravelleClient::OnStart()
 {
+    Diagnostics::Client().Graphics(reinterpret_cast<const char*>(glGetString(GL_VERSION)),
+        reinterpret_cast<const char*>(glGetString(GL_RENDERER)), reinterpret_cast<const char*>(glGetString(GL_VENDOR)));
     if (m_options.offline) {
         m_net.StartOffline();
         if (m_options.weather) m_offlineWeather.Command(std::string(weather::Name(*m_options.weather)) + " instant", 0);
@@ -93,6 +96,7 @@ void MiravelleClient::OnStart()
         if (game::LoadContent(dir, errors)) {
             MV_INFO("Loaded {} quests", game::GetContent().quests.size());
         } else {
+            Diagnostics::Client().Record(Diagnostics::Event::ContentError);
             MV_ERROR("The quest files have problems, so there are no quests:");
             for (const std::string& e : errors) MV_ERROR("  {}", e);
         }
@@ -100,6 +104,7 @@ void MiravelleClient::OnStart()
         m_character = game::NewCharacter();
     }
     m_renderer = std::make_unique<Renderer>();
+    Diagnostics::Client().Record(Diagnostics::Event::BuildingWorld);
 
     const Uint64 start = SDL_GetTicks();
     m_scene = std::make_unique<TutorialCastleScene>(BuildTutorialCastle());
@@ -280,6 +285,7 @@ void MiravelleClient::OnStart()
     }
 
     StartNetwork();
+    Diagnostics::Client().Record(Diagnostics::Event::Ready);
 
     MV_INFO("Controls: left click to move (hold to steer) | arrow keys or right-drag to turn camera | wheel zoom | Space jump | Shift walk | Esc settings | F1 fly camera");
 }
@@ -2045,6 +2051,7 @@ void MiravelleClient::ReloadContentIfChanged()
     if (!m_contentWatcher->Changed()) return;
     std::vector<std::string> errors;
     if (!game::LoadContent(m_contentWatcher->Directory(), errors)) {
+        Diagnostics::Client().Record(Diagnostics::Event::ReloadFailed);
         MV_WARN("Quest files changed but have problems, so the old ones stay in use:");
         for (const std::string& e : errors) MV_WARN("  {}", e);
         ShowMessage("The quest files have a problem (see the log).", {0.95f, 0.5f, 0.45f, 1.0f});
