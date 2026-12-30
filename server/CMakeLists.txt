@@ -3,6 +3,9 @@ add_subdirectory(common)
 # The world server's logic, as a library so the tests can run a real server too.
 add_library(miravelle_server_core STATIC
     src/CharacterPersistence.cpp
+    src/WorldSessions.cpp
+    src/WorldGameplay.cpp
+    src/WorldCommunity.cpp
     src/WorldServer.cpp
 )
 add_library(Miravelle::ServerCore ALIAS miravelle_server_core)

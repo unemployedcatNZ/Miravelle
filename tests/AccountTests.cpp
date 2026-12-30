@@ -11,6 +11,8 @@
 #include "WorldServer.h"
 
 #include "miravelle/shared/game/Accounts.h"
+#include "miravelle/shared/game/Chat.h"
+#include "miravelle/shared/game/Reports.h"
 #include "miravelle/shared/game/Combat.h"
 #include "miravelle/shared/net/Protocol.h"
 #include "miravelle/shared/net/Transport.h"
@@ -831,6 +833,110 @@ MV_TEST("Character admission and deletion have one winner, even across world res
             MV_CHECK(admission == store::Admission::Failed && deletion == store::DeleteResult::Deleted);
         }
     }
+}
+
+MV_TEST("Ticket replacement and reconnect preserve chat and staff-only moderation")
+{
+    const auto connection = TestDatabase();
+    if (!connection) throw test::Skip{};
+    Database db(*connection);
+    MV_CHECK(ResetDatabase(db));
+    const auto account = store::CreateAccount(db, "community@example.com", "a good password").accountId;
+    const auto id = store::CreateCharacter(db, account, "Aldric", {}).characterId;
+    const auto mod = store::CreateCharacter(db, account, "Brynn", {}).characterId;
+    MV_CHECK(store::SetRole(db, "Brynn", game::Role::Mod));
+    auto saved = store::LoadCharacter(db, id);
+    MV_CHECK(saved);
+    if (!saved) return;
+    saved->character.quests.SetStage(game::kChatQuest, QuestStage::Active);
+    saved->character.quests.SetStage(game::kReportQuest, QuestStage::Active);
+    MV_CHECK(store::SaveCharacter(db, *saved));
+
+    ServerConfig config;
+    config.port = 27657;
+    config.loopbackOnly = true;
+    config.databaseConnection = *connection;
+    config.journalRoot = std::filesystem::temp_directory_path() / "miravelle-test-saves";
+    WorldServer world(config, Flat(), Rules());
+    MV_CHECK(world.Start());
+
+    net::NetClient original, player, staff;
+    std::vector<net::NetEvent> first, replies, inbox;
+    const auto tick = [&] { world.Tick(); };
+    const auto join = [&](net::NetClient& client, std::vector<net::NetEvent>& packets, std::int64_t character, std::uint64_t token = 0) {
+        packets.clear();
+        if (!client.Connect("127.0.0.1", config.port) || !Pump(tick, client, packets, [&] { return client.IsConnected(); }))
+            return std::optional<net::Welcome>{};
+        net::Hello hello{.resumeToken = token, .compatibility = world.Compatibility()};
+        if (!token) hello.ticket = store::IssueTicket(db, account, character);
+        client.Send(net::Channel::Reliable, net::Encode(hello));
+        const auto welcome = [&] { return Last<net::Welcome>(packets, net::MessageType::Welcome); };
+        Pump(tick, client, packets, [&] { return welcome().has_value(); });
+        return welcome();
+    };
+
+    const auto old = join(original, first, id);
+    const auto fresh = join(player, replies, id);
+    MV_CHECK(old && fresh);
+    if (!old || !fresh) return;
+    MV_CHECK(fresh->playerId == old->playerId && fresh->resumeToken != old->resumeToken && !fresh->resumed);
+    // The transport can finish disconnecting before the old client's next poll.
+    MV_CHECK(Pump(tick, original, first, [&] { return !original.IsConnected(); }));
+    if (const auto bye = Last<net::Goodbye>(first, net::MessageType::Goodbye))
+        MV_CHECK(bye->reason == "You logged in somewhere else.");
+    first.clear();
+    MV_CHECK(original.Connect("127.0.0.1", config.port));
+    MV_CHECK(Pump(tick, original, first, [&] { return original.IsConnected(); }));
+    original.Send(net::Channel::Reliable, net::Encode(net::Hello{.resumeToken = old->resumeToken, .compatibility = world.Compatibility()}));
+    MV_CHECK(Pump(tick, original, first, [&] {
+        return !original.IsConnected() || Last<net::Welcome>(first, net::MessageType::Welcome).has_value();
+    }));
+    MV_CHECK(!original.IsConnected() && !Last<net::Welcome>(first, net::MessageType::Welcome));
+    MV_CHECK(world.ConnectedCount() == 1 && world.PlayerCount() == 1);
+    const auto moderator = join(staff, inbox, mod);
+    MV_CHECK(moderator && moderator->role == game::Role::Mod);
+    player.Disconnect();
+    MV_CHECK(Pump(tick, staff, inbox, [&] { return world.ConnectedCount() == 1; }));
+    MV_CHECK(world.PlayerCount() == 2);
+    const auto back = join(player, replies, id, fresh->resumeToken);
+    MV_CHECK(back && back->resumed && back->playerId == fresh->playerId);
+
+    const auto both = [&] { world.Tick(); player.Poll(replies); };
+    const auto reports = [&] { return Last<net::ReportList>(inbox, net::MessageType::ReportList); };
+    player.Send(net::Channel::Reliable, net::Encode(net::ChatSay{"  Hello   there  "}));
+    MV_CHECK(Pump(both, staff, inbox, [&] { return Last<net::ChatLine>(inbox, net::MessageType::ChatLine).has_value(); }));
+    const auto line = Last<net::ChatLine>(inbox, net::MessageType::ChatLine);
+    MV_CHECK(line && line->channel == net::ChatChannel::Say && line->from == "Aldric" && line->text == "Hello there");
+
+    player.Send(net::Channel::Reliable, net::Encode(net::OpenedReports{}));
+    player.Send(net::Channel::Reliable, net::Encode(net::SubmitReport{"Brynn", game::ReportCategory::Spam, "Repeated   messages"}));
+    MV_CHECK(Pump(both, staff, inbox, [&] { return reports().has_value(); }));
+    const auto list = reports();
+    MV_CHECK(list && list->reports.size() == 1);
+    if (!list || list->reports.empty()) return;
+    const auto& entry = list->reports.front();
+    MV_CHECK(entry.reporter == "Aldric" && entry.reported == "Brynn" && entry.description == "Repeated messages");
+
+    // Wait for a later reliable chat line before asking staff to read the database.
+    // This orders the checks without a timing assumption about the worker.
+    inbox.clear();
+    player.Send(net::Channel::Reliable, net::Encode(net::RequestReports{}));
+    player.Send(net::Channel::Reliable, net::Encode(net::UpdateReport{entry.id, game::ReportStatus::Dismissed, "unauthorized"}));
+    player.Send(net::Channel::Reliable, net::Encode(net::ChatSay{"Still here"}));
+    MV_CHECK(Pump(both, staff, inbox, [&] { return Last<net::ChatLine>(inbox, net::MessageType::ChatLine).has_value(); }));
+    staff.Send(net::Channel::Reliable, net::Encode(net::RequestReports{}));
+    MV_CHECK(Pump(both, staff, inbox, [&] { return reports().has_value(); }));
+    const auto unchanged = reports();
+    MV_CHECK(unchanged && unchanged->reports.size() == 1 && unchanged->reports.front().status == game::ReportStatus::Open);
+    inbox.clear();
+    staff.Send(net::Channel::Reliable, net::Encode(net::UpdateReport{entry.id, game::ReportStatus::Resolved, "Reviewed"}));
+    MV_CHECK(Pump(both, staff, inbox, [&] { return reports().has_value(); }));
+    const auto updated = reports();
+    MV_CHECK(updated && updated->reports.size() == 1 && updated->reports.front().status == game::ReportStatus::Resolved &&
+             updated->reports.front().handledBy == "Brynn" && updated->reports.front().note == "Reviewed");
+    MV_CHECK(!Last<net::ReportList>(replies, net::MessageType::ReportList));
+    MV_CHECK(world.Shutdown().Clean());
+    MV_CHECK(db.Exec("SELECT 1 FROM chat_messages WHERE character_id=$1 AND message='Hello there'", {std::to_string(id)}).Rows() == 1);
 }
 
 MV_TEST("Log in, make a character, enter the world, and be saved on leaving")

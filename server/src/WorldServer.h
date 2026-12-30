@@ -93,7 +93,7 @@ public:
 
     std::uint64_t Compatibility() const { return game::CompatibilityId(m_worldHash); }
     std::size_t PlayerCount() const { return m_players.size(); } // including ones waiting to reconnect
-    std::size_t ConnectedCount() const { return m_peerToPlayer.size(); }
+    std::size_t ConnectedCount() const { return m_sessions.Peers().size(); }
     std::size_t SaveFailures() const { return m_persistence.Failures(); }
     std::size_t PendingSaves() const { return m_persistence.Pending(); }
     double Time() const { return m_time; }
@@ -139,14 +139,60 @@ private:
         double lastReportAt = -1000.0; // a report every kReportGapSeconds at most
     };
 
-    void HandleEvent(const net::NetEvent& event);
-    bool Compatible(std::uint32_t peer, std::uint64_t compatibility);
-    void HandleHello(std::uint32_t peer, const net::Hello& hello);
-    // A login ticket came back from the database.
-    void ArriveWithTicket(std::uint32_t peer, const std::optional<store::SavedCharacter>& saved, store::Admission admission,
-        std::uint32_t loadedVersion, std::uint64_t compatibility);
-    // Gives this connection the character and tells the client everything about it.
-    void Admit(std::uint32_t peer, Player& player, bool resumed);
+    // Handler instances live for the whole world. Only the simulation thread
+    // dispatches packets or runs worker replies. Sessions alone changes peer bindings.
+    class Sessions {
+    public:
+        explicit Sessions(WorldServer& server) : m_server(server) {}
+        const std::unordered_map<std::uint32_t, std::uint32_t>& Peers() const { return m_peerToPlayer; }
+        void HandleEvent(const net::NetEvent& event);
+        void Expire();
+        void DisconnectAll();
+        void ServiceShutdown();
+
+    private:
+        WorldServer& m_server;
+        std::mt19937_64 m_random{std::random_device{}()};
+        std::uint32_t m_nextPlayerId = 1;
+        std::unordered_map<std::uint32_t, std::uint32_t> m_peerToPlayer;
+        std::unordered_map<std::uint32_t, double> m_awaitingHello;
+        std::unordered_set<std::uint32_t> m_awaitingTicket;
+
+        bool Compatible(std::uint32_t peer, std::uint64_t compatibility);
+        void HandleHello(std::uint32_t peer, const net::Hello& hello);
+        void ArriveWithTicket(std::uint32_t peer, const std::optional<store::SavedCharacter>& saved, store::Admission admission,
+            std::uint32_t loadedVersion, std::uint64_t compatibility);
+        void Admit(std::uint32_t peer, Player& player, bool resumed);
+        void Reject(std::uint32_t peer, net::RejectReason reason, const std::string& message);
+        void RemovePlayer(std::uint32_t id, const char* why);
+        static std::string CleanName(const std::string& requested, std::uint32_t id);
+    };
+
+    class Gameplay {
+    public:
+        explicit Gameplay(WorldServer& server) : m_server(server) {}
+        void Dispatch(Player& player, net::MessageType type, const std::vector<std::uint8_t>& data);
+
+    private:
+        WorldServer& m_server;
+        static void HandleInput(Player& player, const net::Input& input);
+    };
+
+    class Community {
+    public:
+        explicit Community(WorldServer& server) : m_server(server) {}
+        // False only for unrelated message types. Malformed requests are consumed.
+        bool TryHandle(Player& player, net::MessageType type, const std::vector<std::uint8_t>& data);
+
+    private:
+        WorldServer& m_server;
+        void HandleChat(Player& player, const net::ChatSay& say);
+        void Tell(const Player& player, const std::string& text);
+        void Submit(Player& player, const net::SubmitReport& report);
+        void Update(Player& player, const net::UpdateReport& report);
+        void SendReports(std::uint32_t playerId);
+    };
+
     void Save(Player& player, bool leaving = false);
     using Clock = std::chrono::steady_clock;
     void RecordMetrics(Clock::time_point now, double tickMs);
@@ -155,25 +201,13 @@ private:
     Clock::time_point m_windowStart;
     std::string m_previousAlerts = "none";
     void BroadcastPrices();
-    void HandleInput(Player& player, const net::Input& input);
-    void Reject(std::uint32_t peer, net::RejectReason reason, const std::string& message);
-    void RemovePlayer(std::uint32_t id, const char* why);
     void RunCommands(Player& player);
-    void HandleGameplay(Player& player, net::MessageType type, const std::vector<std::uint8_t>& data);
     void UpdateGameplay(double tickSeconds);
     void BroadcastWeather();
-    void HandleChat(Player& player, const net::ChatSay& say);
-    // Opening the report window, sending a report, and (Mods and Admins) going through them.
-    void HandleReports(Player& player, net::MessageType type, const std::vector<std::uint8_t>& data);
-    // Tells one player something in their chat box, as the game.
-    void Tell(const Player& player, const std::string& text);
-    // Sends a Mod or Admin the newest reports.
-    void SendReports(std::uint32_t playerId);
     // Sends the player what happened and, if anything did, their character as it is now.
     void SendEvents(Player& player, const game::Events& events);
     void SendUpdates();
     net::EntityState EntityOf(const Player& player) const;
-    std::string CleanName(const std::string& requested, std::uint32_t id) const;
 
     ServerConfig m_config;
     TickProfile m_profile;
@@ -185,19 +219,17 @@ private:
     std::atomic<bool> m_running{false};
     std::uint64_t m_tickCount = 0;
     double m_time = 0.0;
-    std::mt19937_64 m_random;
     std::mt19937 m_gameRandom;
     weather::Cycle m_weather{std::random_device{}()};
     game::TreeField m_trees;
     game::CreatureWorld m_creatures;
     game::Gates m_gates; // open and closed by players; everyone shares them
 
-    std::map<std::uint32_t, Player> m_players;                     // by player id
-    std::unordered_map<std::uint32_t, std::uint32_t> m_peerToPlayer; // connection -> player id
-    std::unordered_map<std::uint32_t, double> m_awaitingHello;     // connection -> when it connected
-    std::uint32_t m_nextPlayerId = 1;
+    std::map<std::uint32_t, Player> m_players; // active and reconnecting characters
     std::vector<net::NetEvent> m_events;
-    std::unordered_set<std::uint32_t> m_awaitingTicket; // connections whose ticket the database is checking
+    Sessions m_sessions{*this};
+    Gameplay m_gameplay{*this};
+    Community m_community{*this};
     std::optional<ShutdownResult> m_shutdown;
     std::unique_ptr<DatabaseWorker> m_db;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true); // database replies check this first

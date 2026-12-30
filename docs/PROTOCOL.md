@@ -16,6 +16,20 @@ Keep the one-byte message tag and little-endian 32-bit version at the beginning 
 - The world returns `RejectReason::VersionMismatch` before consuming a ticket or resuming a player. The message distinguishes an older game from an older server.
 - Keep both refusal layouts readable by the previous client. Matching versions still require a complete packet with no trailing bytes. A world content mismatch is reported separately as `ContentMismatch`.
 
+## World message handling
+
+[WorldServer](../server/src/WorldServer.cpp) owns the active and reconnecting players. Its private handlers run on the simulation thread. Add a message to the handler that owns the operation. There is no second gameplay allowlist to maintain.
+
+| Handler | Responsibility |
+| --- | --- |
+| [Sessions](../server/src/WorldSessions.cpp) | Handshakes, compatibility, ticket admission, peer bindings, replacement, reconnect grace, expiry, logout and shutdown disconnects. Counts disconnects, replacements and explicit logouts separately. |
+| [Community](../server/src/WorldCommunity.cpp) | Chat, commands, throttling, report submission and staff moderation. Consumes recognized messages even when malformed or unauthorized. |
+| [Gameplay](../server/src/WorldGameplay.cpp) | Movement input and gameplay requests from admitted players. Validates actions and ignores unsupported types. |
+
+The network pump can collect events between ticks. Each tick advances weather, dispatches queued events in order and then expires handshakes and disconnected players. A resume in that batch can reclaim the character before expiry. Movement and gameplay simulation run next. The world then polls database replies, schedules autosaves, submits writes, checks content reloads and sends updates. Simulation timing ends before replication. The run loop records tick metrics after the tick completes.
+
+Database jobs capture values and player IDs. Only their replies may access live world state. Resolve the current peer when applying a reply, since the player may have disconnected or switched connections. Shutdown disables admission and community replies before disconnecting peers. Late ticket claims still need [release during the save drain](DATABASE_OUTAGES.md#character-save-ordering).
+
 ## Change checklist
 
 1. Update both directions in [Protocol.cpp](../shared/src/net/Protocol.cpp). Use fixed-width fields, keep limits consistent and validate incoming counts before allocating. Preserve which entries survive clipping. Input keeps the newest commands while snapshots keep the first entities.
