@@ -3,6 +3,7 @@ add_executable(miravelle_tests
     DiagnosticsTests.cpp
     ../client/src/Diagnostics.cpp
     CharacterMotorTests.cpp
+    CharacterPersistenceTests.cpp
     MeshBuilderTests.cpp
     LayoutTests.cpp
     PathfinderTests.cpp

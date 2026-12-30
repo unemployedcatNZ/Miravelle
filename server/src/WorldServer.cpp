@@ -25,7 +25,7 @@ constexpr double kMaxQueuedSeconds = 2.0;
 WorldServer::WorldServer(const ServerConfig& config, std::unique_ptr<CollisionWorld> world, const net::WorldRules& rules,
     std::vector<game::TreeInfo> trees, const std::vector<game::CreatureSpawn>& spawns)
     : m_config(config)
-    , m_autosaves(config.autosaveSeconds, config.tickRate)
+    , m_persistence(config.autosaveSeconds, config.tickRate, m_metrics, config.profileTicks ? &m_profile : nullptr)
     , m_world(std::move(world))
     , m_rules(rules)
     , m_random(std::random_device{}())
@@ -99,21 +99,8 @@ WorldServer::ShutdownResult WorldServer::Shutdown()
     // Include disconnected characters still in grace. Journal every final snapshot
     // before starting the retry budget, even if PostgreSQL is already unavailable.
     for (auto& [id, player] : m_players) Save(player, true);
-    for (auto& [id, entry] : m_saves) entry.retryAt = m_time;
-    const auto drainStart = Clock::now();
-    const auto deadline = drainStart + std::chrono::seconds(10);
-    auto nextReport = drainStart;
-    const double stoppedAt = m_time;
     ShutdownResult result;
-    while (m_db) {
-        const auto now = Clock::now();
-        m_time = stoppedAt + std::chrono::duration<double>(now - drainStart).count();
-        SubmitSaves();
-        if (now >= nextReport) {
-            MV_INFO("world_shutdown state=draining pending_saves={} db_jobs={}", PendingSaves(), m_db->Pending());
-            nextReport = now + std::chrono::seconds(1);
-        }
-
+    if (m_db) result = m_persistence.Drain(*m_db, m_time, [this] {
         // Service reliable disconnects without running simulation or accepting new logins.
         m_events.clear();
         m_net.Poll(m_events);
@@ -121,32 +108,14 @@ WorldServer::ShutdownResult WorldServer::Shutdown()
             if (event.type == net::NetEvent::Type::Connected) Reject(event.peer, net::RejectReason::ServerFull, "The world is shutting down.");
         }
         m_net.Flush();
-        m_db->Drain(0.05);
-        result.jobs = m_db->Pending();
-        // A job can finish between Drain's reply poll and Pending. Once idle
-        // the worker cannot create another reply until this thread posts work.
-        if (!result.jobs) m_db->Poll();
-        result.pending = PendingSaves();
-        if (result.Clean() || Clock::now() >= deadline) break;
-        if (!result.jobs) std::this_thread::sleep_for(std::chrono::milliseconds(25));
-    }
+    });
 
     const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count();
     if (result.Clean()) {
         MV_INFO("world_shutdown state=clean pending_saves=0 db_jobs=0 elapsed_ms={}", elapsed);
     } else {
-        std::size_t unconfirmed = 0, journaled = 0;
-        for (const auto& [id, entry] : m_saves) {
-            if (!entry.latest) {
-                MV_ERROR("Unconfirmed session release for character {}", id);
-                continue;
-            }
-            ++unconfirmed;
-            if (entry.durable) ++journaled;
-            MV_ERROR("Unconfirmed save for character {} sequence={} journaled={}", id, entry.latest->sequence, entry.durable);
-        }
         MV_ERROR("world_shutdown state=timeout pending_saves={} unconfirmed={} journaled={} db_jobs={} elapsed_ms={}",
-            result.pending, unconfirmed, journaled, result.jobs, elapsed);
+            result.pending, result.unconfirmed, result.journaled, result.jobs, elapsed);
     }
     m_shutdown = result;
     return result;
@@ -159,17 +128,9 @@ bool WorldServer::Start()
         MV_ERROR("Couldn't open port {} (is another server already running?)", m_config.port);
         return false;
     }
-    if (m_db) {
-        auto ready = std::make_shared<bool>(false);
-        m_db->Post([this, ready](Database& db) -> DatabaseWorker::Reply {
-            const bool ok = m_journal.BeginWorld(db, m_config.journalRoot);
-            return [ready, ok] { *ready = ok; };
-        });
-        m_db->Drain(120);
-        if (!*ready) {
-            MV_ERROR("Could not claim the world database. Check migrations and other running world servers.");
-            return false;
-        }
+    if (m_db && !m_persistence.BeginWorld(*m_db, m_config.journalRoot)) {
+        MV_ERROR("Could not claim the world database. Check migrations and other running world servers.");
+        return false;
     }
     MV_INFO("Listening on UDP port {} (protocol {}, world {} shapes, hash {:016x})", m_config.port, net::kProtocolVersion,
         m_world->ShapeCount(), m_worldHash);
@@ -195,10 +156,7 @@ void WorldServer::RecordMetrics(Clock::time_point now, double tickMs)
 {
     const double budgetMs = 1000.0 / m_config.tickRate;
     m_dbJobs = m_db ? m_db->Pending() : 0;
-    double oldest = 0;
-    for (const auto& [id, save] : m_saves) {
-        oldest = std::max(oldest, std::chrono::duration<double>(now - save.since).count());
-    }
+    const double oldest = m_persistence.OldestSeconds(now);
     auto& w = m_metrics;
     w.Record(tickMs, budgetMs, m_dbJobs, oldest);
     const double seconds = std::chrono::duration<double>(now - m_windowStart).count();
@@ -336,14 +294,13 @@ void WorldServer::Tick()
     UpdateGameplay(tickSeconds);
 
     if (m_db) {
-        m_db->Poll();
+        m_persistence.Poll(*m_db, m_time);
         for (auto& [id, player] : m_players) {
-            if (!player.characterId || m_tickCount < player.nextAutosave) continue;
+            if (!m_persistence.Due(player.persistence, m_tickCount)) continue;
             Save(player);
             ++m_autosavesThisTick;
-            player.nextAutosave += m_autosaves.Period();
         }
-        SubmitSaves();
+        m_persistence.Submit(*m_db);
     }
 
     ReloadContentIfChanged();
@@ -488,7 +445,7 @@ void WorldServer::HandleHello(std::uint32_t peer, const net::Hello& hello)
             const auto admission = saved ? store::ClaimCharacter(db, saved->id, &saved->session) : store::Admission::Failed;
             return [this, alive, peer, compatibility, admission, saved = std::move(saved), version = game::ContentVersion()] {
                 if (*alive) ArriveWithTicket(peer, saved, admission, version, compatibility);
-                else if (admission == store::Admission::Claimed) m_saves.try_emplace(saved->id);
+                else if (admission == store::Admission::Claimed) m_persistence.AbandonClaim(saved->id);
             };
         });
         return;
@@ -522,7 +479,7 @@ void WorldServer::ArriveWithTicket(std::uint32_t peer, const std::optional<store
 {
     // A new claim with no admitted player needs only a release. Retry it like a save.
     const auto abandon = [&] {
-        if (admission == store::Admission::Claimed) m_saves.try_emplace(saved->id);
+        if (admission == store::Admission::Claimed) m_persistence.AbandonClaim(saved->id);
     };
     if (!m_awaitingTicket.erase(peer)) {
         abandon();
@@ -539,7 +496,7 @@ void WorldServer::ArriveWithTicket(std::uint32_t peer, const std::optional<store
     }
     // Already in the world (another computer, or a connection that hasn't timed out)? This one takes over.
     for (auto& [id, p] : m_players) {
-        if (p.characterId == saved->id) {
+        if (p.persistence.Id() == saved->id) {
             if (p.peer != 0) {
                 m_net.Send(p.peer, net::Channel::Reliable, net::Encode(net::Goodbye{"You logged in somewhere else."}));
                 ++m_metrics.replacements;
@@ -553,7 +510,7 @@ void WorldServer::ArriveWithTicket(std::uint32_t peer, const std::optional<store
         }
     }
     // A ticket read can race a logout. Never admit a stale copy while its replacement is pending.
-    if (admission != store::Admission::Claimed || m_saves.contains(saved->id)) {
+    if (!m_persistence.CanAdmit(saved->id, admission)) {
         abandon();
         Reject(peer, net::RejectReason::LoginRequired, "Your character is still saving. Please log in again shortly.");
         return;
@@ -574,8 +531,7 @@ void WorldServer::ArriveWithTicket(std::uint32_t peer, const std::optional<store
     const std::uint32_t id = m_nextPlayerId++;
     Player& player = m_players[id];
     player.id = id;
-    player.characterId = saved->id;
-    player.session = saved->session;
+    player.persistence = m_persistence.StartSession(*saved, m_tickCount);
     player.name = saved->name;
     player.appearance = saved->appearance.Pack();
     player.role = saved->role;
@@ -587,8 +543,7 @@ void WorldServer::ArriveWithTicket(std::uint32_t peer, const std::optional<store
     player.resumeToken = m_random() | 1;
     player.state.position = saved->position.value_or(m_rules.spawn); // new characters start at the beginning
     player.yaw = saved->position ? saved->yaw : 0.0f;
-    player.nextAutosave = m_autosaves.Reserve(m_tickCount);
-    MV_INFO("{} (player {}, character {}) joined from {}", player.name, id, player.characterId, m_net.Address(peer));
+    MV_INFO("{} (player {}, character {}) joined from {}", player.name, id, player.persistence.Id(), m_net.Address(peer));
     Admit(peer, player, false);
 }
 
@@ -628,81 +583,16 @@ void WorldServer::Admit(std::uint32_t peer, Player& player, bool resumed)
 
 void WorldServer::Save(Player& player, bool leaving)
 {
-    if (!m_db || player.characterId == 0) {
+    if (!m_db || player.persistence.Id() == 0) {
         return;
     }
     store::SavedCharacter saved;
-    saved.id = player.characterId;
-    saved.session = player.session;
-    saved.sequence = ++player.saveSequence;
     saved.name = player.name;
     saved.character = player.character;
     saved.position = player.state.position;
     saved.yaw = player.yaw;
     saved.role = player.role;
-    // Coalesce autosaves and logout. Only the newest snapshot may be retried.
-    auto& pending = m_saves[saved.id];
-    pending.leaving = leaving;
-    if (!player.history) player.history = std::make_shared<store::SaveHistory>();
-    pending.history = player.history;
-    // A successful in-flight write only covers changes up to its own snapshot.
-    if (pending.writing && pending.replacementSince == Clock::time_point{}) pending.replacementSince = Clock::now();
-    pending.latest = std::make_shared<const store::SavedCharacter>(std::move(saved));
-    // Publish replacements immediately, even during an older write or retry backoff.
-    pending.durable = PublishSave(*pending.latest, leaving, false);
-}
-
-bool WorldServer::PublishSave(const store::SavedCharacter& snapshot, bool leaving, bool retry)
-{
-    if (!m_config.profileTicks) return m_journal.Write(snapshot);
-    auto& attempt = m_profile.journal.emplace_back(JournalAttempt{leaving, retry, {}});
-    return m_journal.Write(snapshot, &attempt.timing);
-}
-
-void WorldServer::SubmitSaves()
-{
-    for (auto& [id, pending] : m_saves) {
-        if (pending.writing || pending.retryAt > m_time) continue;
-        if (pending.latest && !pending.durable) {
-            pending.durable = PublishSave(*pending.latest, pending.leaving, true);
-            if (!pending.durable) {
-                ++m_metrics.failed;
-                ++m_saveFailures;
-                pending.retryAt = m_time + pending.delay;
-                pending.delay = std::min(30.0, pending.delay * 2);
-                continue;
-            }
-        }
-        if (pending.retryAt > 0) ++m_metrics.retries;
-        pending.replacementSince = {};
-        pending.writing = true;
-        // Time only character writes. Session releases without snapshots still contribute to queue depth.
-        auto timing = m_config.profileTicks && pending.latest ? std::make_shared<DatabaseWorker::Timing>() : nullptr;
-        m_db->Post([this, id, snapshot = pending.latest, history = pending.history, leaving = pending.leaving, timing](Database& db) -> DatabaseWorker::Reply {
-            const bool ok = snapshot ? history->Write(db, snapshot, leaving) : store::ReleaseCharacter(db, id);
-            return [this, id, snapshot, ok, leaving, timing] {
-                if (timing) m_profile.saves.push_back({leaving, ok, *timing, leaving && ok ? snapshot : nullptr});
-                auto& entry = m_saves.at(id);
-                if (ok && entry.latest == snapshot) {
-                    if (snapshot) m_journal.Confirm(id);
-                    m_saves.erase(id);
-                    return;
-                }
-                entry.writing = false;
-                if (ok) {
-                    entry.since = entry.replacementSince;
-                    entry.retryAt = 0;
-                    entry.delay = 1;
-                } else {
-                    ++m_metrics.failed;
-                    ++m_saveFailures;
-                    MV_ERROR("Save failed for character {}, retry in {}s ({} pending)", id, entry.delay, m_saves.size());
-                    entry.retryAt = m_time + entry.delay;
-                    entry.delay = std::min(30.0, entry.delay * 2);
-                }
-            };
-        }, timing);
-    }
+    m_persistence.Save(player.persistence, std::move(saved), leaving);
 }
 
 void WorldServer::HandleGameplay(Player& player, net::MessageType type, const std::vector<std::uint8_t>& data)
@@ -963,7 +853,7 @@ void WorldServer::HandleChat(Player& player, const net::ChatSay& say)
     }
     MV_INFO("[chat] {}: {}", player.name, text);
     if (m_db) {
-        m_db->Post([id = player.characterId, name = player.name, text](Database& db) -> DatabaseWorker::Reply {
+        m_db->Post([id = player.persistence.Id(), name = player.name, text](Database& db) -> DatabaseWorker::Reply {
             store::LogChat(db, id, name, static_cast<int>(net::ChatChannel::Say), text);
             return {};
         });
@@ -1019,7 +909,7 @@ void WorldServer::HandleReports(Player& player, net::MessageType type, const std
         player.lastReportAt = m_time;
         MV_INFO("[report] {} reported {} ({})", player.name, reported, game::ReportCategoryName(m.category));
         auto alive = m_alive;
-        m_db->Post([this, alive, id = player.id, characterId = player.characterId, name = player.name, reported, category = m.category,
+        m_db->Post([this, alive, id = player.id, characterId = player.persistence.Id(), name = player.name, reported, category = m.category,
                        description](Database& db) -> DatabaseWorker::Reply {
             const store::ReportResult result = store::FileReport(db, characterId, name, reported, category, description);
             return [this, alive, id, reported, result] {
@@ -1364,7 +1254,6 @@ void WorldServer::RemovePlayer(std::uint32_t id, const char* why)
     }
     MV_INFO("{} (player {}) left the world: {}", it->second.name, id, why);
     Save(it->second, true);
-    if (it->second.characterId) m_autosaves.Release(it->second.nextAutosave);
     if (it->second.peer != 0) {
         m_peerToPlayer.erase(it->second.peer);
     }

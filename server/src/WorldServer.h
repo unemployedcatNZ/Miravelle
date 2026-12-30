@@ -1,9 +1,8 @@
 #pragma once
 
-#include "AutosaveSchedule.h"
+#include "CharacterPersistence.h"
 #include "Database.h"
 #include "Store.h"
-#include "SaveJournal.h"
 #include "WorldMetrics.h"
 
 #include "miravelle/shared/game/Content.h"
@@ -67,18 +66,9 @@ public:
     // Runs the fixed-rate simulation loop until Stop() is called.
     // Optional observer runs on the world thread after each tick, outside the timed work.
     void Run(const std::function<void(double tickMs)>& observe = {});
-    struct JournalAttempt {
-        bool leaving, retry;
-        SaveJournal::Timing timing;
-    };
-    struct SaveAttempt {
-        bool leaving, success;
-        DatabaseWorker::Timing timing;
-        std::shared_ptr<const store::SavedCharacter> finalSnapshot; // profiling only, for post-shutdown verification
-    };
-    struct TickProfile {
-        std::vector<SaveAttempt> saves; // replies delivered this tick
-        std::vector<JournalAttempt> journal;
+    using JournalAttempt = CharacterPersistence::JournalAttempt;
+    using SaveAttempt = CharacterPersistence::SaveAttempt;
+    struct TickProfile : CharacterPersistence::Profile {
         double simulation = 0, visibility = 0, assembly = 0, delivery = 0; // milliseconds
     };
     const TickProfile& LastProfile() const { return m_profile; }
@@ -95,10 +85,7 @@ public:
 
     // Call on the world thread after Run returns. Destruction is a fallback
     // for callers that drive Tick directly. A second call returns the same result.
-    struct ShutdownResult {
-        std::size_t pending = 0, jobs = 0;
-        bool Clean() const { return pending == 0 && jobs == 0; }
-    };
+    using ShutdownResult = CharacterPersistence::ShutdownResult;
     ShutdownResult Shutdown();
 
     // One step of the world: network in, simulation, network out. Run() calls this; tests can too.
@@ -107,8 +94,8 @@ public:
     std::uint64_t Compatibility() const { return game::CompatibilityId(m_worldHash); }
     std::size_t PlayerCount() const { return m_players.size(); } // including ones waiting to reconnect
     std::size_t ConnectedCount() const { return m_peerToPlayer.size(); }
-    std::size_t SaveFailures() const { return m_saveFailures; }
-    std::size_t PendingSaves() const { return m_saves.size(); }
+    std::size_t SaveFailures() const { return m_persistence.Failures(); }
+    std::size_t PendingSaves() const { return m_persistence.Pending(); }
     double Time() const { return m_time; }
     const game::TreeField& Trees() const { return m_trees; }
     const game::Gates& Gates() const { return m_gates; }
@@ -144,12 +131,8 @@ private:
         game::Fighter fighter;
         game::ActivityState Activities() { return {chop, smelt, fish, cook, fighter}; }
         bool moving = false;
-        std::string session;
-        std::int64_t saveSequence = 0;
-        std::shared_ptr<store::SaveHistory> history;
-        std::int64_t characterId = 0; // 0: a guest, never saved
+        CharacterPersistence::Session persistence;
         game::Role role = game::Role::Player;
-        std::uint64_t nextAutosave = 0;
         // Chat flood control: a few lines at once, then one every kChatRefillSeconds.
         double chatTokens = 4.0;
         double chatRefilledAt = 0.0;
@@ -164,28 +147,13 @@ private:
         std::uint32_t loadedVersion, std::uint64_t compatibility);
     // Gives this connection the character and tells the client everything about it.
     void Admit(std::uint32_t peer, Player& player, bool resumed);
-    bool PublishSave(const store::SavedCharacter& snapshot, bool leaving, bool retry);
     void Save(Player& player, bool leaving = false);
-    void SubmitSaves();
     using Clock = std::chrono::steady_clock;
     void RecordMetrics(Clock::time_point now, double tickMs);
     WorldMetrics m_metrics;
     std::size_t m_autosavesThisTick = 0, m_dbJobs = 0;
     Clock::time_point m_windowStart;
     std::string m_previousAlerts = "none";
-    struct PendingSave {
-        Clock::time_point since = Clock::now();
-        Clock::time_point replacementSince{};
-        std::shared_ptr<const store::SavedCharacter> latest;
-        std::shared_ptr<store::SaveHistory> history; // outlives the player during logout
-        bool durable = false;
-        bool leaving = false;
-        bool writing = false;
-        double retryAt = 0;
-        double delay = 1;
-    };
-    std::size_t m_saveFailures = 0;
-    std::map<std::int64_t, PendingSave> m_saves;
     void BroadcastPrices();
     void HandleInput(Player& player, const net::Input& input);
     void Reject(std::uint32_t peer, net::RejectReason reason, const std::string& message);
@@ -209,7 +177,7 @@ private:
 
     ServerConfig m_config;
     TickProfile m_profile;
-    AutosaveSchedule m_autosaves;
+    CharacterPersistence m_persistence; // must outlive m_db and its last jobs
     std::unique_ptr<CollisionWorld> m_world;
     net::WorldRules m_rules;
     std::uint64_t m_worldHash = 0;
@@ -231,7 +199,6 @@ private:
     std::vector<net::NetEvent> m_events;
     std::unordered_set<std::uint32_t> m_awaitingTicket; // connections whose ticket the database is checking
     std::optional<ShutdownResult> m_shutdown;
-    SaveJournal m_journal;
     std::unique_ptr<DatabaseWorker> m_db;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true); // database replies check this first
     std::unique_ptr<game::ContentWatcher> m_contentWatcher; // developer servers: reload quests when their files change

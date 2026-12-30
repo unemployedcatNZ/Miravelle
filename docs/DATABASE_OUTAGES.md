@@ -8,6 +8,16 @@ Run from PowerShell after building the matching test executable. The full isolat
 
 The runner creates a new cluster in a unique temporary directory, bound to a random loopback port. Pass `-PgBin` for a custom PostgreSQL installation. The login and world test servers use loopback UDP ports 27594, 27597 and 27598. Leave these ports free. The runner ignores `server.ini` and never controls the installed PostgreSQL service.
 
+## Character save ordering
+
+[WorldServer](../server/src/WorldServer.cpp) supplies the character's current state and handles live reconnects. [CharacterPersistence](../server/src/CharacterPersistence.h) reserves an autosave slot per admitted character. A reconnect keeps the session, sequence and schedule. Each tick polls worker replies before collecting due snapshots and submitting writes.
+
+Every new snapshot replaces the journal entry immediately, even during retry backoff. At most one write per character is in flight on the shared database worker. The store owns serialization and the last confirmed state. An older successful reply leaves the replacement queued. Only confirmation of the latest snapshot clears its journal. A failed write retries the newest state.
+
+A fresh login requires a new database claim and no pending save or release for that character. An unused claim queues a release without creating a snapshot. On shutdown the world supplies final snapshots including disconnected players in grace, then services disconnects while the component drains writes and late claim releases.
+
+Run `./scripts/test-database.ps1 -Preset release` for the [component tests](../tests/CharacterPersistenceTests.cpp). They use the real worker, PostgreSQL and journal without starting a game server. The outage-only command skips these tests.
+
 ## What the test verifies
 
 The runner first makes each character selection query fail independently by temporarily renaming the XP or equipment item column in the disposable cluster. Authentication, creation and deletion still work. The test checks their results separately from the failed refresh, restores the column and requests a fresh list on the same connection. It also verifies a genuinely empty account and rejects partial previews.
