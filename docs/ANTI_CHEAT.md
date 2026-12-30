@@ -1,5 +1,7 @@
 # Miravelle anti-cheat review and expansion plan
 
+This review describes the original baseline. Issue [#55](https://github.com/unemployedcatNZ/Miravelle/issues/55) implements recommendation 1 in schema 14. See [current recovery behaviour](OPERATIONS.md#recovering-automatic-removals) and the [replay tests](../tests/AntiCheatTests.cpp).
+
 Reviewed multiplayer code and tests at [7a66b88](https://github.com/unemployedcatNZ/Miravelle/commit/7a66b88829c70a54053ab5172d5218aa310b9cb6). For live moderation commands and scoring rules, see [Operations](OPERATIONS.md#anti-cheat).
 
 **Make every automatic removal explainable and recoverable first.** The world already limits movement and decides combat outcomes. The weakest part of the enforcement process is what happens after a decision. A player can be removed while the database record, staff report and repeat-offence check are still pending. Staff need to know which steps succeeded before we expand automatic penalties.

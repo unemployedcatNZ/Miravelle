@@ -153,7 +153,7 @@ bool SaveJournal::BeginWorld(Database& db, const fs::path& root)
         return current.Rows() == 1 && current.Int(0, 0) == expected;
     });
     // Retain deletion protection until every recovered transaction has committed.
-    if (!Recover(db)) return false;
+    if (!Recover(db) || !RecoverRemovals(db)) return false;
     return db.Exec("DELETE FROM character_sessions").Ok();
 }
 
@@ -212,8 +212,12 @@ bool SaveJournal::Recover(Database& db)
     }
 }
 
-bool SaveJournal::Write(const store::SavedCharacter& s, Timing* timing)
+namespace {
+
+template<typename Encode>
+bool Publish(const fs::path& path, Encode encode, SaveJournal::Timing* timing)
 {
+    using Timing = SaveJournal::Timing;
     using Clock = std::chrono::steady_clock;
     const auto start = timing ? Clock::now() : Clock::time_point{};
     auto previous = start;
@@ -226,12 +230,11 @@ bool SaveJournal::Write(const store::SavedCharacter& s, Timing* timing)
         if (!ok) timing->failed = name;
     };
 
-    const auto bytes = EncodeSnapshot(s);
+    const auto bytes = encode();
     bool ok = bytes.size() <= kLimit;
     if (timing) timing->bytes = bytes.size();
     stage(&Timing::serialize, "serialize", ok);
     if (ok) {
-        const auto path = m_directory / File(s.id);
         const auto temp = path.wstring() + L".tmp";
         HANDLE file = CreateFileW(temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
         DWORD written = 0;
@@ -253,7 +256,95 @@ bool SaveJournal::Write(const store::SavedCharacter& s, Timing* timing)
         }
     }
     if (timing) timing->total = std::chrono::duration<double, std::milli>(previous - start).count();
-    if (ok) return true;
+    return ok;
+}
+
+Bytes EncodeRemoval(const store::Removal& event)
+{
+    net::ByteWriter w;
+    w.PutString("Removal-1");
+    w.PutString(event.id);
+    w.Put(event.account);
+    w.Put(event.character);
+    w.Put(event.occurredMicros);
+    w.PutString(event.name);
+    w.PutString(event.detail);
+    auto bytes = w.Take();
+    const auto size = bytes.size();
+    bytes.resize(size + crypto_hash_sha256_BYTES);
+    crypto_hash_sha256(bytes.data() + size, bytes.data(), size);
+    return bytes;
+}
+
+bool ReadRemoval(const fs::path& path, store::Removal& event)
+{
+    const auto size = fs::file_size(path);
+    if (size > 4096 || size <= crypto_hash_sha256_BYTES) return false;
+    Bytes bytes(size);
+    std::ifstream input(path, std::ios::binary);
+    if (!input.read(reinterpret_cast<char*>(bytes.data()), bytes.size())) return false;
+    net::ByteReader r({bytes.data(), bytes.size() - crypto_hash_sha256_BYTES});
+    if (r.GetString(32) != "Removal-1") return false;
+    event.id = r.GetString(32);
+    event.account = r.Get<std::int64_t>();
+    event.character = r.Get<std::int64_t>();
+    event.occurredMicros = r.Get<std::int64_t>();
+    event.name = r.GetString(256);
+    event.detail = r.GetString(2048);
+    return r.Ok() && r.AtEnd() && event.account > 0 && event.character > 0 && event.occurredMicros > 0 &&
+        event.id.size() == 32 && path.filename() == event.id + ".removal" && EncodeRemoval(event) == bytes;
+}
+
+} // namespace
+
+bool SaveJournal::WriteRemoval(const store::Removal& event)
+{
+    return Publish(m_directory / (event.id + ".removal"), [&] { return EncodeRemoval(event); }, nullptr);
+}
+
+bool SaveJournal::ConfirmRemoval(const std::string& id)
+{
+    std::error_code error;
+    fs::remove(m_directory / (id + ".removal"), error);
+    if (error) MV_ERROR("Cannot remove confirmed removal {}: {}", id, error.message());
+    return !error;
+}
+
+bool SaveJournal::RecoverRemovals(Database& db)
+{
+    try {
+        std::vector<store::Removal> events;
+        for (const auto& entry : fs::directory_iterator(m_directory)) {
+            if (entry.path().extension() != ".removal") continue;
+            if (!ReadRemoval(entry.path(), events.emplace_back())) {
+                MV_ERROR("Invalid removal journal {}. Preserve it and restore a verified copy.", entry.path().string());
+                return false;
+            }
+        }
+        std::ranges::sort(events, {}, &store::Removal::occurredMicros);
+        for (const auto& event : events) {
+            // Restore account restrictions before admitting players. Reports can wait.
+            if (store::RecordRemoval(db, event) == store::RemovalResult::Failed) {
+                MV_ERROR("Cannot recover removal {}", event.id);
+                return false;
+            }
+            if (!store::FileRemovalReport(db, event.id) || !ConfirmRemoval(event.id)) {
+                MV_WARN("Removal {} recorded, staff report or journal cleanup pending", event.id);
+                m_pendingReports.push_back(event);
+            } else {
+                MV_INFO("Recovered removal {}", event.id);
+            }
+        }
+        return true;
+    } catch (const fs::filesystem_error& e) {
+        MV_ERROR("Cannot recover removals: {}", e.what());
+        return false;
+    }
+}
+
+bool SaveJournal::Write(const store::SavedCharacter& s, Timing* timing)
+{
+    if (Publish(m_directory / File(s.id), [&] { return EncodeSnapshot(s); }, timing)) return true;
     MV_ERROR("Character {} save is only in memory. Check space and permissions in {}", s.id, m_directory.string());
     return false;
 }

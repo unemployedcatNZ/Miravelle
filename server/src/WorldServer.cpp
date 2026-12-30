@@ -93,6 +93,8 @@ WorldServer::ShutdownResult WorldServer::Shutdown()
     ShutdownResult result;
     if (m_db) result = m_persistence.Drain(*m_db, m_time, [this] { m_sessions.ServiceShutdown(); });
 
+    result.pendingRemovals = m_guard.PendingRemovals();
+    if (result.pendingRemovals) MV_ERROR("world_shutdown pending_removals={}", result.pendingRemovals);
     const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count();
     if (result.Clean()) {
         MV_INFO("world_shutdown state=clean pending_saves=0 db_jobs=0 elapsed_ms={}", elapsed);
@@ -116,6 +118,7 @@ bool WorldServer::Start()
         MV_ERROR("Could not claim the world database. Check migrations and other running world servers.");
         return false;
     }
+    m_guard.ResumeReports();
     MV_INFO("Listening on UDP port {} (protocol {}, world {} shapes, hash {:016x})", m_config.port, net::kProtocolVersion,
         m_world->ShapeCount(), m_worldHash);
     return true;

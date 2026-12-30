@@ -24,10 +24,15 @@ public:
     };
     bool Write(const store::SavedCharacter& snapshot, Timing* timing = nullptr);
     bool Confirm(std::int64_t id);
+    bool WriteRemoval(const store::Removal& event);
+    bool ConfirmRemoval(const std::string& id);
+    std::vector<store::Removal> TakePendingReports() { return std::move(m_pendingReports); }
 
 private:
     bool Open(Database& db, const std::filesystem::path& directory);
     bool Recover(Database& db);
+    bool RecoverRemovals(Database& db);
+    std::vector<store::Removal> m_pendingReports;
     std::filesystem::path m_directory;
     void* m_lock = nullptr;
 };

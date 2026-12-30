@@ -120,20 +120,59 @@ void WorldServer::Guard::Enforce()
         const std::string summary = player.watch.Summary(), name = player.name;
         MV_WARN("[anticheat] {} removed: {}", name, summary);
         m_server.m_community.TellStaff("[Anti-cheat] Removed " + name + ": " + summary + ".");
-        Record(player, store::CheatAction::Kicked, summary);
-        File(player, "Removed automatically: " + summary + ".");
-        if (m_server.m_db && player.accountId) {
-            m_server.m_db->Post([this, alive = m_server.m_alive, account = player.accountId, name](Database& db) -> DatabaseWorker::Reply {
-                if (!store::SuspendIfRepeated(db, account)) return {};
-                return [this, alive, account, name] {
-                    if (!*alive) return;
-                    MV_WARN("[anticheat] {} suspended for a day after {} removals", name, store::kKicksBeforeSuspension);
-                    m_server.m_community.TellStaff("[Anti-cheat] Suspended " + name + " for a day after repeated removals.");
-                    RemoveAccount(account, kRemoved);
-                };
-            });
+        if (m_server.m_db && player.accountId && player.persistence.Id()) {
+            const auto event = store::NewRemoval(player.accountId, player.persistence.Id(), name, summary);
+            const bool durable = m_server.m_persistence.Journal().WriteRemoval(event);
+            m_pending.emplace(event.id, PendingRemoval{event, durable});
+            if (!durable) MV_ERROR("[anticheat] removal={} only in memory, check journal disk space and permissions", event.id);
+            MV_INFO("[anticheat] removal={} pending_removals={} journaled={}", event.id, m_pending.size(), durable);
+        } else {
+            Record(player, store::CheatAction::Kicked, summary);
         }
         m_server.m_sessions.Kick(id, kRemoved);
+    }
+    SubmitRemovals(now);
+}
+
+void WorldServer::Guard::ResumeReports()
+{
+    for (const auto& event : m_server.m_persistence.Journal().TakePendingReports()) {
+        m_pending.emplace(event.id, PendingRemoval{event, true, true});
+    }
+}
+
+void WorldServer::Guard::SubmitRemovals(double now)
+{
+    for (auto& [id, pending] : m_pending) {
+        if (pending.running || pending.retryAt > now) continue;
+        if (!pending.durable && pending.retryAt > 0) {
+            pending.durable = m_server.m_persistence.Journal().WriteRemoval(pending.event);
+        }
+        pending.running = true;
+        m_server.m_db->Post([this, event = pending.event, recorded = pending.recorded](Database& db) -> DatabaseWorker::Reply {
+            using Result = store::RemovalResult;
+            const auto result = recorded ? Result::Recorded : store::RecordRemoval(db, event);
+            const bool reported = result != Result::Failed && store::FileRemovalReport(db, event.id);
+            return [this, key = event.id, result, reported] {
+                auto& entry = m_pending.at(key);
+                entry.running = false;
+                entry.recorded = result != Result::Failed;
+                if (*m_server.m_alive && result == Result::Suspended) {
+                    MV_WARN("[anticheat] removal={} suspended account={} for a day", key, entry.event.account);
+                    m_server.m_community.TellStaff("[Anti-cheat] Suspended " + entry.event.name + " for a day after repeated removals.");
+                    RemoveAccount(entry.event.account, kRemoved);
+                }
+                if (reported && (!entry.durable || m_server.m_persistence.Journal().ConfirmRemoval(key))) {
+                    m_pending.erase(key);
+                    MV_INFO("[anticheat] removal={} confirmed pending_removals={}", key, m_pending.size());
+                    if (*m_server.m_alive) m_server.m_community.ShowStaffReports();
+                    return;
+                }
+                entry.retryAt = Now() + 5.0;
+                MV_ERROR("[anticheat] removal={} recorded={} reported={} journaled={} pending_removals={} retry_seconds=5",
+                    key, entry.recorded, reported, entry.durable, m_pending.size());
+            };
+        });
     }
 }
 

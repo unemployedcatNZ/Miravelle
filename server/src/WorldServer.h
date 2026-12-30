@@ -214,6 +214,8 @@ private:
         void Caught(Player& player, anticheat::Offence offence);
         // Acts on everything noticed. Once a tick, when nothing holds on to a player.
         void Enforce();
+        void ResumeReports();
+        std::size_t PendingRemovals() const { return m_pending.size(); }
         // Handles a staff command typed in chat. False if it isn't one.
         bool TryCommand(Player& player, std::string_view text);
 
@@ -223,6 +225,13 @@ private:
         void Record(const Player& player, store::CheatAction action, const std::string& detail);
         void File(const Player& player, const std::string& detail);
         void RemoveAccount(std::int64_t accountId, const std::string& message);
+        struct PendingRemoval {
+            store::Removal event;
+            bool durable = false, recorded = false, running = false;
+            double retryAt = 0.0;
+        };
+        std::map<std::string, PendingRemoval> m_pending;
+        void SubmitRemovals(double now);
     };
 
     void Save(Player& player, bool leaving = false);

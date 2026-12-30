@@ -4,6 +4,7 @@
 #include "AntiCheat.h"
 #include "LoginServer.h"
 #include "Store.h"
+#include "SaveJournal.h"
 #include "WorldServer.h"
 
 #include "miravelle/shared/net/Protocol.h"
@@ -335,11 +336,107 @@ MV_TEST("Suspensions cover the whole account, respect staff ranks, and end")
 
     // Kicks count from the last suspension only, so nobody is suspended twice for the same three.
     for (int i = 0; i < store::kKicksBeforeSuspension; ++i) {
-        MV_CHECK(!store::SuspendIfRepeated(db, account));
-        MV_CHECK(store::LogCheat(db, account, first, "Sly Fox", store::CheatAction::Kicked, "speed x4"));
+        const auto event = store::NewRemoval(account, first, "Sly Fox", "speed x4");
+        const auto expected = i + 1 == store::kKicksBeforeSuspension ? store::RemovalResult::Suspended : store::RemovalResult::Recorded;
+        MV_CHECK(store::RecordRemoval(db, event) == expected);
+        MV_CHECK(store::RecordRemoval(db, event) == expected);
     }
-    MV_CHECK(store::SuspendIfRepeated(db, account) && !store::SuspendIfRepeated(db, account));
     MV_CHECK(!store::Suspended(db, account)->empty());
+}
+
+MV_TEST("Removal recovery survives rollback, lost acknowledgements, report failures and a lifted suspension")
+{
+    using Result = store::RemovalResult;
+    const auto connection = test::TestDatabase();
+    if (!connection) throw test::Skip{};
+    Database db(*connection);
+    const auto root = std::filesystem::temp_directory_path() / "miravelle-removal-recovery";
+    for (const bool committed : {false, true}) {
+        MV_CHECK(test::ResetDatabase(db));
+        const auto account = store::CreateAccount(db, "replay@example.com", "a good password").accountId;
+        const auto character = store::CreateCharacter(db, account, "Sly Fox", {}).characterId;
+        MV_CHECK(character > 0);
+        for (int i = 0; i < 2; ++i) {
+            const auto event = store::NewRemoval(account, character, "Sly Fox", "speed x4");
+            MV_CHECK(store::RecordRemoval(db, event) == Result::Recorded);
+            MV_CHECK(store::FileRemovalReport(db, event.id));
+        }
+        const auto third = store::NewRemoval(account, character, "Sly Fox", "speed x4");
+        const auto path = root / db.Exec("SELECT journal_id FROM world_generation").Text(0, 0) / (third.id + ".removal");
+        {
+            Database worker(*connection);
+            SaveJournal journal;
+            MV_CHECK(journal.BeginWorld(worker, root));
+            MV_CHECK(journal.WriteRemoval(third));
+            if (!committed) {
+                // Abort the decision after the kick insert. The entire transaction must roll back.
+                MV_CHECK(db.Exec("ALTER TABLE account_suspensions ADD CONSTRAINT reject_penalty CHECK (false)").Ok());
+                const auto result = store::RecordRemoval(worker, third);
+                MV_CHECK(db.Exec("ALTER TABLE account_suspensions DROP CONSTRAINT reject_penalty").Ok());
+                MV_CHECK(result == Result::Failed);
+                MV_CHECK(db.Exec("SELECT count(*) FROM cheat_log").Int(0, 0) == 2);
+            } else {
+                MV_CHECK(store::RecordRemoval(worker, third) == Result::Suspended);
+                MV_CHECK(store::FileRemovalReport(worker, third.id));
+            }
+            // Lose the reply, leaving the durable event for the next world process.
+        }
+        MV_CHECK(std::filesystem::exists(path));
+        {
+            Database worker(*connection);
+            SaveJournal journal;
+            MV_CHECK(journal.BeginWorld(worker, root));
+            MV_CHECK(!std::filesystem::exists(path));
+            MV_CHECK(!store::Suspended(db, account)->empty());
+            MV_CHECK(store::LiftSuspension(db, "Sly Fox", "Admin Ann").status == store::SuspendResult::Status::Done);
+            MV_CHECK(journal.WriteRemoval(third));
+        }
+        {
+            Database worker(*connection);
+            SaveJournal journal;
+            MV_CHECK(journal.BeginWorld(worker, root));
+            MV_CHECK(!std::filesystem::exists(path));
+            MV_CHECK(store::Suspended(db, account)->empty());
+            MV_CHECK(db.Exec("SELECT count(*) FROM cheat_log").Int(0, 0) == 3);
+            MV_CHECK(db.Exec("SELECT count(*) FROM reports JOIN cheat_log USING (removal_id)").Int(0, 0) == 3);
+            MV_CHECK(db.Exec("SELECT count(*) FROM account_suspensions").Int(0, 0) == 1);
+            MV_CHECK(db.Exec("SELECT count(*) FROM account_suspensions WHERE removal_id=$1", {third.id}).Int(0, 0) == 1);
+        }
+    }
+}
+
+MV_TEST("Delayed removals retain event time and a failed report retries without another penalty")
+{
+    const auto connection = test::TestDatabase();
+    if (!connection) throw test::Skip{};
+    Database db(*connection);
+    MV_CHECK(test::ResetDatabase(db));
+    const auto account = store::CreateAccount(db, "delayed@example.com", "a good password").accountId;
+    const auto character = store::CreateCharacter(db, account, "Sly Fox", {}).characterId;
+    const auto root = std::filesystem::temp_directory_path() / "miravelle-removal-reports";
+    for (int i = 0; i < 3; ++i) {
+        auto event = store::NewRemoval(account, character, "Sly Fox", "speed x4");
+        if (!i) event.occurredMicros -= 48LL * 3600 * 1000000;
+        Database worker(*connection);
+        SaveJournal journal;
+        MV_CHECK(journal.BeginWorld(worker, root));
+        MV_CHECK(journal.WriteRemoval(event));
+    }
+    MV_CHECK(db.Exec("ALTER TABLE reports ADD CONSTRAINT reject_report CHECK (false) NOT VALID").Ok());
+    ServerConfig config;
+    config.databaseConnection = *connection;
+    config.loopbackOnly = true;
+    config.port = 27664;
+    config.journalRoot = root;
+    WorldServer world(config, Flat(), net::WorldRules{});
+    const bool started = world.Start();
+    MV_CHECK(db.Exec("ALTER TABLE reports DROP CONSTRAINT reject_report").Ok());
+    MV_CHECK(started);
+    MV_CHECK(db.Exec("SELECT count(*) FROM reports").Int(0, 0) == 2);
+    MV_CHECK(Pump([&] { world.Tick(); }, {}, [&] { return db.Exec("SELECT count(*) FROM reports").Int(0, 0) == 3; }));
+    MV_CHECK(world.Shutdown().Clean());
+    MV_CHECK(db.Exec("SELECT count(*) FROM cheat_log").Int(0, 0) == 3);
+    MV_CHECK(db.Exec("SELECT count(*) FROM account_suspensions").Int(0, 0) == 0);
 }
 
 MV_TEST("Staff see cheats, deal with them from the chat box, and repeat offenders are suspended")

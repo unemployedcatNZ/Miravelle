@@ -33,7 +33,8 @@ public:
     };
     struct ShutdownResult {
         std::size_t pending = 0, jobs = 0, unconfirmed = 0, journaled = 0;
-        bool Clean() const { return pending == 0 && jobs == 0; }
+        std::size_t pendingRemovals = 0;
+        bool Clean() const { return pending == 0 && jobs == 0 && pendingRemovals == 0; }
     };
 
     // A default session is a guest. Reconnecting keeps the original session.
@@ -51,6 +52,8 @@ public:
     CharacterPersistence(double seconds, int tickRate, WorldMetrics& metrics, Profile* profile = nullptr)
         : m_schedule(seconds, tickRate), m_metrics(metrics), m_profile(profile) {}
     bool BeginWorld(DatabaseWorker& worker, const std::filesystem::path& journalRoot);
+
+    SaveJournal& Journal() { return m_journal; }
 
     // Only for loading a fresh copy. An already-live player resumes in memory.
     bool CanAdmit(std::int64_t id, store::Admission admission) const;

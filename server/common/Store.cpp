@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <chrono>
 #include <cstdlib>
 #include <cctype>
 #include <format>
@@ -190,6 +191,12 @@ const char* const kMigrations[] = {
     CREATE INDEX cheat_log_by_account ON cheat_log(account_id, created_at);
     CREATE INDEX cheat_log_by_character ON cheat_log(character_id); -- deleting a character looks it up
     )sql",
+    // 14: one automatic removal, at most one suspension and one staff report.
+    R"sql(
+    ALTER TABLE cheat_log ADD COLUMN removal_id UUID UNIQUE;
+    ALTER TABLE account_suspensions ADD COLUMN removal_id UUID UNIQUE REFERENCES cheat_log(removal_id);
+    ALTER TABLE reports ADD COLUMN removal_id UUID UNIQUE REFERENCES cheat_log(removal_id);
+    )sql",
 };
 
 std::string Lower(const std::string& s)
@@ -242,7 +249,8 @@ bool CheckLayout(Database& db, int version)
             (11,'character_sessions','character_id'), (11,'world_generation','generation'),
             (12,'world_generation','journal_id'), (12,'character_sessions','session_id'),
             (12,'character_sessions','saved_sequence'),
-            (13,'account_suspensions','expires_at'), (13,'cheat_log','action')
+            (13,'account_suspensions','expires_at'), (13,'cheat_log','action'),
+            (14,'cheat_log','removal_id'), (14,'account_suspensions','removal_id'), (14,'reports','removal_id')
         )
         SELECT relation || '.' || field FROM expected e
         WHERE (since <= $1::integer) <> EXISTS (
@@ -859,16 +867,61 @@ bool LogCheat(Database& db, std::int64_t accountId, std::int64_t characterId, co
     return r.Ok();
 }
 
-bool SuspendIfRepeated(Database& db, std::int64_t accountId)
+Removal NewRemoval(std::int64_t account, std::int64_t character, const std::string& name, const std::string& detail)
 {
-    // Kicks from before the last suspension have been paid for, whether it ran out or was lifted.
-    const Database::Result r = db.Exec("INSERT INTO account_suspensions (account_id, reason, issued_by, expires_at) "
-        "SELECT $1::bigint, 'Repeatedly removed by the anti-cheat system.', 'Anti-cheat', now() + interval '1 day' "
-        "WHERE (SELECT count(*) FROM cheat_log WHERE account_id = $1::bigint AND action = $2::smallint AND created_at > now() - interval '1 day' "
-        "AND created_at > COALESCE((SELECT max(created_at) FROM account_suspensions WHERE account_id = $1::bigint), '-infinity')) >= $3::bigint "
-        "RETURNING id", {Str(accountId), Str(std::int64_t{static_cast<int>(CheatAction::Kicked)}), Str(std::int64_t{kKicksBeforeSuspension})});
-    if (!r.Ok()) MV_ERROR("Couldn't check account {} for repeated kicks: {}", accountId, r.Error());
-    return r.Ok() && r.Rows() == 1;
+    std::uint8_t bytes[16];
+    randombytes_buf(bytes, sizeof(bytes));
+    const auto now = std::chrono::system_clock::now().time_since_epoch();
+    return {net::ToHex(bytes), account, character, std::chrono::duration_cast<std::chrono::microseconds>(now).count(), name, detail};
+}
+
+RemovalResult RecordRemoval(Database& db, const Removal& event)
+{
+    using enum RemovalResult;
+    bool suspended = false;
+    const bool ok = db.Transaction([&](Database& d) {
+        const auto account = Str(event.account);
+        // Serialize the count and decision across characters, even when two jobs arrive together.
+        const auto lock = d.Exec("SELECT id FROM accounts WHERE id = $1 FOR UPDATE", {account});
+        if (!lock.Ok()) return false;
+        // A character may have been deleted before recovery. Never resolve it by a reused name.
+        const auto added = d.Exec(
+            "INSERT INTO cheat_log (removal_id, account_id, character_id, character_name, action, detail, created_at) "
+            "VALUES ($1, (SELECT id FROM accounts WHERE id=$2), (SELECT id FROM characters WHERE id=$3 AND account_id=$2), "
+            "$4, $5, $6, to_timestamp($7::double precision / 1000000)) ON CONFLICT (removal_id) DO NOTHING RETURNING id",
+            {event.id, account, Str(event.character), event.name, Str(std::int64_t{static_cast<int>(CheatAction::Kicked)}),
+                event.detail, Str(event.occurredMicros)});
+        if (!added.Ok()) return false;
+        if (!added.Rows()) {
+            // A lost acknowledgement must neither repeat a penalty nor revive a lifted one.
+            const auto prior = d.Exec("SELECT 1 FROM account_suspensions WHERE removal_id=$1 AND account_id=$2 AND " +
+                kInForce, {event.id, account});
+            suspended = prior.Rows() != 0;
+            return prior.Ok();
+        }
+        const auto penalty = d.Exec(
+            "INSERT INTO account_suspensions (account_id, reason, issued_by, expires_at, removal_id) "
+            "SELECT $1::bigint, 'Repeatedly removed by the anti-cheat system.', 'Anti-cheat', now() + interval '1 day', $2 "
+            "WHERE (SELECT count(*) FROM cheat_log WHERE account_id=$1 AND action=$3 AND created_at > now() - interval '1 day' "
+            "AND created_at > COALESCE((SELECT max(created_at) FROM account_suspensions WHERE account_id=$1), '-infinity')) >= $4 "
+            "RETURNING id", {account, event.id, Str(std::int64_t{static_cast<int>(CheatAction::Kicked)}), Str(std::int64_t{kKicksBeforeSuspension})});
+        if (!penalty.Ok()) return false;
+        suspended = penalty.Rows() != 0;
+        return !suspended || d.Exec("DELETE FROM login_tickets WHERE account_id=$1", {account}).Ok();
+    });
+    if (!ok) return Failed;
+    return suspended ? Suspended : Recorded;
+}
+
+bool FileRemovalReport(Database& db, const std::string& id)
+{
+    // The report has its own retry boundary. Preserve staff edits on replay.
+    const auto result = db.Exec(
+        "INSERT INTO reports (removal_id, reporter_name, reported_id, reported_name, category, description, created_at) "
+        "SELECT removal_id, 'Anti-cheat', character_id, character_name, $2, 'Removed automatically: ' || detail, created_at "
+        "FROM cheat_log WHERE removal_id=$1 ON CONFLICT (removal_id) DO NOTHING",
+        {id, Str(std::int64_t{static_cast<int>(game::ReportCategory::Cheating)})});
+    return result.Ok();
 }
 
 std::optional<std::vector<std::string>> CheatRecord(Database& db, const std::string& characterName, std::size_t limit)

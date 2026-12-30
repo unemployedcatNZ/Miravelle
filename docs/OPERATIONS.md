@@ -68,7 +68,16 @@ Mods and admins type these in the chat box. Replies are private, and each action
 
 A suspension covers every character on the account, takes effect at once, and shows the player the reason. Nobody can act against staff of their own rank or higher. `/kick` checks the character. Suspensions check every character on the account.
 
-Suspensions and the record are in the tables `account_suspensions` and `cheat_log`, added by schema 13.
+### Recovering automatic removals
+
+Schema 14 links automatic kicks in `cheat_log` to `account_suspensions` and `reports` by a unique `removal_id`. Older records and manual actions keep a null ID. Deploy matching world and login binaries together. Keep the world and database clocks synchronised because the world records the event time and PostgreSQL evaluates the rolling day.
+
+For an account character, the world writes a `.removal` file in the database-specific [save journal](DATABASE_OUTAGES.md) before disconnecting the player. The world does not wait for PostgreSQL. One transaction locks the account, records the kick, checks the threshold and revokes tickets if a suspension is issued. A separate insert creates the staff report. A report failure leaves the penalty intact. Replaying a confirmed event cannot impose the penalty again or replace a moderator's edits.
+
+- Watch the world log for `pending_removals` and the event ID. A failure logs `recorded`, `reported` and `journaled`. The running world retries after five seconds. A pending database decision can delay a suspension.
+- If an event exists only in memory, restore disk space and journal permissions immediately. Keep the world running until confirmation. Losing both local storage and database access can lose a removal on process exit.
+- A shutdown with pending removals returns exit code 2. Preserve the entire journal directory and restart under the same Windows account. The world replays decisions before admission. Unavailable reporting can retry after startup. A damaged event or failed decision stops startup. Preserve the files, inspect the error and restore a verified copy if necessary.
+- To reconcile a case, match the logged ID to `cheat_log.removal_id`. Expect one kick, one report once confirmed, and at most one linked suspension. Check `lifted_at` and `expires_at` before treating that suspension as active. Never manually reissue a penalty just because the journal file remains.
 
 ## Mainland weather
 

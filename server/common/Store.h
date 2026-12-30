@@ -126,7 +126,15 @@ enum class CheatAction { Flagged, Kicked, Review, StaffKick };
 bool LogCheat(Database& db, std::int64_t accountId, std::int64_t characterId, const std::string& name, CheatAction action, const std::string& detail);
 // After an automatic kick: suspends the account for a day if it has been kicked this often in the last one.
 inline constexpr int kKicksBeforeSuspension = 3;
-bool SuspendIfRepeated(Database& db, std::int64_t accountId);
+struct Removal {
+    std::string id; // 16 random bytes in hex, generated once before journaling
+    std::int64_t account, character, occurredMicros;
+    std::string name, detail;
+};
+Removal NewRemoval(std::int64_t account, std::int64_t character, const std::string& name, const std::string& detail);
+enum class RemovalResult { Failed, Recorded, Suspended };
+RemovalResult RecordRemoval(Database& db, const Removal& event);
+bool FileRemovalReport(Database& db, const std::string& id);
 
 // The newest entries about a character's account, suspensions included, one line each. Nothing if there's no such
 // character (or the database couldn't be read).

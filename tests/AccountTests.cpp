@@ -313,22 +313,22 @@ MV_TEST("Concurrent startup initializes and upgrades one schema without changing
     };
     migrateTogether();
     const auto current = login.Exec("SELECT version FROM schema_version");
-    MV_CHECK(current.Rows() == 1 && current.Int(0, 0) == 13);
+    MV_CHECK(current.Rows() == 1 && current.Int(0, 0) == 14);
     MV_CHECK(login.Exec("INSERT INTO accounts(email,email_key,password_hash) VALUES ('test','test','fixture')").Ok());
     // Recreate the layout before the session journal migration.
-    MV_CHECK(login.Exec("DROP TABLE account_suspensions, cheat_log; "
+    MV_CHECK(login.Exec("ALTER TABLE reports DROP COLUMN removal_id; DROP TABLE account_suspensions, cheat_log; "
                         "ALTER TABLE world_generation DROP COLUMN journal_id; "
                         "ALTER TABLE character_sessions DROP COLUMN session_id, DROP COLUMN saved_sequence; "
                         "UPDATE schema_version SET version=11").Ok());
     migrateTogether();
     const auto journal = login.Exec("SELECT journal_id FROM world_generation").Text(0, 0);
     MV_CHECK(!journal.empty() && store::Migrate(login));
-    MV_CHECK(login.Exec("SELECT version FROM schema_version").Int(0, 0) == 13);
+    MV_CHECK(login.Exec("SELECT version FROM schema_version").Int(0, 0) == 14);
     MV_CHECK(login.Exec("SELECT journal_id FROM world_generation").Text(0, 0) == journal);
     MV_CHECK(login.Exec("SELECT email FROM accounts").Text(0, 0) == "test");
     // Force the final version write to fail after step 11 has already run.
     // Both tables and the marker must roll back to the original version 10.
-    MV_CHECK(login.Exec("DROP TABLE account_suspensions, cheat_log, character_sessions, world_generation; UPDATE schema_version SET version=10; "
+    MV_CHECK(login.Exec("ALTER TABLE reports DROP COLUMN removal_id; DROP TABLE account_suspensions, cheat_log, character_sessions, world_generation; UPDATE schema_version SET version=10; "
                         "ALTER TABLE schema_version ADD CONSTRAINT stop_at_11 CHECK (version <= 11)").Ok());
     MV_CHECK(!store::Migrate(world));
     MV_CHECK(login.Exec("SELECT version FROM schema_version").Int(0, 0) == 10);
@@ -361,7 +361,7 @@ MV_TEST("Startup refuses unsupported or missing schema metadata without repairin
     refused("UPDATE schema_version SET version=2147483647", "2147483647");
     refused("UPDATE schema_version SET version=-1", "-1");
     refused("UPDATE schema_version SET version=0", "0");
-    refused("UPDATE schema_version SET version=11", "11"); // layout is already version 13
+    refused("UPDATE schema_version SET version=11", "11"); // layout is already version 14
     refused("UPDATE schema_version SET version=13; INSERT INTO schema_version VALUES (13)", "13,13");
     refused("DELETE FROM schema_version", "empty");
     refused("ALTER TABLE schema_version ALTER COLUMN version TYPE text; INSERT INTO schema_version VALUES ('bad')", "bad");
