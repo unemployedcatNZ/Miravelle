@@ -16,7 +16,7 @@ namespace mv {
 // Calls between Begin and End are batched and drawn in order.
 class Canvas {
 public:
-    Canvas();
+    explicit Canvas(unsigned framebuffer = 0);
     ~Canvas();
 
     Canvas(const Canvas&) = delete;
@@ -79,6 +79,7 @@ private:
     std::vector<Clip> m_clips;
     unsigned m_texture = 0;
     unsigned m_whiteTexture = 0;
+    unsigned m_framebuffer;
     int m_width = 0;
     int m_height = 0;
 };

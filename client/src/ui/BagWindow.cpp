@@ -21,6 +21,11 @@ constexpr float kMenuRow = 30.0f;
 constexpr float kMenuWidth = 150.0f;
 constexpr float kPouch = 40.0f; // the coin pouch row
 
+glm::vec2 SlotOrigin(glm::vec2 page, int slot)
+{
+    return page + glm::vec2(kPad) + glm::vec2(slot % kColumns, slot / kColumns) * (kSlot + kGap);
+}
+
 } // namespace
 
 BagWindow::BagWindow(const std::string& assetsDirectory)
@@ -40,8 +45,7 @@ std::optional<int> BagWindow::SlotAt(glm::vec2 mouse, const Inventory& bag) cons
 {
     if (!m_open) return std::nullopt;
     for (int i = 0; i < Inventory::kSlots; ++i) {
-        const int col = i % kColumns, row = i / kColumns;
-        const glm::vec2 min = m_pageMin + glm::vec2(kPad) + glm::vec2(static_cast<float>(col), static_cast<float>(row)) * (kSlot + kGap);
+        const auto min = SlotOrigin(m_pageMin, i);
         if (Inside(mouse, min, min + kSlot) && !bag.Slots()[static_cast<std::size_t>(i)].item.empty()) return i;
     }
     return std::nullopt;
@@ -77,28 +81,18 @@ std::vector<BagWindow::MenuRow> BagWindow::MenuRows(const Inventory& bag) const
     return rows;
 }
 
-void BagWindow::MenuBox(const Inventory& bag, glm::vec2& min, glm::vec2& max) const
-{
-    const float h = m_headingFont ? m_headingFont->LineHeight() + 14.0f : 30.0f;
-    min = m_menuAt;
-    max = min + glm::vec2(kMenuWidth, h + static_cast<float>(MenuRows(bag).size()) * kMenuRow + 8.0f);
-}
-
 bool BagWindow::MenuContains(glm::vec2 mouse) const
 {
-    return MenuOpen() && Inside(mouse, m_menuAt, m_menuAt + glm::vec2(kMenuWidth, 200.0f));
+    return MenuOpen() && m_menuBox.Contains(mouse);
 }
 
 std::optional<BagWindow::Choice> BagWindow::MenuChoiceAt(glm::vec2 mouse, const Inventory& bag) const
 {
-    if (!MenuOpen()) return std::nullopt;
-    glm::vec2 min, max;
-    MenuBox(bag, min, max);
-    const float top = min.y + (m_headingFont ? m_headingFont->LineHeight() + 14.0f : 30.0f);
-    const std::vector<MenuRow> rows = MenuRows(bag);
-    for (std::size_t i = 0; i < rows.size(); ++i) {
-        const glm::vec2 rmin(min.x + 4.0f, top + static_cast<float>(i) * kMenuRow), rmax(max.x - 4.0f, rmin.y + kMenuRow);
-        if (Inside(mouse, rmin, rmax)) return rows[i].choice;
+    if (!MenuContains(mouse)) return std::nullopt;
+    const auto rows = MenuRows(bag);
+    for (const auto& [bounds, choice] : m_hits) {
+        if (bounds.Contains(mouse) && std::ranges::any_of(rows, [choice](const MenuRow& row) { return row.choice == choice; }))
+            return choice;
     }
     return std::nullopt;
 }
@@ -110,7 +104,8 @@ void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec
     }
     canvas.Begin(screenWidth, screenHeight);
     glm::vec2 pageMin, pageMax;
-    DrawFrame(canvas, anchor, mouse, pageMin, pageMax);
+    const Viewport screen(screenWidth, screenHeight);
+    DrawFrame(canvas, screen.Place(anchor - Size(), Size(), 8).max, mouse, pageMin, pageMax);
     m_pageMin = pageMin;
 
     const ItemDef* hovered = nullptr;
@@ -118,8 +113,7 @@ void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec
     glm::vec2 hoveredAt{0.0f};
     const auto& slots = bag.Slots();
     for (int i = 0; i < Inventory::kSlots; ++i) {
-        const int col = i % kColumns, row = i / kColumns;
-        const glm::vec2 min = pageMin + glm::vec2(kPad) + glm::vec2(static_cast<float>(col), static_cast<float>(row)) * (kSlot + kGap);
+        const auto min = SlotOrigin(pageMin, i);
         const glm::vec2 max = min + kSlot;
         const auto& slot = slots[static_cast<std::size_t>(i)];
         const ItemDef* item = slot.item.empty() ? nullptr : FindItem(slot.item);
@@ -154,11 +148,14 @@ void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec
         canvas.Rect(min, max, kCard, 8.0f, 1.0f + flash, flash > 0.0f ? WithAlpha(kAccent, 0.4f + 0.6f * flash) : kBorder);
         if (const ItemDef* def = FindItem("coins")) DrawItemIcon(canvas, def->icon, {min.x + 18.0f, (min.y + max.y) * 0.5f}, 26.0f);
         const float ty = (min.y + max.y - m_bodyFont->LineHeight()) * 0.5f;
-        canvas.Text(*m_bodyFont, {min.x + 36.0f, ty}, "Coin pouch", kTextDim);
+
         std::string amount = std::to_string(coins);
         for (int at = static_cast<int>(amount.size()) - 3; at > 0; at -= 3) amount.insert(static_cast<std::size_t>(at), ","); // 12,450
-        const float aw = m_headingFont->Measure(amount);
-        canvas.Text(*m_headingFont, {max.x - 10.0f - aw, (min.y + max.y - m_headingFont->LineHeight()) * 0.5f}, amount, coins > 0 ? kAccent : kTextFaint);
+        const float aw = std::min(m_headingFont->Measure(amount), max.x - min.x - 46);
+        const float room = max.x - min.x - aw - 52;
+        if (room > m_bodyFont->Measure("Coin pouch")) canvas.Text(*m_bodyFont, {min.x + 36, ty}, "Coin pouch", kTextDim);
+        canvas.TextFit(*m_headingFont, {max.x - 10 - aw, (min.y + max.y - m_headingFont->LineHeight()) * 0.5f},
+            amount, coins > 0 ? kAccent : kTextFaint, aw);
     }
 
     // Free space along the bottom.
@@ -169,18 +166,24 @@ void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec
     // The right-click menu, over everything else in the bag.
     if (MenuOpen() && bag.Slots()[static_cast<std::size_t>(m_menuSlot)].item.empty()) m_menuSlot = -1; // it went
     if (MenuOpen()) {
-        glm::vec2 min, max;
-        MenuBox(bag, min, max);
+        const auto rows = MenuRows(bag);
+        const float header = m_headingFont->LineHeight() + 14;
+        float width = kMenuWidth;
+        for (const auto& row : rows) width = std::max(width, m_bodyFont->Measure(row.label) + 24);
+        m_menuBox = screen.Place(m_menuAt, {width, header + static_cast<float>(rows.size()) * kMenuRow + 8}, 8);
+        const auto [min, max] = m_menuBox;
+        m_hits.clear();
         canvas.Shadow(min, max, kShadow, 10.0f, 12.0f);
         canvas.Rect(min, max, kPanelSolid, 10.0f, 1.0f, kBorderStrong);
         const ItemDef* def = FindItem(bag.Slots()[static_cast<std::size_t>(m_menuSlot)].item);
-        canvas.Text(*m_headingFont, {min.x + 12.0f, min.y + 8.0f}, def ? def->name : "", kText);
+        canvas.TextFit(*m_headingFont, {min.x + 12, min.y + 8}, def ? def->name : "", kText, max.x - min.x - 24);
         const float top = min.y + m_headingFont->LineHeight() + 14.0f;
         canvas.Rect({min.x + 8.0f, top - 4.0f}, {max.x - 8.0f, top - 3.0f}, kBorder, 0.0f);
-        const std::vector<MenuRow> rows = MenuRows(bag);
+
         for (std::size_t i = 0; i < rows.size(); ++i) {
             const glm::vec2 rmin(min.x + 4.0f, top + static_cast<float>(i) * kMenuRow), rmax(max.x - 4.0f, rmin.y + kMenuRow);
-            const bool over = Inside(mouse, rmin, rmax);
+            m_hits.push_back({{rmin, rmax}, rows[i].choice});
+            const bool over = m_hits.back().first.Contains(mouse);
             if (over) canvas.Rect(rmin, rmax, kCardHover, 6.0f);
             const glm::vec4 color = rows[i].choice == Choice::Drop ? glm::vec4(0.95f, 0.55f, 0.5f, 1.0f) : kText;
             canvas.Text(*m_bodyFont, {rmin.x + 8.0f, rmin.y + (kMenuRow - m_bodyFont->LineHeight()) * 0.5f}, rows[i].label, color);
@@ -191,28 +194,7 @@ void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec
     // Tooltip to the left of the panel: name, then description wrapped to a narrow column.
     if (hovered) {
         const float width = 230.0f;
-        std::vector<std::string> lines;
-        std::string line;
-        std::size_t start = 0;
-        const std::string& text = hovered->description;
-        while (start < text.size()) {
-            std::size_t end = text.find(' ', start);
-            if (end == std::string::npos) {
-                end = text.size();
-            }
-            const std::string word = text.substr(start, end - start);
-            const std::string candidate = line.empty() ? word : line + " " + word;
-            if (!line.empty() && m_smallFont->Measure(candidate) > width) {
-                lines.push_back(line);
-                line = word;
-            } else {
-                line = candidate;
-            }
-            start = end + 1;
-        }
-        if (!line.empty()) {
-            lines.push_back(line);
-        }
+        auto lines = WrapText(*m_smallFont, hovered->description, width);
         const bool equippable = hovered->Equippable();
         // What it's good for, on a line of its own: "Click to equip", "Click to eat (+6 health)" or "Needs cooking".
         std::string use;
@@ -223,26 +205,31 @@ void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec
         else if (hovered->Raw()) { use = "Raw: it needs cooking before you can eat it"; useColor = kTextFaint; }
         const std::string title = hovered->stackable && hoveredCount > 1 ? hovered->name + " (" + std::to_string(hoveredCount) + ")" : hovered->name;
         const std::string worth = game::WorthText(hovered->id, hoveredCount);
-        const float h = m_headingFont->LineHeight() + 6.0f +
-            static_cast<float>(lines.size() + (use.empty() ? 1 : 2) + (worth.empty() ? 0 : 1)) * m_smallFont->LineHeight() + 6.0f;
-        const glm::vec2 tmax(m_min.x - 10.0f, std::min(hoveredAt.y + h + 20.0f, static_cast<float>(screenHeight) - 10.0f));
-        const glm::vec2 tmin = tmax - glm::vec2(width + 24.0f, h + 20.0f);
+        const float fixed = m_headingFont->LineHeight() + 32 +
+            static_cast<float>((use.empty() ? 1 : 2) + (worth.empty() ? 0 : 1)) * m_smallFont->LineHeight();
+        const auto capacity = static_cast<std::size_t>(std::max(1.0f, (screen.size.y - 20 - fixed) / m_smallFont->LineHeight()));
+        if (lines.size() > capacity) {
+            lines.resize(capacity);
+            lines.back() += "...";
+        }
+        const float height = fixed + static_cast<float>(lines.size()) * m_smallFont->LineHeight();
+        const auto [tmin, tmax] = screen.Place({m_min.x - width - 34, hoveredAt.y}, {width + 24, height}, 10);
         canvas.Shadow(tmin, tmax, kShadow, 10.0f, 12.0f);
         canvas.Rect(tmin, tmax, kPanelSolid, 10.0f, 1.0f, kBorderStrong);
         float y = tmin.y + 10.0f;
-        canvas.Text(*m_headingFont, {tmin.x + 12.0f, y}, title, kText);
+        canvas.TextFit(*m_headingFont, {tmin.x + 12.0f, y}, title, kText, width);
         y += m_headingFont->LineHeight() + 6.0f;
         for (const std::string& l : lines) {
-            canvas.Text(*m_smallFont, {tmin.x + 12.0f, y}, l, kTextDim);
+            canvas.TextFit(*m_smallFont, {tmin.x + 12.0f, y}, l, kTextDim, width);
             y += m_smallFont->LineHeight();
         }
         y += 6.0f;
         if (!worth.empty()) {
-            canvas.Text(*m_smallFont, {tmin.x + 12.0f, y}, worth, kCoin);
+            canvas.TextFit(*m_smallFont, {tmin.x + 12.0f, y}, worth, kCoin, width);
             y += m_smallFont->LineHeight();
         }
         if (!use.empty()) {
-            canvas.Text(*m_smallFont, {tmin.x + 12.0f, y}, use, useColor);
+            canvas.TextFit(*m_smallFont, {tmin.x + 12.0f, y}, use, useColor, width);
             y += m_smallFont->LineHeight();
         }
         canvas.Text(*m_smallFont, {tmin.x + 12.0f, y}, "Right-click for more", kTextFaint);

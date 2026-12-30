@@ -1,4 +1,5 @@
 #include "SettingsWindow.h"
+#include "Layout.h"
 #include "Diagnostics.h"
 
 #include "Theme.h"
@@ -135,11 +136,7 @@ bool SettingsWindow::HandleEvent(const SDL_Event& event, glm::vec2 mouse, GameSe
         }
         for (std::size_t i = 0; i < m_items.size(); ++i) {
             Item& item = m_items[i];
-            // A little slack around the controls makes them easier to hit.
-            const glm::vec2 slack(8.0f * m_fontScale, 10.0f * m_fontScale);
-            if (!Inside(mouse, item.controlMin - slack, item.controlMax + slack)) {
-                continue;
-            }
+            if (!item.hit.Contains(mouse)) continue;
             if (item.toggle) {
                 settings.*item.toggle = !(settings.*item.toggle);
                 m_changed = true;
@@ -175,7 +172,8 @@ void SettingsWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm
     if (!m_open) {
         return;
     }
-    const float w = static_cast<float>(screenWidth), h = static_cast<float>(screenHeight);
+    const Viewport screen(screenWidth, screenHeight);
+    const float w = screen.size.x, h = screen.size.y;
     // Reserve the footer before scaling. Clamping just the panel used to put
     // the last gameplay option underneath the buttons on shorter screens.
     int sections = 0;
@@ -183,7 +181,7 @@ void SettingsWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm
         if (i == 0 || m_items[i].section != m_items[i - 1].section) ++sections;
     }
     const float height = 188.0f + 26.0f * sections + 31.0f * static_cast<float>(m_items.size());
-    const float s = std::clamp(std::min((h - 24.0f) / height, w / 1300.0f), 0.6f, 2.5f);
+    const float s = screen.Scale(height, 12);
     if (std::abs(s - m_fontScale) > 0.04f) {
         LoadFonts(s);
     }
@@ -194,9 +192,9 @@ void SettingsWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm
     // Size the window to its contents.
     const float rowHeight = 31.0f * s;
     const float sectionHeight = 26.0f * s;
-    const glm::vec2 size(std::min(600.0f * s, w - 40.0f * s), height * s);
-    m_panelMin = (glm::vec2(w, h) - size) * 0.5f;
-    m_panelMax = m_panelMin + size;
+    const auto panel = screen.Centre({600 * s, height * s}, 12);
+    m_panelMin = panel.min;
+    m_panelMax = panel.max;
 
     canvas.Begin(screenWidth, screenHeight);
     canvas.Rect({0.0f, 0.0f}, {w, h}, kBackdrop);
@@ -241,8 +239,8 @@ void SettingsWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm
             const glm::vec2 pill(42.0f * s, 24.0f * s);
             item.controlMax = {right, mid + pill.y * 0.5f};
             item.controlMin = item.controlMax - pill;
-            const bool hover = Inside(mouse, item.controlMin - 8.0f * s, item.controlMax + 8.0f * s);
-            Switch(canvas, item.controlMin, item.controlMax, on, hover, s);
+            item.hit = {{item.controlMin.x - 8 * s, y}, {item.controlMax.x + 8 * s, y + rowHeight}};
+            Switch(canvas, item.controlMin, item.controlMax, on, item.hit.Contains(mouse), s);
         } else {
             // A slider: a thin track filled up to the value, a knob, and the value beside it.
             const float v = settings.*item.value;
@@ -250,7 +248,8 @@ void SettingsWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm
             const float valueWidth = 64.0f * s;
             item.controlMax = {right - valueWidth, mid + 2.0f * s};
             item.controlMin = {item.controlMax.x - 200.0f * s, mid - 2.0f * s};
-            const bool hover = static_cast<int>(i) == m_dragging || Inside(mouse, item.controlMin - glm::vec2(8.0f, 10.0f) * s, item.controlMax + glm::vec2(8.0f, 10.0f) * s);
+            item.hit = {{item.controlMin.x - 8 * s, y}, {item.controlMax.x + 8 * s, y + rowHeight}};
+            const bool hover = static_cast<int>(i) == m_dragging || item.hit.Contains(mouse);
             canvas.Rect(item.controlMin, item.controlMax, kTrack, 2.0f * s);
             const float kx = item.controlMin.x + f * (item.controlMax.x - item.controlMin.x);
             canvas.Gradient(item.controlMin, {kx, item.controlMax.y}, kGold, kStar, 2.0f * s, true);

@@ -1043,8 +1043,8 @@ bool MiravelleClient::HandleSidePanelEvent(const SDL_Event& event)
             return true;
         }
     }
-    // The bank: its own clicks and drags.
-    {
+    // The bag menu draws above the bank and may extend across its slots.
+    if (!((leftClick || rightClick) && m_bagWindow->MenuContains(mouse))) {
         bool used = false;
         if (const auto action = m_bankWindow->HandleEvent(event, mouse, m_character.bank, used)) DoBankAction(*action);
         if (used) return true;

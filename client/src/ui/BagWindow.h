@@ -1,4 +1,5 @@
 #pragma once
+#include "Layout.h"
 
 #include "SidePanel.h"
 #include "miravelle/shared/game/Inventory.h"
@@ -30,7 +31,7 @@ public:
     static int DepositCount(Choice choice);
     // The bank is open beside the bag: clicks deposit, and the menu offers Deposit.
     void SetBanking(bool banking) { m_banking = banking; }
-    void OpenMenu(int slot, glm::vec2 at) { m_menuSlot = slot; m_menuAt = at; }
+    void OpenMenu(int slot, glm::vec2 at) { m_menuSlot = slot; m_menuAt = at; m_menuBox = {}; m_hits.clear(); }
     void CloseMenu() { m_menuSlot = -1; }
     bool MenuOpen() const { return m_open && m_menuSlot >= 0; }
     int MenuSlot() const { return m_menuSlot; }
@@ -50,7 +51,8 @@ private:
         std::string label;
     };
     std::vector<MenuRow> MenuRows(const Inventory& bag) const;
-    void MenuBox(const Inventory& bag, glm::vec2& min, glm::vec2& max) const;
+    ui::Bounds m_menuBox;
+    std::vector<std::pair<ui::Bounds, Choice>> m_hits;
 };
 
 } // namespace mv

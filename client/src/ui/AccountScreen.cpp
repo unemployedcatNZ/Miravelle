@@ -220,6 +220,9 @@ void AccountScreen::Submit()
 void AccountScreen::HandleEvent(const SDL_Event& event, glm::vec2 mouse)
 {
     switch (event.type) {
+    case SDL_EVENT_MOUSE_WHEEL:
+        if (m_bodyFont && m_status.view.Contains(mouse)) m_status.Move(-event.wheel.y * m_bodyFont->LineHeight());
+        break;
     case SDL_EVENT_TEXT_INPUT:
         if (TextField* f = Focused()) f->Insert(event.text.text);
         break;
@@ -331,7 +334,8 @@ void AccountScreen::DrawField(Canvas& canvas, glm::vec2 min, glm::vec2 max, cons
 void AccountScreen::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 mouse, float time)
 {
     const float w = static_cast<float>(screenWidth), h = static_cast<float>(screenHeight);
-    const float s = std::clamp(std::min(h / 820.0f, w / 1300.0f), 0.75f, 2.5f);
+    const Viewport screen(screenWidth, screenHeight);
+    const float s = screen.Scale();
     if (std::abs(s - m_fontScale) > 0.04f) LoadFonts(s);
     if (!m_titleFont || !m_headingFont || !m_bodyFont || !m_smallFont) return;
     m_buttons.clear();
@@ -342,8 +346,8 @@ void AccountScreen::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm:
     // A chart of the night sky behind the account controls, fading into the live world.
     const float panelWidth = 460.0f * s;
     const float panelHeight = (m_page == Page::Login ? 380.0f : m_page == Page::Characters ? 520.0f : 500.0f) * s;
-    const glm::vec2 panelMin(64.0f * s, (h - panelHeight) * 0.5f + 44.0f * s);
-    const glm::vec2 panelMax = panelMin + glm::vec2(panelWidth, panelHeight);
+    const auto panel = screen.Place({64 * s, (h - panelHeight) * 0.5f + 44 * s}, {panelWidth, panelHeight}, 12 * s);
+    const auto panelMin = panel.min, panelMax = panel.max;
     const float cx = (panelMin.x + panelMax.x) * 0.5f;
     canvas.Gradient({0, 0}, {w * 0.74f, h}, kPanelSolid, WithAlpha(kPanel, 0.0f), 0.0f, true);
     canvas.Gradient({0, h * 0.6f}, {w, h}, WithAlpha(kPanel, 0.0f), WithAlpha(kPanel, 0.65f));
@@ -384,9 +388,11 @@ void AccountScreen::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm:
         if (m_page == Page::Characters) {
             const auto& selected = m_characters[static_cast<std::size_t>(m_selected)];
             const float yName = h * 0.82f;
-            const float half = m_titleFont->Measure(selected.name) * 0.5f;
-            canvas.TextHalo(*m_titleFont, {centre.x - half, yName}, selected.name, kText, kShadow, 2.0f * s);
-            const float yLevel = yName + m_titleFont->LineHeight() + 12.0f * s;
+            const float available = 2 * std::min(centre.x - panelMax.x - 24 * s, w - centre.x - 24 * s);
+            const Font& font = m_titleFont->Measure(selected.name) <= available ? *m_titleFont : *m_headingFont;
+            const float half = std::min(available, font.Measure(selected.name)) * 0.5f;
+            canvas.TextFit(font, {centre.x - half, yName}, selected.name, kText, available);
+            const float yLevel = yName + font.LineHeight() + 12.0f * s;
             TextCentred(canvas, *m_headingFont, {centre.x, yLevel}, std::format("Level {}", selected.level), kAccent);
             for (float sign : {-1.0f, 1.0f}) {
                 const glm::vec2 start(centre.x + sign * 48.0f * s, yLevel);
@@ -471,7 +477,7 @@ void AccountScreen::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm:
                 TextCentred(canvas, *m_headingFont, ic, c.name.substr(0, 1), selected ? kOnAccent : kTextDim);
             }
             const float textTop = (rMin.y + rMax.y) * 0.5f - (m_bodyFont->LineHeight() + m_smallFont->LineHeight() + 2.0f * s) * 0.5f;
-            canvas.Text(*m_bodyFont, {rMin.x + 66.0f * s, textTop}, c.name, kText);
+            canvas.TextFit(*m_bodyFont, {rMin.x + 66.0f * s, textTop}, c.name, kText, right - left - 102 * s);
             canvas.Text(*m_smallFont, {rMin.x + 66.0f * s, textTop + 2.0f * s + m_bodyFont->LineHeight()}, std::format("Level {}", c.level), kTextFaint);
             if (!m_refreshFailed) m_rowRects.push_back({rMin.x, rMin.y, rMax.x, rMax.y});
             y += rowHeight;
@@ -500,7 +506,7 @@ void AccountScreen::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm:
         y += 42.0f * s + 8.0f * s;
         if (!m_name.Empty()) {
             const std::string problem = game::CheckCharacterName(m_name.Text());
-            canvas.Text(*m_smallFont, {left, y}, problem.empty() ? "A fine name." : problem, problem.empty() ? kSuccess : kDanger);
+            canvas.TextFit(*m_smallFont, {left, y}, problem.empty() ? "A fine name." : problem, problem.empty() ? kSuccess : kDanger, right - left);
         }
         y += m_smallFont->LineHeight() + 18.0f * s;
 
@@ -536,25 +542,41 @@ void AccountScreen::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm:
 
     // What happened, or what we're waiting for.
     const std::string status = m_busy ? "Please wait..." : m_message;
+    if (status != m_lastStatus || m_deleteId || status.empty()) m_status = {};
+    m_lastStatus = status;
     if (m_deleteId) {
         // Keep confirmation away from the original button so a double-click cannot delete.
         const auto& target = m_characters[static_cast<std::size_t>(m_selected)];
         const glm::vec2 min(panelMin.x, panelMax.y + 10.0f * s);
         const glm::vec2 max(panelMax.x, min.y + 68.0f * s);
         Panel(canvas, min, max, s, 12.0f);
-        TextMid(canvas, *m_headingFont, min.x + 20 * s, min.y + 22 * s, target.name, kDanger);
+        canvas.TextFit(*m_headingFont, {min.x + 20 * s, min.y + 22 * s - m_headingFont->LineHeight() * 0.5f},
+            target.name, kDanger, max.x - min.x - 200 * s);
         TextMid(canvas, *m_smallFont, min.x + 20 * s, min.y + 45 * s, "This cannot be undone.", kText);
         DrawButton(canvas, {max.x - 166 * s, min.y + 13 * s}, max - 13 * s, "Delete forever", mouse, can, false,
             [this, id = target.id] { ConfirmDelete(id); });
     } else if (!status.empty()) {
         const float statusY = panelMax.y + 16.0f * s;
-        const float sw = m_bodyFont->Measure(status);
+        const auto lines = WrapText(*m_bodyFont, status, panelWidth - 52 * s);
+        const float step = m_bodyFont->LineHeight();
+        const float total = step * static_cast<float>(lines.size());
         const bool bad = m_problem && !m_busy;
         const glm::vec2 sMin(panelMin.x, statusY);
-        const glm::vec2 sMax(panelMin.x + std::max(panelWidth, sw + 44.0f * s), statusY + m_bodyFont->LineHeight() + 20.0f * s);
+        const glm::vec2 sMax(panelMax.x, std::min(h - 8 * s, statusY + total + 20 * s));
         Panel(canvas, sMin, sMax, s, 12.0f);
         canvas.Rect({sMin.x + 14.0f * s, sMin.y + 12.0f * s}, {sMin.x + 17.0f * s, sMax.y - 12.0f * s}, bad ? kDanger : kAccent, 1.5f * s);
-        TextMid(canvas, *m_bodyFont, sMin.x + 28.0f * s, (sMin.y + sMax.y) * 0.5f, status, bad ? kDanger : kText);
+        m_status.Arrange({sMin + glm::vec2(0, 10 * s), sMax - glm::vec2(0, 10 * s)}, total);
+        canvas.PushClip(m_status.view.min, m_status.view.max);
+        float lineY = m_status.view.min.y - m_status.offset;
+        for (const auto& line : lines) {
+            canvas.Text(*m_bodyFont, {sMin.x + 28 * s, lineY}, line, bad ? kDanger : kText);
+            lineY += step;
+        }
+        canvas.PopClip();
+        if (m_status.limit > 0) {
+            const auto thumb = m_status.Thumb(s);
+            canvas.Rect(thumb.min, thumb.max, kTextDim, 2 * s);
+        }
     }
     canvas.End();
 }

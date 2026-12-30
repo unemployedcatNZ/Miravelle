@@ -124,11 +124,12 @@ inline float TextCentred(Canvas& canvas, const Font& font, glm::vec2 centre, std
 }
 
 // A window title: the name in Cinzel over an ornamented gold rule that fades out, with a stud.
-inline void Title(Canvas& canvas, const Font& font, glm::vec2 topLeft, std::string_view text, float scale = 1.0f)
+inline void Title(Canvas& canvas, const Font& font, glm::vec2 topLeft, std::string_view text, float scale = 1.0f,
+    float maxWidth = 10000.0f)
 {
-    canvas.Text(font, topLeft, text, kAccent);
+    canvas.TextFit(font, topLeft, text, kAccent, maxWidth);
     const float y = topLeft.y + font.LineHeight() + 6.0f * scale;
-    const float w = std::max(60.0f * scale, font.Measure(text));
+    const float w = std::min(maxWidth, std::max(60.0f * scale, font.Measure(text)));
     Stud(canvas, {topLeft.x + 4.0f * scale, y}, 5.0f * scale, kStar);
     canvas.Gradient({topLeft.x + 12.0f * scale, y}, {topLeft.x + w, y + scale}, kGold, WithAlpha(kGold, 0.0f), 0.0f, true);
 }

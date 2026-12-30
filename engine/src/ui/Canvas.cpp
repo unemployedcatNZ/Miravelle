@@ -93,7 +93,7 @@ void main()
 
 } // namespace
 
-Canvas::Canvas()
+Canvas::Canvas(unsigned framebuffer) : m_framebuffer(framebuffer)
 {
     m_shader = std::make_unique<Shader>(kVS, kFS, "canvas");
 
@@ -135,7 +135,7 @@ void Canvas::Begin(int screenWidth, int screenHeight)
     m_clips.clear();
     m_texture = m_whiteTexture;
 
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
     glViewport(0, 0, screenWidth, screenHeight);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);

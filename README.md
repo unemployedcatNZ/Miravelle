@@ -187,6 +187,20 @@ The opt-in Release target uses a disposable PostgreSQL cluster and a world bound
 
 The programs are written to `build/<debug|release>/bin/`. Private logs go to `logs/` under the working directory. The client rotates its log at launch and at 1 MiB, keeping up to four older files. These logs may include names, paths and connection details. Keep them private.
 
+### Checking UI layouts
+
+After configuring Debug, run these commands from a Visual Studio developer PowerShell at the repository root with an OpenGL 4.6 driver.
+
+```powershell
+cmake --build --preset debug --target miravelle_ui_preview
+Push-Location build/debug
+try { & ./bin/miravelle_ui_preview.exe } finally { Pop-Location }
+```
+
+The preview draws synthetic account, dialogue, inventory, journal and settings screens to `build/debug/ui-preview/` at 800×600, 1280×720, 1920×1080 and 3440×1440. It checks that all 14 questions and the last banking action can be clicked. Inspect the PNGs for overlap, clipping and readable labels. No server, account or saved settings are needed.
+
+In game, scroll over the dialogue or use **Up** and **Down** for long conversations. Scroll over either side of the quest log to move the list or the selected quest independently.
+
 ### Reporting a client problem
 
 Open **Settings → Diagnostics** and choose **Current session** or **Previous session**. After a crash, restart once and choose **Previous session**. The client writes a local text file and shows its location. Nothing is sent automatically.

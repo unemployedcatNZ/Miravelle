@@ -1,4 +1,5 @@
 #pragma once
+#include "Layout.h"
 
 #include "miravelle/engine/ui/Canvas.h"
 #include "miravelle/engine/ui/Font.h"
@@ -52,12 +53,13 @@ public:
     bool ButtonContains(glm::vec2 pixel) const;
     // Asks the question whose button is under the pixel. True if there was one.
     bool AskAt(glm::vec2 pixel);
+    void Scroll(float steps);
     // Asks a question by its button text (developer shortcuts). True if it could be asked now.
     bool Ask(const std::string& ask);
 
 private:
     void LoadFonts(float scale);
-    std::vector<std::string> Wrap(const std::string& text, float width) const;
+    void ResetLayout();
     std::size_t VisibleCharacters() const;
     std::map<std::string, std::string> m_names;
 
@@ -75,7 +77,10 @@ private:
 
     std::vector<game::QuestQuestion> m_questions;
     std::vector<bool> m_asked;
-    std::vector<glm::vec4> m_questionRects; // min.xy, max.xy of each question's button (zero while hidden)
+    std::vector<ui::Bounds> m_questionRects;
+    ui::ScrollArea m_content;
+    ui::Bounds m_up, m_down;
+    float m_bodyEnd = 0;
     std::vector<std::string> m_returnPages;  // while answering: the conversation to go back to (its last page)
     bool QuestionsShowing() const;
     void AskIndex(std::size_t i);

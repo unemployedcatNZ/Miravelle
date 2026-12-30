@@ -59,6 +59,7 @@ std::vector<const Quest*> QuestJournal::Listed(const QuestLog& quests, Tab tab) 
 
 void QuestJournal::SelectFirst(const QuestLog& quests)
 {
+    m_detail = {};
     const auto list = Listed(quests, m_tab);
     m_selected = list.empty() ? std::string() : list.front()->id;
 }
@@ -66,6 +67,7 @@ void QuestJournal::SelectFirst(const QuestLog& quests)
 void QuestJournal::Open(const QuestLog& quests)
 {
     m_open = true;
+    m_detail = {};
     m_scroll = 0.0f;
     // Open on what you're doing now; if nothing is active, show what you've done.
     m_tab = Listed(quests, Tab::Active).empty() && !Listed(quests, Tab::Completed).empty() ? Tab::Completed : Tab::Active;
@@ -132,6 +134,7 @@ bool QuestJournal::HandleClick(glm::vec2 p, const QuestLog& quests)
     }
     for (const Row& row : m_rows) {
         if (Inside(p, row.min, row.max) && Inside(p, m_listMin, m_listMax)) { // not a row scrolled out of sight
+            if (m_selected != row.id) m_detail = {};
             m_selected = row.id;
             return true;
         }
@@ -142,34 +145,9 @@ bool QuestJournal::HandleClick(glm::vec2 p, const QuestLog& quests)
 bool QuestJournal::HandleWheel(glm::vec2 p, float steps)
 {
     if (!m_open || !m_confirming.empty() || !Contains(p)) return false;
+    if (m_detail.view.Contains(p)) m_detail.Move(-steps * 64 * m_fontScale);
     if (Inside(p, m_listMin, m_listMax)) m_scroll = std::clamp(m_scroll - steps * 64.0f * std::max(m_fontScale, 0.5f), 0.0f, m_maxScroll);
     return true;
-}
-
-std::vector<std::string> QuestJournal::Wrap(const Font& font, const std::string& text, float width) const
-{
-    std::vector<std::string> lines;
-    std::string line;
-    std::size_t start = 0;
-    while (start < text.size()) {
-        std::size_t end = text.find(' ', start);
-        if (end == std::string::npos) {
-            end = text.size();
-        }
-        const std::string word = text.substr(start, end - start);
-        const std::string candidate = line.empty() ? word : line + " " + word;
-        if (!line.empty() && font.Measure(candidate) > width) {
-            lines.push_back(line);
-            line = word;
-        } else {
-            line = candidate;
-        }
-        start = end + 1;
-    }
-    if (!line.empty()) {
-        lines.push_back(line);
-    }
-    return lines;
 }
 
 void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 mouse, const QuestLog& quests)
@@ -177,8 +155,9 @@ void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
     if (!m_open) {
         return;
     }
-    const float w = static_cast<float>(screenWidth), h = static_cast<float>(screenHeight);
-    const float s = std::clamp(std::min(h / 820.0f, w / 1300.0f), 0.75f, 2.5f);
+    const Viewport screen(screenWidth, screenHeight);
+    const float w = screen.size.x, h = screen.size.y;
+    const float s = screen.Scale();
     if (std::abs(s - m_fontScale) > 0.04f) {
         LoadFonts(s);
     }
@@ -186,9 +165,10 @@ void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
         return;
     }
 
-    const glm::vec2 size(std::min(960.0f * s, w - 40.0f * s), std::min(620.0f * s, h - 80.0f * s));
-    m_panelMin = (glm::vec2(w, h) - size) * 0.5f;
-    m_panelMax = m_panelMin + size;
+    const auto panel = screen.Centre({960 * s, 620 * s}, 20 * s);
+    m_panelMin = panel.min;
+    m_panelMax = panel.max;
+    const auto size = panel.max - panel.min;
 
     canvas.Begin(screenWidth, screenHeight);
     canvas.Rect({0.0f, 0.0f}, {w, h}, kBackdrop);
@@ -298,7 +278,7 @@ void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
     if (!q) {
         const std::string none = "Speak with the people you meet. Some of them will have work for you.";
         float ty = (rightMin.y + rightMax.y) * 0.5f - m_bodyFont->LineHeight();
-        for (const std::string& line : Wrap(*m_bodyFont, none, rw * 0.8f)) {
+        for (const std::string& line : WrapText(*m_bodyFont, none, rw * 0.8f)) {
             TextCentred(canvas, *m_bodyFont, {(rightMin.x + rightMax.x) * 0.5f, ty}, line, kTextFaint);
             ty += m_bodyFont->LineHeight() * 1.2f;
         }
@@ -307,8 +287,9 @@ void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
     }
 
     const bool done = q->stage == QuestStage::Complete;
-    canvas.PushClip(rightMin, rightMax);
-    y = rightMin.y + 28.0f * s;
+    const Bounds detail{rightMin, rightMax - glm::vec2(0, done ? 0 : 68 * s)};
+    canvas.PushClip(detail.min, detail.max);
+    y = rightMin.y + 28.0f * s - m_detail.offset;
     // A small status pill above the title.
     {
         const std::string status = done ? "Completed" : "In progress";
@@ -319,13 +300,19 @@ void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
         TextCentred(canvas, *m_smallFont, (pMin + pMax) * 0.5f, status, colour);
         y = pMax.y + 14.0f * s;
     }
-    canvas.TextFit(*m_titleFont, {rx, y}, q->title, kText, rw);
-    y += m_titleFont->LineHeight() + 4.0f * s;
-    canvas.TextFit(*m_smallFont, {rx, y}, "Given by " + q->giver + "  \xC2\xB7  " + q->location, kTextFaint, rw);
-    y += m_smallFont->LineHeight() + 22.0f * s;
+    for (const auto& line : WrapText(*m_titleFont, q->title, rw)) {
+        canvas.Text(*m_titleFont, {rx, y}, line, kText);
+        y += m_titleFont->LineHeight();
+    }
+    y += 4 * s;
+    for (const auto& line : WrapText(*m_smallFont, "Given by " + q->giver + "  \xC2\xB7  " + q->location, rw)) {
+        canvas.Text(*m_smallFont, {rx, y}, line, kTextFaint);
+        y += m_smallFont->LineHeight();
+    }
+    y += 22 * s;
 
     const std::string& story = done && !q->completedText.empty() ? q->completedText : q->description;
-    for (const std::string& line : Wrap(*m_bodyFont, story, rw)) {
+    for (const std::string& line : WrapText(*m_bodyFont, story, rw)) {
         canvas.Text(*m_bodyFont, {rx, y}, line, kTextDim);
         y += m_bodyFont->LineHeight() * 1.3f;
     }
@@ -355,7 +342,7 @@ void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
             canvas.Rect(box - 9.0f * s, box + 9.0f * s, glm::vec4(0.0f), 5.0f * s, 1.5f * s, kBorderStrong);
         }
         float oy = y;
-        for (const std::string& line : Wrap(*m_bodyFont, o.text, rw - 34.0f * s)) {
+        for (const std::string& line : WrapText(*m_bodyFont, o.text, rw - 34.0f * s)) {
             canvas.Text(*m_bodyFont, {rx + 32.0f * s, oy}, line, o.done ? kTextFaint : kText);
             oy += m_bodyFont->LineHeight() * 1.2f;
         }
@@ -370,9 +357,16 @@ void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
         const glm::vec2 c(cMin.x + 24.0f * s, (cMin.y + cMax.y) * 0.5f);
         canvas.Rect(c - 7.0f * s, c + 7.0f * s, kAccent, 7.0f * s);
         const std::string reward = std::to_string(q->xpReward) + " experience" + (done ? " (received)" : "");
-        TextMid(canvas, *m_bodyFont, cMin.x + 44.0f * s, c.y, reward, done ? kTextFaint : kText);
+        canvas.TextFit(*m_bodyFont, {cMin.x + 44 * s, c.y - m_bodyFont->LineHeight() * 0.5f},
+            reward, done ? kTextFaint : kText, cMax.x - cMin.x - 52 * s);
+        y = cMax.y;
     }
     canvas.PopClip();
+    m_detail.Arrange(detail, y + m_detail.offset - detail.min.y + 16 * s);
+    if (m_detail.limit > 0) {
+        const auto thumb = m_detail.Thumb(s);
+        canvas.Rect(thumb.min, thumb.max, kTextDim, 2 * s);
+    }
 
     // Giving up a quest under way: a quiet button in the corner of the page, red only when you reach for it.
     if (!done) {
@@ -392,7 +386,7 @@ void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
         const glm::vec2 cSize(440.0f * s, 0.0f);
         const float cw = cSize.x - 56.0f * s;
         const std::vector<std::string> lines =
-            Wrap(*m_bodyFont, "Your progress on it will be lost, and anything you were given for it handed back. You can take it up again later.", cw);
+            WrapText(*m_bodyFont, "Your progress on it will be lost, and anything you were given for it handed back. You can take it up again later.", cw);
         const float ch = 30.0f * s + m_headingFont->LineHeight() + 16.0f * s + static_cast<float>(lines.size()) * m_bodyFont->LineHeight() * 1.3f +
                          24.0f * s + 40.0f * s + 28.0f * s;
         const glm::vec2 centre = (m_panelMin + m_panelMax) * 0.5f;

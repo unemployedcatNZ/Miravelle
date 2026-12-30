@@ -4,6 +4,7 @@ add_executable(miravelle_tests
     ../client/src/Diagnostics.cpp
     CharacterMotorTests.cpp
     MeshBuilderTests.cpp
+    LayoutTests.cpp
     PathfinderTests.cpp
     TextTests.cpp
     ExperienceTests.cpp
@@ -31,6 +32,25 @@ miravelle_configure_target(miravelle_tests)
 target_compile_definitions(miravelle_tests PRIVATE MV_DATA_DIR="${CMAKE_SOURCE_DIR}/assets/data" MV_WORLD_FILE="${CMAKE_SOURCE_DIR}/assets/world/velthymyr.collision")
 
 add_test(NAME miravelle_tests COMMAND miravelle_tests)
+
+# Manual rendering check. The ordinary suite does not need a graphics context.
+find_package(Stb REQUIRED)
+add_executable(miravelle_ui_preview EXCLUDE_FROM_ALL
+    UiPreview.cpp
+    ../client/src/Diagnostics.cpp
+    ../client/src/ui/AccountScreen.cpp
+    ../client/src/ui/BagWindow.cpp
+    ../client/src/ui/DialogueBox.cpp
+    ../client/src/ui/Icons.cpp
+    ../client/src/ui/QuestJournal.cpp
+    ../client/src/ui/SettingsWindow.cpp
+    ../client/src/ui/SidePanel.cpp
+)
+target_include_directories(miravelle_ui_preview PRIVATE ../client/src)
+target_include_directories(miravelle_ui_preview SYSTEM PRIVATE ${Stb_INCLUDE_DIR})
+target_compile_definitions(miravelle_ui_preview PRIVATE MV_PREVIEW_ASSETS="${CMAKE_SOURCE_DIR}/assets/")
+target_link_libraries(miravelle_ui_preview PRIVATE SDL3::SDL3 Miravelle::Engine)
+miravelle_configure_target(miravelle_ui_preview)
 
 # Explicit opt-in. The load driver needs a fresh database and is never part of ordinary CTest.
 add_executable(miravelle_load EXCLUDE_FROM_ALL LoadTest.cpp)

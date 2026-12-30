@@ -1696,6 +1696,17 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
         m_chat->Open(event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER ? "" : "/");
         return;
     }
+    // Dialogue draws above the other panels. Its scroll and clicks belong to it first.
+    if (!m_worldMap->IsOpen() && m_dialogue->Contains(CursorPixels())) {
+        if (event.type == SDL_EVENT_MOUSE_WHEEL) {
+            m_dialogue->Scroll(event.wheel.y);
+            return;
+        }
+        if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT) {
+            if (!m_dialogue->AskAt(CursorPixels())) m_dialogue->Advance();
+            return;
+        }
+    }
     // The menu bar in the corner.
     if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT && !m_worldMap->IsOpen() &&
         m_menuBar->Contains(CursorPixels())) {
@@ -1772,11 +1783,6 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             const glm::vec2 pixel = CursorPixels();
             if (const int slot = ActionSlotAt(pixel); slot >= 0) {
                 CastSlot(slot);
-                break;
-            }
-            // Clicks on the dialogue box move the conversation on.
-            if (m_dialogue->Contains(pixel)) {
-                if (!m_dialogue->AskAt(pixel)) m_dialogue->Advance();
                 break;
             }
             if (m_minimap->HitsNorthMarker(pixel, window.PixelWidth(), window.PixelHeight())) {

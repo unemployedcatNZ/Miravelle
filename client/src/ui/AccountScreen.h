@@ -1,4 +1,5 @@
 #pragma once
+#include "Layout.h"
 
 #include "miravelle/engine/ui/Canvas.h"
 #include "miravelle/engine/ui/Font.h"
@@ -91,6 +92,8 @@ private:
     Page m_page = Page::Login;
     bool m_busy = false;
     std::string m_message;
+    std::string m_lastStatus;
+    ui::ScrollArea m_status;
     bool m_problem = false;
     TextField m_email{static_cast<std::size_t>(game::kMaxEmailLength)};
     TextField m_password{static_cast<std::size_t>(game::kMaxPasswordLength)};

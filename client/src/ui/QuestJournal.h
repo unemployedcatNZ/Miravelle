@@ -1,4 +1,5 @@
 #pragma once
+#include "Layout.h"
 
 #include "miravelle/shared/game/Quest.h"
 
@@ -34,7 +35,7 @@ public:
 
     // Mouse input. Returns true if the journal used it (the click was on the journal).
     bool HandleClick(glm::vec2 pixel, const QuestLog& quests);
-    // The mouse wheel over the quest list scrolls it. Returns true if it did (the wheel was over the journal).
+    // The wheel scrolls the list or the quest details under the pointer.
     bool HandleWheel(glm::vec2 pixel, float steps);
     bool Contains(glm::vec2 pixel) const;
 
@@ -50,7 +51,7 @@ private:
     void LoadFonts(float scale);
     std::vector<const Quest*> Listed(const QuestLog& quests, Tab tab) const;
     void SelectFirst(const QuestLog& quests);
-    std::vector<std::string> Wrap(const Font& font, const std::string& text, float width) const;
+    ui::ScrollArea m_detail;
 
     std::string m_assets;
     std::unique_ptr<Font> m_titleFont, m_headingFont, m_bodyFont, m_smallFont;

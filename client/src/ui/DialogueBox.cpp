@@ -70,7 +70,7 @@ void DialogueBox::Open(std::string speaker, std::vector<std::string> pages, std:
     m_pages = std::move(pages);
     m_questions = std::move(questions);
     m_asked.assign(m_questions.size(), false);
-    m_questionRects.assign(m_questions.size(), glm::vec4(0.0f));
+    ResetLayout();
     m_returnPages.clear();
     m_page = 0;
     m_time = 0.0f;
@@ -101,6 +101,12 @@ void DialogueBox::Advance()
         m_revealed = true; // first press shows the whole page
         return;
     }
+    // Read through a long speech before advancing the authored quest page.
+    if (m_content.offset + m_content.view.Height() + 1 < m_bodyEnd) {
+        m_content.Move(m_content.view.Height() * 0.85f);
+        return;
+    }
+    ResetLayout();
     MV_DEBUG("Dialogue with {}: page {} of {} done", m_speaker, m_page + 1, m_pages.size());
     if (++m_page >= m_pages.size()) {
         if (!m_returnPages.empty()) {
@@ -128,6 +134,7 @@ bool DialogueBox::QuestionsShowing() const
 void DialogueBox::AskIndex(std::size_t i)
 {
     MV_DEBUG("Asked {}: {}", m_speaker, m_questions[i].ask);
+    ResetLayout();
     m_asked[i] = true;
     m_returnPages = std::move(m_pages);
     m_pages = m_questions[i].pages;
@@ -138,10 +145,13 @@ void DialogueBox::AskIndex(std::size_t i)
 
 bool DialogueBox::AskAt(glm::vec2 p)
 {
-    if (!QuestionsShowing()) return false;
+    if (m_up.Contains(p) || m_down.Contains(p)) {
+        m_content.Move(m_content.view.Height() * (m_up.Contains(p) ? -0.8f : 0.8f));
+        return true;
+    }
+    if (!QuestionsShowing() || Speaking()) return false;
     for (std::size_t i = 0; i < m_questions.size(); ++i) {
-        const glm::vec4& r = m_questionRects[i];
-        if (!m_asked[i] && r.z > r.x && Inside(p, {r.x, r.y}, {r.z, r.w})) {
+        if (!m_asked[i] && m_questionRects[i].Contains(p)) {
             AskIndex(i);
             return true;
         }
@@ -162,30 +172,17 @@ bool DialogueBox::Ask(const std::string& ask)
     return false;
 }
 
-std::vector<std::string> DialogueBox::Wrap(const std::string& text, float width) const
+void DialogueBox::ResetLayout()
 {
-    std::vector<std::string> lines;
-    std::string line;
-    std::size_t start = 0;
-    while (start < text.size()) {
-        std::size_t end = text.find(' ', start);
-        if (end == std::string::npos) {
-            end = text.size();
-        }
-        const std::string word = text.substr(start, end - start);
-        const std::string candidate = line.empty() ? word : line + " " + word;
-        if (!line.empty() && m_bodyFont->Measure(candidate) > width) {
-            lines.push_back(line);
-            line = word;
-        } else {
-            line = candidate;
-        }
-        start = end + 1;
-    }
-    if (!line.empty()) {
-        lines.push_back(line);
-    }
-    return lines;
+    m_questionRects.assign(m_questions.size(), {});
+    m_content = {};
+    m_bodyEnd = 0;
+    m_up = m_down = {};
+}
+
+void DialogueBox::Scroll(float steps)
+{
+    m_content.Move(-steps * 64 * m_fontScale);
 }
 
 bool DialogueBox::Speaking() const
@@ -208,8 +205,9 @@ void DialogueBox::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::v
     if (!m_open) {
         return;
     }
-    const float w = static_cast<float>(screenWidth), h = static_cast<float>(screenHeight);
-    const float s = std::clamp(std::min(h / 820.0f, w / 1300.0f), 0.75f, 2.5f);
+    const Viewport screen(screenWidth, screenHeight);
+    const float w = screen.size.x, h = screen.size.y;
+    const float s = screen.Scale();
     if (std::abs(s - m_fontScale) > 0.04f) {
         LoadFonts(s);
     }
@@ -220,10 +218,28 @@ void DialogueBox::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::v
     const float width = std::min(900.0f * s, w - 40.0f * s);
     const float frame = 138.0f * s;
     const float textWidth = width - frame - 92.0f * s;
-    const auto lines = Wrap(SplitSpeaker(m_pages[m_page]).second, textWidth);
+    const auto lines = WrapText(*m_bodyFont, SplitSpeaker(m_pages[m_page]).second, textWidth);
     const float lineStep = m_bodyFont->LineHeight() * 1.08f;
-    const float height = std::max(206.0f * s, 117.0f * s + m_nameFont->LineHeight() + lineStep * static_cast<float>(lines.size()));
-    m_panelMin = {(w - width) * 0.5f, h - height - 120.0f * s}; // well above the experience bar and a future action bar
+    const float heading = 42 * s + m_nameFont->LineHeight();
+    m_bodyEnd = lineStep * static_cast<float>(lines.size());
+    float contentHeight = m_bodyEnd;
+    struct Choice {
+        std::size_t index;
+        std::vector<std::string> lines;
+        float top, height;
+    };
+    std::vector<Choice> choices;
+    if (QuestionsShowing() && !Speaking()) {
+        for (std::size_t i = 0; i < m_questions.size(); ++i) {
+            if (m_asked[i]) continue;
+            auto label = WrapText(*m_buttonFont, m_questions[i].ask, textWidth - 32 * s);
+            const float row = std::max(36 * s, 16 * s + m_buttonFont->LineHeight() * static_cast<float>(label.size()));
+            choices.push_back({i, std::move(label), contentHeight + 8 * s, row});
+            contentHeight += row + 8 * s;
+        }
+    }
+    const float height = std::min(h - 144 * s, std::max(206 * s, heading + contentHeight + 76 * s));
+    m_panelMin = {(w - width) * 0.5f, h - height - 120 * s};
     m_panelMax = m_panelMin + glm::vec2(width, height);
 
     canvas.Begin(screenWidth, screenHeight);
@@ -249,48 +265,57 @@ void DialogueBox::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::v
         const auto it = m_names.find(tag);
         name = it != m_names.end() ? it->second : tag;
     }
-    Title(canvas, *m_nameFont, {textLeft, m_panelMin.y + 22.0f * s}, name, s);
+    Title(canvas, *m_nameFont, {textLeft, m_panelMin.y + 22.0f * s}, name, s, textWidth);
 
-    // The words, wrapped, appearing a few letters at a time.
+    const glm::vec2 origin(textLeft, m_panelMin.y + heading);
+    m_content.Arrange({origin, {textLeft + textWidth, m_panelMax.y - 76 * s}}, contentHeight);
+    const auto& view = m_content.view;
+    const float top = origin.y - m_content.offset;
+    canvas.PushClip(view.min, view.max);
     std::size_t budget = VisibleCharacters();
-    float y = m_panelMin.y + 22.0f * s + m_nameFont->LineHeight() + 20.0f * s;
-    for (const std::string& line : lines) {
-        if (budget == 0) {
-            break;
-        }
-        const std::size_t count = Characters(line);
-        canvas.Text(*m_bodyFont, {textLeft, y}, budget >= count ? line : Prefix(line, budget), kText);
-        budget = budget >= count ? budget - count : 0;
+    float y = top;
+    for (const auto& line : lines) {
+        if (!budget || y >= view.max.y) break;
+        const auto count = Characters(line);
+        if (y + lineStep > view.min.y)
+            canvas.Text(*m_bodyFont, {textLeft, y}, budget >= count ? line : Prefix(line, budget), kText);
+        budget -= std::min(budget, count);
         y += lineStep;
     }
+    std::fill(m_questionRects.begin(), m_questionRects.end(), Bounds{});
+    for (const auto& choice : choices) {
+        const Bounds row{{textLeft, top + choice.top}, {view.max.x, top + choice.top + choice.height}};
+        const auto visible = row.Intersect(view);
+        if (visible.Height() <= 0) continue;
+        m_questionRects[choice.index] = visible;
+        const bool hover = visible.Contains(mouse);
+        canvas.Rect(row.min, row.max, hover ? kCardHover : kCard, 6 * s, s, hover ? kStar : kBorder);
+        float cy = row.min.y + (choice.height - m_buttonFont->LineHeight() * static_cast<float>(choice.lines.size())) * 0.5f;
+        for (const auto& line : choice.lines) {
+            canvas.Text(*m_buttonFont, {textLeft + 16 * s, cy}, line, hover ? kStar : kText);
+            cy += m_buttonFont->LineHeight();
+        }
+    }
+    canvas.PopClip();
 
     // The last page of an answer returns to the original conversation.
     const bool last = m_page + 1 >= m_pages.size();
     const bool leaving = last && m_returnPages.empty();
-    const std::string label = !last ? "Continue" : leaving ? "Farewell" : "Back";
+    const bool more = m_content.offset + view.Height() + 1 < m_bodyEnd;
+    const std::string label = more ? "More" : !last ? "Continue" : leaving ? "Farewell" : "Back";
     const float bw = m_buttonFont->Measure(label) + 40.0f * s;
     m_buttonMax = pageMax - glm::vec2(18.0f * s, 12.0f * s);
     m_buttonMin = m_buttonMax - glm::vec2(bw, 36.0f * s);
     canvas.Line({textLeft, m_buttonMin.y - 9.0f * s}, {m_buttonMax.x, m_buttonMin.y - 9.0f * s}, s, kDivider);
     Button(canvas, *m_buttonFont, m_buttonMin, m_buttonMax, label, mouse, ButtonStyle::Primary, s);
 
-    // Questions to ask first, to the left of it (each once).
-    std::fill(m_questionRects.begin(), m_questionRects.end(), glm::vec4(0.0f));
-    bool asking = false;
-    if (QuestionsShowing() && !Speaking()) {
-        float right = m_buttonMin.x - 10.0f * s;
-        for (std::size_t i = m_questions.size(); i-- > 0;) {
-            if (m_asked[i]) continue;
-            const float qw = m_buttonFont->Measure(m_questions[i].ask) + 36.0f * s;
-            const glm::vec2 qMin(right - qw, m_buttonMin.y), qMax(right, m_buttonMax.y);
-            if (qMin.x < textLeft) break;
-            Button(canvas, *m_buttonFont, qMin, qMax, m_questions[i].ask, mouse, ButtonStyle::Secondary, s);
-            m_questionRects[i] = {qMin.x, qMin.y, qMax.x, qMax.y};
-            right = qMin.x - 8.0f * s;
-            asking = true;
-        }
-    }
-    if (asking) {
+    m_up = m_down = {};
+    if (m_content.limit > 1) {
+        m_up = {{textLeft, m_buttonMin.y}, {textLeft + 84 * s, m_buttonMax.y}};
+        m_down = {m_up.min + glm::vec2(92 * s, 0), m_up.max + glm::vec2(92 * s, 0)};
+        Button(canvas, *m_buttonFont, m_up.min, m_up.max, "Up", mouse, ButtonStyle::Secondary, s, m_content.offset > 0);
+        Button(canvas, *m_buttonFont, m_down.min, m_down.max, "Down", mouse, ButtonStyle::Secondary, s,
+            m_content.offset < m_content.limit);
         canvas.End();
         return;
     }
