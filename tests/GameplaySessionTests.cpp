@@ -49,6 +49,8 @@ struct Session {
     std::unique_ptr<WorldServer> server;
     net::NetClient client;
     std::optional<net::Welcome> welcome;
+    std::optional<net::LootContents> loot;
+    std::uint32_t target = 0;
     std::optional<glm::vec3> respawn;
     bool died = false, progress = false;
     int health = 0;
@@ -116,10 +118,13 @@ struct Session {
                 net::PlayerState state;
                 Check(net::Decode(data, state), "invalid player state");
                 if (state.respawned) respawn = state.state.position;
+            } else if (type == net::MessageType::LootContents) {
+                Check(net::Decode(data, loot.emplace()), "invalid loot contents");
             } else if (type == net::MessageType::Creatures) {
                 net::Creatures creatures;
                 Check(net::Decode(data, creatures), "invalid combat state");
                 health = creatures.health;
+                target = creatures.target;
             }
         }
     }
@@ -315,7 +320,10 @@ void CombatAndRespawn(Session& s)
 {
     auto& c = s.offline;
     const glm::vec2 at{20, 20};
-    const std::vector<game::CreatureSpawn> pigs = {{"pig", at + glm::vec2(1, 0), {0, 0}}};
+    const std::vector<game::CreatureSpawn> pigs = {
+        {"pig", at + glm::vec2(1, 0), {0, 0}},
+        {"pig", at + glm::vec2(0, 1), {0, 0}, 1, "dressed_for_battle"},
+    };
     // The pig drops pork. Bring a sword to equip after looting.
     s.Place(at, [](game::Character& fighter) { fighter.bag.Add("stone_sword", 1); });
     s.Start({}, pigs);
@@ -329,21 +337,34 @@ void CombatAndRespawn(Session& s)
     game::Fighter fighter;
     game::Events own, everyone;
     std::vector<game::CreatureWorld::Combatant> players(1);
-    players[0] = {1, at, &c, &fighter, &own};
-    Check(world.StartAttack(fighter, pig, own), "offline attack refused");
+    players[0] = {1, at, &c, &fighter};
+    Check(world.StartAttack(c, fighter, pig, own), "offline attack refused");
+    const auto hidden = world.All().back().id;
+    Check(!world.StartAttack(c, fighter, hidden, own) && fighter.target == pig, "hidden target replaced a valid attack");
+    s.Send(net::Attack{pig});
+    s.Wait([&] { return s.target == pig; }, "server selected visible pig");
+    s.Send(net::Attack{hidden});
     for (int i = 0; i < 600 && !players[0].died && !game::CreatureWorld::CanLoot(1, *world.Find(pig)); ++i)
         world.Update(kStep, players, random, everyone);
     Check(c.experience.Total() == 20 && !c.bag.Has("raw_pork") && game::CreatureWorld::CanLoot(1, *world.Find(pig)),
         "expected 20 XP and unlooted corpse, got " + Summary(c));
-    s.Send(net::Attack{pig});
     s.Match();
+    s.Wait([&] { return s.target == 0; }, "target cleared after kill");
 
+    s.action = "open corpse without taking loot";
+    const auto opened = world.Loot(1, at, c, pig, std::nullopt, own);
+    s.Send(net::OpenLoot{pig});
+    s.Wait([&] { return s.loot && s.loot->creature == pig; }, "loot window");
+    Check(opened.remaining.size() == 1 && s.loot->items.size() == 1 && s.loot->items.front().item == "raw_pork" &&
+        !c.bag.Has("raw_pork") && !s.online.bag.Has("raw_pork"), "opening the corpse changed inventory or showed wrong loot");
+    s.loot.reset();
     s.action = "loot pig";
-    Check(world.TakeLoot(1, at, c, pig, -1, own) == 1, "offline looting failed");
+    Check(world.Loot(1, at, c, pig, -1, own).taken == 1, "offline looting failed");
     Check(c.bag.Count("raw_pork") == 1,
         "expected one pork, got " + Summary(c));
     s.Send(net::TakeLoot{pig, -1});
     s.Match();
+    Check(s.loot && s.loot->items.empty(), "looted corpse retained items");
 
     s.action = "equip sword";
     const auto sword = Slot(c, "stone_sword");

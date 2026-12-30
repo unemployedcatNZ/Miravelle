@@ -15,7 +15,9 @@
 #include <glm/glm.hpp>
 
 #include <cstdint>
+#include <optional>
 #include <random>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -141,7 +143,7 @@ public:
         glm::vec2 position{0.0f};
         Character* character = nullptr;
         Fighter* fighter = nullptr;
-        Events* own = nullptr; // what only they should hear
+        Events own; // private events for this step, kept alongside the recipient
         bool died = false;     // set by Update: put them back at the start
     };
 
@@ -152,8 +154,9 @@ public:
     // Whether this character can see (and fight) the creature: some only turn up later in the quest line.
     bool CanSee(const Character& who, const Creature& c) const;
 
-    // Starts attacking a living creature (explains why not otherwise).
-    bool StartAttack(Fighter& f, std::uint32_t creature, Events& own) const;
+    // The simulation rechecks visibility and reach while an attack is in progress.
+    bool CanAttack(const Character& who, const Creature& creature) const;
+    bool StartAttack(const Character& who, Fighter& f, std::uint32_t creature, Events& own) const;
     static void StopAttack(Fighter& f);
     // Asks to cast a spell (at a creature, for those that need one). Checked now as far as it can be (the class
     // knows it, it's ready, there's mana), and cast on the next Update. Explains why not otherwise.
@@ -161,12 +164,16 @@ public:
 
     // Whether `who` (a Combatant id) may loot this corpse: they killed it and something's left on it.
     static bool CanLoot(std::uint32_t who, const Creature& c);
-    // Takes item `index` off the corpse (-1: everything) into the bag or coin pouch, standing at `at`.
-    // Returns how many were taken; explains why not otherwise. What won't fit stays on the corpse.
-    int TakeLoot(std::uint32_t who, glm::vec2 at, Character& ch, std::uint32_t creature, int index, Events& events);
+    struct LootResult {
+        int taken = 0;
+        std::vector<LootItem> remaining;
+    };
+    // No index opens the corpse, -1 takes all, otherwise take one row.
+    // An inaccessible corpse never returns its contents.
+    LootResult Loot(std::uint32_t who, glm::vec2 at, Character& ch, std::uint32_t creature, std::optional<int> index, Events& events);
 
     // Moves the fight on. Events everyone nearby should see (blows landing, deaths) go to `world`.
-    void Update(float deltaSeconds, std::vector<Combatant>& players, std::mt19937& random, Events& world);
+    void Update(float deltaSeconds, std::span<Combatant> players, std::mt19937& random, Events& world);
 
     // A character just arrived or levelled up: makes sure their health is set.
     static void Prepare(const Character& c, Fighter& f);
@@ -177,13 +184,13 @@ private:
     void Wander(Creature& c, const CreatureDef& def, const CreatureSpawn& spawn, float dt, std::mt19937& random);
     // Walks toward `to` at `speed`, turning first. Returns true if it moved.
     bool Walk(Creature& c, glm::vec2 to, float speed, const CreatureSpawn& spawn, float dt);
-    void Kill(Creature& c, const CreatureDef& def, Combatant& killer, std::vector<Combatant>& players, std::mt19937& random, Events& world);
+    void Kill(Creature& c, const CreatureDef& def, Combatant& killer, std::span<Combatant> players, std::mt19937& random, Events& world);
     // Damage from a character (or their minion): the creature dies, or turns on them.
     // `source`: what struck it, when it wasn't the character themselves (a minion's kind), for the sound of it.
-    void Hurt(Creature& c, const CreatureDef& def, int damage, Combatant& by, std::vector<Combatant>& players, std::mt19937& random, Events& world,
+    void Hurt(Creature& c, const CreatureDef& def, int damage, Combatant& by, std::span<Combatant> players, std::mt19937& random, Events& world,
         const std::string& source = {});
-    void CastQueued(Combatant& p, std::vector<Combatant>& players, std::mt19937& random, Events& world);
-    void UpdateMinion(Creature& m, float dt, std::vector<Combatant>& players, std::mt19937& random, Events& world);
+    void CastQueued(Combatant& p, std::span<Combatant> players, std::mt19937& random, Events& world);
+    void UpdateMinion(Creature& m, float dt, std::span<Combatant> players, std::mt19937& random, Events& world);
 
     std::vector<CreatureSpawn> m_spawns;
     std::vector<Creature> m_creatures;

@@ -244,10 +244,10 @@ private:
     void DepositFirstForTesting(); // --deposit-first
     void DropFromBag(int bagSlot); // puts the whole stack on the ground
     void EatFromBag(int bagSlot);
-    // Looting (MiravelleClientCombat.cpp): walk to a corpse, then take everything (auto loot) or open the loot window.
+    // Looting (MiravelleClientCombatActions.cpp): walk to a corpse, then take everything (auto loot) or open the loot window.
     void LootCorpse(std::uint32_t creature);
     void ReachedCorpse(std::uint32_t creature);
-    void TakeLoot(std::uint32_t creature, int index); // index -1: everything
+    void RequestLoot(std::uint32_t creature, std::optional<int> index); // empty: open, -1: take all
     void ShowLoot(std::uint32_t creature, std::vector<game::LootItem> items);
     // Dropped items: clicking one walks over and picks it up.
     std::uint32_t PickGroundItem(glm::vec2 pixel) const; // its id, or 0
@@ -429,7 +429,9 @@ private:
     float m_rightDragged = 0.0f;
     void SpawnCreatures();
     void ApplyCreatures(const net::Creatures& m);
-    void UpdateCreatures(float deltaSeconds);
+    void UpdateOfflineCombat(float deltaSeconds);
+    void AnimateCreatures(float deltaSeconds);
+    void UpdateCombatTargets(float deltaSeconds);
     void AppendCreatureDrawItems(std::vector<DrawItem>& items) const;
     glm::vec3 CreatureFeet(const CreatureView& v) const;
     // Goblins are small people, drawn with a character model of their own each (so each can walk and swing on its own).

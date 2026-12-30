@@ -297,29 +297,18 @@ void WorldServer::BroadcastWeather()
     for (const auto& [peer, id] : m_sessions.Peers()) m_net.Send(peer, net::Channel::Reliable, packet);
 }
 
-void WorldServer::UpdateGameplay(double tickSeconds)
+void WorldServer::UpdateCombat(float seconds, game::Events& world)
 {
-    game::Events world;
-    m_trees.Update(static_cast<float>(tickSeconds), world);
-    // Fighting: everyone who's here takes part (creatures can go for anyone near them).
     std::vector<game::CreatureWorld::Combatant> fighters;
-    std::vector<game::Events> fighterEvents(m_players.size());
-    std::vector<Player*> fighterPlayers;
+    fighters.reserve(m_players.size());
     for (auto& [id, player] : m_players) {
-        if (player.peer == 0) continue;
-        game::CreatureWorld::Combatant c;
-        c.id = id;
-        c.position = {player.state.position.x, player.state.position.z};
-        c.character = &player.character;
-        c.fighter = &player.fighter;
-        c.own = &fighterEvents[fighters.size()];
-        fighters.push_back(c);
-        fighterPlayers.push_back(&player);
+        if (!player.peer) continue;
+        fighters.push_back({id, {player.state.position.x, player.state.position.z}, &player.character, &player.fighter});
     }
-    m_creatures.Update(static_cast<float>(tickSeconds), fighters, m_gameRandom, world);
-    for (std::size_t i = 0; i < fighters.size(); ++i) {
-        Player& player = *fighterPlayers[i];
-        if (fighters[i].died) {
+    m_creatures.Update(seconds, fighters, m_gameRandom, world);
+    for (const auto& fighter : fighters) {
+        auto& player = m_players.at(fighter.id);
+        if (fighter.died) {
             // Wakes up back at the start.
             player.state.position = m_rules.spawn;
             player.state.velocity = glm::vec3(0.0f);
@@ -328,8 +317,15 @@ void WorldServer::UpdateGameplay(double tickSeconds)
             player.Activities().Interrupt(game::ActivityChange::Reset);
             MV_INFO("{} was killed; back to the start", player.name);
         }
-        SendEvents(player, fighterEvents[i]);
+        SendEvents(player, fighter.own);
     }
+}
+
+void WorldServer::UpdateGameplay(double tickSeconds)
+{
+    game::Events world;
+    m_trees.Update(static_cast<float>(tickSeconds), world);
+    UpdateCombat(static_cast<float>(tickSeconds), world);
 
     // Resolve deaths before a work timer can pay out on this tick.
     for (auto& [id, player] : m_players) {

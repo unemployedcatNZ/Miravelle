@@ -203,6 +203,7 @@ private:
     void BroadcastPrices();
     void RunCommands(Player& player);
     void UpdateGameplay(double tickSeconds);
+    void UpdateCombat(float seconds, game::Events& world);
     void BroadcastWeather();
     // Sends the player what happened and, if anything did, their character as it is now.
     void SendEvents(Player& player, const game::Events& events);

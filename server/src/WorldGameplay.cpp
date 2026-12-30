@@ -69,7 +69,7 @@ void WorldServer::Gameplay::Dispatch(Player& player, net::MessageType type, cons
         net::Attack attack;
         if (!net::Decode(data, attack)) return;
         player.Activities().Interrupt(game::ActivityChange::BeginCombat);
-        m_server.m_creatures.StartAttack(player.fighter, attack.creature, events);
+        m_server.m_creatures.StartAttack(player.character, player.fighter, attack.creature, events);
         break;
     }
     case net::MessageType::StopAttack:
@@ -108,25 +108,19 @@ void WorldServer::Gameplay::Dispatch(Player& player, net::MessageType type, cons
     case net::MessageType::OpenLoot:
     case net::MessageType::TakeLoot: {
         std::uint32_t creature = 0;
+        std::optional<int> index;
         if (type == net::MessageType::OpenLoot) {
             net::OpenLoot m;
             if (!net::Decode(data, m)) return;
             creature = m.creature;
-            const game::Creature* c = m_server.m_creatures.Find(creature);
-            if (!c || !game::CreatureWorld::CanLoot(player.id, *c)) {
-                events.push_back({.type = game::EventType::Message, .text = "There's nothing there to loot.", .warning = true});
-            } else if (glm::distance(position, c->position) > game::kLootReach + 0.5f) { // a little slack for lag
-                events.push_back({.type = game::EventType::Message, .text = "You're too far away to loot that.", .warning = true});
-            }
         } else {
             net::TakeLoot m;
             if (!net::Decode(data, m)) return;
             creature = m.creature;
-            m_server.m_creatures.TakeLoot(player.id, position, player.character, creature, m.index, events);
+            index = m.index;
         }
-        // What's left on it (nothing, if it can't be looted by them).
-        net::LootContents contents{creature, {}};
-        if (const game::Creature* c = m_server.m_creatures.Find(creature); c && game::CreatureWorld::CanLoot(player.id, *c)) contents.items = c->loot;
+        auto result = m_server.m_creatures.Loot(player.id, position, player.character, creature, index, events);
+        net::LootContents contents{creature, std::move(result.remaining)};
         m_server.m_net.Send(player.peer, net::Channel::Reliable, net::Encode(contents));
         break;
     }

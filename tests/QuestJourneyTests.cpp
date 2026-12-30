@@ -143,12 +143,12 @@ struct Journey {
         game::Fighter fighter;
         game::CreatureWorld::Prepare(c, fighter);
         game::Events own, everyone;
-        Require(world.StartAttack(fighter, foe.id, own), "cannot attack " + creature);
+        Require(world.StartAttack(c, fighter, foe.id, own), "cannot attack " + creature);
         std::vector<game::CreatureWorld::Combatant> players(1);
         for (int i = 0; i < 4000 && fighter.target != 0; ++i) {
             if (creature == "zombie" && fighter.globalCooldown <= 0 && fighter.mana >= game::GetSpell(game::Spell::ShadowBlast).mana)
                 Require(world.Cast(c, fighter, game::Spell::ShadowBlast, foe.id, own), "cannot cast Shadow Blast");
-            players[0] = {1, foe.position + glm::vec2(1, 0), &c, &fighter, &own};
+            players[0] = {1, foe.position + glm::vec2(1, 0), &c, &fighter};
             world.Update(0.05f, players, random, everyone);
             Require(!players[0].died, "died fighting " + creature);
             if (foe.state == game::Creature::State::Dead) break;

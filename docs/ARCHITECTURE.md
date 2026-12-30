@@ -69,6 +69,22 @@ The [replication interface](../server/src/WorldReplication.h) borrows player dat
 - [Content publication](../shared/src/game/Content.cpp) compares the entire item catalogue, including display fields. A dialogue edit can reuse the previous catalogue. Changed definitions survive while a reader owns them.
 - Store IDs in durable state. A pointer from `FindItem` is borrowed. An operation that needs an older item definition across updates can keep `GetContent().ItemSnapshot()`. See [item migrations](ITEM_MIGRATIONS.md) before changing IDs.
 
+## Combat ownership
+
+| Decision | Owner |
+|---|---|
+| Which visible target is next? | [CombatTargeting](../client/src/CombatTargeting.h) ranks living non-minions within 40 metres. Tab cycles the front group first, then the rest. Shift+Tab reverses the order. |
+| How do I approach the target? | [Client combat actions](../client/src/MiravelleClientCombatActions.cpp) tracks selection, moves into reach and submits attacks, spells and loot requests. |
+| Can this attack land? | [CreatureWorld](../shared/src/game/Combat.cpp) checks the creature's life, owner and quest visibility. The simulation checks distance and attack timing as combat advances. |
+| Who gets XP and loot? | Shared combat rules credit the killer. Opening and taking loot both require a visible corpse, ownership and proximity. Uncollected items stay on the corpse until it expires. |
+| How does a hit look? | [Combat presentation](../client/src/MiravelleClientCombat.cpp) interpolates creature views, animates models and draws damage numbers, spell effects and unit frames. |
+
+The selected creature, the one the client is chasing and the fighter's confirmed target can differ. Selecting something never awards damage. A player can request melee while approaching, but can only hit within melee reach. Changing quest phase can invalidate a previously accepted target.
+
+The world builds one combatant per connected character for a step. Each combatant carries private events and a death flag. On death the world resets position, velocity, pending movement and activities before work rewards run. Replication sends a reliable position correction. During [reconnect grace](ACTIVITIES.md#reconnecting-during-combat) a disconnected character is absent from combat.
+
+Offline play advances the same simulation with a single combatant, applies events and handles respawn locally. Both modes consume the same creature view format. [Combat tests](../tests/CombatTests.cpp) cover selection and game rules. [Session tests](../tests/GameplaySessionTests.cpp) exercise attacks, loot, death, respawn and fresh logins against a real server.
+
 ## Item transfers
 
 [ItemTransfers.cpp](../shared/src/game/ItemTransfers.cpp) handles bag, equipment, toolbelt and bank transactions for offline play and the world server. [Inventory.cpp](../shared/src/game/Inventory.cpp) supplies the underlying slot operations. Multiplayer clients send requests. [WorldGameplay](../server/src/WorldGameplay.cpp) checks proximity to a teller using the authoritative position before dispatching bank operations. The shared rules check account unlocks.

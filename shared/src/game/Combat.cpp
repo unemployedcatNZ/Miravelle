@@ -211,20 +211,22 @@ bool CreatureWorld::CanLoot(std::uint32_t who, const Creature& c)
     return c.state == Creature::State::Dead && c.looter == who && !c.loot.empty();
 }
 
-int CreatureWorld::TakeLoot(std::uint32_t who, glm::vec2 at, Character& ch, std::uint32_t creature, int index, Events& events)
+CreatureWorld::LootResult CreatureWorld::Loot(std::uint32_t who, glm::vec2 at, Character& ch, std::uint32_t creature,
+    std::optional<int> index, Events& events)
 {
     Creature* c = FindMutable(creature);
-    if (!c || !CanLoot(who, *c)) {
+    if (!c || !CanLoot(who, *c) || !CanSee(ch, *c)) {
         events.push_back({.type = EventType::Message, .text = "There's nothing there to loot.", .warning = true});
-        return 0;
+        return {};
     }
     if (glm::distance(at, c->position) > kLootReach + 0.5f) { // a little slack for lag
         events.push_back({.type = EventType::Message, .text = "You're too far away to loot that.", .warning = true});
-        return 0;
+        return {};
     }
+    if (!index) return {0, c->loot};
     int taken = 0;
     for (int i = static_cast<int>(c->loot.size()) - 1; i >= 0; --i) {
-        if (index >= 0 && i != index) continue;
+        if (*index != -1 && i != *index) continue;
         LootItem& item = c->loot[static_cast<std::size_t>(i)];
         const ItemDef* def = FindItem(item.item);
         const std::string name = def ? def->name : item.item;
@@ -236,7 +238,7 @@ int CreatureWorld::TakeLoot(std::uint32_t who, glm::vec2 at, Character& ch, std:
         item.count -= got;
         if (item.count <= 0) c->loot.erase(c->loot.begin() + i);
     }
-    return taken;
+    return {taken, c->loot};
 }
 
 bool Eat(Character& c, Fighter& f, int bagSlot, Events& events)
@@ -318,10 +320,15 @@ bool CreatureWorld::CanSee(const Character& who, const Creature& c) const
 
 Creature* CreatureWorld::FindMutable(std::uint32_t id) { return const_cast<Creature*>(Find(id)); }
 
-bool CreatureWorld::StartAttack(Fighter& f, std::uint32_t creature, Events& own) const
+bool CreatureWorld::CanAttack(const Character& who, const Creature& creature) const
+{
+    return creature.owner == 0 && creature.state != Creature::State::Dead && CanSee(who, creature);
+}
+
+bool CreatureWorld::StartAttack(const Character& who, Fighter& f, std::uint32_t creature, Events& own) const
 {
     const Creature* c = Find(creature);
-    if (!c || c->state == Creature::State::Dead || c->owner != 0) {
+    if (!c || !CanAttack(who, *c)) {
         own.push_back({.type = EventType::Message, .text = "There's nothing there to fight.", .warning = true});
         return false;
     }
@@ -351,7 +358,7 @@ bool CreatureWorld::Cast(const Character& who, Fighter& f, Spell spell, std::uin
     if (f.mana < def.mana) return say("Not enough mana.");
     if (def.needsTarget) {
         const Creature* c = Find(target);
-        if (!c || c->state == Creature::State::Dead || c->owner != 0 || !CanSee(who, *c)) return say("You need a target for " + std::string(def.name) + ".");
+        if (!c || !CanAttack(who, *c)) return say("You need a target for " + std::string(def.name) + ".");
     }
     f.queued = spell;
     f.queuedTarget = target;
@@ -424,7 +431,7 @@ void CreatureWorld::Wander(Creature& c, const CreatureDef& def, const CreatureSp
     c.moving = Walk(c, c.goal, def.walkSpeed, spawn, dt);
 }
 
-void CreatureWorld::Kill(Creature& c, const CreatureDef& def, Combatant& killer, std::vector<Combatant>& players, std::mt19937& random, Events& world)
+void CreatureWorld::Kill(Creature& c, const CreatureDef& def, Combatant& killer, std::span<Combatant> players, std::mt19937& random, Events& world)
 {
     c.state = Creature::State::Dead;
     c.deadFor = 0.0f;
@@ -434,7 +441,7 @@ void CreatureWorld::Kill(Creature& c, const CreatureDef& def, Combatant& killer,
     world.push_back({.type = EventType::CreatureDied, .text = def.name, .position = c.position, .entity = c.id});
 
     Character& ch = *killer.character;
-    Events& own = *killer.own;
+    Events& own = killer.own;
     if (!def.deathWords.empty()) own.push_back({.type = EventType::CreatureSays, .text = def.deathWords, .position = c.position, .entity = c.id});
     own.push_back({.type = EventType::Message, .text = "You killed the " + def.name + "."});
     GainExperience(ch, def.xp, "Killed a " + def.name, own);
@@ -455,7 +462,7 @@ void CreatureWorld::Kill(Creature& c, const CreatureDef& def, Combatant& killer,
     }
 }
 
-void CreatureWorld::Hurt(Creature& c, const CreatureDef& def, int damage, Combatant& by, std::vector<Combatant>& players, std::mt19937& random, Events& world,
+void CreatureWorld::Hurt(Creature& c, const CreatureDef& def, int damage, Combatant& by, std::span<Combatant> players, std::mt19937& random, Events& world,
     const std::string& source)
 {
     c.health -= damage;
@@ -478,7 +485,7 @@ void CreatureWorld::Hurt(Creature& c, const CreatureDef& def, int damage, Combat
     }
 }
 
-void CreatureWorld::CastQueued(Combatant& p, std::vector<Combatant>& players, std::mt19937& random, Events& world)
+void CreatureWorld::CastQueued(Combatant& p, std::span<Combatant> players, std::mt19937& random, Events& world)
 {
     Fighter& f = *p.fighter;
     const Spell spell = f.queued;
@@ -494,9 +501,9 @@ void CreatureWorld::CastQueued(Combatant& p, std::vector<Combatant>& players, st
     if (spell == Spell::ShadowBlast) {
         Creature* c = FindMutable(f.queuedTarget);
         const CreatureDef* cdef = c ? GetContent().FindCreature(c->kind) : nullptr;
-        if (!c || !cdef || c->state == Creature::State::Dead || c->owner != 0 || !CanSee(*p.character, *c)) return;
+        if (!c || !cdef || !CanAttack(*p.character, *c)) return;
         if (glm::distance(p.position, c->position) > def.range) {
-            p.own->push_back({.type = EventType::Message, .text = "Your target is too far away.", .warning = true});
+            p.own.push_back({.type = EventType::Message, .text = "Your target is too far away.", .warning = true});
             return;
         }
         spend();
@@ -522,11 +529,11 @@ void CreatureWorld::CastQueued(Combatant& p, std::vector<Combatant>& players, st
         m.health = mdef ? mdef->health : 1;
         m_creatures.push_back(m);
         world.push_back({.type = EventType::SpellCast, .count = static_cast<std::int32_t>(spell), .position = p.position, .entity = m.id});
-        p.own->push_back({.type = EventType::Message, .text = "A skeleton claws its way out of the ground to serve you."});
+        p.own.push_back({.type = EventType::Message, .text = "A skeleton claws its way out of the ground to serve you."});
     }
 }
 
-void CreatureWorld::UpdateMinion(Creature& m, float dt, std::vector<Combatant>& players, std::mt19937& random, Events& world)
+void CreatureWorld::UpdateMinion(Creature& m, float dt, std::span<Combatant> players, std::mt19937& random, Events& world)
 {
     m.moving = m.attacking = false;
     m.lifeLeft -= dt;
@@ -544,12 +551,12 @@ void CreatureWorld::UpdateMinion(Creature& m, float dt, std::vector<Combatant>& 
     anywhere.halfSize = glm::vec2(1e6f);
     // Its owner's foe: what they're attacking, or failing that whatever is attacking them.
     Creature* foe = nullptr;
-    if (Creature* t = FindMutable(owner->fighter->target); t && t->owner == 0 && t->state != Creature::State::Dead &&
+    if (Creature* t = FindMutable(owner->fighter->target); t && CanAttack(*owner->character, *t) &&
                                                           glm::distance(t->position, owner->position) < kGiveUpDistance) {
         foe = t;
     }
     for (Creature& c : m_creatures) {
-        if (!foe && c.owner == 0 && c.state == Creature::State::Fight && c.foe == owner->id) foe = &c;
+        if (!foe && c.state == Creature::State::Fight && c.foe == owner->id && CanAttack(*owner->character, c)) foe = &c;
     }
     if (glm::distance(m.position, owner->position) > 40.0f) m.position = owner->position + glm::vec2(1.2f, -0.6f); // left behind: catches up
     if (!foe) {
@@ -573,7 +580,7 @@ void CreatureWorld::UpdateMinion(Creature& m, float dt, std::vector<Combatant>& 
     if (const CreatureDef* fdef = GetContent().FindCreature(foe->kind)) Hurt(*foe, *fdef, Roll({def->damageMin, def->damageMax}, random), *owner, players, random, world, m.kind);
 }
 
-void CreatureWorld::Update(float dt, std::vector<Combatant>& players, std::mt19937& random, Events& world)
+void CreatureWorld::Update(float dt, std::span<Combatant> players, std::mt19937& random, Events& world)
 {
     auto findPlayer = [&](std::uint32_t id) -> Combatant* {
         for (Combatant& p : players) {
@@ -610,14 +617,14 @@ void CreatureWorld::Update(float dt, std::vector<Combatant>& players, std::mt199
         if (f.target == 0) continue;
         Creature* c = FindMutable(f.target);
         const CreatureDef* def = c ? GetContent().FindCreature(c->kind) : nullptr;
-        if (!c || !def || c->state == Creature::State::Dead || !CanSee(*p.character, *c)) {
+        if (!c || !def || !CanAttack(*p.character, *c)) {
             StopAttack(f);
             continue;
         }
         const float distance = glm::distance(p.position, c->position);
         if (distance > kGiveUpDistance) {
             StopAttack(f);
-            p.own->push_back({.type = EventType::AttackStopped, .entity = c->id});
+            p.own.push_back({.type = EventType::AttackStopped, .entity = c->id});
             continue;
         }
         if (distance > kMeleeReach) {
@@ -712,19 +719,19 @@ void CreatureWorld::Update(float dt, std::vector<Combatant>& players, std::mt199
             const int damage = std::max(1, Roll({def->damageMin, def->damageMax}, random) - Armour(*foe->character) / 4);
             f.health -= damage;
             f.sinceCombat = 0.0f;
-            foe->own->push_back({.type = EventType::PlayerHurt, .text = def->name, .amount = damage, .entity = c.id});
+            foe->own.push_back({.type = EventType::PlayerHurt, .text = def->name, .amount = damage, .entity = c.id});
             if (f.health <= 0 && def->spares) {
                 // A sparring partner: the fight's over and you've lost, but you're still standing (just).
                 f.health = 1;
                 StopAttack(f);
-                if (!def->deathWords.empty()) foe->own->push_back({.type = EventType::Message, .text = def->name + ": \"" + def->deathWords + "\""});
+                if (!def->deathWords.empty()) foe->own.push_back({.type = EventType::Message, .text = def->name + ": \"" + def->deathWords + "\""});
                 Character& ch = *foe->character;
                 for (const QuestDef& q : GetContent().quests) {
                     if (ch.quests.Stage(q.id) != QuestStage::Active) continue;
                     for (std::size_t i = 0; i < q.objectives.size(); ++i) {
                         const ObjectiveDef& o = q.objectives[i];
                         if (o.type == ObjectiveDef::Type::LoseTo && o.creature == c.kind && ch.quests.SetObjectiveDone(q.id, i, true)) {
-                            foe->own->push_back({.type = EventType::QuestProgress, .text = o.text + " (done)"});
+                            foe->own.push_back({.type = EventType::QuestProgress, .text = o.text + " (done)"});
                         }
                     }
                 }
@@ -735,7 +742,7 @@ void CreatureWorld::Update(float dt, std::vector<Combatant>& players, std::mt199
                 foe->died = true;
                 f.health = f.maxHealth;
                 StopAttack(f);
-                foe->own->push_back({.type = EventType::PlayerDied, .text = def->name, .entity = c.id});
+                foe->own.push_back({.type = EventType::PlayerDied, .text = def->name, .entity = c.id});
                 c.state = Creature::State::Wander;
                 c.foe = 0;
                 c.health = def->health;

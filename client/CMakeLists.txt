@@ -39,6 +39,7 @@ add_executable(miravelle_client
     src/world/Monastery.cpp
     src/world/Mine.cpp
     src/MiravelleClientCombat.cpp
+    src/MiravelleClientCombatActions.cpp
     src/world/GateModel.cpp
     src/MiravelleClientGathering.cpp
     src/MiravelleClientNetwork.cpp

@@ -1039,7 +1039,7 @@ bool MiravelleClient::HandleSidePanelEvent(const SDL_Event& event)
         }
         if ((leftClick || rightClick) && m_lootWindow->Contains(mouse)) {
             if (leftClick && m_lootWindow->CloseButtonContains(mouse)) m_lootWindow->Hide();
-            else if (const auto take = m_lootWindow->TakeAt(mouse)) TakeLoot(m_lootWindow->Creature(), *take);
+            else if (const auto take = m_lootWindow->TakeAt(mouse)) RequestLoot(m_lootWindow->Creature(), *take);
             return true;
         }
     }

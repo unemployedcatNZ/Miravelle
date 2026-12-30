@@ -1,4 +1,5 @@
 #include "TestFramework.h"
+#include "CombatTargeting.h"
 
 #include "miravelle/shared/game/Combat.h"
 #include "miravelle/shared/game/Content.h"
@@ -37,13 +38,37 @@ struct Fight {
     void Step(glm::vec2 at, float seconds = 0.05f)
     {
         std::vector<game::CreatureWorld::Combatant> players(1);
-        players[0] = {1, at, &character, &fighter, &own};
+        players[0] = {1, at, &character, &fighter};
         world.Update(seconds, players, random, everyone);
+        own.insert(own.end(), players[0].own.begin(), players[0].own.end());
         died = died || players[0].died;
     }
 };
 
 } // namespace
+
+MV_TEST("Tab targeting orders nearby living foes, skips minions and wraps in both directions")
+{
+    std::vector<targeting::Candidate> options;
+    const auto add = [&](std::uint32_t id, glm::vec2 offset, std::uint8_t flags = 0) {
+        targeting::Consider(options, id, flags, offset, {1, 0});
+    };
+    add(1, {1, 0}, net::kCreatureDead);
+    add(2, {2, 0}, net::kCreatureMinion);
+    add(3, {41, 0});
+    MV_CHECK(targeting::Cycle(options, 0, false) == 0);
+    add(4, {-5, 0});
+    add(6, {10, 0});
+    add(5, {10, 0});
+    add(7, {-1, 0});
+    MV_CHECK(targeting::Cycle(options, 0, false) == 7);
+    MV_CHECK(targeting::Cycle(options, 7, false) == 5);
+    MV_CHECK(targeting::Cycle(options, 5, false) == 6);
+    MV_CHECK(targeting::Cycle(options, 6, false) == 4);
+    MV_CHECK(targeting::Cycle(options, 4, false) == 7);
+    MV_CHECK(targeting::Cycle(options, 7, true) == 4);
+    MV_CHECK(targeting::Cycle(options, 99, true) == 4);
+}
 
 MV_TEST("Killing a pig gives XP, pork and the quest objective; it fights back, then comes back later")
 {
@@ -54,7 +79,7 @@ MV_TEST("Killing a pig gives XP, pork and the quest objective; it fights back, t
     MV_CHECK(f.world.All().size() == 62); // 4 pigs, 5 goblins, the Goblin General, 5 dark wizards, Sir Aldwin sparring, 8 zombies, 10 rogues, 8 acolytes, 10 vampires, 10 ghosts
     const std::uint32_t pig = f.world.All()[0].id;
 
-    MV_CHECK(f.world.StartAttack(f.fighter, pig, f.own));
+    MV_CHECK(f.world.StartAttack(f.character, f.fighter, pig, f.own));
     // Follow it about, just beside it, until it's dead (fists only: it takes a few blows).
     for (int i = 0; i < 2000 && f.world.Find(pig)->state != game::Creature::State::Dead; ++i) {
         f.Step(f.world.Find(pig)->position + glm::vec2(1.0f, 0.0f));
@@ -66,9 +91,16 @@ MV_TEST("Killing a pig gives XP, pork and the quest objective; it fights back, t
     // The pork stays on the corpse until it's looted, by the killer and from close by.
     MV_CHECK(f.character.experience.Total() == 20 && !f.character.bag.Has("raw_pork"));
     MV_CHECK(game::CreatureWorld::CanLoot(1, *f.world.Find(pig)) && !game::CreatureWorld::CanLoot(2, *f.world.Find(pig)));
-    MV_CHECK(f.world.TakeLoot(1, f.world.Find(pig)->position + glm::vec2(20.0f, 0.0f), f.character, pig, -1, f.own) == 0);
-    MV_CHECK(f.world.TakeLoot(2, f.world.Find(pig)->position, f.character, pig, -1, f.own) == 0);
-    MV_CHECK(f.world.TakeLoot(1, f.world.Find(pig)->position, f.character, pig, -1, f.own) == 1 && f.character.bag.Has("raw_pork"));
+    const auto position = f.world.Find(pig)->position;
+    const auto far = position + glm::vec2(20, 0);
+    MV_CHECK(f.world.Loot(1, far, f.character, pig, std::nullopt, f.own).remaining.empty());
+    const auto refused = f.world.Loot(1, far, f.character, pig, -1, f.own);
+    MV_CHECK(refused.taken == 0 && refused.remaining.empty());
+    MV_CHECK(f.world.Loot(2, position, f.character, pig, std::nullopt, f.own).remaining.empty());
+    MV_CHECK(f.world.Loot(1, position, f.character, pig, std::nullopt, f.own).remaining.size() == 1);
+    MV_CHECK(!f.world.StartAttack(f.character, f.fighter, pig, f.own));
+    MV_CHECK(f.world.Loot(2, f.world.Find(pig)->position, f.character, pig, -1, f.own).taken == 0);
+    MV_CHECK(f.world.Loot(1, f.world.Find(pig)->position, f.character, pig, -1, f.own).taken == 1 && f.character.bag.Has("raw_pork"));
     MV_CHECK(!game::CreatureWorld::CanLoot(1, *f.world.Find(pig))); // nothing left
     MV_CHECK(f.character.quests.Find("kill_pig")->objectives[0].done && game::QuestMarkerFor(f.character, "chum") == "?");
     MV_CHECK(f.fighter.target == 0);
@@ -85,7 +117,7 @@ MV_TEST("A character killed in a fight is told so and comes back with full healt
     MV_CHECK(game::LoadContent(MV_DATA_DIR, errors));
     Fight f;
     const std::uint32_t pig = f.world.All()[0].id;
-    MV_CHECK(f.world.StartAttack(f.fighter, pig, f.own));
+    MV_CHECK(f.world.StartAttack(f.character, f.fighter, pig, f.own));
     f.Step(f.world.Find(pig)->position + glm::vec2(1.0f, 0.0f));
     f.fighter.health = 1; // nearly done for
     for (int i = 0; i < 400 && !f.died; ++i) {
@@ -129,6 +161,7 @@ MV_TEST("Goblins outside the castle are only seen, and only fight, once Dressed 
 
     // Not yet: they aren't sent, don't notice you, and can't be fought.
     MV_CHECK(!f.world.CanSee(f.character, *goblin));
+    MV_CHECK(!f.world.StartAttack(f.character, f.fighter, id, f.own) && !f.fighter.target);
     MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 50); // the pigs, Thornfield's zombies, the rogues, the acolytes, the vampires and the ghosts
     for (int i = 0; i < 40; ++i) f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
     MV_CHECK(f.world.Find(id)->state == game::Creature::State::Wander && !Has(f.own, game::EventType::PlayerHurt));
@@ -141,7 +174,7 @@ MV_TEST("Goblins outside the castle are only seen, and only fight, once Dressed 
     MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 55);
     for (int i = 0; i < 40; ++i) f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
     MV_CHECK(f.world.Find(id)->state == game::Creature::State::Wander && !Has(f.own, game::EventType::PlayerHurt));
-    MV_CHECK(f.world.StartAttack(f.fighter, id, f.own));
+    MV_CHECK(f.world.StartAttack(f.character, f.fighter, id, f.own));
     for (int i = 0; i < 100; ++i) f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
     MV_CHECK(f.world.Find(id)->state == game::Creature::State::Fight || f.world.Find(id)->state == game::Creature::State::Dead);
     MV_CHECK(Has(f.own, game::EventType::PlayerHurt));
@@ -341,7 +374,7 @@ MV_TEST("Goblins drop coins into the pouch and food into the bag; cooked food is
     }
     for (int kills = 0; kills < 60; ++kills) {
         for (int i = 0; i < 400 && f.world.Find(goblin)->state == game::Creature::State::Dead; ++i) f.Step({0.0f, 0.0f}, 0.5f); // back again
-        f.world.StartAttack(f.fighter, goblin, f.own);
+        f.world.StartAttack(f.character, f.fighter, goblin, f.own);
         for (int i = 0; i < 2000 && f.world.Find(goblin)->state != game::Creature::State::Dead; ++i) {
             f.Step(f.world.Find(goblin)->position + glm::vec2(1.0f, 0.0f));
             f.fighter.health = f.fighter.maxHealth;
@@ -350,9 +383,9 @@ MV_TEST("Goblins drop coins into the pouch and food into the bag; cooked food is
         const game::Creature& corpse = *f.world.Find(goblin);
         if (game::CreatureWorld::CanLoot(1, corpse)) {
             const std::size_t before = corpse.loot.size();
-            f.world.TakeLoot(1, corpse.position, f.character, goblin, 0, f.own);
+            f.world.Loot(1, corpse.position, f.character, goblin, 0, f.own);
             MV_CHECK(corpse.loot.size() == before - 1);
-            f.world.TakeLoot(1, corpse.position, f.character, goblin, -1, f.own);
+            f.world.Loot(1, corpse.position, f.character, goblin, -1, f.own);
             MV_CHECK(corpse.loot.empty());
         }
     }
@@ -446,7 +479,7 @@ MV_TEST("Kylia's Slay the Dark General: he's only there while the quest is under
     MV_CHECK(!game::NpcPresent(f.character, "goblin_general"));
     MV_CHECK(f.world.CanSee(f.character, *general));
     game::CreatureWorld::Prepare(f.character, f.fighter);
-    MV_CHECK(f.world.StartAttack(f.fighter, id, f.own));
+    MV_CHECK(f.world.StartAttack(f.character, f.fighter, id, f.own));
     for (int i = 0; i < 2000 && !f.died; ++i) f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
     MV_CHECK(f.died);
     MV_CHECK(f.world.Find(id)->state != game::Creature::State::Dead);
@@ -456,7 +489,7 @@ MV_TEST("Kylia's Slay the Dark General: he's only there while the quest is under
     f.fighter = {};
     game::CreatureWorld::Prepare(f.character, f.fighter);
     f.own.clear();
-    MV_CHECK(f.world.StartAttack(f.fighter, id, f.own));
+    MV_CHECK(f.world.StartAttack(f.character, f.fighter, id, f.own));
     for (int i = 0; i < 4000 && f.world.Find(id)->state != game::Creature::State::Dead; ++i) f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
     MV_CHECK(f.world.Find(id)->state == game::Creature::State::Dead);
     const auto words = std::find_if(f.own.begin(), f.own.end(), [](const game::Event& e) { return e.type == game::EventType::CreatureSays; });
@@ -485,7 +518,7 @@ MV_TEST("Sir Aldwin's sparring bout beats you without killing you, and counts as
         if (c.kind == "aldwin_sparring") aldwin = c.id;
     }
     MV_CHECK(aldwin != 0 && f.world.CanSee(f.character, *f.world.Find(aldwin)));
-    MV_CHECK(f.world.StartAttack(f.fighter, aldwin, f.own));
+    MV_CHECK(f.world.StartAttack(f.character, f.fighter, aldwin, f.own));
     for (int i = 0; i < 4000 && !f.character.quests.Find("the_bladesworns_challenge")->objectives[0].done; ++i) {
         f.Step(f.world.Find(aldwin)->position + glm::vec2(1.0f, 0.0f));
     }
@@ -545,7 +578,7 @@ MV_TEST("Morrigan makes you a Necromancer: robes on, mana, and Shadow Blast and 
     MV_CHECK(minion != f.world.All().end());
     const std::uint32_t minionId = minion->id;
     game::Fighter other;
-    MV_CHECK(!f.world.StartAttack(other, minionId, f.own));
+    MV_CHECK(!f.world.StartAttack(f.character, other, minionId, f.own));
     MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 51); // the pigs, the zombies, the rogues, the acolytes, the vampires, the ghosts, and it
     for (int i = 0; i < 1300; ++i) f.Step(near);
     MV_CHECK(f.world.Find(minionId) == nullptr);

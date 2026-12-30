@@ -33,7 +33,7 @@ During dialogue, **Space** or **Enter** advances the conversation. Scroll or use
 
 ## If the connection drops
 
-Controls pause during reconnection. The world normally keeps your character for 60 seconds and combat can continue. On resume, check your position, health, bag, bank and quest progress before repeating an interrupted action. The server may have completed it before the reply was lost.
+Controls pause during reconnection. The world normally keeps your character for 60 seconds. Once it detects the disconnect, combat pauses and your previous attack target clears. See [reconnect behaviour](ACTIVITIES.md#reconnecting-during-combat). On resume, check your position, health, bag, bank and quest progress before repeating an interrupted action. The server may have completed it before the reply was lost.
 
 Use **Esc** or the return button to leave the reconnect screen. Sign in again if the login session has also ended. If an update is required, install the matching client and assets together. Report unexpected identity changes to the host before proceeding.
 

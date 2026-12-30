@@ -1,4 +1,4 @@
-// Fighting: creatures in the world, picking a target, attacking it, and the frames that show how a fight is going.
+// Combat presentation: creature views, picking geometry, animation, effects and HUD.
 
 #include "MiravelleClient.h"
 #include "player/Looks.h"
@@ -411,24 +411,8 @@ void MiravelleClient::ApplyCreatures(const net::Creatures& m)
     m_creatureViews = std::move(next);
 }
 
-void MiravelleClient::UpdateCreatures(float dt)
+void MiravelleClient::AnimateCreatures(float dt)
 {
-    // Offline, the rules run here, as the server would run them.
-    if (PlayingOffline() && !m_inAccountScreens) {
-        game::Events own, world;
-        std::vector<game::CreatureWorld::Combatant> players(1);
-        players[0].id = 1;
-        players[0].position = {m_player.position.x, m_player.position.z};
-        players[0].character = &m_character;
-        players[0].fighter = &m_fighter;
-        players[0].own = &own;
-        m_offlineCreatures.Update(dt, players, m_random, world);
-        ApplyGameEvents(world);
-        ApplyGameEvents(own);
-        if (players[0].died) Respawn();
-        ApplyCreatures(net::CreaturesFor(m_offlineCreatures, m_fighter, m_character, 1));
-    }
-
     for (auto& [id, v] : m_creatureViews) {
         const glm::vec2 before = v.shown;
         if (glm::distance(v.shown, v.target) > 4.0f) {
@@ -471,85 +455,6 @@ void MiravelleClient::UpdateCreatures(float dt)
         }
     }
     std::erase_if(m_goblinModels, [&](const auto& entry) { return !m_creatureViews.contains(entry.first); });
-    if (m_selected != 0 && !m_creatureViews.contains(m_selected)) m_selected = 0;
-    if (m_selectedPlayer != 0 && !m_remoteCharacters.contains(m_selectedPlayer)) m_selectedPlayer = 0; // gone out of view
-    if (m_fightOnStart && !m_creatureViews.empty()) {
-        m_fightOnStart = false;
-        std::uint32_t nearest = 0;
-        float best = 1e9f;
-        for (const auto& [id, v] : m_creatureViews) {
-            const float d = glm::distance(v.shown, glm::vec2(m_player.position.x, m_player.position.z));
-            if (d < best) {
-                best = d;
-                nearest = id;
-            }
-        }
-        AttackCreature(nearest);
-    }
-
-    // Walking over to whatever we're attacking, and keeping up with it.
-    if (m_attackTarget != 0) {
-        const auto it = m_creatureViews.find(m_attackTarget);
-        if (it == m_creatureViews.end() || (it->second.flags & net::kCreatureDead)) {
-            StopAttacking(false);
-        } else {
-            const glm::vec2 here(m_player.position.x, m_player.position.z);
-            const glm::vec2 at = it->second.shown;
-            const float distance = glm::distance(here, at);
-            m_chaseTimer -= dt;
-            if (distance > game::kMeleeReach - 0.35f) {
-                if (!m_destination || (m_chaseTimer <= 0.0f && glm::distance(glm::vec2(m_destination->x, m_destination->z), at) > 1.2f)) {
-                    const glm::vec2 dir = distance > 0.01f ? (here - at) / distance : glm::vec2(0.0f, -1.0f);
-                    const glm::vec2 spot = at + dir * (game::kMeleeReach - 0.7f);
-                    SetDestination(glm::vec3(spot.x, m_scene->collision->GroundHeight(spot.x, spot.y, m_player.position.y + 1.0f, 0.6f), spot.y), false);
-                    m_chaseTimer = 0.4f;
-                }
-            } else {
-                // In reach: stand and face it.
-                m_destination.reset();
-                m_route.clear();
-                const glm::vec2 d = at - here;
-                if (glm::length(d) > 0.01f) m_playerYaw = std::atan2(d.x, d.y);
-            }
-        }
-    }
-    if (m_choppingTree < 0) m_playerModel.SetChopping(m_swinging && (m_attackTarget != 0 || m_attacking != 0));
-
-    // --loot: as soon as there's a corpse of ours with something on it.
-    if (m_options.loot && m_lootTarget == 0 && !m_lootWindow->IsOpen()) {
-        for (const auto& [id, v] : m_creatureViews) {
-            if (v.flags & net::kCreatureLootable) {
-                m_options.loot = false;
-                m_lootClickPixel = {static_cast<float>(GetWindow().PixelWidth()) * 0.5f, static_cast<float>(GetWindow().PixelHeight()) * 0.45f};
-                LootCorpse(id);
-                break;
-            }
-        }
-    }
-
-    // Walking over to a corpse to loot it; and closing the loot window once we've walked off or it's gone.
-    const glm::vec2 here(m_player.position.x, m_player.position.z);
-    if (m_lootTarget != 0) {
-        const auto it = m_creatureViews.find(m_lootTarget);
-        if (it == m_creatureViews.end() || !(it->second.flags & net::kCreatureLootable)) {
-            m_lootTarget = 0;
-        } else if (glm::distance(here, it->second.shown) <= game::kLootReach - 0.3f) {
-            const std::uint32_t corpse = m_lootTarget;
-            m_lootTarget = 0;
-            m_destination.reset();
-            m_route.clear();
-            ReachedCorpse(corpse);
-        } else if (!m_destination) {
-            m_lootTarget = 0; // walked somewhere else instead
-        }
-    }
-    if (const std::uint32_t open = m_lootWindow->Creature(); open != 0) {
-        const auto it = m_creatureViews.find(open);
-        if (it == m_creatureViews.end() || !(it->second.flags & net::kCreatureDead) || glm::distance(here, it->second.shown) > game::kLootReach + 2.0f) {
-            m_lootWindow->Hide();
-        }
-    }
-
     // Damage numbers drift up and fade.
     std::erase_if(m_floaters, [&](const Floater& f) { return m_time - f.time > kFloaterSeconds; });
 }
@@ -602,20 +507,6 @@ std::uint32_t MiravelleClient::PickCreature(glm::vec2 pixel, bool livingOnly) co
         }
     }
     return best;
-}
-
-void MiravelleClient::SelectCreature(std::uint32_t id)
-{
-    m_selected = id;
-    m_selectedNpc = -1;
-    m_selectedPlayer = 0;
-}
-
-void MiravelleClient::SelectPlayer(std::uint32_t id)
-{
-    m_selectedPlayer = id;
-    m_selected = 0;
-    m_selectedNpc = -1;
 }
 
 std::uint32_t MiravelleClient::PickPlayer(glm::vec2 pixel) const
@@ -681,119 +572,6 @@ void MiravelleClient::AppendSelectionRing(std::vector<DrawItem>& items) const
     items.push_back(d);
 }
 
-void MiravelleClient::CycleTarget(bool backwards)
-{
-    constexpr float kRange = 40.0f;
-    const glm::vec2 here(m_player.position.x, m_player.position.z);
-    const glm::vec3 eye = m_orbitCamera.Position();
-    glm::vec2 facing = here - glm::vec2(eye.x, eye.z);
-    facing = glm::length(facing) > 0.01f ? glm::normalize(facing) : glm::vec2(std::sin(m_playerYaw), std::cos(m_playerYaw));
-    struct Candidate {
-        std::uint32_t id;
-        bool inFront;
-        float distance;
-    };
-    std::vector<Candidate> list;
-    for (const auto& [id, v] : m_creatureViews) {
-        if (v.flags & (net::kCreatureDead | net::kCreatureMinion)) continue;
-        const glm::vec2 to = v.shown - here;
-        const float d = glm::length(to);
-        if (d > kRange) continue;
-        const bool inFront = d < 3.0f || glm::dot(to / d, facing) > 0.34f; // within about 70 degrees either side
-        list.push_back({id, inFront, d});
-    }
-    if (list.empty()) return;
-    std::sort(list.begin(), list.end(), [](const Candidate& a, const Candidate& b) {
-        if (a.inFront != b.inFront) return a.inFront;
-        return a.distance < b.distance;
-    });
-    const auto current = std::find_if(list.begin(), list.end(), [&](const Candidate& c) { return c.id == m_selected; });
-    std::size_t next = 0;
-    if (current != list.end()) {
-        const std::size_t at = static_cast<std::size_t>(current - list.begin());
-        next = backwards ? (at + list.size() - 1) % list.size() : (at + 1) % list.size();
-    } else if (backwards) {
-        next = list.size() - 1;
-    }
-    SelectCreature(list[next].id);
-}
-
-void MiravelleClient::SelectNpc(int npc)
-{
-    m_selectedNpc = npc;
-    m_selected = 0;
-    m_selectedPlayer = 0;
-}
-
-void MiravelleClient::AttackCreature(std::uint32_t id)
-{
-    InterruptActivities(game::ActivityChange::BeginCombat);
-    const auto it = m_creatureViews.find(id);
-    if (it == m_creatureViews.end() || (it->second.flags & net::kCreatureDead)) return;
-    m_selected = id;
-    m_selectedNpc = -1;
-    m_attackTarget = id;
-    m_chaseTimer = 0.0f;
-    m_talkTarget = -1;
-    m_gateTarget = -1;
-    if (PlayingOffline()) {
-        game::Events own;
-        m_offlineCreatures.StartAttack(m_fighter, id, own);
-        ApplyGameEvents(own);
-    } else {
-        m_net.Attack(id);
-    }
-}
-
-void MiravelleClient::LootCorpse(std::uint32_t creature)
-{
-    const auto it = m_creatureViews.find(creature);
-    if (it == m_creatureViews.end()) return;
-    SelectCreature(creature);
-    InterruptActivities(game::ActivityChange::Navigate);
-    m_talkTarget = -1;
-    m_gateTarget = -1;
-    const glm::vec2 here(m_player.position.x, m_player.position.z), at = it->second.shown;
-    if (glm::distance(here, at) <= game::kLootReach - 0.3f) {
-        ReachedCorpse(creature);
-        return;
-    }
-    // Walk up beside it.
-    const float distance = glm::distance(here, at);
-    const glm::vec2 dir = distance > 0.01f ? (here - at) / distance : glm::vec2(0.0f, -1.0f);
-    const glm::vec2 spot = at + dir * (game::kLootReach - 1.0f);
-    m_lootTarget = creature;
-    SetDestination(glm::vec3(spot.x, m_scene->collision->GroundHeight(spot.x, spot.y, m_player.position.y + 1.0f, 0.6f), spot.y), false);
-}
-
-void MiravelleClient::ReachedCorpse(std::uint32_t creature)
-{
-    if (m_settings.autoLoot) {
-        TakeLoot(creature, -1); // everything; the window only opens for what won't fit
-        return;
-    }
-    if (PlayingOffline()) {
-        const game::Creature* c = m_offlineCreatures.Find(creature);
-        ShowLoot(creature, c && game::CreatureWorld::CanLoot(1, *c) ? c->loot : std::vector<game::LootItem>{});
-    } else {
-        m_net.OpenLoot(creature);
-    }
-}
-
-void MiravelleClient::TakeLoot(std::uint32_t creature, int index)
-{
-    if (PlayingOffline()) {
-        game::Events events;
-        const glm::vec2 here(m_player.position.x, m_player.position.z);
-        m_offlineCreatures.TakeLoot(1, here, m_character, creature, index, events);
-        ApplyGameEvents(events);
-        const game::Creature* c = m_offlineCreatures.Find(creature);
-        ShowLoot(creature, c && game::CreatureWorld::CanLoot(1, *c) ? c->loot : std::vector<game::LootItem>{});
-    } else {
-        m_net.TakeLoot(creature, index);
-    }
-}
-
 void MiravelleClient::ShowLoot(std::uint32_t creature, std::vector<game::LootItem> items)
 {
     if (m_lootWindow->Creature() == creature) {
@@ -804,17 +582,6 @@ void MiravelleClient::ShowLoot(std::uint32_t creature, std::vector<game::LootIte
     const auto it = m_creatureViews.find(creature);
     const game::CreatureDef* def = it != m_creatureViews.end() ? game::GetContent().FindCreature(it->second.kind) : nullptr;
     m_lootWindow->Show(creature, def ? def->name : "Loot", std::move(items), m_lootClickPixel);
-}
-
-void MiravelleClient::StopAttacking(bool tellServer)
-{
-    const bool was = m_attackTarget != 0 || m_attacking != 0;
-    m_attackTarget = m_attacking = 0;
-    m_swinging = false;
-    if (!was) return;
-    if (m_choppingTree < 0) m_playerModel.SetChopping(false);
-    if (PlayingOffline()) game::CreatureWorld::StopAttack(m_fighter);
-    else if (tellServer) m_net.StopAttack();
 }
 
 void MiravelleClient::UpdateCursor(bool overUi, bool overNpc)
@@ -1086,45 +853,6 @@ void MiravelleClient::DrawUnitFrames(int screenWidth, int screenHeight)
 }
 
 // ---- Spells and the action bar ----
-
-void MiravelleClient::CastSlot(int slot)
-{
-    const std::vector<game::Spell> spells = game::KnownSpells(m_character);
-    if (slot < 0 || slot >= static_cast<int>(spells.size())) return;
-    const game::Spell spell = spells[static_cast<std::size_t>(slot)];
-    const game::SpellDef& def = game::GetSpell(spell);
-    const auto warn = [&](std::string text) {
-        game::Events e{{.type = game::EventType::Message, .text = std::move(text), .warning = true}};
-        ApplyGameEvents(e);
-    };
-    std::uint32_t target = 0;
-    if (def.needsTarget) {
-        target = m_selected != 0 ? m_selected : m_attacking;
-        const auto it = m_creatureViews.find(target);
-        if (it == m_creatureViews.end() || (it->second.flags & (net::kCreatureDead | net::kCreatureMinion))) {
-            warn(std::string("Select something to cast ") + def.name + " at.");
-            return;
-        }
-        // Turn to face it.
-        const glm::vec2 d = it->second.shown - glm::vec2(m_player.position.x, m_player.position.z);
-        if (glm::length(d) > def.range) {
-            warn("Your target is too far away.");
-            return;
-        }
-        if (glm::length(d) > 0.01f) m_playerYaw = std::atan2(d.x, d.y);
-    }
-    InterruptActivities(game::ActivityChange::BeginCombat);
-    const auto cd = static_cast<std::size_t>(spell);
-    const bool ready = m_globalCooldown <= 0.0f && (cd >= m_spellCooldowns.size() || m_spellCooldowns[cd] <= 0.0f) && m_mana >= def.mana;
-    if (PlayingOffline()) {
-        game::Events own;
-        if (m_offlineCreatures.Cast(m_character, m_fighter, spell, target, own)) m_playerModel.StartCast();
-        ApplyGameEvents(own);
-    } else {
-        if (ready) m_playerModel.StartCast();
-        m_net.CastSpell(static_cast<std::uint8_t>(spell), target);
-    }
-}
 
 int MiravelleClient::ActionSlotAt(glm::vec2 pixel) const
 {

@@ -2033,7 +2033,9 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
         }
     }
     ReloadContentIfChanged();
-    UpdateCreatures(deltaSeconds);
+    if (PlayingOffline() && !m_inAccountScreens) UpdateOfflineCombat(deltaSeconds);
+    AnimateCreatures(deltaSeconds);
+    UpdateCombatTargets(deltaSeconds);
     UpdateSpellEffects(deltaSeconds);
     UpdateGates(deltaSeconds);
     UpdateGroundItems(deltaSeconds);
