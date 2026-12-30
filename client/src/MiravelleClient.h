@@ -161,6 +161,7 @@ private:
     bool MoveToCursor(bool showMarker);
     void SetDestination(const glm::vec3& point, bool showMarker);
     void PlanRoute();
+    void ContinuePlanning(double milliseconds); // looks a little further for the way, if we're still looking
     std::optional<glm::vec3> PickWorld(glm::vec2 pixel) const;
     // The world's ray cast for the cursor's ray, worked out once a frame however many things ask (hovering asks a lot).
     bool CursorRaycast(const glm::vec3& origin, const glm::vec3& direction, glm::vec3& hit) const;
@@ -434,7 +435,7 @@ private:
     static bool IsGoblin(const CreatureView& v)
     {
         const game::CreatureDef* def = game::GetContent().FindCreature(v.kind);
-        return def && (def->model == "goblin" || def->model == "dark_wizard" || def->model == "knight" || def->model == "zombie" || def->model == "skeleton");
+        return def && (def->model == "goblin" || def->model == "dark_wizard" || def->model == "knight" || def->model == "zombie" || def->model == "skeleton" || def->model == "rogue");
     }
     float CreatureHeight(const CreatureView& v) const;
     void AppendGoblinDrawItems(const CharacterModel& model, const CreatureView& v, glm::vec3 feet, std::vector<DrawItem>& items) const;
@@ -563,6 +564,8 @@ private:
     float m_replanTimer = 0.0f;
     int m_replans = 0;                      // times the route was re-planned after getting stuck
     bool m_routeReachesGoal = true;         // false: the route ends partway (a long trip); plan on from there
+    bool m_planning = false;                // still looking for the way: a hard search is spread over many frames
+    double m_planMilliseconds = 0.0;        // spent looking in the frames before this one
     float m_planDistance = 0.0f;            // distance to the destination when the route was planned
     bool m_holdingMove = false;     // left button held on the world: keep steering to the cursor
     float m_holdTimer = 0.0f;       // time since the marker was last refreshed while holding

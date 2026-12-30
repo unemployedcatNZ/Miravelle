@@ -1388,10 +1388,16 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
 
 void MiravelleClient::SetDestination(const glm::vec3& point, bool showMarker)
 {
+    const bool planning = m_planning;
     m_destination = point;
     if (showMarker) {
         m_clickMarker.Show(point, *m_scene->collision);
         m_holdTimer = 0.0f;
+    }
+    if (planning && !showMarker) {
+        // Still looking for the way. Steering, let it finish, or a hard search would start over for ever.
+        if (!m_holdingMove && glm::distance(point, m_plannedFor) > 0.05f) PlanRoute();
+        return;
     }
     // While steering with the button held, only re-plan when the target has moved a fair bit.
     if (showMarker || m_route.empty() || (m_replanTimer > 0.2f && glm::distance(point, m_plannedFor) > 1.0f)) {
@@ -1407,21 +1413,49 @@ void MiravelleClient::PlanRoute()
     m_stuckTimer = 0.0f;
     m_stuckCheckPosition = {m_player.position.x, m_player.position.z};
     if (!m_destination) {
+        m_pathfinder->Cancel();
+        m_planning = false;
         return;
     }
     m_plannedFor = *m_destination;
+    m_planDistance = glm::distance(glm::vec2(m_player.position.x, m_player.position.z), glm::vec2(m_destination->x, m_destination->z));
+    m_planMilliseconds = 0.0;
+    m_pathfinder->Begin(m_player.position, *m_destination);
+    m_planning = true;
+    ContinuePlanning(8.0); // nearly always enough
+}
+
+void MiravelleClient::ContinuePlanning(double milliseconds)
+{
+    if (!m_planning) return;
+    if (!m_destination) { // called off
+        m_pathfinder->Cancel();
+        m_planning = false;
+        return;
+    }
     const Uint64 start = SDL_GetPerformanceCounter();
-    const Pathfinder::Result result = m_pathfinder->FindPath(m_player.position, *m_destination);
+    const auto spent = [start] {
+        return static_cast<double>(SDL_GetPerformanceCounter() - start) * 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency());
+    };
+    bool done = false;
+    do {
+        done = m_pathfinder->Advance(64);
+    } while (!done && spent() < milliseconds);
+    if (!done) {
+        m_planMilliseconds += spent();
+        return;
+    }
+    m_planning = false;
+    const Pathfinder::Result result = m_pathfinder->TakeResult();
     m_route.assign(result.waypoints.begin(), result.waypoints.end());
     m_routeReachesGoal = result.reachedGoal;
-    m_planDistance = glm::distance(glm::vec2(m_player.position.x, m_player.position.z), glm::vec2(m_destination->x, m_destination->z));
     if (!result.reachedGoal) {
         MV_DEBUG("Couldn't reach {:.1f}, {:.1f}, {:.1f} from {:.1f}, {:.1f}, {:.1f}; going to {:.1f}, {:.1f} instead", m_destination->x, m_destination->y, m_destination->z,
             m_player.position.x, m_player.position.y, m_player.position.z,
             m_route.empty() ? m_player.position.x : m_route.back().x, m_route.empty() ? m_player.position.z : m_route.back().z);
     }
     MV_DEBUG("Route: {} waypoints{} ({:.1f} ms)", m_route.size(), result.reachedGoal ? "" : ", goal unreachable",
-        static_cast<double>(SDL_GetPerformanceCounter() - start) * 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency()));
+        m_planMilliseconds + spent());
 }
 
 bool MiravelleClient::MoveToCursor(bool showMarker)
@@ -2143,6 +2177,7 @@ void MiravelleClient::UpdatePlayer(float deltaSeconds)
     }
 
     m_replanTimer += deltaSeconds;
+    ContinuePlanning(6.0);
     const glm::vec2 here(m_player.position.x, m_player.position.z);
 
     // Follow the planned route one waypoint at a time.
@@ -2162,7 +2197,7 @@ void MiravelleClient::UpdatePlayer(float deltaSeconds)
         }
         break;
     }
-    if (m_route.empty() && m_destination && !m_holdingMove) {
+    if (m_route.empty() && m_destination && !m_holdingMove && !m_planning) {
         const float remaining = glm::distance(here, glm::vec2(m_destination->x, m_destination->z));
         if (!m_routeReachesGoal && remaining < m_planDistance - 3.0f) {
             PlanRoute(); // a long trip planned in stages: carry on from here
@@ -2572,6 +2607,7 @@ void MiravelleClient::UpdateBurned()
     m_worldMap->SetLandmarks(Shown().landmarks);
     m_worldMap->SetTitle(Shown().mapTitle);
     m_route.clear();
+    m_planning = false;
     m_pathfinder = std::make_unique<Pathfinder>(*m_scene->collision, m_motor, mapMin, mapMax);
     if (m_destination) PlanRoute(); // somewhere to go already (set before the land was ready)
 }

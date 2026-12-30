@@ -5,7 +5,9 @@
 
 #include <glm/glm.hpp>
 
+#include <cstddef>
 #include <cstdint>
+#include <queue>
 #include <vector>
 
 namespace mv {
@@ -28,6 +30,14 @@ public:
     // nowhere better to go than where you already are.
     Result FindPath(const glm::vec3& start, const glm::vec3& goal, int maxExpansions = 300000);
 
+    // The same, a little at a time, so a hard search never holds up whoever asked: Begin, then Advance (each call
+    // looking at up to `cells` cells) until it returns true, then TakeResult. Beginning again drops the search before.
+    void Begin(const glm::vec3& start, const glm::vec3& goal, int maxExpansions = 300000);
+    bool Advance(int cells);
+    bool Searching() const { return m_phase != Phase::Idle; }
+    Result TakeResult();
+    void Cancel() { m_phase = Phase::Idle; }
+
     // True when a character can walk straight from `from` to `to` (feet heights follow the ground).
     bool CanWalkStraight(const glm::vec3& from, const glm::vec2& to) const;
 
@@ -47,8 +57,18 @@ private:
     // CanWalkStraight, but through the cell cache: cheap enough to straighten a long route with.
     bool CanWalkCells(const glm::vec3& from, const glm::vec2& to);
     bool Standable(glm::vec2 p, float fromHeight, float& height) const;
-    Result Search(const glm::vec3& start, const glm::vec3& goal, int maxExpansions);
-    bool NearestGround(const glm::vec3& goal, glm::vec3& out) const;
+    // Open ground beside `goal` (within `reach` metres), leaving out anywhere known to be closed off.
+    bool NearestGround(const glm::vec3& goal, float reach, glm::vec3& out) const;
+
+    // The search from the start toward m_target.
+    void StartSearch(const glm::vec3& target, int maxExpansions);
+    bool AdvanceSearch(int& cells); // true: over (m_result says how it went)
+    void CollectRoute(int best);
+    // Whether m_target is closed off (the inside of a house): spreading out from it, against the way we'd walk.
+    void StartFlood(const glm::vec3& from);
+    enum class Flood : std::uint8_t { Going, ClosedOff, Open };
+    Flood AdvanceFlood(int& cells);
+    bool Finish();
 
     const CollisionWorld& m_world;
     MotorSettings m_motor;
@@ -67,6 +87,40 @@ private:
     std::vector<std::int32_t> m_parent;
     std::vector<std::uint8_t> m_closed;
     std::uint32_t m_search = 0;
+
+    // The search under way.
+    enum class Phase : std::uint8_t {
+        Idle,
+        OnTop,    // briefly, for a way up onto the raised thing that was clicked
+        Search,   // for the way there
+        Flood,    // the search is getting long: is the goal closed off?
+        LastTry,  // it isn't (or somewhere beside it isn't): search on to the end
+    };
+    struct Node {
+        float f;
+        int index;
+        bool operator<(const Node& o) const { return f > o.f; } // min-heap
+    };
+    struct FloodCell {
+        int index;
+        float height;
+    };
+    Phase m_phase = Phase::Idle;
+    glm::vec3 m_start{0.0f};
+    glm::vec3 m_goal{0.0f};   // where they asked to go
+    glm::vec3 m_target{0.0f}; // where the search is heading: the goal, or ground beside it
+    int m_maxExpansions = 0;
+    int m_limit = 0;          // expansions allowed this search
+    int m_expansions = 0;
+    int m_best = 0;           // closest to the target so far, used if it can't be reached
+    float m_bestH = 0.0f;
+    int m_alternatives = 0;   // spots tried in place of a closed-off goal
+    std::priority_queue<Node> m_open;
+    std::vector<FloodCell> m_flood;
+    std::size_t m_floodNext = 0;
+    std::vector<std::uint32_t> m_floodStamp; // m_floodId where this search's floods have been
+    std::uint32_t m_floodId = 0;
+    Result m_result;
 };
 
 } // namespace mv

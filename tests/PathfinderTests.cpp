@@ -3,9 +3,16 @@
 #include "miravelle/shared/world/CharacterMotor.h"
 #include "miravelle/shared/world/CollisionWorld.h"
 #include "miravelle/shared/world/Gates.h"
+#include "miravelle/shared/world/MainlandTerrain.h"
 #include "miravelle/shared/world/Pathfinder.h"
+#include "miravelle/shared/world/TutorialTerrain.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <iterator>
+#include <vector>
 
 using namespace mv;
 
@@ -71,6 +78,88 @@ MV_TEST("A closed room is unreachable but you walk up to it")
     const auto result = finder.FindPath({0, 0, 0}, {0, 0, 20}, 50000);
     MV_CHECK(!result.reachedGoal);
     MV_CHECK(!result.waypoints.empty()); // still walks up to the wall
+}
+
+MV_TEST("A closed-off spot is found out quickly, however much open land there is to search")
+{
+    CollisionWorld world([](float, float) { return 0.0f; }, {-400.0f, -400.0f}, {400.0f, 400.0f});
+    world.AddBox({0.0f, 1.5f, 15.0f}, {10.0f, 3.0f, 0.6f});
+    world.AddBox({0.0f, 1.5f, 25.0f}, {10.0f, 3.0f, 0.6f});
+    world.AddBox({5.0f, 1.5f, 20.0f}, {0.6f, 3.0f, 10.6f});
+    world.AddBox({-5.0f, 1.5f, 20.0f}, {0.6f, 3.0f, 10.6f});
+    Pathfinder finder(world, MotorSettings{});
+    const auto cellsNeeded = [&](const glm::vec3& from, const glm::vec3& to) {
+        finder.Begin(from, to);
+        int cells = 0;
+        while (!finder.Advance(64)) cells += 64;
+        return cells;
+    };
+    MV_CHECK(cellsNeeded({0, 0, 0}, {0, 0, 20}) < 12000); // out of 2,560,000
+    const auto result = finder.TakeResult();
+    MV_CHECK(!result.reachedGoal);
+    MV_CHECK(!result.waypoints.empty());
+    const glm::vec3 end = FollowRoute(world, {0, 0, 0}, result);
+    MV_CHECK(glm::distance(glm::vec2(end.x, end.z), glm::vec2(0.0f, 20.0f)) < 9.0f); // beside the room, at a corner if need be
+    // From inside the room, the inside isn't closed off; and outside is.
+    cellsNeeded({-3, 0, 17}, {3, 0, 23});
+    MV_CHECK(finder.TakeResult().reachedGoal);
+    cellsNeeded({0, 0, 20}, {0, 0, 0});
+    MV_CHECK(!finder.TakeResult().reachedGoal);
+}
+
+MV_TEST("A route found a little at a time is the route found all at once")
+{
+    CollisionWorld world = FlatWorld();
+    world.AddBox({0.0f, 1.5f, 5.0f}, {80.0f, 3.0f, 0.6f}); // a long way round: well past where a search is called long
+    Pathfinder whole(world, MotorSettings{}), sliced(world, MotorSettings{});
+    const auto expected = whole.FindPath({0, 0, 0}, {0, 0, 10});
+    sliced.Begin({0, 0, 0}, {0, 0, 10});
+    MV_CHECK(sliced.Searching());
+    int slices = 1;
+    while (!sliced.Advance(7)) ++slices;
+    const auto result = sliced.TakeResult();
+    MV_CHECK(slices > 100);
+    MV_CHECK(!sliced.Searching());
+    MV_CHECK(expected.reachedGoal && result.reachedGoal);
+    MV_CHECK(result.waypoints == expected.waypoints);
+    // Beginning again drops the one before.
+    sliced.Begin({0, 0, 0}, {0, 0, 10});
+    sliced.Advance(50);
+    sliced.Begin({0, 0, 0}, {3, 0, 1});
+    MV_CHECK(sliced.Advance(1));
+    MV_CHECK(sliced.TakeResult().waypoints.back() == glm::vec3(3, 0, 1));
+}
+
+MV_TEST("Clicks on and around Miravelle's houses never set off an endless search")
+{
+    std::ifstream file(MV_WORLD_FILE, std::ios::binary);
+    const std::vector<std::uint8_t> data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    CollisionWorld world(tutorial::TerrainHeight, tutorial::kWorldMin, tutorial::kWorldMax);
+    MV_CHECK(world.LoadShapes(data));
+    Pathfinder finder(world, MotorSettings{}, mainland::kMapCenter - mainland::kMapHalfSize, mainland::kMapCenter + mainland::kMapHalfSize);
+    const auto top = [&](float x, float z) { return glm::vec3(x, world.GroundHeight(x, z, 1000.0f, 0.0f), z); };
+    const glm::vec3 start(1106.0f, world.TerrainHeight(1106.0f, -102.0f), -102.0f);
+    int most = 0;
+    // The spot against a house wall that froze the game, and a grid of clicks over the houses round about.
+    std::vector<glm::vec3> clicks{top(1106.0f, -127.0f)};
+    for (int x = 0; x < 7; ++x) {
+        for (int z = 0; z < 7; ++z) clicks.push_back(top(1085.0f + 7.0f * static_cast<float>(x), -145.0f + 7.0f * static_cast<float>(z)));
+    }
+    for (const glm::vec3& click : clicks) {
+        finder.Begin(start, click);
+        int cells = 0;
+        while (!finder.Advance(64) && cells < 60000) cells += 64;
+        if (&click == &clicks.front()) MV_CHECK(cells < 12000); // closed off: found out quickly
+        most = std::max(most, cells);
+        const auto result = finder.TakeResult();
+        MV_CHECK(!result.waypoints.empty());
+        if (!result.waypoints.empty()) {
+            const glm::vec3 end = result.waypoints.back();
+            MV_CHECK(glm::distance(glm::vec2(end.x, end.z), glm::vec2(click.x, click.z)) < 14.0f);
+        }
+    }
+    std::printf("     the longest of %zu searches looked at %d cells\n", clicks.size(), most);
+    MV_CHECK(most < 50000); // some can be reached, but only by a long way round behind the houses
 }
 
 MV_TEST("Clicking a solid block walks beside it")

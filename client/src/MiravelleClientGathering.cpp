@@ -182,7 +182,10 @@ void MiravelleClient::SetGates(const std::vector<std::uint32_t>& open, bool snap
         }
     }
     // Routes planned through (or around) a gate are stale now.
-    if (changed && m_pathfinder) m_pathfinder->Forget();
+    if (changed && m_pathfinder) {
+        m_pathfinder->Forget();
+        if (m_planning) PlanRoute();
+    }
 }
 
 void MiravelleClient::UpdateGates(float deltaSeconds)

@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <queue>
+#include <utility>
 
 namespace mv {
 
@@ -10,6 +10,9 @@ namespace {
 
 constexpr float kClearance = 0.12f; // extra room kept from walls so the route isn't scraping them
 constexpr float kMaxDrop = 1.2f;    // highest ledge a route will step down from
+constexpr int kLongSearch = 1500;   // cells looked at before asking whether the goal can be reached at all
+constexpr int kClosedOffCells = 2500; // the largest space looked round to see whether it's closed off (625 square metres)
+constexpr int kMaxAlternatives = 6; // spots tried beside a closed-off goal before settling for as near as we can get
 
 float Octile(glm::ivec2 a, glm::ivec2 b)
 {
@@ -41,6 +44,7 @@ Pathfinder::Pathfinder(const CollisionWorld& world, const MotorSettings& motor, 
     m_cost.assign(count, 0.0f);
     m_parent.assign(count, -1);
     m_closed.assign(count, 0);
+    m_floodStamp.assign(count, 0);
 }
 
 glm::ivec2 Pathfinder::CellOf(glm::vec2 p) const
@@ -127,39 +131,116 @@ bool Pathfinder::CanWalkStraight(const glm::vec3& from, const glm::vec2& to) con
 
 Pathfinder::Result Pathfinder::FindPath(const glm::vec3& start, const glm::vec3& goal, int maxExpansions)
 {
+    Begin(start, goal, maxExpansions);
+    while (!Advance(4096)) {
+    }
+    return TakeResult();
+}
+
+Pathfinder::Result Pathfinder::TakeResult()
+{
+    return std::exchange(m_result, Result{});
+}
+
+bool Pathfinder::Finish()
+{
+    m_phase = Phase::Idle;
+    if (m_alternatives > 0) m_result.reachedGoal = false; // only somewhere near it
+    return true;
+}
+
+void Pathfinder::Begin(const glm::vec3& start, const glm::vec3& goal, int maxExpansions)
+{
+    m_phase = Phase::Idle;
+    m_result = {};
+    m_start = start;
+    m_goal = goal;
+    m_maxExpansions = maxExpansions;
+    m_alternatives = 0;
+    m_flood.clear();
+    if (++m_floodId == 0) { // wrapped: clear it
+        std::fill(m_floodStamp.begin(), m_floodStamp.end(), 0u);
+        m_floodId = 1;
+    }
     // Short, clear trips need no search at all.
     if (CanWalkStraight(start, {goal.x, goal.z})) {
-        Result result;
-        result.waypoints.push_back(goal);
-        result.reachedGoal = true;
-        return result;
+        m_result.waypoints.push_back(goal);
+        m_result.reachedGoal = true;
+        return;
     }
-
     // Clicked on top of something (a crate, a wall)? It may be reachable by stairs, so try briefly;
     // otherwise walk to the nearest open ground beside it.
     const float terrain = m_world.TerrainHeight(goal.x, goal.z);
     float h = 0.0f;
-    const bool raised = goal.y > terrain + m_motor.stepHeight;
-    if (raised || !Standable({goal.x, goal.z}, goal.y, h)) {
-        if (raised) {
-            Result onTop = Search(start, goal, std::min(maxExpansions, 8000));
-            if (onTop.reachedGoal) {
-                return onTop;
-            }
-        }
-        glm::vec3 beside;
-        if (NearestGround(goal, beside)) {
-            return Search(start, beside, maxExpansions);
-        }
+    if (goal.y > terrain + m_motor.stepHeight) {
+        m_phase = Phase::OnTop;
+        StartSearch(goal, std::min(maxExpansions, 8000));
+        return;
     }
-    return Search(start, goal, maxExpansions);
+    glm::vec3 target = goal;
+    if (!Standable({goal.x, goal.z}, goal.y, h) && !NearestGround(goal, 6.0f, target)) target = goal;
+    m_phase = Phase::Search;
+    StartSearch(target, maxExpansions);
 }
 
-bool Pathfinder::NearestGround(const glm::vec3& goal, glm::vec3& out) const
+bool Pathfinder::Advance(int cells)
+{
+    while (cells > 0) {
+        switch (m_phase) {
+        case Phase::Idle:
+            return true;
+        case Phase::OnTop: {
+            if (!AdvanceSearch(cells)) return false;
+            if (m_result.reachedGoal) return Finish();
+            m_result = {};
+            glm::vec3 beside = m_goal;
+            if (!NearestGround(m_goal, 6.0f, beside)) beside = m_goal;
+            m_phase = Phase::Search;
+            StartSearch(beside, m_maxExpansions);
+            break;
+        }
+        case Phase::Search: {
+            const int allowed = std::min(cells, kLongSearch - m_expansions);
+            int left = allowed;
+            if (AdvanceSearch(left)) return Finish();
+            cells -= allowed - left;
+            if (m_expansions < kLongSearch) return false;
+            // Taking a while: before looking over half the land, see whether the goal can be reached at all.
+            m_phase = Phase::Flood;
+            StartFlood(m_target);
+            break;
+        }
+        case Phase::Flood: {
+            const Flood flood = AdvanceFlood(cells);
+            if (flood == Flood::Going) return false;
+            if (flood == Flood::Open) {
+                if (m_alternatives > 0) StartSearch(m_target, m_maxExpansions); // otherwise carry on where we left off
+                m_phase = Phase::LastTry;
+                break;
+            }
+            // Closed off. Somewhere just outside it instead?
+            glm::vec3 beside;
+            if (++m_alternatives <= kMaxAlternatives && NearestGround(m_goal, 12.0f, beside)) {
+                m_target = beside;
+                StartFlood(beside);
+                break;
+            }
+            // Nowhere near can be reached: as close as the search has come already.
+            CollectRoute(m_best);
+            return Finish();
+        }
+        case Phase::LastTry:
+            return AdvanceSearch(cells) && Finish();
+        }
+    }
+    return m_phase == Phase::Idle;
+}
+
+bool Pathfinder::NearestGround(const glm::vec3& goal, float reach, glm::vec3& out) const
 {
     const glm::vec2 goalXZ(goal.x, goal.z);
     const glm::ivec2 goalCell = CellOf(goalXZ);
-    const int maxRing = static_cast<int>(6.0f / m_cellSize);
+    const int maxRing = static_cast<int>(reach / m_cellSize);
     for (int ring = 1; ring <= maxRing; ++ring) {
         float bestDistance = 1e30f;
         for (int dz = -ring; dz <= ring; ++dz) {
@@ -171,6 +252,9 @@ bool Pathfinder::NearestGround(const glm::vec3& goal, glm::vec3& out) const
                 const int z = goalCell.y + dz;
                 if (x < 0 || z < 0 || x >= m_cellsX || z >= m_cellsZ) {
                     continue;
+                }
+                if (m_floodStamp[Index(x, z)] == m_floodId) {
+                    continue; // closed off
                 }
                 const glm::vec2 c = CenterOf(x, z);
                 float h = 0.0f;
@@ -187,31 +271,35 @@ bool Pathfinder::NearestGround(const glm::vec3& goal, glm::vec3& out) const
     return false;
 }
 
-Pathfinder::Result Pathfinder::Search(const glm::vec3& start, const glm::vec3& goal, int maxExpansions)
+void Pathfinder::StartSearch(const glm::vec3& target, int maxExpansions)
 {
-    Result result;
     if (++m_search == 0) { // stamp wrapped: clear it
         std::fill(m_stamp.begin(), m_stamp.end(), 0u);
         m_search = 1;
     }
-
-    const glm::ivec2 startCell = CellOf({start.x, start.z});
-    const glm::ivec2 goalCell = CellOf({goal.x, goal.z});
-    const glm::vec3 target = goal;
+    m_target = target;
+    m_limit = maxExpansions;
+    m_expansions = 0;
+    m_open = {};
+    const glm::ivec2 startCell = CellOf({m_start.x, m_start.z});
     const int startIndex = Index(startCell.x, startCell.y);
-    const int goalIndex = Index(goalCell.x, goalCell.y);
-
     // The start cell is always usable (we are standing in it, even if pressed against a wall).
     m_state[startIndex] = Open;
-    m_height[startIndex] = start.y;
+    m_height[startIndex] = m_start.y;
+    m_stamp[startIndex] = m_search;
+    m_cost[startIndex] = 0.0f;
+    m_parent[startIndex] = -1;
+    m_closed[startIndex] = 0;
+    m_best = startIndex;
+    m_bestH = Octile(startCell, CellOf({target.x, target.z}));
+    m_open.push({m_bestH, startIndex});
+}
 
-    struct Node {
-        float f;
-        int index;
-        bool operator<(const Node& o) const { return f > o.f; } // min-heap
-    };
-    std::priority_queue<Node> open;
-    auto touch = [&](int i) {
+bool Pathfinder::AdvanceSearch(int& cells)
+{
+    const glm::ivec2 goalCell = CellOf({m_target.x, m_target.z});
+    const int goalIndex = Index(goalCell.x, goalCell.y);
+    const auto touch = [&](int i) {
         if (m_stamp[i] != m_search) {
             m_stamp[i] = m_search;
             m_cost[i] = 1e30f;
@@ -219,36 +307,31 @@ Pathfinder::Result Pathfinder::Search(const glm::vec3& start, const glm::vec3& g
             m_closed[i] = 0;
         }
     };
-    touch(startIndex);
-    m_cost[startIndex] = 0.0f;
-    open.push({Octile(startCell, goalCell), startIndex});
-
-    int best = startIndex; // closest to the goal so far, used if the goal can't be reached
-    float bestH = Octile(startCell, goalCell);
-    int expansions = 0;
     static constexpr int kDX[8] = {1, -1, 0, 0, 1, 1, -1, -1};
     static constexpr int kDZ[8] = {0, 0, 1, -1, 1, -1, 1, -1};
 
-    while (!open.empty() && expansions < maxExpansions) {
-        const Node node = open.top();
-        open.pop();
+    while (!m_open.empty() && m_expansions < m_limit) {
+        if (cells <= 0) return false;
+        const Node node = m_open.top();
+        m_open.pop();
         if (m_closed[node.index]) {
             continue;
         }
         m_closed[node.index] = 1;
-        ++expansions;
+        ++m_expansions;
+        --cells;
         if (node.index == goalIndex) {
-            best = goalIndex;
-            result.reachedGoal = true;
+            m_best = goalIndex;
+            m_result.reachedGoal = true;
             break;
         }
 
         const int cx = node.index % m_cellsX;
         const int cz = node.index / m_cellsX;
         const float h = Octile({cx, cz}, goalCell);
-        if (h < bestH) {
-            bestH = h;
-            best = node.index;
+        if (h < m_bestH) {
+            m_bestH = h;
+            m_best = node.index;
         }
 
         const float fromHeight = m_height[node.index];
@@ -283,13 +366,59 @@ Pathfinder::Result Pathfinder::Search(const glm::vec3& start, const glm::vec3& g
             if (cost < m_cost[ni]) {
                 m_cost[ni] = cost;
                 m_parent[ni] = node.index;
-                open.push({cost + Octile({nx, nz}, goalCell), ni});
+                m_open.push({cost + Octile({nx, nz}, goalCell), ni});
             }
         }
     }
 
-    if (best == startIndex) {
-        return result; // nowhere closer to go
+    CollectRoute(m_best);
+    return true;
+}
+
+void Pathfinder::StartFlood(const glm::vec3& from)
+{
+    const glm::ivec2 cell = CellOf({from.x, from.z});
+    const int index = Index(cell.x, cell.y);
+    m_flood.clear();
+    m_floodNext = 0;
+    m_flood.push_back({index, from.y});
+    m_floodStamp[index] = m_floodId;
+}
+
+Pathfinder::Flood Pathfinder::AdvanceFlood(int& cells)
+{
+    static constexpr int kDX[4] = {1, -1, 0, 0};
+    static constexpr int kDZ[4] = {0, 0, 1, -1};
+    const glm::ivec2 startCell = CellOf({m_start.x, m_start.z});
+    const int startIndex = Index(startCell.x, startCell.y);
+    while (m_floodNext < m_flood.size()) {
+        if (cells <= 0) return Flood::Going;
+        --cells;
+        const FloodCell cell = m_flood[m_floodNext++];
+        if (cell.index == startIndex || m_flood.size() > kClosedOffCells) return Flood::Open;
+        // Every cell we could have stepped here from. (Diagonal steps need both sides open, so they lead nowhere new.)
+        for (int d = 0; d < 4; ++d) {
+            const int x = cell.index % m_cellsX + kDX[d], z = cell.index / m_cellsX + kDZ[d];
+            if (x < 0 || z < 0 || x >= m_cellsX || z >= m_cellsZ) continue;
+            const int index = Index(x, z);
+            if (index == startIndex) return Flood::Open;
+            if (m_floodStamp[index] == m_floodId) continue;
+            // From as high as we'd drop or as low as we'd climb. Not remembered: these are asked from the wrong side.
+            // If in doubt it counts as a way in, which costs only time.
+            float h = 0.0f;
+            if (!Standable(CenterOf(x, z), cell.height + kMaxDrop - m_motor.stepHeight, h) && !Standable(CenterOf(x, z), cell.height, h)) continue;
+            m_floodStamp[index] = m_floodId;
+            m_flood.push_back({index, h});
+        }
+    }
+    return Flood::ClosedOff;
+}
+
+void Pathfinder::CollectRoute(int best)
+{
+    const glm::ivec2 startCell = CellOf({m_start.x, m_start.z});
+    if (best == Index(startCell.x, startCell.y)) {
+        return; // nowhere closer to go
     }
 
     // Walk back from the end to collect the cell route.
@@ -299,9 +428,9 @@ Pathfinder::Result Pathfinder::Search(const glm::vec3& start, const glm::vec3& g
         cells.push_back({c.x, m_height[i], c.y});
     }
     std::reverse(cells.begin(), cells.end());
-    cells.front() = start;
-    if (result.reachedGoal) {
-        cells.back() = target;
+    cells.front() = m_start;
+    if (m_result.reachedGoal) {
+        cells.back() = m_target;
     }
 
     // Smooth: from each point, jump to the farthest later point reachable in a straight line.
@@ -315,10 +444,9 @@ Pathfinder::Result Pathfinder::Search(const glm::vec3& start, const glm::vec3& g
                 break;
             }
         }
-        result.waypoints.push_back(cells[next]);
+        m_result.waypoints.push_back(cells[next]);
         current = next;
     }
-    return result;
 }
 
 } // namespace mv
