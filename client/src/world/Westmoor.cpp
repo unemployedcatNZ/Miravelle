@@ -1,6 +1,7 @@
 #include "Westmoor.h"
 
 #include "BuildingParts.h"
+#include "Hospital.h"
 
 #include "miravelle/shared/world/MainlandTerrain.h"
 #include "miravelle/shared/world/TutorialTerrain.h"
@@ -411,7 +412,7 @@ void Moor(PropBuilder& b)
     // What grows: wind-bent pines and bushes thinning out over the heath; black, dead trees in the castle's shadow.
     const auto spot = [&](glm::vec2& p) { // somewhere on the headland, clear of the roads and everything built
         p = {b.R(1440.0f, 1960.0f), b.R(-370.0f, 140.0f)};
-        return CoastDistance(p.x, p.y) > 7.0f && OldCoastDistance(p.x, p.y) < 6.0f && WesternRoadDistance(p.x, p.y) > 8.0f && VampireRoadDistance(p.x, p.y) > 8.0f &&
+        return MoorCoastDistance(p.x, p.y) > 7.0f && OldCoastDistance(p.x, p.y) < 6.0f && WesternRoadDistance(p.x, p.y) > 8.0f && VampireRoadDistance(p.x, p.y) > 8.0f &&
                glm::distance(p, kVampireCastle) > kVampireCragTop + 5.0f && glm::distance(p, kLandsEnd) > 13.0f && glm::distance(p, {1550.0f, 70.0f}) > 10.0f &&
                glm::distance(p, {1757.0f, 63.0f}) > 12.0f && glm::distance(p, {1716.0f, -92.0f}) > 18.0f;
     };
@@ -423,19 +424,28 @@ void Moor(PropBuilder& b)
         if (blight > 0.25f) {
             if (b.Chance(0.33f)) b.DeadTree(At(p, -0.1f));
         } else if (b.Chance(grove * grove * 0.75f)) {
-            b.PineTree(At(p), b.R(5.0f, 10.5f));
+            const auto pine = [&] { b.PineTree(At(p), b.R(5.0f, 10.5f)); };
+            if (greymarsh::Clears(p, 2.0f)) b.Hidden(pine); // cleared for the hospital's lane, everything else left where it was
+            else pine();
         }
     }
     for (int i = 0; i < 1300; ++i) {
         if (!spot(p)) continue;
         const float blight = VampireBlight(p.x, p.y), size = b.R(0.5f, 2.6f);
-        if (b.Chance(blight > 0.3f ? 0.42f : 0.16f)) b.Rock(At(p, size * 0.12f), size, blight * 0.75f, size > 1.4f);
+        if (greymarsh::Clears(p, 1.0f)) {
+            b.Hidden([&] {
+                if (b.Chance(blight > 0.3f ? 0.42f : 0.16f)) b.Rock(At(p, size * 0.12f), size, blight * 0.75f, false);
+                else if (blight < 0.2f && b.Chance(0.55f)) b.Bush(At(p), b.R(0.5f, 1.2f));
+            });
+        } else if (b.Chance(blight > 0.3f ? 0.42f : 0.16f)) b.Rock(At(p, size * 0.12f), size, blight * 0.75f, size > 1.4f);
         else if (blight < 0.2f && b.Chance(0.55f)) b.Bush(At(p), b.R(0.5f, 1.2f));
     }
     for (int i = 0; i < 6500; ++i) {
         p = {b.R(1430.0f, 1960.0f), b.R(-200.0f, 140.0f)};
-        if (CoastDistance(p.x, p.y) < 4.0f || OldCoastDistance(p.x, p.y) > 4.0f || WesternRoadDistance(p.x, p.y) < 2.8f || VampireRoadDistance(p.x, p.y) < 2.6f) continue;
-        if (VampireBlight(p.x, p.y) < 0.35f) b.GrassTuft(At(p));
+        if (MoorCoastDistance(p.x, p.y) < 4.0f || OldCoastDistance(p.x, p.y) > 4.0f || WesternRoadDistance(p.x, p.y) < 2.8f || VampireRoadDistance(p.x, p.y) < 2.6f) continue;
+        if (VampireBlight(p.x, p.y) >= 0.35f) continue;
+        if (greymarsh::Clears(p, -0.5f)) b.Hidden([&] { b.GrassTuft(At(p)); });
+        else b.GrassTuft(At(p));
     }
 }
 

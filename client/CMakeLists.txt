@@ -27,6 +27,7 @@ add_executable(miravelle_client
     src/world/Whisperwood.cpp
     src/world/RogueCamp.cpp
     src/world/Westmoor.cpp
+    src/world/Hospital.cpp
     src/world/DayNight.cpp
     src/ui/SkillsWindow.cpp
     src/ui/CharacterWindow.cpp

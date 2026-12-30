@@ -66,6 +66,7 @@ void SoftBand(MeshBuilder& b, const glm::mat4& cylinder, int segments, const glm
 
 CharacterModel::CharacterModel(const CharacterAppearance& look)
 {
+    m_bareHanded = look.ghost;
     const glm::vec4& kSkin = look.skin;
     const glm::vec4& kTunic = look.tunic;
     const glm::vec4& kLeather = look.leather;
@@ -403,9 +404,9 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
                 b.AddSmoothSphere(eye * Transform(at, size), 7, 16, color);
             };
             layer({0, 0.004f, 0}, {0.084f, 0.055f, 0.023f}, ink);
-            layer({0, 0, 0.003f}, {0.078f, 0.049f, 0.024f}, {0.92f, 0.88f, 0.8f, 1});
+            layer({0, 0, 0.003f}, {0.078f, 0.049f, 0.024f}, look.ghost ? ink : glm::vec4(0.92f, 0.88f, 0.8f, 1));
             layer({-s * 0.004f, 0, 0.012f}, {0.046f, 0.05f, 0.012f}, ink);
-            layer({-s * 0.004f, -0.005f, 0.016f}, {0.038f, 0.036f, 0.009f}, look.vampire ? glm::vec4(2.4f, 0.12f, 0.07f, 0.0f) : glm::vec4(0.045f, 0.37f, 0.34f, 1));
+            layer({-s * 0.004f, -0.005f, 0.016f}, {0.038f, 0.036f, 0.009f}, look.vampire ? glm::vec4(2.4f, 0.12f, 0.07f, 0.0f) : look.ghost ? glm::vec4(0.7f, 1.9f, 2.2f, 0.0f) : glm::vec4(0.045f, 0.37f, 0.34f, 1));
             layer({-s * 0.004f, 0.004f, 0.019f}, {0.024f, 0.034f, 0.008f}, ink);
             layer({0.006f, 0.011f, 0.023f}, {0.012f, 0.012f, 0.005f}, {1, 1, 1, 0.5f});
         }
@@ -778,7 +779,7 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
         } else if (side < 0 && m_chopBlend > 0.5f && staff) {
             // A staff-bearer casts with the free hand: a ball of light gathers in it as it comes down.
             out.push_back({orb, hand});
-        } else if (side < 0 && m_chopBlend > 0.5f) {
+        } else if (side < 0 && m_chopBlend > 0.5f && !m_bareHanded) {
             out.push_back({m_swingPickaxe ? &*m_pickaxe : m_swingSword ? &*m_sword : &*m_axe, hand});
         } else if (side > 0 && m_fishing && m_rod) {
             out.push_back({&*m_rod, hand});

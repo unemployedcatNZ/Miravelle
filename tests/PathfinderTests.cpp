@@ -162,7 +162,7 @@ MV_TEST("Clicks on and around Miravelle's houses never set off an endless search
     MV_CHECK(most < 50000); // some can be reached, but only by a long way round behind the houses
 }
 
-MV_TEST("The Western Road is open from the West Gate to Land's End, and up to the vampires' courtyard")
+MV_TEST("The Western Road is open from the West Gate to Land's End, up to the vampires' courtyard and into the hospital's ward")
 {
     std::ifstream file(MV_WORLD_FILE, std::ios::binary);
     const std::vector<std::uint8_t> data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
@@ -183,7 +183,18 @@ MV_TEST("The Western Road is open from the West Gate to Land's End, and up to th
     castle.push_back(mainland::kVampireCastle + glm::vec2(0.0f, 20.0f));
     castle.push_back(mainland::kVampireCastle + glm::vec2(0.0f, 3.0f));
     follow(castle);
-    // Nothing solid stands where the vampires walk.
+    std::vector<glm::vec2> hospital(std::begin(mainland::kHospitalLane), std::end(mainland::kHospitalLane));
+    hospital.push_back(mainland::kHospital);
+    hospital.push_back(mainland::kHospital + glm::vec2(17.0f, 0.0f));
+    hospital.push_back(mainland::kHospital - glm::vec2(17.0f, 0.0f));
+    follow(hospital);
+    // Nothing solid stands where the ghosts drift, or where the vampires walk.
+    for (float x = -18.0f; x <= 18.0f; x += 1.5f) {
+        for (float z = -6.5f; z <= 6.5f; z += 1.0f) {
+            const glm::vec2 p = mainland::kHospital + glm::vec2(x, z);
+            MV_CHECK(glm::distance(world.ResolveCircle(p, 0.3f, mainland::kHospitalLevel, 1.8f, 0.3f), p) < 0.05f);
+        }
+    }
     for (float x = -16.5f; x <= 16.5f; x += 1.5f) {
         for (float z = 2.0f; z <= 24.0f; z += 1.5f) {
             const glm::vec2 p = mainland::kVampireCastle + glm::vec2(x, z);

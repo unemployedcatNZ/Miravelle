@@ -97,6 +97,7 @@ Value is the base price before market changes. For renames see [saved item compa
 |---|---|---|---:|---:|---:|
 | [`aldwin_sparring`](../assets/data/creatures/aldwin_sparring.json) | Sir Aldwin the Bladesworn | knight | 40 | 600 | 0 |
 | [`dark_wizard`](../assets/data/creatures/dark_wizard.json) | Dark Wizard | dark_wizard | 10 | 70 | 160 |
+| [`ghost`](../assets/data/creatures/ghost.json) | Ghost | ghost | 11 | 85 | 175 |
 | [`goblin`](../assets/data/creatures/goblin.json) | Goblin Raider | goblin | 3 | 18 | 45 |
 | [`goblin_general`](../assets/data/creatures/goblin_general.json) | Goblin General | goblin | 8 | 60 | 250 |
 | [`pig`](../assets/data/creatures/pig.json) | Pig | pig | 1 | 8 | 20 |

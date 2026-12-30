@@ -150,7 +150,7 @@ float GoblinScale(const std::string& kind)
 {
     const game::CreatureDef* def = game::GetContent().FindCreature(kind);
     const float base = def && def->model == "skeleton"                                                      ? 0.92f
-                       : def && (def->model == "dark_wizard" || def->model == "knight" || def->model == "zombie" || def->model == "rogue" || def->model == "acolyte" || def->model == "vampire") ? 1.0f
+                       : def && (def->model == "dark_wizard" || def->model == "knight" || def->model == "zombie" || def->model == "rogue" || def->model == "acolyte" || def->model == "vampire" || def->model == "ghost") ? 1.0f
                                                                                                                   : kGoblinScale; // people are full-sized
     return base * (def ? def->scale : 1.0f);
 }
@@ -262,6 +262,38 @@ CharacterAppearance GoblinLook(std::uint32_t id, const std::string& kind)
         look.hair = pick % 4 == 0 ? glm::vec4(0.5f, 0.49f, 0.52f, 1.0f) : pick % 4 == 1 ? glm::vec4(0.11f, 0.02f, 0.018f, 1.0f) : glm::vec4(0.018f, 0.015f, 0.022f, 1.0f);
         return look;
     }
+    if (const game::CreatureDef* def = game::GetContent().FindCreature(kind); def && def->model == "ghost") {
+        // Greymarsh Hospital's dead: nurses in caps and aprons, a doctor or two in dark coats, and patients in long white
+        // gowns. The renderer turns all of it to cold light; only how pale each colour is matters here.
+        const std::uint32_t pick = (id * 2654435761u) >> 8;
+        look.travelPack = false;
+        look.ghost = true;
+        look.robe = true;
+        look.skin = {0.75f, 0.75f, 0.75f, 1.0f};
+        look.leather = {0.2f, 0.2f, 0.2f, 1.0f};
+        look.cloth = {0.9f, 0.9f, 0.9f, 1.0f};
+        switch (id % 5) {
+        case 0:
+        case 3: // a nurse
+            look.female = look.apron = look.headscarf = true;
+            look.tunic = {0.13f, 0.13f, 0.13f, 1.0f};
+            look.hair = {0.08f, 0.08f, 0.08f, 1.0f};
+            break;
+        case 1: // a doctor
+            look.beard = true;
+            look.longBeard = pick % 2 == 0;
+            look.tunic = {0.05f, 0.05f, 0.05f, 1.0f};
+            look.hair = {0.6f, 0.6f, 0.6f, 1.0f};
+            break;
+        default: // a patient
+            look.female = pick % 2 == 0;
+            look.tunic = {0.62f, 0.62f, 0.62f, 1.0f};
+            look.cloth = {0.4f, 0.4f, 0.4f, 1.0f};
+            look.hair = pick % 3 == 0 ? glm::vec4(0.5f, 0.5f, 0.5f, 1.0f) : glm::vec4(0.06f, 0.06f, 0.06f, 1.0f);
+            break;
+        }
+        return look;
+    }
     if (const game::CreatureDef* def = game::GetContent().FindCreature(kind); def && def->model == "skeleton") {
         // A necromancer's risen servant: bare bone, a scrap of grave-cloth, a rusted blade.
         look.travelPack = false;
@@ -325,9 +357,20 @@ void MiravelleClient::AppendGoblinDrawItems(const CharacterModel& model, const C
     // Small, and toppling over backwards when it dies.
     const glm::vec3 right(std::cos(v.yaw), 0.0f, -std::sin(v.yaw));
     glm::mat4 place = glm::translate(glm::mat4(1.0f), feet);
+    const game::CreatureDef* def = game::GetContent().FindCreature(v.kind);
+    const bool ghost = def && def->model == "ghost";
+    // Ghosts hang a little off the floor, rising and sinking.
+    if (ghost) place = glm::translate(place, glm::vec3(0.0f, 0.14f + 0.07f * std::sin(m_time * 1.3f + static_cast<float>(v.id) * 1.9f), 0.0f));
     place = glm::rotate(place, -1.5f * v.dead, right);
     place = glm::scale(place, glm::vec3(GoblinScale(v.kind)));
-    for (std::size_t i = first; i < items.size(); ++i) items[i].transform = place * items[i].transform;
+    for (std::size_t i = first; i < items.size(); ++i) {
+        items[i].transform = place * items[i].transform;
+        if (!ghost) continue;
+        items[i].ghost = true;
+        items[i].castsShadow = false;
+        items[i].alpha = 0.88f - 0.45f * v.dead;       // fainter once it's been laid to rest, but there to be searched
+        items[i].ghostFeet = feet.y - 1.0f * v.dead; // and lying down, no part of it thins away
+    }
 }
 
 void MiravelleClient::ApplyCreatures(const net::Creatures& m)
@@ -419,7 +462,7 @@ void MiravelleClient::UpdateCreatures(float dt)
                     model->SetWearing(true, true, true);
                     model->SetHoldingSword(true);
                     model->SetSwingingSword(true);
-                } else if (!look.staff) {
+                } else if (!look.staff && !look.ghost) { // ghosts reach out with bare hands
                     model->SetHoldingAxe(true); // a crude hatchet (the wizards cast from the empty hand)
                 }
             }

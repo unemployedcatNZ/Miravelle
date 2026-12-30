@@ -70,6 +70,10 @@ struct DrawItem {
     bool visible = true; // false = shadow only (e.g. your own body in first person)
     float alpha = 1.0f;  // below 1 = see-through, drawn after everything solid (no shadow)
     bool character = false;
+    // A ghost: drawn with alpha below 1, as pale cold light, brightest round its edges, thinning away to nothing toward
+    // the ground at `ghostFeet` (a height in the world). Only its nearest surface shows, never what's inside it.
+    bool ghost = false;
+    float ghostFeet = 0.0f;
 };
 
 struct RenderView {

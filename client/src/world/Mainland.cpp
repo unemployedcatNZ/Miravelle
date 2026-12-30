@@ -2,6 +2,7 @@
 #include "TutorialCastle.h"
 
 #include "CityBuildings.h"
+#include "Hospital.h"
 #include "RogueCamp.h"
 #include "Westmoor.h"
 #include "Whisperwood.h"
@@ -1328,6 +1329,8 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
     b.Mesh().AddHeightGrid({kFarm.x + 110.0f, kWoods.y - 250.0f}, {kDreadwood.x + 290.0f, kFarm.y + 114.0f}, 72, 98, tutorial::TerrainHeight, tutorial::TerrainColor);
     // The Westmoor, west of the first square (meeting it along its edge).
     b.Mesh().AddHeightGrid({kCenter.x + kHalfSize, kCenter.y - 420.0f}, {kCenter.x + 850.0f, kCenter.y + 180.0f}, 200, 240, tutorial::TerrainHeight, tutorial::TerrainColor);
+    // Greymarsh, north of that.
+    b.Mesh().AddHeightGrid({kCenter.x + 530.0f, kCenter.y + 180.0f}, {kCenter.x + 790.0f, kCenter.y + 345.0f}, 104, 66, tutorial::TerrainHeight, tutorial::TerrainColor);
     b.Mesh().AddBox(glm::vec3(kCenter.x + 400.0f, tutorial::kSeaLevel - 1.0f, kCenter.y), glm::vec3(3200.0f, 2.0f, 2400.0f), OpenWater({0.025f, 0.07f, 0.1f}));
 
     StoneCircle(b, kArrival);
@@ -1427,6 +1430,7 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
     rogues::Camp(b);
     westmoor::Moor(b);
     westmoor::VampireCastle(b);
+    greymarsh::Hospital(b);
 
     const std::size_t triangles = b.Mesh().TriangleCount();
     MV_INFO("Mainland built: {} triangles, {} lights", triangles, lighting.pointLights.size());
@@ -1460,6 +1464,8 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         {kRogueCamp, MapIcon::Camp, "The Rogues' Camp"},
         {kWidowsFork, MapIcon::Camp, "Widow's Fork"},
         {kVampireCastle, MapIcon::Castle, "Castle Vesperrath", true},
+        {kPhysiciansTurn, MapIcon::Camp, "Physician's Turn"},
+        {kHospital, MapIcon::Graveyard, "Greymarsh Hospital", true},
         {kLandsEnd, MapIcon::Camp, "Land's End"},
     };
     return scene;

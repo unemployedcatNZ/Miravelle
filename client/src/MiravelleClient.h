@@ -437,7 +437,7 @@ private:
     static bool IsGoblin(const CreatureView& v)
     {
         const game::CreatureDef* def = game::GetContent().FindCreature(v.kind);
-        return def && (def->model == "goblin" || def->model == "dark_wizard" || def->model == "knight" || def->model == "zombie" || def->model == "skeleton" || def->model == "rogue" || def->model == "acolyte" || def->model == "vampire");
+        return def && (def->model == "goblin" || def->model == "dark_wizard" || def->model == "knight" || def->model == "zombie" || def->model == "skeleton" || def->model == "rogue" || def->model == "acolyte" || def->model == "vampire" || def->model == "ghost");
     }
     float CreatureHeight(const CreatureView& v) const;
     void AppendGoblinDrawItems(const CharacterModel& model, const CreatureView& v, glm::vec3 feet, std::vector<DrawItem>& items) const;

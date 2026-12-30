@@ -2279,8 +2279,10 @@ void MiravelleClient::OnRender()
         // Round Castle Vesperrath too.
         const bool castle = m_land == Land::Mainland &&
                             glm::distance(glm::vec2(m_player.position.x, m_player.position.z), mainland::kVampireCastle) < 130.0f;
+        const bool hospital = m_land == Land::Mainland && // and Greymarsh Hospital
+                              glm::distance(glm::vec2(m_player.position.x, m_player.position.z), mainland::kHospital) < 90.0f;
         m_music.SetPiece(m_land == Land::Burned ? Music::Piece::Burned
-                         : dreadwood || castle  ? Music::Piece::Dreadwood
+                         : dreadwood || castle || hospital ? Music::Piece::Dreadwood
                          : thornfield           ? Music::Piece::Thornfield
                          : m_land == Land::Mainland ? Music::Piece::Mainland
                                                     : Music::Piece::Velthymyr);
@@ -2388,8 +2390,11 @@ void MiravelleClient::OnRender()
         const float fromWood = glm::distance(glm::vec2(eye.x, eye.z), mainland::kDreadwood);
         // Castle Vesperrath has a dusk of its own: redder, and clear enough to see the towers by.
         const float fromCastle = glm::distance(glm::vec2(eye.x, eye.z), mainland::kVampireCastle);
-        const bool castle = fromCastle < fromWood;
-        const float target = castle                       ? 1.0f - glm::smoothstep(105.0f, 210.0f, fromCastle)
+        // And Greymarsh Hospital one drowned in thin, greenish mist.
+        const float fromHospital = glm::distance(glm::vec2(eye.x, eye.z), mainland::kHospital);
+        const bool castle = fromCastle < fromWood, hospital = fromHospital < std::min(fromCastle, fromWood);
+        const float target = hospital                     ? 1.0f - glm::smoothstep(65.0f, 140.0f, fromHospital)
+                             : castle                       ? 1.0f - glm::smoothstep(105.0f, 210.0f, fromCastle)
                              : m_options.shotPath.empty() ? 1.0f - glm::smoothstep(mainland::kDreadwoodRadius - 30.0f, mainland::kDreadwoodRadius + 50.0f, fromWood)
                                                           : (fromWood < mainland::kDreadwoodRadius ? 1.0f : 0.0f);
         m_gloom += (target - m_gloom) * (m_options.shotPath.empty() ? 0.02f : 1.0f);
@@ -2399,8 +2404,8 @@ void MiravelleClient::OnRender()
             lighting.skyAmbient = glm::mix(lighting.skyAmbient, glm::min(lighting.skyAmbient, glm::vec3(0.12f, 0.13f, 0.18f)), g);
             lighting.groundAmbient = glm::mix(lighting.groundAmbient, glm::min(lighting.groundAmbient, glm::vec3(0.04f, 0.04f, 0.05f)), g);
             lighting.skyZenith = glm::mix(lighting.skyZenith, glm::min(lighting.skyZenith, glm::vec3(0.06f, 0.065f, 0.09f)), g);
-            lighting.skyHorizon = glm::mix(lighting.skyHorizon, glm::min(lighting.skyHorizon, castle ? glm::vec3(0.27f, 0.12f, 0.13f) : glm::vec3(0.15f, 0.16f, 0.2f)), g);
-            lighting.fogDensity = glm::mix(lighting.fogDensity, castle ? 0.0045f : 0.013f, g);
+            lighting.skyHorizon = glm::mix(lighting.skyHorizon, glm::min(lighting.skyHorizon, hospital ? glm::vec3(0.12f, 0.19f, 0.18f) : castle ? glm::vec3(0.27f, 0.12f, 0.13f) : glm::vec3(0.15f, 0.16f, 0.2f)), g);
+            lighting.fogDensity = glm::mix(lighting.fogDensity, hospital ? 0.0085f : castle ? 0.0045f : 0.013f, g);
             lighting.grade.saturation = glm::mix(lighting.grade.saturation, castle ? 0.9f : 0.72f, g);
             lighting.grade.shadowTint = glm::mix(lighting.grade.shadowTint, glm::vec3(0.9f, 0.92f, 1.15f), g);
             lighting.exposure *= 1.0f + 0.25f * g;

@@ -86,12 +86,26 @@ float WestmoorCoast(float x, float z)
     return std::max({52.0f + ragged - WesternRoadDistance(x, z), 48.0f + ragged - VampireRoadDistance(x, z), crag - r});
 }
 
+// Greymarsh's: round the hospital, and either side of its lane.
+float GreymarshCoast(float x, float z)
+{
+    const glm::vec2 v = glm::vec2(x, z) - kHospital;
+    const float r = glm::length(v);
+    if (r > 330.0f) return -1e9f;
+    const glm::vec2 dir = r > 0.01f ? v / r : glm::vec2(1.0f, 0.0f);
+    const float shore = 95.0f + (Fbm(dir.x * 2.4f - 41.0f, dir.y * 2.4f + 18.0f, 3) - 0.5f) * 20.0f;
+    const float ragged = (Fbm(x * 0.02f + 3.0f, z * 0.02f - 14.0f, 3) - 0.5f) * 24.0f;
+    return std::max(shore - r, 44.0f + ragged - HospitalLaneDistance(x, z));
+}
+
 constexpr float kWestmoorStart = 1330.0f; // it reaches nothing east of here
 
 } // namespace
 
 float WesternRoadDistance(float x, float z) { return RoadDistance(kWesternRoad, {x, z}, nullptr); }
 float VampireRoadDistance(float x, float z, float* along) { return RoadDistance(kVampireRoad, {x, z}, along); }
+
+float HospitalLaneDistance(float x, float z, float* along) { return RoadDistance(kHospitalLane, {x, z}, along); }
 
 float VampireBlight(float x, float z)
 {
@@ -101,6 +115,12 @@ float VampireBlight(float x, float z)
 }
 
 float CoastDistance(float x, float z)
+{
+    const float moor = MoorCoastDistance(x, z);
+    return x > kWestmoorStart && z > 0.0f ? std::max(moor, GreymarshCoast(x, z)) : moor;
+}
+
+float MoorCoastDistance(float x, float z)
 {
     const float old = OldCoastDistance(x, z);
     return x > kWestmoorStart && z > -480.0f ? std::max(old, WestmoorCoast(x, z)) : old;
@@ -342,6 +362,15 @@ float Height(float x, float z)
             h = glm::mix(h, kVampireCastleLevel, 1.0f - Smoothstep(kVampireCragTop - 3.0f, kVampireCragTop + 3.0f, r));
         }
     }
+    // Greymarsh: sunk low and nearly flat, dead level under the hospital and its grounds, the lane running down to it.
+    if (const float r = glm::distance(glm::vec2(x, z), kHospital); r < 240.0f) {
+        h = glm::mix(h, kHospitalLevel + (Fbm(x * 0.05f + 9.0f, z * 0.05f, 2) - 0.5f) * 1.6f, (1.0f - Smoothstep(75.0f, 150.0f, r)) * 0.92f);
+        float along = 0.0f;
+        const float lane = 1.0f - Smoothstep(3.0f, 18.0f, HospitalLaneDistance(x, z, &along));
+        const float gentle = 4.6f + (Fbm(x * 0.012f, z * 0.012f, 2) - 0.5f) * 7.0f; // as the Western Road runs
+        h = glm::mix(h, glm::mix(gentle, kHospitalLevel, Smoothstep(0.03f, 0.7f, along)), lane);
+        h = glm::mix(h, kHospitalLevel, 1.0f - Smoothstep(kHospitalFlat, kHospitalFlat + 22.0f, r));
+    }
     // Cliffs down to the sea.
     const float coast = CoastDistance(x, z);
     h = glm::mix(h, tutorial::kSeaLevel - 10.0f, Smoothstep(-2.0f, 12.0f, -coast));
@@ -411,6 +440,17 @@ glm::vec4 Color(const glm::vec3& p, const glm::vec3& normal)
         c = glm::mix(c, glm::vec3(0.22f, 0.165f, 0.105f) * (0.8f + 0.35f * n2), road);
         const float paved = 1.0f - Smoothstep(1.8f, 3.0f, VampireRoadDistance(p.x, p.z) + (n2 - 0.5f) * 1.6f);
         c = glm::mix(c, glm::vec3(0.13f, 0.12f, 0.12f) * (0.75f + 0.45f * n2), paved);
+    }
+    // Greymarsh: sour, sodden turf and black mud; the lane and the hospital's forecourt, weedy gravel.
+    if (p.x > 1600.0f && p.z > 40.0f) {
+        const float r = glm::distance(xz, kHospital);
+        glm::vec3 marsh = glm::mix(glm::vec3(0.05f, 0.062f, 0.036f), glm::vec3(0.115f, 0.118f, 0.062f), n1) * (0.8f + 0.4f * n2);
+        marsh = glm::mix(marsh, glm::vec3(0.038f, 0.034f, 0.028f), Smoothstep(0.55f, 0.72f, n2) * 0.7f);
+        c = glm::mix(c, marsh, 1.0f - Smoothstep(75.0f, 150.0f, r + (n1 - 0.5f) * 30.0f));
+        const float lane = 1.0f - Smoothstep(1.7f, 3.0f, HospitalLaneDistance(p.x, p.z) + (n2 - 0.5f) * 1.4f);
+        const glm::vec2 yard = glm::abs(xz - (kHospital + glm::vec2(0.0f, -26.0f))) - glm::vec2(21.0f, 11.0f);
+        const float court = (1.0f - Smoothstep(-1.0f, 2.5f, std::max(yard.x, yard.y) + (n2 - 0.5f) * 5.0f)) * Smoothstep(0.32f, 0.5f, n1 * 0.4f + n2 * 0.6f);
+        c = glm::mix(c, glm::vec3(0.185f, 0.18f, 0.155f) * (0.75f + 0.45f * n2), std::max(lane, court * 0.85f));
     }
     // River and pond beds: dark mud and stones; the banks a little darker and wetter.
     {

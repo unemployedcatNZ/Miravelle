@@ -121,7 +121,14 @@ const std::vector<CreatureSpawn>& TutorialSpawns()
         vampires.center = mainland::kVampireCastle + glm::vec2(0.0f, 13.0f);
         vampires.halfSize = {16.5f, 11.0f};
         vampires.count = 10;
-        return std::vector<CreatureSpawn>{pigs, goblins, general, wizards, aldwin, zombies, rogues, aisle, left, right, vampires};
+        // Ghosts in the long ward of Greymarsh Hospital, at the end of its lane off the Western Road: the open floor
+        // between the two rows of beds.
+        CreatureSpawn ghosts;
+        ghosts.creature = "ghost";
+        ghosts.center = mainland::kHospital;
+        ghosts.halfSize = {18.0f, 6.5f};
+        ghosts.count = 10;
+        return std::vector<CreatureSpawn>{pigs, goblins, general, wizards, aldwin, zombies, rogues, aisle, left, right, vampires, ghosts};
     }();
     return spawns;
 }

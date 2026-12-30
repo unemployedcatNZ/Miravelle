@@ -47,6 +47,7 @@ struct CharacterAppearance {
     bool dagger = false;
     // A vampire's: burning red eyes, fangs, and a long cloak with a high, flared collar, lined in the cloth colour.
     bool vampire = false;
+    bool ghost = false; // eyes like cold lamps in dark hollows
 };
 
 // A character sculpted from rounded and tapered shapes (stylised, a little heroic in proportion), jointed at the
@@ -136,6 +137,7 @@ private:
     float m_blinkTimer = 2.0f; // until the next blink
     float m_blink = 0.0f;      // 1 while the eyes are shut
     bool m_chopping = false;
+    bool m_bareHanded = false; // strikes with nothing in its hand (ghosts)
     bool m_holdingAxe = false;
     bool m_holdingPickaxe = false;
     bool m_swingPickaxe = false;

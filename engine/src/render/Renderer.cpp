@@ -71,6 +71,8 @@ uniform float uFogDensity;
 uniform float uTime;
 uniform float uAlpha;
 uniform int uCharacter;
+uniform int uGhost;
+uniform float uGhostFeet;
 uniform float uWetness;
 
 uniform mat4 uLightViewProj;
@@ -303,7 +305,22 @@ void main()
     float fogAmount = 1.0 - exp(-pow(dist * uFogDensity, 2.0) * (0.6 + 0.8 * heightFactor));
     color = mix(color, FogColor(viewDir), clamp(fogAmount, 0.0, 1.0));
 
-    oColor = vec4(color, uAlpha);
+    float alpha = uAlpha;
+    if (uGhost != 0) {
+        // Its lower edge frays and wavers like smoke.
+        float fray = (Noise(vec3(vWorldPos.xz * 7.0, vWorldPos.y * 3.0 - uTime * 0.9)) - 0.5) * 0.4;
+        float edge = pow(1.0 - clamp(dot(n, -viewDir), 0.0, 1.0), 3.0);
+        alpha *= smoothstep(0.08, 0.8, vWorldPos.y - uGhostFeet + fray);
+        if (vColor.a > 0.6) {
+            float tone = sqrt(clamp(dot(vColor.rgb, vec3(0.3, 0.55, 0.15)), 0.0, 1.0));
+            float form = 0.55 + 0.45 * clamp(dot(n, -viewDir) * 0.6 + n.y * 0.4, 0.0, 1.0);
+            color = mix(vec3(0.03, 0.10, 0.15), vec3(0.42, 0.72, 0.80), tone) * form + vec3(0.16, 0.48, 0.58) * edge;
+            color = mix(color, FogColor(viewDir), clamp(fogAmount, 0.0, 1.0));
+            alpha *= mix(0.62, 1.0, edge);
+        }
+        if (alpha < 0.03) discard;
+    }
+    oColor = vec4(color, alpha);
 }
 )";
 
@@ -1006,13 +1023,19 @@ void Renderer::Render(const RenderView& view, const SceneLighting& lighting, con
     }
 
     scene.Set("uAlpha", 1.0f);
-    bool character = false;
+    bool character = false, ghost = false;
     scene.Set("uCharacter", 0);
+    scene.Set("uGhost", 0);
     const auto setMaterial = [&](const DrawItem& item) {
         if (item.character != character) {
             character = item.character;
             scene.Set("uCharacter", character ? 1 : 0);
         }
+        if (item.ghost != ghost) {
+            ghost = item.ghost;
+            scene.Set("uGhost", ghost ? 1 : 0);
+        }
+        if (ghost) scene.Set("uGhostFeet", item.ghostFeet);
     };
     for (const DrawItem& item : items) {
         if (!item.visible || item.alpha < 1.0f) {
@@ -1031,7 +1054,7 @@ void Renderer::Render(const RenderView& view, const SceneLighting& lighting, con
     glEnable(GL_POLYGON_OFFSET_FILL);
     glPolygonOffset(-2.0f, -4.0f);
     for (const DrawItem& item : items) {
-        if (!item.visible || item.alpha >= 1.0f) {
+        if (!item.visible || item.ghost || item.alpha >= 1.0f) {
             continue;
         }
         setMaterial(item);
@@ -1079,11 +1102,39 @@ void Renderer::Render(const RenderView& view, const SceneLighting& lighting, con
         glDrawArraysInstanced(GL_TRIANGLES, 0, 15, kGrid * kGrid);
         glEnable(GL_CULL_FACE);
     }
+    // The depth the finish works from is taken before any ghosts are drawn: no outlines or shading in corners for them.
+    glBlitNamedFramebuffer(targets.msaaFramebuffer, targets.framebuffer, 0, 0, view.width, view.height, 0, 0, view.width, view.height,
+        GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+
+    // Ghosts: twice over, first only leaving their depth behind, so that only their nearest surface is then blended.
+    if (std::any_of(items.begin(), items.end(), [](const DrawItem& item) { return item.ghost; })) {
+        scene.Bind();
+        const auto drawGhosts = [&] {
+            for (const DrawItem& item : items) {
+                if (!item.visible || !item.ghost) continue;
+                setMaterial(item);
+                scene.Set("uModel", item.transform);
+                scene.Set("uAlpha", item.alpha);
+                item.mesh->Draw();
+            }
+        };
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+        drawGhosts();
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glDepthMask(GL_FALSE);
+        glDepthFunc(GL_LEQUAL);
+        drawGhosts();
+        glDepthFunc(GL_LESS);
+        glDepthMask(GL_TRUE);
+        glDisable(GL_BLEND);
+    }
     DrawParticles(view, lighting, particles);
 
     // --- 3. The finish ------------------------------------------------------------------------
     glBlitNamedFramebuffer(targets.msaaFramebuffer, targets.framebuffer, 0, 0, view.width, view.height, 0, 0, view.width, view.height,
-        GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+        GL_COLOR_BUFFER_BIT, GL_NEAREST);
     PostProcess(view, lighting, targets);
 }
 

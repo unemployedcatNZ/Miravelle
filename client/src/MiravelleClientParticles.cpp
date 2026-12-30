@@ -124,6 +124,25 @@ void MiravelleClient::UpdateParticles(float dt)
         }
     }
 
+    // Lights adrift about Greymarsh Hospital, day and night.
+    if (mainland && glm::distance(glm::vec2(here.x, here.z), mainland::kHospital) < 80.0f) {
+        for (int i = howMany(1.8f); i > 0; --i) {
+            Particles::Spec s;
+            s.position = aroundPlayer(kAround) + glm::vec3(0.0f, p.Random(0.5f, 4.5f), 0.0f);
+            s.velocity = {0.0f, p.Random(0.05f, 0.25f), 0.0f};
+            s.life = p.Random(5.0f, 9.0f);
+            s.startSize = s.endSize = p.Random(0.1f, 0.2f);
+            s.startColor = {0.45f, 1.5f, 1.45f, 1.0f};
+            s.endColor = {0.45f, 1.5f, 1.45f, 0.0f};
+            s.flutter = 0.45f;
+            s.blink = 0.6f;
+            s.fadeIn = 0.3f;
+            s.glow = true;
+            s.softness = 0.4f;
+            p.Emit(s);
+        }
+    }
+
     // Leaves coming down in the woods by day: autumn colours in the Whisperwood, dead black ones in the Dreadwood.
     if (woods > 0.2f && night < 0.9f) {
         for (int i = howMany(2.8f * woods * (1.0f - night)); i > 0; --i) {

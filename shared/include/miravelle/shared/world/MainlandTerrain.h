@@ -119,6 +119,18 @@ float VampireRoadDistance(float x, float z, float* along = nullptr);
 // How far the castle's shadow has soured the land: 0 out on the moor, 1 round the crag.
 float VampireBlight(float x, float z);
 
+// Greymarsh Hospital, long abandoned, on a low, wet flat reaching out north of the Western Road. Its lane turns off at
+// Physician's Turn, past Widow's Fork, and stays on the level all the way to the hospital's doors, which face south
+// (-Z) down it.
+const glm::vec2 kPhysiciansTurn = kWesternRoad[9];
+const glm::vec2 kHospital{1806.0f, 226.0f};
+constexpr float kHospitalLevel = 4.0f;
+constexpr float kHospitalFlat = 64.0f; // level out to here
+constexpr glm::vec2 kHospitalWard{22.0f, 10.0f}; // half the size of the open ward inside, about kHospital
+inline constexpr glm::vec2 kHospitalLane[] = {{1798.0f, 58.0f}, {1822.0f, 88.0f}, {1786.0f, 122.0f}, {1812.0f, 152.0f}, {1806.0f, 178.0f}, {1806.0f, 209.0f}};
+// Distance (m) to the middle of the lane; `along`: how far down it the nearest point is (0 at the turn, 1 at the doors).
+float HospitalLaneDistance(float x, float z, float* along = nullptr);
+
 // The Whisperwood: an old, deep forest on a broad headland south of the city, where the light goes strange. A trail
 // winds through it from the end of the South Avenue to a clearing at its far end, where the Heroes' Guild still keeps
 // its hall, hidden and quiet.
@@ -182,5 +194,7 @@ float CoastDistance(float x, float z);
 // The same without the Westmoor: the coast as it ran before that was raised. What grows on the main land is placed by
 // it, so that all of it stays where it was.
 float OldCoastDistance(float x, float z);
+// The same with the Westmoor but without Greymarsh, which was raised later still: what grows on the moor goes by this.
+float MoorCoastDistance(float x, float z);
 
 } // namespace mv::mainland
