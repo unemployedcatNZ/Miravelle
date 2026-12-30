@@ -1,0 +1,19 @@
+Checks: >
+  -*,
+  bugprone-dangling-handle,
+  bugprone-infinite-loop,
+  bugprone-move-forwarding-reference,
+  bugprone-parent-virtual-call,
+  bugprone-sizeof-expression,
+  bugprone-suspicious-memory-comparison,
+  bugprone-suspicious-memset-usage,
+  bugprone-undefined-memory-manipulation,
+  bugprone-unique-ptr-array-mismatch,
+  bugprone-use-after-move,
+  misc-uniqueptr-reset-release,
+  performance-move-const-arg,
+  performance-noexcept-move-constructor
+# The reviewed baseline is zero. Let clang-tidy enforce it even if output formats change.
+WarningsAsErrors: '*'
+SystemHeaders: false
+HeaderFilterRegex: '(^|[/\\])(client|engine|server|shared|tests)[/\\]'

@@ -9,6 +9,7 @@
 .EXAMPLE
     ./scripts/build.ps1                 # Debug build
     ./scripts/build.ps1 -Preset release # Release build
+    ./scripts/build.ps1 -Preset release -ConfigureOnly # Refresh the compilation database for analysis
     ./scripts/build.ps1 -Preset release -LoadTest # Build the local world load test only
     ./scripts/build.ps1 -Clean          # Wipe the build folder first
 #>
@@ -17,6 +18,7 @@ param(
     [string]$Preset = 'debug',
     [switch]$LoadTest,
     [switch]$CheckWorld,
+    [switch]$ConfigureOnly,
     [switch]$Clean
 )
 
@@ -52,10 +54,11 @@ if ($Clean -and (Test-Path $buildDir)) {
 }
 
 # 3. Configure (only when needed) and build.
-if (-not (Test-Path (Join-Path $buildDir 'CMakeCache.txt'))) {
+if ($ConfigureOnly -or -not (Test-Path (Join-Path $buildDir 'CMakeCache.txt'))) {
     cmake --preset $Preset
     if ($LASTEXITCODE -ne 0) { throw "CMake configure failed ($LASTEXITCODE)" }
 }
+if ($ConfigureOnly) { return }
 
 if ($LoadTest) {
     cmake --build --preset $Preset --target miravelle_load

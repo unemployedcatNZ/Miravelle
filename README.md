@@ -158,6 +158,16 @@ Reconnect tests use loopback UDP ports 27609–27611. They interrupt gathering, 
 
 For a local latency and connection check, run `build/debug/bin/miravelle_tests.exe --loopback` with UDP port 27598 free.
 
+### C++ static analysis
+
+Run `./scripts/static-analysis.ps1` from PowerShell 7.2+ with the Windows build prerequisites and Python 3.10+ on PATH. The script uses Visual Studio's x64 Clang-Tidy if installed, then looks on PATH. Pass `-ClangTidy 'C:\path\to\clang-tidy.exe'` to select a specific installation or `-Jobs 2` to reduce memory use. Compare the version printed at startup with the CI log when reproducing a finding.
+
+The **C++ static analysis** job runs the same command on pushes and pull requests. It refreshes the Release compilation database, verifies [the check configuration](.clang-tidy) and analyzes C++ sources in `client`, `engine`, `server`, `shared` and `tests`, including headers through their translation units. Build output, vcpkg dependencies and Windows resources are outside the scan. No running server, graphics context or database is required.
+
+The initial Clang-Tidy 22.1.3 scan of 116 sources found one redundant move of a trivially copyable identity in the login server. Removing it established a **zero-warning baseline**. Clang-Tidy treats new findings as errors and the workflow annotates the source locations. Checks cover dangling handles, use after move, ownership mismatches and common logic and memory mistakes. Keep running the tests and AddressSanitizer for runtime behavior.
+
+Fix the cause first. If a diagnostic is a false positive, explain the invariant that makes the code safe next to the statement and place `// NOLINTNEXTLINE(exact-check-name)` immediately above it. Include the reasoning in the pull request and rerun analysis. Avoid blanket suppressions or disabling a check project-wide to silence one location.
+
 ### AddressSanitizer
 
 Run `./scripts/test-asan.ps1` in PowerShell 7.2 or later on Windows x64. Install **C++ AddressSanitizer** in Visual Studio Installer alongside the MSVC C++ workload. The script uses the same vcpkg dependencies and PostgreSQL installation as the normal tests. Use `-PgBin` for a custom PostgreSQL bin directory.

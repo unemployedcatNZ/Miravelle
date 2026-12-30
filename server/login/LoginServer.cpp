@@ -26,7 +26,7 @@ std::string EmailKey(std::string email)
 } // namespace
 
 LoginServer::LoginServer(LoginConfig config, std::string databaseConnection, std::optional<net::ServerIdentity> identity)
-    : m_config(std::move(config)), m_identity(std::move(identity)), m_db(std::move(databaseConnection))
+    : m_config(std::move(config)), m_identity(identity), m_db(std::move(databaseConnection))
 {
 }
 

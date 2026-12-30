@@ -3,6 +3,17 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
+  analysis:
+    name: C++ static analysis
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check project sources with Clang-Tidy
+        shell: pwsh
+        run: ./scripts/static-analysis.ps1
   asan:
     name: AddressSanitizer (MSVC x64)
     runs-on: windows-latest
