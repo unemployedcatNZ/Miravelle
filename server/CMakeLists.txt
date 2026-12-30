@@ -6,6 +6,7 @@ add_library(miravelle_server_core STATIC
     src/WorldSessions.cpp
     src/WorldGameplay.cpp
     src/WorldCommunity.cpp
+    src/WorldReplication.cpp
     src/WorldServer.cpp
 )
 add_library(Miravelle::ServerCore ALIAS miravelle_server_core)

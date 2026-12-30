@@ -272,11 +272,10 @@ void WorldServer::Sessions::Admit(std::uint32_t peer, Player& player, bool resum
     player.lastQueued = player.lastRun;
     constexpr double kStartingTimeBudget = 0.25;
     player.timeBudget = kStartingTimeBudget;
-    player.respawned = false;
+    player.view = {}; // A new connection knows nobody yet and starts at the welcome position.
     player.action = net::Action::None;
     player.Activities().Interrupt(game::ActivityChange::Reset);
     player.moving = false;
-    player.known.clear(); // a new connection knows nobody yet
     m_peerToPlayer[peer] = player.id;
 
     net::Welcome welcome;

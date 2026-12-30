@@ -25,8 +25,13 @@ Keep the one-byte message tag and little-endian 32-bit version at the beginning 
 | [Sessions](../server/src/WorldSessions.cpp) | Handshakes, compatibility, ticket admission, peer bindings, replacement, reconnect grace, expiry, logout and shutdown disconnects. Counts disconnects, replacements and explicit logouts separately. |
 | [Community](../server/src/WorldCommunity.cpp) | Chat, commands, throttling, report submission and staff moderation. Consumes recognized messages even when malformed or unauthorized. |
 | [Gameplay](../server/src/WorldGameplay.cpp) | Movement input and gameplay requests from admitted players. Validates actions and ignores unsupported types. |
+| [Replication](../server/src/WorldReplication.cpp) | Computes visibility, announces departures and arrivals, batches snapshots and sends creature and authoritative player updates. |
 
 The network pump can collect events between ticks. Each tick advances weather, dispatches queued events in order and then expires handshakes and disconnected players. A resume in that batch can reclaim the character before expiry. Movement and gameplay simulation run next. The world then polls database replies, schedules autosaves, submits writes, checks content reloads and sends updates. Simulation timing ends before replication. The run loop records tick metrics after the tick completes.
+
+[Replication](../server/src/WorldReplication.h) borrows player data for one tick. Players in reconnect grace remain visible but receive no packets. Sessions resets the connection's known entities and pending respawn on admission or resume. Visibility uses the shared range and story phase rules.
+
+For each connected viewer the server queues reliable leaves before reliable enters, then unreliable snapshots (one empty snapshot when nobody is visible), creature updates on even ticks and finally the viewer's movement acknowledgement. That acknowledgement is reliable for a respawn. This describes send order only, as the channels can arrive independently. Replication flushes once after all viewers and reports visibility, packet assembly and delivery timings separately.
 
 Database jobs capture values and player IDs. Only their replies may access live world state. Resolve the current peer when applying a reply, since the player may have disconnected or switched connections. Shutdown disables admission and community replies before disconnecting peers. Late ticket claims still need [release during the save drain](DATABASE_OUTAGES.md#character-save-ordering).
 

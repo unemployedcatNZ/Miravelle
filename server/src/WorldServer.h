@@ -4,6 +4,7 @@
 #include "Database.h"
 #include "Store.h"
 #include "WorldMetrics.h"
+#include "WorldReplication.h"
 
 #include "miravelle/shared/game/Content.h"
 #include "miravelle/shared/game/Game.h"
@@ -68,8 +69,8 @@ public:
     void Run(const std::function<void(double tickMs)>& observe = {});
     using JournalAttempt = CharacterPersistence::JournalAttempt;
     using SaveAttempt = CharacterPersistence::SaveAttempt;
-    struct TickProfile : CharacterPersistence::Profile {
-        double simulation = 0, visibility = 0, assembly = 0, delivery = 0; // milliseconds
+    struct TickProfile : CharacterPersistence::Profile, replication::Profile {
+        double simulation = 0; // milliseconds
     };
     const TickProfile& LastProfile() const { return m_profile; }
     struct Activity {
@@ -119,9 +120,8 @@ private:
         std::uint32_t lastQueued = 0;       // newest sequence received
         std::uint32_t lastRun = 0;          // newest sequence run
         double timeBudget = 0.0;            // seconds of movement they may still run (stops speeding up time)
-        bool respawned = false;             // since the last PlayerState
         double lingerUntil = 0.0;
-        std::unordered_set<std::uint32_t> known; // characters this player has been told about
+        replication::View view;
         game::Character character = game::NewCharacter();
         game::Chopping chop;
         game::Smelting smelt;
@@ -207,7 +207,6 @@ private:
     // Sends the player what happened and, if anything did, their character as it is now.
     void SendEvents(Player& player, const game::Events& events);
     void SendUpdates();
-    net::EntityState EntityOf(const Player& player) const;
 
     ServerConfig m_config;
     TickProfile m_profile;
