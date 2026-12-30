@@ -150,7 +150,7 @@ float GoblinScale(const std::string& kind)
 {
     const game::CreatureDef* def = game::GetContent().FindCreature(kind);
     const float base = def && def->model == "skeleton"                                                      ? 0.92f
-                       : def && (def->model == "dark_wizard" || def->model == "knight" || def->model == "zombie" || def->model == "rogue" || def->model == "acolyte" || def->model == "vampire" || def->model == "ghost") ? 1.0f
+                       : def && (def->model == "dark_wizard" || def->model == "knight" || def->model == "zombie" || def->model == "rogue" || def->model == "acolyte" || def->model == "vampire" || def->model == "ghost" || def->model == "oathbroken") ? 1.0f
                                                                                                                   : kGoblinScale; // people are full-sized
     return base * (def ? def->scale : 1.0f);
 }
@@ -292,6 +292,27 @@ CharacterAppearance GoblinLook(std::uint32_t id, const std::string& kind)
             look.hair = pick % 3 == 0 ? glm::vec4(0.5f, 0.5f, 0.5f, 1.0f) : glm::vec4(0.06f, 0.06f, 0.06f, 1.0f);
             break;
         }
+        return look;
+    }
+    if (const game::CreatureDef* def = game::GetContent().FindCreature(kind); def && def->model == "oathbroken") {
+        // The Oathbroken of Dawnwatch: the order's white and gold gone the grey of old ash, over plate burnt nearly black.
+        const std::uint32_t pick = (id * 2654435761u) >> 8;
+        const float t = static_cast<float>(pick % 1000u) / 1000.0f;
+        look.travelPack = false;
+        look.armour = true;
+        look.oathbroken = true;
+        look.female = pick % 5 < 2;
+        look.beard = !look.female && pick % 7 < 4;
+        look.plate = glm::vec4(glm::mix(glm::vec3(0.10f, 0.098f, 0.105f), glm::vec3(0.19f, 0.175f, 0.16f), t), 1.0f);
+        look.plateEdge = glm::vec4(glm::mix(glm::vec3(0.42f, 0.27f, 0.07f), glm::vec3(0.27f, 0.18f, 0.07f), t), 1.0f); // its gilding
+        look.metal = look.plate;
+        look.tabard = glm::mix(glm::vec4(0.36f, 0.33f, 0.28f, 1.0f), glm::vec4(0.24f, 0.21f, 0.17f, 1.0f), t);
+        look.cloth = glm::mix(glm::vec4(0.40f, 0.37f, 0.31f, 1.0f), glm::vec4(0.23f, 0.20f, 0.16f, 1.0f), t);
+        look.tunic = {0.09f, 0.08f, 0.075f, 1.0f};
+        look.trousers = {0.07f, 0.065f, 0.06f, 1.0f};
+        look.leather = {0.075f, 0.05f, 0.035f, 1.0f};
+        look.skin = glm::mix(glm::vec4(0.36f, 0.27f, 0.23f, 1.0f), glm::vec4(0.56f, 0.46f, 0.41f, 1.0f), t);
+        look.hair = pick % 3 == 0 ? glm::vec4(0.45f, 0.43f, 0.40f, 1.0f) : pick % 3 == 1 ? glm::vec4(0.05f, 0.04f, 0.035f, 1.0f) : glm::vec4(0.22f, 0.13f, 0.06f, 1.0f);
         return look;
     }
     if (const game::CreatureDef* def = game::GetContent().FindCreature(kind); def && def->model == "skeleton") {
@@ -442,7 +463,7 @@ void MiravelleClient::AnimateCreatures(float dt)
                 if (def && (def->model == "skeleton" || def->model == "rogue" || def->model == "acolyte" || def->model == "vampire")) { // rogues' and acolytes' "swords" are daggers
                     model->SetHoldingSword(true);
                     model->SetSwingingSword(true);
-                } else if (def && def->model == "knight") {
+                } else if (def && (def->model == "knight" || def->model == "oathbroken")) {
                     model->SetWearing(true, true, true);
                     model->SetHoldingSword(true);
                     model->SetSwingingSword(true);

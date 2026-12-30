@@ -28,6 +28,7 @@ add_executable(miravelle_client
     src/world/RogueCamp.cpp
     src/world/Westmoor.cpp
     src/world/Hospital.cpp
+    src/world/Dawnwatch.cpp
     src/world/DayNight.cpp
     src/ui/SkillsWindow.cpp
     src/ui/CharacterWindow.cpp

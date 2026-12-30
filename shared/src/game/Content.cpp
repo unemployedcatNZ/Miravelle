@@ -370,7 +370,7 @@ const CreatureDef* Content::FindCreature(const std::string& id) const
     return nullptr;
 }
 
-bool KnownCreatureModel(const std::string& model) { return model == "pig" || model == "goblin" || model == "dark_wizard" || model == "knight" || model == "zombie" || model == "skeleton" || model == "rogue" || model == "acolyte" || model == "vampire" || model == "ghost"; }
+bool KnownCreatureModel(const std::string& model) { return model == "pig" || model == "goblin" || model == "dark_wizard" || model == "knight" || model == "zombie" || model == "skeleton" || model == "rogue" || model == "acolyte" || model == "vampire" || model == "ghost" || model == "oathbroken"; }
 
 bool ParseCreature(const std::string& text, const std::string& file, CreatureDef& c, std::vector<std::string>& errors)
 {
@@ -386,7 +386,7 @@ bool ParseCreature(const std::string& text, const std::string& file, CreatureDef
     c.id = r.String(o, "", "id", true);
     c.name = r.String(o, "", "name", true);
     c.model = r.String(o, "", "model", true);
-    if (!c.model.empty() && !KnownCreatureModel(c.model)) r.Error("model", "\"" + c.model + "\" isn't a model the game can draw (use pig, goblin, dark_wizard, knight, zombie, skeleton, rogue, acolyte, vampire or ghost)");
+    if (!c.model.empty() && !KnownCreatureModel(c.model)) r.Error("model", "\"" + c.model + "\" isn't a model the game can draw (use pig, goblin, dark_wizard, knight, zombie, skeleton, rogue, acolyte, vampire, ghost or oathbroken)");
     c.level = static_cast<int>(r.Number(o, "", "level", 1, 1, 1000));
     c.health = static_cast<int>(r.Number(o, "", "health", 10, 1, 1'000'000));
     if (!o.contains("damage")) {

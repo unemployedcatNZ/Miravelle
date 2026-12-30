@@ -26,7 +26,7 @@ Each feature has a **status** and a **priority**.
 
 Miravelle is a playable online prototype. Players can create accounts and characters, explore Velthymyr and the mainland, complete quests, gather resources, fight creatures, use a bank and report problems to staff. The login server issues tickets and the world server runs gameplay.
 
-The [content index](CONTENT.md) lists 42 quest files, 121 NPC dialogue files, 29 item definitions and eleven creature definitions. NPC placement and world geometry still live in C++. The mainland includes Brightwater, Whisperwood and Dreadmere. Eight residents in Dreadmere share stories of the town and its mysterious fiddler.
+The [content index](CONTENT.md) lists 42 quest files, 121 NPC dialogue files, 29 item definitions and twelve creature definitions. NPC placement and world geometry still live in C++. The mainland includes Brightwater, Whisperwood and Dreadmere. Eight residents in Dreadmere share stories of the town and its mysterious fiddler.
 
 The [Windows CI workflow](../.github/workflows/tests.yml) exercises recovery, shutdown, restore, static analysis, UI screenshots and AddressSanitizer. Before distributing a build, repeat the [release checks](RELEASE.md) on the intended host and play through onboarding. Reputation and lasting player choices remain major design goals.
 
@@ -101,6 +101,8 @@ Ten Vampires, once more the same in strength, walk the courtyard of Castle Vespe
 West Gate over the Westmoor to Land's End; at Widow's Fork, half way, a second road turns off and climbs to the castle.
 Ten Ghosts, the same again, drift about the ruined ward of Greymarsh Hospital. Its lane leaves the Western Road further
 on, at Physician's Turn, and runs north on the level.
+Ten Oathbroken Paladins, the same once more, hold the roofless church of Dawnwatch Abbey, a ruin on an island off the east
+coast. The Pilgrims' Road leaves the end of the East Avenue, beside the rogues' track, and crosses to it on a causeway.
 
 | Feature | Status | Priority |
 |---|---|---|

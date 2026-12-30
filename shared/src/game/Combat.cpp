@@ -128,7 +128,13 @@ const std::vector<CreatureSpawn>& TutorialSpawns()
         ghosts.center = mainland::kHospital;
         ghosts.halfSize = {18.0f, 6.5f};
         ghosts.count = 10;
-        return std::vector<CreatureSpawn>{pigs, goblins, general, wizards, aldwin, zombies, rogues, aisle, left, right, vampires, ghosts};
+        // The Oathbroken on the floor of Dawnwatch Abbey's roofless church, between the columns.
+        CreatureSpawn oathbroken;
+        oathbroken.creature = "oathbroken_paladin";
+        oathbroken.center = mainland::kDawnwatchFloor;
+        oathbroken.halfSize = {13.0f, 6.0f};
+        oathbroken.count = 10;
+        return std::vector<CreatureSpawn>{pigs, goblins, general, wizards, aldwin, zombies, rogues, aisle, left, right, vampires, ghosts, oathbroken};
     }();
     return spawns;
 }

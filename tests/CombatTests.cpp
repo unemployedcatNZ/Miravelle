@@ -5,6 +5,7 @@
 #include "miravelle/shared/game/Content.h"
 #include "miravelle/shared/net/Protocol.h"
 #include "miravelle/shared/world/MainlandTerrain.h"
+#include "miravelle/shared/world/TutorialTerrain.h"
 
 #include <algorithm>
 #include <cmath>
@@ -76,7 +77,7 @@ MV_TEST("Killing a pig gives XP, pork and the quest objective; it fights back, t
     MV_CHECK(game::LoadContent(MV_DATA_DIR, errors));
     Fight f;
     f.character.quests.SetStage("kill_pig", QuestStage::Active);
-    MV_CHECK(f.world.All().size() == 62); // 4 pigs, 5 goblins, the Goblin General, 5 dark wizards, Sir Aldwin sparring, 8 zombies, 10 rogues, 8 acolytes, 10 vampires, 10 ghosts
+    MV_CHECK(f.world.All().size() == 72); // 4 pigs, 5 goblins, the Goblin General, 5 dark wizards, Sir Aldwin sparring, 8 zombies, 10 rogues, 8 acolytes, 10 vampires, 10 ghosts, 10 oathbroken paladins
     const std::uint32_t pig = f.world.All()[0].id;
 
     MV_CHECK(f.world.StartAttack(f.character, f.fighter, pig, f.own));
@@ -140,7 +141,7 @@ MV_TEST("Creature reports survive the trip")
     const net::Creatures sent = net::CreaturesFor(f.world, f.fighter, f.character, 1);
     net::Creatures got;
     MV_CHECK(net::Decode(net::Encode(sent), got));
-    MV_CHECK(got.creatures.size() == 50 && got.target == sent.target && got.maxHealth == 20);
+    MV_CHECK(got.creatures.size() == 60 && got.target == sent.target && got.maxHealth == 20);
     MV_CHECK(got.creatures[2].kind == "pig" && got.creatures[2].position == sent.creatures[2].position);
     net::Attack attack;
     MV_CHECK(net::Decode(net::Encode(net::Attack{42}), attack) && attack.creature == 42);
@@ -162,7 +163,7 @@ MV_TEST("Goblins outside the castle are only seen, and only fight, once Dressed 
     // Not yet: they aren't sent, don't notice you, and can't be fought.
     MV_CHECK(!f.world.CanSee(f.character, *goblin));
     MV_CHECK(!f.world.StartAttack(f.character, f.fighter, id, f.own) && !f.fighter.target);
-    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 50); // the pigs, Thornfield's zombies, the rogues, the acolytes, the vampires and the ghosts
+    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 60); // the pigs, Thornfield's zombies, the rogues, the acolytes, the vampires, the ghosts and the Oathbroken
     for (int i = 0; i < 40; ++i) f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
     MV_CHECK(f.world.Find(id)->state == game::Creature::State::Wander && !Has(f.own, game::EventType::PlayerHurt));
     f.fighter.target = id;
@@ -171,7 +172,7 @@ MV_TEST("Goblins outside the castle are only seen, and only fight, once Dressed 
 
     // Ready: there they are. They leave you alone until you strike, then fight back.
     f.character.quests.SetStage("dressed_for_battle", QuestStage::Complete);
-    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 55);
+    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 65);
     for (int i = 0; i < 40; ++i) f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
     MV_CHECK(f.world.Find(id)->state == game::Creature::State::Wander && !Has(f.own, game::EventType::PlayerHurt));
     MV_CHECK(f.world.StartAttack(f.character, f.fighter, id, f.own));
@@ -328,6 +329,43 @@ MV_TEST("Ghosts keep to the ward of Greymarsh Hospital, at the end of a level la
             MV_CHECK(std::abs(mainland::Height(p.x, p.y) - mainland::kHospitalLevel) < 4.0f);
         }
     }
+}
+
+MV_TEST("The Oathbroken keep to the church of Dawnwatch Abbey, across a causeway that stays clear of the sea")
+{
+    std::vector<std::string> errors;
+    MV_CHECK(game::LoadContent(MV_DATA_DIR, errors));
+    const game::CreatureDef* paladin = game::GetContent().FindCreature("oathbroken_paladin");
+    const game::CreatureDef* vampire = game::GetContent().FindCreature("vampire");
+    MV_CHECK(paladin && vampire && paladin->name == "Oathbroken Paladin" && paladin->level == vampire->level && paladin->health == vampire->health);
+    MV_CHECK(paladin->xp == vampire->xp && paladin->damageMin == vampire->damageMin && paladin->damageMax == vampire->damageMax);
+    Fight f;
+    game::CreatureWorld::Prepare(f.character, f.fighter);
+    const auto inside = [&] {
+        int count = 0;
+        for (const game::Creature& c : f.world.All()) {
+            const glm::vec2 d = glm::abs(c.position - mainland::kDawnwatchFloor);
+            if (c.kind == "oathbroken_paladin" && d.x < mainland::kDawnwatchNave.x && d.y < mainland::kDawnwatchNave.y) ++count;
+        }
+        return count;
+    };
+    std::uint32_t id = 0;
+    for (const game::Creature& c : f.world.All()) if (c.kind == "oathbroken_paladin") id = c.id;
+    MV_CHECK(inside() == 10);
+    for (int i = 0; i < 200 && !Has(f.own, game::EventType::PlayerHurt); ++i) f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
+    MV_CHECK(Has(f.own, game::EventType::PlayerHurt));
+    MV_CHECK(inside() == 10);
+    // The road is dry from the avenue to the gate, never steep, and crosses open sea on the way.
+    bool sea = false;
+    for (std::size_t i = 0; i + 1 < std::size(mainland::kPilgrimsRoad); ++i) {
+        for (float t = 0.0f; t < 1.0f; t += 0.02f) {
+            const glm::vec2 a = mainland::kPilgrimsRoad[i], b = mainland::kPilgrimsRoad[i + 1], p = glm::mix(a, b, t), q = p + glm::normalize(b - a);
+            MV_CHECK(std::abs(mainland::Height(q.x, q.y) - mainland::Height(p.x, p.y)) < 0.4f);
+            MV_CHECK(mainland::Height(p.x, p.y) > tutorial::kSeaLevel + 1.0f);
+            sea = sea || mainland::Height(p.x, p.y + 20.0f) < tutorial::kSeaLevel - 2.0f;
+        }
+    }
+    MV_CHECK(sea);
 }
 
 MV_TEST("Kyron's Holding the Gate counts goblin kills up to eight, and the count survives the trip")
@@ -579,7 +617,7 @@ MV_TEST("Morrigan makes you a Necromancer: robes on, mana, and Shadow Blast and 
     const std::uint32_t minionId = minion->id;
     game::Fighter other;
     MV_CHECK(!f.world.StartAttack(f.character, other, minionId, f.own));
-    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 51); // the pigs, the zombies, the rogues, the acolytes, the vampires, the ghosts, and it
+    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 61); // the pigs, the zombies, the rogues, the acolytes, the vampires, the ghosts, the Oathbroken, and it
     for (int i = 0; i < 1300; ++i) f.Step(near);
     MV_CHECK(f.world.Find(minionId) == nullptr);
 }

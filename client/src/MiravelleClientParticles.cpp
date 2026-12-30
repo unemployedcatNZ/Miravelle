@@ -143,6 +143,25 @@ void MiravelleClient::UpdateParticles(float dt)
         }
     }
 
+    // Motes of gold rising through Dawnwatch Abbey, as though from a fire just out of sight.
+    if (mainland && glm::distance(glm::vec2(here.x, here.z), mainland::kDawnwatch) < 62.0f) {
+        for (int i = howMany(2.2f); i > 0; --i) {
+            Particles::Spec s;
+            s.position = aroundPlayer(kAround) + glm::vec3(0.0f, p.Random(0.2f, 4.0f), 0.0f);
+            s.velocity = {0.0f, p.Random(0.12f, 0.4f), 0.0f};
+            s.life = p.Random(4.0f, 8.0f);
+            s.startSize = s.endSize = p.Random(0.05f, 0.11f);
+            s.startColor = {2.0f, 1.3f, 0.45f, 1.0f};
+            s.endColor = {2.0f, 1.1f, 0.3f, 0.0f};
+            s.flutter = 0.35f;
+            s.blink = 0.4f;
+            s.fadeIn = 0.3f;
+            s.glow = true;
+            s.softness = 0.4f;
+            p.Emit(s);
+        }
+    }
+
     // Leaves coming down in the woods by day: autumn colours in the Whisperwood, dead black ones in the Dreadwood.
     if (woods > 0.2f && night < 0.9f) {
         for (int i = howMany(2.8f * woods * (1.0f - night)); i > 0; --i) {

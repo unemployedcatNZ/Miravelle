@@ -99,6 +99,7 @@ float GreymarshCoast(float x, float z)
 }
 
 constexpr float kWestmoorStart = 1330.0f; // it reaches nothing east of here
+constexpr float kDawnwatchEnd = 960.0f;   // and Dawnwatch and its road nothing west of here
 
 } // namespace
 
@@ -106,6 +107,16 @@ float WesternRoadDistance(float x, float z) { return RoadDistance(kWesternRoad, 
 float VampireRoadDistance(float x, float z, float* along) { return RoadDistance(kVampireRoad, {x, z}, along); }
 
 float HospitalLaneDistance(float x, float z, float* along) { return RoadDistance(kHospitalLane, {x, z}, along); }
+
+float PilgrimsRoadDistance(float x, float z, float* along) { return RoadDistance(kPilgrimsRoad, {x, z}, along); }
+
+float DawnwatchCoast(float x, float z)
+{
+    const glm::vec2 v = glm::vec2(x, z) - kDawnwatch;
+    const float r = glm::length(v);
+    const glm::vec2 dir = r > 0.01f ? v / r : glm::vec2(1.0f, 0.0f);
+    return kDawnwatchCoast + (Fbm(dir.x * 2.6f + 77.0f, dir.y * 2.6f - 52.0f, 3) - 0.5f) * 18.0f - r;
+}
 
 float VampireBlight(float x, float z)
 {
@@ -117,6 +128,7 @@ float VampireBlight(float x, float z)
 float CoastDistance(float x, float z)
 {
     const float moor = MoorCoastDistance(x, z);
+    if (x < kDawnwatchEnd) return std::max(moor, DawnwatchCoast(x, z));
     return x > kWestmoorStart && z > 0.0f ? std::max(moor, GreymarshCoast(x, z)) : moor;
 }
 
@@ -371,10 +383,29 @@ float Height(float x, float z)
         h = glm::mix(h, glm::mix(gentle, kHospitalLevel, Smoothstep(0.03f, 0.7f, along)), lane);
         h = glm::mix(h, kHospitalLevel, 1.0f - Smoothstep(kHospitalFlat, kHospitalFlat + 22.0f, r));
     }
+    // Dawnwatch's island: level under the abbey, its turf rolling a little beyond the walls.
+    float pilgrims = 1e9f;
+    if (x < kDawnwatchEnd) {
+        const float r = glm::distance(glm::vec2(x, z), kDawnwatch);
+        if (r < 160.0f) {
+            const float turf = kDawnwatchLevel + (Fbm(x * 0.05f - 6.0f, z * 0.05f + 4.0f, 2) - 0.5f) * 2.4f;
+            h = glm::mix(turf, kDawnwatchLevel, 1.0f - Smoothstep(kDawnwatchFlat, kDawnwatchFlat + 10.0f, r));
+        }
+        pilgrims = PilgrimsRoadDistance(x, z);
+        const float gentle = 4.2f + (Fbm(x * 0.012f, z * 0.012f, 2) - 0.5f) * 5.0f;
+        h = glm::mix(h, gentle, (1.0f - Smoothstep(3.0f, 15.0f, pilgrims)) * Smoothstep(950.0f, 925.0f, x) * Smoothstep(kDawnwatchFlat, 100.0f, r));
+    }
     // Down to the sea.
     const float coast = CoastDistance(x, z);
     h += (1.0f - Smoothstep(0.0f, 10.0f, coast)) * Smoothstep(-2.0f, 0.0f, coast) * (Fbm(x * 0.2f, z * 0.2f, 2) - 0.5f) * 3.0f;
     h = tutorial::ShoreHeight(h, coast, x, z);
+    // The Pilgrims' Road coming down to the shore either side, and its causeway across, just clear of the water.
+    if (pilgrims < 12.0f && coast < 26.0f) {
+        const float rise = Smoothstep(-14.0f, 20.0f, coast);
+        const float level = glm::mix(tutorial::kSeaLevel + 1.5f, x < 800.0f ? kDawnwatchLevel : 4.2f + (Fbm(x * 0.012f, z * 0.012f, 2) - 0.5f) * 5.0f, rise);
+        const float edge = glm::mix(kCausewayHalf + 2.2f, 11.0f, Smoothstep(-18.0f, 8.0f, coast));
+        h = glm::mix(h, level, (1.0f - Smoothstep(kCausewayHalf, edge, pilgrims)) * Smoothstep(26.0f, 20.0f, coast));
+    }
     // The Silverrun's bed runs on across the beach.
     if (coast < 6.0f) {
         const float mouth = 1.0f - Smoothstep(kRiverHalfWidth - 1.5f, kRiverHalfWidth + 2.5f, SegmentDistance({x, z}, kRiverMouth[0], kRiverMouth[1]));
@@ -457,6 +488,15 @@ glm::vec4 Color(const glm::vec3& p, const glm::vec3& normal)
         const float court = (1.0f - Smoothstep(-1.0f, 2.5f, std::max(yard.x, yard.y) + (n2 - 0.5f) * 5.0f)) * Smoothstep(0.32f, 0.5f, n1 * 0.4f + n2 * 0.6f);
         c = glm::mix(c, glm::vec3(0.185f, 0.18f, 0.155f) * (0.75f + 0.45f * n2), std::max(lane, court * 0.85f));
     }
+    // Dawnwatch: bright, wind-cropped turf and sea pinks, and the Pilgrims' Road, pale worn paving.
+    if (p.x < kDawnwatchEnd) {
+        const float r = glm::distance(xz, kDawnwatch);
+        glm::vec3 turf = glm::mix(glm::vec3(0.11f, 0.17f, 0.04f), glm::vec3(0.24f, 0.25f, 0.075f), n1) * (0.85f + 0.3f * n2);
+        if (n2 > 0.64f) turf = glm::mix(turf, glm::vec3(0.34f, 0.19f, 0.2f), (n2 - 0.64f) * 1.8f);
+        c = glm::mix(c, turf, 1.0f - Smoothstep(95.0f, 115.0f, r));
+        const float road = 1.0f - Smoothstep(2.2f, 3.4f, PilgrimsRoadDistance(p.x, p.z) + (n2 - 0.5f) * 1.2f);
+        c = glm::mix(c, glm::vec3(0.36f, 0.33f, 0.26f) * (0.78f + 0.4f * n2), road * 0.92f);
+    }
     // River and pond beds: dark mud and stones; the banks a little darker and wetter.
     {
         const float river = RiverDistance(p.x, p.z);
@@ -514,7 +554,11 @@ glm::vec4 Color(const glm::vec3& p, const glm::vec3& normal)
     // Bare rock where it's steep: the bluffs and crags.
     const glm::vec3 rock = glm::mix(glm::vec3(0.30f, 0.28f, 0.25f), glm::vec3(0.115f, 0.108f, 0.12f), p.x > kWestmoorStart ? VampireBlight(p.x, p.z) : 0.0f);
     c = glm::mix(c, rock * (0.8f + 0.3f * n1), Smoothstep(0.35f, 0.6f, slope));
-    if (p.y < tutorial::kSeaLevel + 4.5f) c = tutorial::ShoreColor(c, CoastDistance(p.x, p.z), p, slope);
+    if (p.y < tutorial::kSeaLevel + 4.5f) {
+        const glm::vec3 shore = tutorial::ShoreColor(c, CoastDistance(p.x, p.z), p, slope);
+        // The road stays a road across the sand.
+        c = glm::mix(shore, c, p.x < kDawnwatchEnd ? 1.0f - Smoothstep(2.2f, 3.6f, PilgrimsRoadDistance(p.x, p.z)) : 0.0f);
+    }
     return glm::vec4(c, 1.0f);
 }
 

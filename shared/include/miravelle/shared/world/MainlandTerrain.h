@@ -20,7 +20,7 @@ constexpr float kLandRadius = 300.0f; // its coast, roughly (the Whisperwood rea
 const glm::vec2 kMapCenter{1190.0f, -440.0f};
 constexpr float kMapHalfSize = 860.0f;
 // Anything east of this is the mainland's (the island's terrain stops well short of it).
-constexpr float kBorderX = 610.0f;
+constexpr float kBorderX = 540.0f;
 
 // Where you arrive: a ring of old standing stones in the middle of the city's great square, at the hill's foot.
 const glm::vec2 kArrival{1150.0f, -72.0f};
@@ -132,6 +132,24 @@ constexpr glm::vec2 kHospitalWard{22.0f, 10.0f}; // half the size of the open wa
 inline constexpr glm::vec2 kHospitalLane[] = {{1798.0f, 58.0f}, {1822.0f, 88.0f}, {1786.0f, 122.0f}, {1812.0f, 152.0f}, {1806.0f, 178.0f}, {1806.0f, 209.0f}};
 // Distance (m) to the middle of the lane; `along`: how far down it the nearest point is (0 at the turn, 1 at the doors).
 float HospitalLaneDistance(float x, float z, float* along = nullptr);
+
+// Dawnwatch Abbey: the fallen seat of an order of paladins, on a small island off the east coast, first in all the land to
+// see the sun. The Pilgrims' Road leaves the end of the East Avenue, comes down to the shore and crosses to it on a stone
+// causeway just clear of the water. The abbey's gate faces west (+X) down the road.
+const glm::vec2 kDawnwatch{690.0f, -128.0f};
+constexpr float kDawnwatchLevel = 5.0f;
+constexpr float kDawnwatchFlat = 53.0f;  // level out to here
+constexpr float kDawnwatchCoast = 71.0f; // its coast, roughly
+constexpr float kDawnwatchGate = 34.0f;  // from its middle to its gate
+constexpr glm::vec2 kDawnwatchNave{14.0f, 6.5f}; // half the size of the church's clear floor, about kDawnwatchFloor
+const glm::vec2 kDawnwatchFloor{686.0f, -128.0f};
+constexpr float kCausewayHalf = 3.4f; // half its width
+inline constexpr glm::vec2 kPilgrimsRoad[] = {{950.0f, -40.0f}, {927.0f, -62.0f}, {900.0f, -76.0f}, {876.0f, -102.0f}, {848.0f, -116.0f},
+    {800.0f, -121.0f}, {762.0f, -128.0f}, {724.0f, -128.0f}};
+// Distance (m) to the middle of the road; `along`: how far down it the nearest point is (0 at the avenue, 1 at the gate).
+float PilgrimsRoadDistance(float x, float z, float* along = nullptr);
+// Distance (m) to the island's coast; negative out at sea.
+float DawnwatchCoast(float x, float z);
 
 // The Whisperwood: an old, deep forest on a broad headland south of the city, where the light goes strange. A trail
 // winds through it from the end of the South Avenue to a clearing at its far end, where the Heroes' Guild still keeps

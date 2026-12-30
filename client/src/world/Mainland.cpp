@@ -4,6 +4,7 @@
 #include "CityBuildings.h"
 #include "Hospital.h"
 #include "RogueCamp.h"
+#include "Dawnwatch.h"
 #include "Westmoor.h"
 #include "Whisperwood.h"
 
@@ -1337,6 +1338,8 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
     b.Mesh().AddHeightGrid({kCenter.x + kHalfSize, kCenter.y - 420.0f}, {kCenter.x + 850.0f, kCenter.y + 180.0f}, 200, 240, tutorial::TerrainHeight, tutorial::TerrainColor);
     // Greymarsh, north of that.
     b.Mesh().AddHeightGrid({kCenter.x + 530.0f, kCenter.y + 180.0f}, {kCenter.x + 790.0f, kCenter.y + 360.0f}, 104, 72, tutorial::TerrainHeight, tutorial::TerrainColor);
+    // Dawnwatch's island, east of the first square (meeting it along its edge).
+    b.Mesh().AddHeightGrid({kCenter.x - 580.0f, -245.0f}, {kCenter.x - kHalfSize, -10.0f}, 92, 94, tutorial::TerrainHeight, tutorial::TerrainColor);
     b.Mesh().AddBox(glm::vec3(kCenter.x + 400.0f, tutorial::kSeaLevel - 1.0f, kCenter.y), glm::vec3(3200.0f, 2.0f, 2400.0f), OpenWater({0.025f, 0.07f, 0.1f}));
 
     StoneCircle(b, kArrival);
@@ -1398,8 +1401,8 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
                 b.BroadleafTree(base, b.R(6.0f, 10.0f));
             }
         };
-        // Cleared for the rogues' camp and the Western Road, everything else left where it was.
-        if (rogues::Clears(p, 2.0f) || westmoor::Clears(p, 2.0f)) b.Hidden(grow);
+        // Cleared for the rogues' camp, the Western Road and the Pilgrims' Road, everything else left where it was.
+        if (rogues::Clears(p, 2.0f) || westmoor::Clears(p, 2.0f) || dawnwatch::Clears(p, 2.0f)) b.Hidden(grow);
         else grow();
     }
     for (int i = 0; i < 1100; ++i) {
@@ -1407,7 +1410,7 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         const glm::vec2 p = kCenter + glm::vec2(std::cos(a), std::sin(a)) * d;
         if (!open(p, 0.0f)) continue;
         const auto bush = [&] { b.Bush({p.x, Ground(p.x, p.y), p.y}, b.R(0.6f, 1.4f)); };
-        if (rogues::Clears(p, 1.0f) || westmoor::Clears(p, 1.0f)) b.Hidden(bush);
+        if (rogues::Clears(p, 1.0f) || westmoor::Clears(p, 1.0f) || dawnwatch::Clears(p, 1.0f)) b.Hidden(bush);
         else bush();
     }
     // Grass and flowers: in the meadows outside the walls, the gardens and verges within.
@@ -1429,7 +1432,7 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
                 b.GrassTuft(base);
             }
         };
-        if (rogues::Clears(p, -2.0f) || westmoor::Clears(p, 0.0f)) b.Hidden(tuft);
+        if (rogues::Clears(p, -2.0f) || westmoor::Clears(p, 0.0f) || dawnwatch::Clears(p, 0.0f)) b.Hidden(tuft);
         else tuft();
     }
     // Last, so their random numbers move nothing else.
@@ -1440,8 +1443,11 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
     b.Shore({795.0f, -1250.0f}, {1995.0f, 360.0f}, 60000, [](float x, float z) {
         const glm::vec2 mouth = kRiverMouth[1] - kRiverMouth[0], p = glm::vec2(x, z) - kRiverMouth[0]; // the Silverrun's kept clear
         if (glm::distance(p, mouth * glm::clamp(glm::dot(p, mouth) / glm::dot(mouth, mouth), 0.0f, 1.0f)) < kRiverHalfWidth + 3.0f) return 1e9f;
+        if (x < kDawnwatchFloor.x + 250.0f && PilgrimsRoadDistance(x, z) < 7.0f) return 1e9f; // and the Pilgrims' Road
         return CoastDistance(x, z);
     });
+    dawnwatch::Abbey(b);
+    b.Shore({575.0f, -240.0f}, {795.0f, -15.0f}, 5200, [](float x, float z) { return PilgrimsRoadDistance(x, z) < 7.0f ? 1e9f : CoastDistance(x, z); });
 
     const std::size_t triangles = b.Mesh().TriangleCount();
     MV_INFO("Mainland built: {} triangles, {} lights", triangles, lighting.pointLights.size());
@@ -1478,6 +1484,7 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         {kPhysiciansTurn, MapIcon::Camp, "Physician's Turn"},
         {kHospital, MapIcon::Graveyard, "Greymarsh Hospital", true},
         {kLandsEnd, MapIcon::Camp, "Land's End"},
+        {kDawnwatch, MapIcon::Chapel, "Dawnwatch Abbey", true},
     };
     return scene;
 }

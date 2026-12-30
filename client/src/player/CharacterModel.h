@@ -48,6 +48,9 @@ struct CharacterAppearance {
     // A vampire's: burning red eyes, fangs, and a long cloak with a high, flared collar, lined in the cloth colour.
     bool vampire = false;
     bool ghost = false; // eyes like cold lamps in dark hollows
+    // A fallen paladin's: a dull gold light in the eyes, and a long torn cloak (cloth colour) down the back.
+    bool oathbroken = false;
+    glm::vec4 plate{0.56f, 0.55f, 0.52f, 1.0f}, plateEdge{0.38f, 0.37f, 0.35f, 1.0f}; // the armour put on by SetWearing
 };
 
 // A character sculpted from rounded and tapered shapes (stylised, a little heroic in proportion), jointed at the

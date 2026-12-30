@@ -205,6 +205,14 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
                 return glm::vec3(std::sin(a) * r, 0.53f + point * up, -std::cos(a) * r - 0.015f);
             }, velvet, look.cloth);
             Lump(b, {0.0f, 0.5f, 0.165f}, {0.07f, 0.07f, 0.04f}, {0.75f, 0.03f, 0.04f, 1.0f}, 5, 10); // a ruby at the throat
+        } else if (look.oathbroken) {
+            // A paladin's cloak, long since torn to ribbons at the hem.
+            b.AddCloth(36, 12, [wide](float u, float v) {
+                const float side = 2.0f * u - 1.0f;
+                const float hem = v * (0.98f + 0.13f * std::sin(u * 17.0f) + 0.08f * std::sin(u * 43.0f + 1.0f));
+                const float ripple = 0.022f * v * std::cos(u * 5.0f * glm::two_pi<float>());
+                return glm::vec3(side * (0.25f + 0.09f * v) * wide, 0.58f - hem, -0.2f - 0.16f * v + 0.1f * side * side * (1.0f - 0.35f * v) + ripple);
+            }, look.cloth, glm::vec4(glm::vec3(look.cloth) * 0.5f, 1.0f));
         } else if (look.cape) {
             SoftBand(b, Transform({0.0f, 0.58f, -0.1f}, {0.42f * wide, 0.08f, 0.16f}), 10, look.cloth * 0.8f); // gathered at the shoulders
             Soft(b, Transform({0.0f, 0.22f, -0.2f}, {0.5f * wide, 0.72f, 0.04f}, 0.0f, -0.05f), look.cloth);
@@ -406,7 +414,7 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
             layer({0, 0.004f, 0}, {0.084f, 0.055f, 0.023f}, ink);
             layer({0, 0, 0.003f}, {0.078f, 0.049f, 0.024f}, look.ghost ? ink : glm::vec4(0.92f, 0.88f, 0.8f, 1));
             layer({-s * 0.004f, 0, 0.012f}, {0.046f, 0.05f, 0.012f}, ink);
-            layer({-s * 0.004f, -0.005f, 0.016f}, {0.038f, 0.036f, 0.009f}, look.vampire ? glm::vec4(2.4f, 0.12f, 0.07f, 0.0f) : look.ghost ? glm::vec4(0.7f, 1.9f, 2.2f, 0.0f) : glm::vec4(0.045f, 0.37f, 0.34f, 1));
+            layer({-s * 0.004f, -0.005f, 0.016f}, {0.038f, 0.036f, 0.009f}, look.vampire ? glm::vec4(2.4f, 0.12f, 0.07f, 0.0f) : look.ghost ? glm::vec4(0.7f, 1.9f, 2.2f, 0.0f) : look.oathbroken ? glm::vec4(1.9f, 1.15f, 0.25f, 0.0f) : glm::vec4(0.045f, 0.37f, 0.34f, 1));
             layer({-s * 0.004f, 0.004f, 0.019f}, {0.024f, 0.034f, 0.008f}, ink);
             layer({0.006f, 0.011f, 0.023f}, {0.012f, 0.012f, 0.005f}, {1, 1, 1, 0.5f});
         }
@@ -551,7 +559,7 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         m_pickaxe.emplace(b.Build());
     }
     // Stone gear: pale grey plates with darker edges and leather straps.
-    const glm::vec4 plate{0.56f, 0.55f, 0.52f, 1.0f}, edge{0.38f, 0.37f, 0.35f, 1.0f}, strap{0.24f, 0.15f, 0.08f, 1.0f};
+    const glm::vec4 plate = look.plate, edge = look.plateEdge, strap{0.24f, 0.15f, 0.08f, 1.0f};
     {
         // A sword, held like the axe (arm space: the hand is at y = -0.62, the blade runs out along +Z).
         MeshBuilder b;
