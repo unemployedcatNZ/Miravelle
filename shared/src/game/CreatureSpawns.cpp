@@ -115,7 +115,13 @@ const std::vector<CreatureSpawn>& TutorialSpawns()
         oathbroken.center = mainland::kDawnwatchFloor;
         oathbroken.halfSize = {13.0f, 6.0f};
         oathbroken.count = 10;
-        return std::vector<CreatureSpawn>{pigs, goblins, general, wizards, aldwin, zombies, rogues, aisle, left, right, vampires, ghosts, oathbroken};
+        // The Discordant Minstrels on the floor of the Lastsong Theatre, between the seats and the stage.
+        CreatureSpawn minstrels;
+        minstrels.creature = "discordant_minstrel";
+        minstrels.center = mainland::kTheatre;
+        minstrels.halfSize = {6.0f, 9.5f};
+        minstrels.count = 10;
+        return std::vector<CreatureSpawn>{pigs, goblins, general, wizards, aldwin, zombies, rogues, aisle, left, right, vampires, ghosts, oathbroken, minstrels};
     }();
     return spawns;
 }

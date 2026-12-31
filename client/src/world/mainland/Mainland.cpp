@@ -1,6 +1,7 @@
 #include "world/velthymyr/TutorialCastle.h"
 
 #include "world/mainland/Dawnwatch.h"
+#include "world/mainland/Lastsong.h"
 #include "world/mainland/Hospital.h"
 #include "world/mainland/MainlandParts.h"
 #include "world/mainland/RogueCamp.h"
@@ -107,6 +108,9 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
     b.Mesh().AddHeightGrid({kCenter.x + 530.0f, kCenter.y + 180.0f}, {kCenter.x + 790.0f, kCenter.y + 360.0f}, 104, 72, tutorial::TerrainHeight, tutorial::TerrainColor);
     // Dawnwatch's island, east of the first square (meeting it along its edge).
     b.Mesh().AddHeightGrid({kCenter.x - 580.0f, -245.0f}, {kCenter.x - kHalfSize, -10.0f}, 92, 94, tutorial::TerrainHeight, tutorial::TerrainColor);
+    // The Lastsong Theatre's headland, west of Thornfield's and the Dreadwood's (matching the rows of each).
+    b.Mesh().AddHeightGrid({kDreadwood.x + 290.0f, kWoods.y - 250.0f}, {kDreadwood.x + 480.0f, kFarm.y + 114.0f}, 76, 98, tutorial::TerrainHeight, tutorial::TerrainColor);
+    b.Mesh().AddHeightGrid({kDreadwood.x + 290.0f, kWoods.y - 250.0f - 32.0f * 515.0f / 192.0f}, {kDreadwood.x + 480.0f, kWoods.y - 250.0f}, 76, 32, tutorial::TerrainHeight, tutorial::TerrainColor);
     b.Mesh().AddBox(glm::vec3(kCenter.x + 400.0f, tutorial::kSeaLevel - 1.0f, kCenter.y), glm::vec3(3200.0f, 2.0f, 2400.0f), OpenWater({0.025f, 0.07f, 0.1f}));
 
     StoneCircle(b, kArrival);
@@ -213,8 +217,12 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         if (x < kDawnwatchFloor.x + 250.0f && PilgrimsRoadDistance(x, z) < 7.0f) return 1e9f; // and the Pilgrims' Road
         return CoastDistance(x, z);
     });
-    dawnwatch::Abbey(b);
-    b.Shore({575.0f, -240.0f}, {795.0f, -15.0f}, 5200, [](float x, float z) { return PilgrimsRoadDistance(x, z) < 7.0f ? 1e9f : CoastDistance(x, z); });
+    // Each with random numbers of its own.
+    b.Apart(690u, [&] {
+        dawnwatch::Abbey(b);
+        b.Shore({575.0f, -240.0f}, {795.0f, -15.0f}, 5200, [](float x, float z) { return PilgrimsRoadDistance(x, z) < 7.0f ? 1e9f : CoastDistance(x, z); });
+    });
+    b.Apart(1810u, [&] { lastsong::Theatre(b); });
 
     const std::size_t triangles = b.Mesh().TriangleCount();
     MV_INFO("Mainland built: {} triangles, {} lights", triangles, lighting.pointLights.size());
@@ -252,6 +260,7 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         {kHospital, MapIcon::Graveyard, "Greymarsh Hospital", true},
         {kLandsEnd, MapIcon::Camp, "Land's End"},
         {kDawnwatch, MapIcon::Chapel, "Dawnwatch Abbey", true},
+        {kTheatre, MapIcon::Tavern, "The Lastsong Theatre", true},
     };
     return scene;
 }

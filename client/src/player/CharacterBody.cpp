@@ -181,7 +181,35 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
                 b.AddBox(Transform(at + glm::vec3(0.052f, 0.034f, 0.003f), {0.026f, 0.045f, 0.02f}, 0.0f, 0.0f, -1.0f), kDark);
             }
         }
-        if (look.cape && look.hood) {
+        if (look.minstrel) {
+            // The other half of the motley, laid over the coat; a row of buttons; a pleated ruff; a short cape off one shoulder.
+            static constexpr glm::vec4 kCoat[] = {{-0.225f, 0.25f, 0.163f, 0}, {-0.19f, 0.25f, 0.163f, 0}, {-0.08f, 0.238f, 0.153f, 0}, {0.03f, 0.212f, 0.132f, 0},
+                {0.125f, 0.185f, 0.112f, 0}, {0.29f, 0.215f, 0.13f, 0}, {0.42f, 0.25f, 0.146f, 0.008f}, {0.52f, 0.275f, 0.128f, 0}, {0.575f, 0.23f, 0.103f, 0}};
+            const glm::vec4 other = look.cloth, inner(glm::vec3(other) * 0.4f, 1.0f);
+            b.AddCloth(16, 32, [wide](float u, float v) {
+                const float at = std::clamp(v, 0.0f, 0.9999f) * 8.0f;
+                const glm::vec4 r = glm::mix(kCoat[static_cast<int>(at)], kCoat[static_cast<int>(at) + 1], at - std::floor(at));
+                const float a = glm::half_pi<float>() - u * glm::pi<float>(), w = r.x < 0.1f ? 1.0f : wide;
+                return glm::vec3(std::cos(a) * (r.y * w + 0.006f), r.x, std::sin(a) * (r.z + 0.006f) + r.w);
+            }, other, inner);
+            for (int i = 0; i < 5; ++i) {
+                const float y = 0.2f + 0.07f * static_cast<float>(i);
+                Lump(b, {0.0f, y, 0.122f + 0.045f * glm::smoothstep(0.14f, 0.42f, y)}, glm::vec3(0.026f), brass, 4, 8);
+            }
+            const glm::vec4 linen{0.50f, 0.47f, 0.45f, 1.0f};
+            for (int k = 0; k < 2; ++k) {
+                b.AddCloth(72, 3, [k](float u, float v) {
+                    const float a = u * glm::two_pi<float>(), r = 0.085f + v * (0.125f - 0.02f * static_cast<float>(k));
+                    return glm::vec3(std::cos(a) * r, 0.608f + 0.03f * static_cast<float>(k) + v * 0.022f * std::sin(a * 14.0f + static_cast<float>(k) * 1.5f), std::sin(a) * r);
+                }, linen, linen * glm::vec4(0.8f, 0.78f, 0.82f, 1.0f));
+            }
+            b.AddCloth(22, 10, [wide](float u, float v) {
+                const float side = 2.0f * u - 1.0f;
+                const float hem = v * (0.74f - 0.16f * u + 0.035f * std::sin(u * 21.0f) + 0.02f * std::sin(u * 47.0f));
+                const float ripple = 0.02f * v * std::cos(u * 4.0f * glm::two_pi<float>());
+                return glm::vec3((side * (0.225f + 0.07f * v) + 0.03f) * wide, 0.57f - hem, -0.17f - 0.13f * v + 0.1f * side * side * (1.0f - 0.45f * v) + ripple);
+            }, glm::vec4(glm::vec3(look.tunic) * 0.8f, 1.0f), other);
+        } else if (look.cape && look.hood) {
             // A rogue's short cape: hanging in folds from the cowl, its hem worn ragged.
             b.AddCloth(24, 8, [wide](float u, float v) {
                 const float side = 2.0f * u - 1.0f;
@@ -384,6 +412,44 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
                           {{0, 0.172f, 0.004f}, {0.156f, 0.158f}, fold}},
                          30);
         }
+        if (look.minstrel) {
+            // The mask: chalk-white one side, the other tinted, cracked and grimed, its mouth painted in a curve up or down.
+            const glm::vec4 chalk{0.66f, 0.62f, 0.58f, 1.0f}, tint = look.laughing ? glm::vec4(0.56f, 0.40f, 0.24f, 1.0f) : glm::vec4(0.34f, 0.35f, 0.52f, 1.0f);
+            const auto face = [](float a, float y) { // `a`: round from the front
+                const float t = std::clamp((y - 0.045f) / 0.265f, 0.0f, 1.0f);
+                const float r = 0.156f * std::pow(std::sin((0.17f + 0.63f * t) * glm::pi<float>()), 0.6f) + 0.006f;
+                return glm::vec3(std::sin(a) * r, y, std::cos(a) * r + 0.014f * (1.0f - t));
+            };
+            for (const float s : {-1.0f, 1.0f}) {
+                b.AddCloth(12, 16, [&](float u, float v) { return face(s > 0.0f ? u * 1.28f : (u - 1.0f) * 1.28f, 0.045f + 0.265f * v); }, s > 0.0f ? tint : chalk, glm::vec4(0.1f, 0.09f, 0.09f, 1.0f));
+                for (int i = 0; i < 4; ++i) { // brows, high and round or drawn up in the middle
+                    const float k = static_cast<float>(i) / 3.0f;
+                    const glm::vec3 at = face(s * (0.2f + 0.46f * k), 0.246f + (look.laughing ? 0.022f * std::sin(k * glm::pi<float>()) : 0.02f - 0.036f * k));
+                    Lump(b, at, {0.034f, 0.013f, 0.012f}, kDark, 4, 8);
+                }
+                if (!look.laughing) { // a painted tear
+                    Lump(b, face(s * 0.5f, 0.125f), {0.018f, 0.034f, 0.01f}, {0.12f, 0.16f, 0.5f, 1.0f}, 5, 8);
+                } else {
+                    Lump(b, face(s * 0.66f, 0.128f), {0.04f, 0.04f, 0.012f}, {0.5f, 0.1f, 0.12f, 1.0f}, 5, 10);
+                }
+            }
+            for (int i = 0; i <= 10; ++i) {
+                const float k = static_cast<float>(i) / 5.0f - 1.0f, bend = 0.03f * k * k;
+                Lump(b, face(k * 0.44f, 0.088f + (look.laughing ? bend : 0.022f - bend)), {0.022f, 0.024f * (1.12f - 0.7f * std::abs(k)), 0.012f}, {0.13f, 0.015f, 0.03f, 1.0f}, 4, 8);
+            }
+            b.AddTaper(Transform({0.0f, 0.165f, 0.163f}, {0.032f, 0.075f, 0.036f}), 8, 0.4f, chalk);
+            // The cap: soft velvet slouched to one side, a brass brooch, and a long plume curling back from it.
+            const glm::vec4 velvet(glm::vec3(look.tunic) * 0.9f, 1.0f), band(glm::vec3(look.cloth) * 0.9f, 1.0f);
+            SoftBand(b, Transform({0.0f, 0.318f, -0.01f}, {0.338f, 0.04f, 0.338f}, 0.0f, -0.1f), 16, band);
+            Lump(b, {-0.035f, 0.365f, -0.035f}, {0.44f, 0.13f, 0.43f}, velvet, 6, 18);
+            Lump(b, {-0.135f, 0.345f, -0.05f}, {0.24f, 0.12f, 0.3f}, velvet, 5, 12);
+            Lump(b, {0.135f, 0.345f, 0.1f}, glm::vec3(0.05f), brass, 5, 10);
+            const glm::vec4 plume{0.52f, 0.46f, 0.5f, 1.0f};
+            b.AddCloth(6, 18, [](float u, float v) {
+                const float w = (u - 0.5f) * 0.12f * std::sin((0.08f + 0.92f * v) * 2.9f) * (1.0f + 0.16f * std::sin(v * 60.0f));
+                return glm::vec3(0.15f + 0.04f * v + w * 0.5f, 0.35f + 0.26f * std::sin(v * 2.3f) + w, 0.1f - 0.42f * v);
+            }, plume, plume * glm::vec4(0.75f, 0.72f, 0.78f, 1.0f));
+        }
         if (look.crown) {
             const glm::vec4 gold{0.85f, 0.65f, 0.2f, 1.0f};
             SoftBand(b, Transform({0.0f, 0.385f, -0.02f}, {0.27f, 0.07f, 0.27f}), 14, gold); // the band
@@ -411,9 +477,9 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
                 b.AddSmoothSphere(eye * Transform(at, size), 7, 16, color);
             };
             layer({0, 0.004f, 0}, {0.084f, 0.055f, 0.023f}, ink);
-            layer({0, 0, 0.003f}, {0.078f, 0.049f, 0.024f}, look.ghost ? ink : glm::vec4(0.92f, 0.88f, 0.8f, 1));
+            layer({0, 0, 0.003f}, {0.078f, 0.049f, 0.024f}, look.ghost || look.minstrel ? ink : glm::vec4(0.92f, 0.88f, 0.8f, 1));
             layer({-s * 0.004f, 0, 0.012f}, {0.046f, 0.05f, 0.012f}, ink);
-            layer({-s * 0.004f, -0.005f, 0.016f}, {0.038f, 0.036f, 0.009f}, look.vampire ? glm::vec4(2.4f, 0.12f, 0.07f, 0.0f) : look.ghost ? glm::vec4(0.7f, 1.9f, 2.2f, 0.0f) : look.oathbroken ? glm::vec4(1.9f, 1.15f, 0.25f, 0.0f) : glm::vec4(0.045f, 0.37f, 0.34f, 1));
+            layer({-s * 0.004f, -0.005f, 0.016f}, {0.038f, 0.036f, 0.009f}, look.vampire ? glm::vec4(2.4f, 0.12f, 0.07f, 0.0f) : look.ghost ? glm::vec4(0.7f, 1.9f, 2.2f, 0.0f) : look.oathbroken ? glm::vec4(1.9f, 1.15f, 0.25f, 0.0f) : look.minstrel ? glm::vec4(2.1f, 0.4f, 1.35f, 0.0f) : glm::vec4(0.045f, 0.37f, 0.34f, 1));
             layer({-s * 0.004f, 0.004f, 0.019f}, {0.024f, 0.034f, 0.008f}, ink);
             layer({0.006f, 0.011f, 0.023f}, {0.012f, 0.012f, 0.005f}, {1, 1, 1, 0.5f});
         }
@@ -422,7 +488,7 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
     {
         MeshBuilder b;
         // In front of the beard when there is one, so it still shows.
-        const float front = look.mask ? 0.05f : look.beard ? 0.172f : 0.145f; // behind a mask, out of sight
+        const float front = look.mask || look.minstrel ? 0.05f : look.beard ? 0.172f : 0.145f; // behind a mask, out of sight
         const glm::vec4 colour = look.female ? glm::vec4(0.55f, 0.2f, 0.22f, 1.0f) : glm::vec4(0.32f, 0.1f, 0.09f, 1.0f);
         Lump(b, {0.0f, 0.0f, front}, {0.048f, 0.009f, 0.008f}, colour, 3, 8);
         if (look.vampire) { // fangs
@@ -570,6 +636,21 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
             b.AddBox({0, -0.63f, 0.155f}, {0.05f, 0.2f, 0.035f}, brass);
             b.AddTaper(Transform({0, -0.63f, 0.33f}, {0.035f, 0.32f, 0.1f}, 0.0f, glm::half_pi<float>()), 6, 0.8f, steel);
             b.AddTaper(Transform({0, -0.63f, 0.56f}, {0.028f, 0.15f, 0.08f}, 0.0f, glm::half_pi<float>()), 6, 0.05f, bright);
+        } else if (look.minstrel) {
+            // A lute held by the neck: a ribbed pear of a body, a pale soundboard, a pegbox bent back, strings still humming.
+            const glm::vec4 rib{0.20f, 0.085f, 0.03f, 1.0f}, dark{0.06f, 0.03f, 0.018f, 1.0f}, board{0.50f, 0.33f, 0.15f, 1.0f}, string{1.5f, 0.45f, 1.7f, 0.0f};
+            b.AddBox({0, -0.63f, 0.16f}, {0.045f, 0.06f, 0.6f}, dark);
+            b.AddBox(Transform({0.04f, -0.63f, -0.19f}, {0.04f, 0.07f, 0.17f}, -0.6f), rib);
+            for (int i = 0; i < 3; ++i) b.AddBox({0.04f, -0.63f, -0.14f - 0.045f * static_cast<float>(i)}, {0.02f, 0.15f, 0.014f}, brass);
+            const auto pear = [](float t) { return 0.185f * std::pow(std::sin(glm::pi<float>() * std::pow(t, 1.35f)), 0.75f) + 0.012f * (1.0f - t); };
+            b.AddCloth(14, 18, [&](float u, float v) {
+                const float a = u * glm::pi<float>(), r = pear(v);
+                return glm::vec3(-0.012f + std::sin(a) * r * 0.95f, -0.63f - std::cos(a) * r, 0.4f + 0.52f * v);
+            }, rib, rib);
+            b.AddCloth(4, 18, [&](float u, float v) { return glm::vec3(-0.013f, -0.63f + (2.0f * u - 1.0f) * pear(v), 0.4f + 0.52f * v); }, board, board);
+            b.AddCylinder(Transform({-0.016f, -0.63f, 0.62f}, {0.1f, 0.008f, 0.1f}, 0.0f, 0.0f, glm::half_pi<float>()), 16, dark);
+            b.AddBox({-0.02f, -0.63f, 0.81f}, {0.016f, 0.15f, 0.022f}, dark);
+            for (const float y : {-0.018f, -0.006f, 0.006f, 0.018f}) b.AddBox({-0.03f, -0.63f + y, 0.35f}, {0.004f, 0.004f, 0.94f}, string);
         } else {
             b.AddBox({0, -0.63f, 0.06f}, {0.05f, 0.05f, 0.22f}, strap);              // grip
             b.AddBox({0, -0.63f, -0.07f}, {0.07f, 0.07f, 0.06f}, edge);              // pommel

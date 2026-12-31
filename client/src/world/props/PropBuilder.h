@@ -123,6 +123,8 @@ public:
     void RoyalCastle(glm::vec2 centerXZ, float groundY);
     // Builds something and throws it away (mesh and trees), using the random numbers just as if it were kept.
     void Hidden(const std::function<void()>& build);
+    // Builds something with random numbers of its own, so that whatever is built after it doesn't depend on it.
+    void Apart(unsigned seed, const std::function<void()>& build);
     void Candle(const glm::vec3& base, float height, float radius);
     void Lantern(const glm::vec3& base, float postHeight, bool light);
     void Statue(const glm::vec3& base, float yaw, float height);

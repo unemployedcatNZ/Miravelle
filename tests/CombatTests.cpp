@@ -77,7 +77,7 @@ MV_TEST("Killing a pig gives XP, pork and the quest objective; it fights back, t
     MV_CHECK(game::LoadContent(MV_DATA_DIR, errors));
     Fight f;
     f.character.quests.SetStage("kill_pig", QuestStage::Active);
-    MV_CHECK(f.world.All().size() == 72); // 4 pigs, 5 goblins, the Goblin General, 5 dark wizards, Sir Aldwin sparring, 8 zombies, 10 rogues, 8 acolytes, 10 vampires, 10 ghosts, 10 oathbroken paladins
+    MV_CHECK(f.world.All().size() == 82); // 4 pigs, 5 goblins, the Goblin General, 5 dark wizards, Sir Aldwin sparring, 8 zombies, 10 rogues, 8 acolytes, 10 vampires, 10 ghosts, 10 oathbroken paladins, 10 discordant minstrels
     const std::uint32_t pig = f.world.All()[0].id;
 
     MV_CHECK(f.world.StartAttack(f.character, f.fighter, pig, f.own));
@@ -141,7 +141,7 @@ MV_TEST("Creature reports survive the trip")
     const net::Creatures sent = net::CreaturesFor(f.world, f.fighter, f.character, 1);
     net::Creatures got;
     MV_CHECK(net::Decode(net::Encode(sent), got));
-    MV_CHECK(got.creatures.size() == 60 && got.target == sent.target && got.maxHealth == 20);
+    MV_CHECK(got.creatures.size() == 70 && got.target == sent.target && got.maxHealth == 20);
     MV_CHECK(got.creatures[2].kind == "pig" && got.creatures[2].position == sent.creatures[2].position);
     net::Attack attack;
     MV_CHECK(net::Decode(net::Encode(net::Attack{42}), attack) && attack.creature == 42);
@@ -163,7 +163,7 @@ MV_TEST("Goblins outside the castle are only seen, and only fight, once Dressed 
     // Not yet: they aren't sent, don't notice you, and can't be fought.
     MV_CHECK(!f.world.CanSee(f.character, *goblin));
     MV_CHECK(!f.world.StartAttack(f.character, f.fighter, id, f.own) && !f.fighter.target);
-    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 60); // the pigs, Thornfield's zombies, the rogues, the acolytes, the vampires, the ghosts and the Oathbroken
+    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 70); // the pigs, Thornfield's zombies, the rogues, the acolytes, the vampires, the ghosts, the Oathbroken and the minstrels
     for (int i = 0; i < 40; ++i) f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
     MV_CHECK(f.world.Find(id)->state == game::Creature::State::Wander && !Has(f.own, game::EventType::PlayerHurt));
     f.fighter.target = id;
@@ -172,7 +172,7 @@ MV_TEST("Goblins outside the castle are only seen, and only fight, once Dressed 
 
     // Ready: there they are. They leave you alone until you strike, then fight back.
     f.character.quests.SetStage("dressed_for_battle", QuestStage::Complete);
-    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 65);
+    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 75);
     for (int i = 0; i < 40; ++i) f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
     MV_CHECK(f.world.Find(id)->state == game::Creature::State::Wander && !Has(f.own, game::EventType::PlayerHurt));
     MV_CHECK(f.world.StartAttack(f.character, f.fighter, id, f.own));
@@ -366,6 +366,38 @@ MV_TEST("The Oathbroken keep to the church of Dawnwatch Abbey, across a causeway
         }
     }
     MV_CHECK(sea);
+}
+
+MV_TEST("The Discordant Minstrels keep to the floor of the Lastsong Theatre, at the end of a dry and even road")
+{
+    std::vector<std::string> errors;
+    MV_CHECK(game::LoadContent(MV_DATA_DIR, errors));
+    const game::CreatureDef* minstrel = game::GetContent().FindCreature("discordant_minstrel");
+    const game::CreatureDef* paladin = game::GetContent().FindCreature("oathbroken_paladin");
+    MV_CHECK(minstrel && paladin && minstrel->name == "Discordant Minstrel" && minstrel->level == paladin->level && minstrel->health == paladin->health);
+    MV_CHECK(minstrel->xp == paladin->xp && minstrel->damageMin == paladin->damageMin && minstrel->damageMax == paladin->damageMax);
+    MV_CHECK(minstrel->attackSeconds == paladin->attackSeconds && minstrel->aggroRange == paladin->aggroRange);
+    Fight f;
+    game::CreatureWorld::Prepare(f.character, f.fighter);
+    const auto onFloor = [&] {
+        int count = 0;
+        for (const game::Creature& c : f.world.All()) {
+            if (c.kind == "discordant_minstrel" && glm::distance(c.position, mainland::kTheatre) < mainland::kTheatreFloor) ++count;
+        }
+        return count;
+    };
+    std::uint32_t id = 0;
+    for (const game::Creature& c : f.world.All()) if (c.kind == "discordant_minstrel") id = c.id;
+    MV_CHECK(onFloor() == 10);
+    for (int i = 0; i < 200 && !Has(f.own, game::EventType::PlayerHurt); ++i) f.Step(f.world.Find(id)->position + glm::vec2(1.0f, 0.0f));
+    MV_CHECK(Has(f.own, game::EventType::PlayerHurt));
+    MV_CHECK(onFloor() == 10);
+    for (std::size_t i = 0; i + 1 < std::size(mainland::kPlayersRoad); ++i) {
+        for (float t = 0.0f; t < 1.0f; t += 0.02f) {
+            const glm::vec2 a = mainland::kPlayersRoad[i], b = mainland::kPlayersRoad[i + 1], p = glm::mix(a, b, t), q = p + glm::normalize(b - a);
+            MV_CHECK(std::abs(mainland::Height(q.x, q.y) - mainland::Height(p.x, p.y)) < 0.3f && mainland::CoastDistance(p.x, p.y) > 12.0f);
+        }
+    }
 }
 
 MV_TEST("Kyron's Holding the Gate counts goblin kills up to eight, and the count survives the trip")
@@ -617,7 +649,7 @@ MV_TEST("Morrigan makes you a Necromancer: robes on, mana, and Shadow Blast and 
     const std::uint32_t minionId = minion->id;
     game::Fighter other;
     MV_CHECK(!f.world.StartAttack(f.character, other, minionId, f.own));
-    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 61); // the pigs, the zombies, the rogues, the acolytes, the vampires, the ghosts, the Oathbroken, and it
+    MV_CHECK(net::CreaturesFor(f.world, f.fighter, f.character, 1).creatures.size() == 71); // the pigs, the zombies, the rogues, the acolytes, the vampires, the ghosts, the Oathbroken, the minstrels, and it
     for (int i = 0; i < 1300; ++i) f.Step(near);
     MV_CHECK(f.world.Find(minionId) == nullptr);
 }

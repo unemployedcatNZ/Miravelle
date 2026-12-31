@@ -186,6 +186,19 @@ const glm::vec2 kDreadwood{1440.0f, -965.0f};
 constexpr float kDreadwoodRadius = 235.0f; // its coast, roughly
 inline constexpr glm::vec2 kSouthTrail[] = {{1442.0f, -640.0f}, {1447.0f, -672.0f}, {1430.0f, -708.0f}, {1453.0f, -748.0f},
     {1433.0f, -790.0f}, {1456.0f, -832.0f}, {1438.0f, -872.0f}, {1440.0f, -905.0f}};
+// The Lastsong Theatre: an open-air theatre on a headland of its own out west (+X) of Thornfield, its stage to the sea.
+// The Players' Road turns off the trail south of the farm and climbs to an arch at the top of the seats, where stairs go
+// down between the tiers to the round paved floor before the stage. The seats face west, toward the stage.
+const glm::vec2 kTheatre{1810.0f, -690.0f}; // the middle of its floor
+constexpr float kTheatreLevel = 4.2f;       // the floor's height
+constexpr float kTheatreFloor = 15.0f;      // its radius
+constexpr float kTheatreRim = 34.0f;        // the bank under the seats is at its top from here
+constexpr float kTheatreRise = 5.4f;        // how far that is above the floor
+constexpr float kTheatreCoast = 77.0f;      // its headland's coast, roughly
+inline constexpr glm::vec2 kPlayersRoad[] = {{1447.0f, -672.0f}, {1482.0f, -686.0f}, {1520.0f, -670.0f}, {1560.0f, -692.0f}, {1602.0f, -676.0f},
+    {1644.0f, -700.0f}, {1688.0f, -684.0f}, {1730.0f, -694.0f}, {1772.0f, -690.0f}};
+// Distance (m) to the middle of the road; `along`: how far down it the nearest point is (0 at the trail, 1 at the arch).
+float PlayersRoadDistance(float x, float z, float* along = nullptr);
 // How deep in the Dreadwood a point is: 0 outside it (or in Dreadmere's clearing), 1 well within.
 float DreadwoodAt(float x, float z);
 // Dreadmere: a gloomy town in a clearing at the Dreadwood's heart, on levelled ground: a cobbled square in the middle
@@ -214,7 +227,8 @@ float CoastDistance(float x, float z);
 // The same without the Westmoor: the coast as it ran before that was raised. What grows on the main land is placed by
 // it, so that all of it stays where it was.
 float OldCoastDistance(float x, float z);
-// The same with the Westmoor but without Greymarsh, which was raised later still: what grows on the moor goes by this.
+// The same with the Westmoor but without what was raised later still (Greymarsh, Dawnwatch, the Lastsong Theatre's
+// headland): what grows on the moor, at the farm and in the Dreadwood goes by this.
 float MoorCoastDistance(float x, float z);
 
 } // namespace mv::mainland

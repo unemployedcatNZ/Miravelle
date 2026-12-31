@@ -163,6 +163,27 @@ void MiravelleClient::UpdateParticles(float dt)
         }
     }
 
+    // Sparks of rose, blue and gold adrift in the Lastsong Theatre, rising and sinking as if to a tune.
+    if (mainland && glm::distance(glm::vec2(here.x, here.z), mainland::kTheatre) < 58.0f) {
+        for (int i = howMany(2.4f); i > 0; --i) {
+            Particles::Spec s;
+            s.position = aroundPlayer(kAround) + glm::vec3(0.0f, p.Random(0.4f, 5.0f), 0.0f);
+            s.velocity = {0.0f, p.Random(-0.15f, 0.3f), 0.0f};
+            s.life = p.Random(4.0f, 8.0f);
+            s.startSize = s.endSize = p.Random(0.05f, 0.12f);
+            const float k = p.Random(0.0f, 1.0f);
+            const glm::vec3 color = k < 0.45f ? glm::vec3(1.9f, 0.55f, 1.6f) : k < 0.8f ? glm::vec3(0.4f, 1.2f, 1.9f) : glm::vec3(2.0f, 1.3f, 0.5f);
+            s.startColor = glm::vec4(color, 1.0f);
+            s.endColor = glm::vec4(color, 0.0f);
+            s.flutter = 0.6f;
+            s.blink = 0.7f;
+            s.fadeIn = 0.3f;
+            s.glow = true;
+            s.softness = 0.4f;
+            p.Emit(s);
+        }
+    }
+
     // Leaves coming down in the woods by day: autumn colours in the Whisperwood, dead black ones in the Dreadwood.
     if (woods > 0.2f && night < 0.9f) {
         for (int i = howMany(2.8f * woods * (1.0f - night)); i > 0; --i) {

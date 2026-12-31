@@ -123,7 +123,7 @@ void MiravelleClient::AnimateCreatures(float dt)
                 const CharacterAppearance look = GoblinLook(id, v.kind);
                 model = std::make_unique<CharacterModel>(look);
                 const game::CreatureDef* def = game::GetContent().FindCreature(v.kind);
-                if (def && (def->model == "skeleton" || def->model == "rogue" || def->model == "acolyte" || def->model == "vampire")) { // rogues' and acolytes' "swords" are daggers
+                if (def && (def->model == "skeleton" || def->model == "rogue" || def->model == "acolyte" || def->model == "vampire" || def->model == "minstrel")) { // rogues' and acolytes' "swords" are daggers, the minstrels' lutes
                     model->SetHoldingSword(true);
                     model->SetSwingingSword(true);
                 } else if (def && (def->model == "knight" || def->model == "oathbroken")) {

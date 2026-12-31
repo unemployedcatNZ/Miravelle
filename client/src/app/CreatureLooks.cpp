@@ -11,7 +11,7 @@ float GoblinScale(const std::string& kind)
 {
     const game::CreatureDef* def = game::GetContent().FindCreature(kind);
     const float base = def && def->model == "skeleton"                                                      ? 0.92f
-                       : def && (def->model == "dark_wizard" || def->model == "knight" || def->model == "zombie" || def->model == "rogue" || def->model == "acolyte" || def->model == "vampire" || def->model == "ghost" || def->model == "oathbroken") ? 1.0f
+                       : def && (def->model == "dark_wizard" || def->model == "knight" || def->model == "zombie" || def->model == "rogue" || def->model == "acolyte" || def->model == "vampire" || def->model == "ghost" || def->model == "oathbroken" || def->model == "minstrel") ? 1.0f
                                                                                                                   : kGoblinScale; // people are full-sized
     return base * (def ? def->scale : 1.0f);
 }
@@ -173,6 +173,26 @@ CharacterAppearance GoblinLook(std::uint32_t id, const std::string& kind)
         look.leather = {0.075f, 0.05f, 0.035f, 1.0f};
         look.skin = glm::mix(glm::vec4(0.36f, 0.27f, 0.23f, 1.0f), glm::vec4(0.56f, 0.46f, 0.41f, 1.0f), t);
         look.hair = pick % 3 == 0 ? glm::vec4(0.45f, 0.43f, 0.40f, 1.0f) : pick % 3 == 1 ? glm::vec4(0.05f, 0.04f, 0.035f, 1.0f) : glm::vec4(0.22f, 0.13f, 0.06f, 1.0f);
+        return look;
+    }
+    if (const game::CreatureDef* def = game::GetContent().FindCreature(kind); def && def->model == "minstrel") {
+        // The Discordant Minstrels: faded motley in halves, plumed caps, and players' masks that won't come off, some
+        // laughing and some weeping. They swing their lutes.
+        static const glm::vec3 kHalves[][2] = {{{0.20f, 0.035f, 0.075f}, {0.36f, 0.27f, 0.12f}}, {{0.035f, 0.12f, 0.14f}, {0.30f, 0.28f, 0.27f}},
+            {{0.12f, 0.055f, 0.19f}, {0.30f, 0.20f, 0.07f}}, {{0.055f, 0.07f, 0.17f}, {0.24f, 0.06f, 0.09f}}};
+        const std::uint32_t pick = (id * 2654435761u) >> 8;
+        const float t = static_cast<float>(pick % 1000u) / 1000.0f;
+        const auto& halves = kHalves[id % 4];
+        look.travelPack = false;
+        look.minstrel = true;
+        look.laughing = pick % 2 == 0;
+        look.female = pick % 5 < 2;
+        look.tunic = glm::vec4(halves[0], 1.0f);
+        look.cloth = glm::vec4(halves[1], 1.0f);
+        look.trousers = glm::vec4(halves[1] * 0.45f, 1.0f);
+        look.leather = {0.09f, 0.055f, 0.045f, 1.0f};
+        look.skin = glm::mix(glm::vec4(0.40f, 0.29f, 0.25f, 1.0f), glm::vec4(0.60f, 0.49f, 0.45f, 1.0f), t);
+        look.hair = pick % 3 == 0 ? glm::vec4(0.40f, 0.37f, 0.36f, 1.0f) : pick % 3 == 1 ? glm::vec4(0.06f, 0.04f, 0.035f, 1.0f) : glm::vec4(0.24f, 0.10f, 0.04f, 1.0f);
         return look;
     }
     if (const game::CreatureDef* def = game::GetContent().FindCreature(kind); def && def->model == "skeleton") {

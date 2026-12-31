@@ -72,7 +72,7 @@ void Dreadwood(PropBuilder& b)
         const float a = b.R(0.0f, 2.0f * kPi), d = std::sqrt(b.R(0.0f, 1.0f)) * reach;
         const glm::vec2 p = kDreadwood + glm::vec2(std::cos(a), std::sin(a)) * d;
         const float dread = DreadwoodAt(p.x, p.y);
-        if (dread < 0.25f || !b.Chance(0.3f * dread) || CoastDistance(p.x, p.y) < 7.0f) continue;
+        if (dread < 0.25f || !b.Chance(0.3f * dread) || MoorCoastDistance(p.x, p.y) < 7.0f) continue;
         if (TrailDistance(p.x, p.y) < 5.0f || !clearOfTown(p, 4.0f)) continue;
         const float kind = b.R(0.0f, 1.0f);
         if (kind < 0.35f) {
@@ -89,7 +89,7 @@ void Dreadwood(PropBuilder& b)
         const float a = b.R(0.0f, 2.0f * kPi), d = std::sqrt(b.R(0.0f, 1.0f)) * reach;
         const glm::vec2 p = kDreadwood + glm::vec2(std::cos(a), std::sin(a)) * d;
         const float dread = DreadwoodAt(p.x, p.y);
-        if (dread < 0.3f || CoastDistance(p.x, p.y) < 5.0f) continue;
+        if (dread < 0.3f || MoorCoastDistance(p.x, p.y) < 5.0f) continue;
         const float trail = TrailDistance(p.x, p.y);
         const float roll = b.R(0.0f, 1.0f);
         if (roll < 0.4f) {

@@ -1,0 +1,22 @@
+{
+    "id": "discordant_minstrel",
+    "name": "Discordant Minstrel",
+    "model": "minstrel",
+    "level": 11,
+    "health": 85,
+    "damage": [4, 8],
+    "attackSeconds": 2.4,
+    "temper": "hostile",
+    "aggroRange": 7,
+    "oneAtATime": true,
+    "walkSpeed": 0.6,
+    "runSpeed": 2.8,
+    "xp": 175,
+    "respawnSeconds": 60,
+    "deathWords": "At last... a rest...",
+    "loot": [
+        { "item": "coins", "count": 8, "countMax": 22, "chance": 70 },
+        { "item": "bread", "count": 1, "chance": 20 },
+        { "item": "cheese", "count": 1, "chance": 10 }
+    ]
+}

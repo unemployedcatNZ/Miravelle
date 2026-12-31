@@ -109,7 +109,7 @@ std::vector<glm::vec3> ThornfieldFarm(PropBuilder& b)
     for (int i = 0; i < 6; ++i) {
         const float a = b.R(0.0f, 2.0f * kPi), d = b.R(10.0f, kFarmRadius + 16.0f);
         const glm::vec2 p = F + glm::vec2(std::cos(a), std::sin(a)) * d;
-        if (TrailDistance(p.x, p.y) < 4.0f || CoastDistance(p.x, p.y) < 6.0f) continue;
+        if (TrailDistance(p.x, p.y) < 4.0f || MoorCoastDistance(p.x, p.y) < 6.0f) continue;
         b.Fire(At(p, 0.05f), b.R(0.6f, 1.0f), 8.0f);
         b.ScorchMark(p.x, p.y, 1.8f);
     }

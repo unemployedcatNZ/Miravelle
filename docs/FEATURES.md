@@ -26,7 +26,7 @@ Each feature has a **status** and a **priority**.
 
 Miravelle is a playable online prototype. Players can create accounts and characters, explore Velthymyr and the mainland, complete quests, gather resources, fight creatures, use a bank and report problems to staff. The login server issues tickets and the world server runs gameplay.
 
-The [content index](CONTENT.md) lists 42 quest files, 121 NPC dialogue files, 29 item definitions and twelve creature definitions. NPC placement and world geometry still live in C++. The mainland includes Brightwater, Whisperwood and Dreadmere. Eight residents in Dreadmere share stories of the town and its mysterious fiddler.
+The [content index](CONTENT.md) lists 42 quest files, 121 NPC dialogue files, 29 item definitions and thirteen creature definitions. NPC placement and world geometry still live in C++. The mainland includes Brightwater, Whisperwood and Dreadmere. Eight residents in Dreadmere share stories of the town and its mysterious fiddler.
 
 The [Windows CI workflow](../.github/workflows/tests.yml) exercises recovery, shutdown, restore, static analysis, UI screenshots and AddressSanitizer. Before distributing a build, repeat the [release checks](RELEASE.md) on the intended host and play through onboarding. Reputation and lasting player choices remain major design goals.
 
@@ -103,6 +103,8 @@ Ten Ghosts, the same again, drift about the ruined ward of Greymarsh Hospital. I
 on, at Physician's Turn, and runs north on the level.
 Ten Oathbroken Paladins, the same once more, hold the roofless church of Dawnwatch Abbey, a ruin on an island off the east
 coast. The Pilgrims' Road leaves the end of the East Avenue, beside the rogues' track, and crosses to it on a causeway.
+Ten Discordant Minstrels, the same again, walk the floor of the Lastsong Theatre, an open-air theatre on a headland west of
+Thornfield Farm. The Players' Road turns off the trail to the Dreadwood just south of the farm and runs out to it.
 
 | Feature | Status | Priority |
 |---|---|---|

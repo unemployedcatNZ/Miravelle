@@ -50,6 +50,10 @@ struct CharacterAppearance {
     bool ghost = false; // eyes like cold lamps in dark hollows
     // A fallen paladin's: a dull gold light in the eyes, and a long torn cloak (cloth colour) down the back.
     bool oathbroken = false;
+    // A cursed player's: motley in halves (tunic and cloth colours), a ruff, a plumed cap, a painted mask, laughing or
+    // weeping, with a rose light behind its eyes, and a lute in place of the sword.
+    bool minstrel = false;
+    bool laughing = false;
     glm::vec4 plate{0.56f, 0.55f, 0.52f, 1.0f}, plateEdge{0.38f, 0.37f, 0.35f, 1.0f}; // the armour put on by SetWearing
 };
 

@@ -402,4 +402,12 @@ void PropBuilder::Hidden(const std::function<void()>& build)
     m_mb = std::move(kept);
 }
 
+void PropBuilder::Apart(unsigned seed, const std::function<void()>& build)
+{
+    const std::mt19937 kept = m_rng;
+    m_rng.seed(seed);
+    build();
+    m_rng = kept;
+}
+
 } // namespace mv

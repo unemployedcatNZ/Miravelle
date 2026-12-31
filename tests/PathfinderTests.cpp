@@ -277,6 +277,31 @@ MV_TEST("The Pilgrims' Road is open from the East Avenue over its causeway to th
     }
 }
 
+MV_TEST("The Players' Road is open from the trail to the Lastsong Theatre, down its stairs and up onto the stage")
+{
+    std::ifstream file(MV_WORLD_FILE, std::ios::binary);
+    const std::vector<std::uint8_t> data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    CollisionWorld world(tutorial::TerrainHeight, tutorial::kWorldMin, tutorial::kWorldMax);
+    MV_CHECK(world.LoadShapes(data));
+    Pathfinder finder(world, MotorSettings{}, mainland::kMapCenter - mainland::kMapHalfSize, mainland::kMapCenter + mainland::kMapHalfSize);
+    const auto on = [&](glm::vec2 p) { return glm::vec3(p.x, world.GroundHeight(p.x, p.y, mainland::Height(p.x, p.y) + 1.5f, 0.0f), p.y); };
+    std::vector<glm::vec2> way{{1442.0f, -640.0f}};
+    way.insert(way.end(), std::begin(mainland::kPlayersRoad), std::end(mainland::kPlayersRoad));
+    way.push_back(mainland::kTheatre);
+    way.push_back(mainland::kTheatre + glm::vec2(14.0f, 0.0f)); // on the stage
+    for (std::size_t i = 0; i + 1 < way.size(); ++i) MV_CHECK(finder.FindPath(on(way[i]), on(way[i + 1]), 60000).reachedGoal);
+    MV_CHECK(on(way.back()).y > mainland::kTheatreLevel + 0.9f);
+    // Back up through the seats, away from the stairs.
+    MV_CHECK(finder.FindPath(on(mainland::kTheatre), on(mainland::kTheatre + glm::vec2(-28.0f, -14.0f)), 60000).reachedGoal);
+    // Nothing solid stands where the minstrels walk.
+    for (float x = -6.0f; x <= 6.0f; x += 1.0f) {
+        for (float z = -9.5f; z <= 9.5f; z += 1.0f) {
+            const glm::vec2 p = mainland::kTheatre + glm::vec2(x, z);
+            MV_CHECK(glm::distance(world.ResolveCircle(p, 0.3f, mainland::kTheatreLevel, 1.8f, 0.3f), p) < 0.05f);
+        }
+    }
+}
+
 MV_TEST("Clicking a solid block walks beside it")
 {
     CollisionWorld world = FlatWorld();

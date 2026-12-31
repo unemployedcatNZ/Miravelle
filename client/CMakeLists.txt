@@ -89,6 +89,9 @@ add_executable(miravelle_client
     src/world/mainland/HospitalGrounds.cpp
     src/world/mainland/Dawnwatch.cpp
     src/world/mainland/DawnwatchChurch.cpp
+    src/world/mainland/Lastsong.cpp
+    src/world/mainland/LastsongTheatre.cpp
+    src/world/mainland/LastsongStage.cpp
     src/world/DayNight.cpp
     src/ui/SkillsWindow.cpp
     src/ui/CharacterWindow.cpp

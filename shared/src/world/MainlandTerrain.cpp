@@ -98,7 +98,19 @@ float GreymarshCoast(float x, float z)
     return std::max(shore - r, 44.0f + ragged - HospitalLaneDistance(x, z));
 }
 
+// The theatre's headland, and the land either side of the Players' Road out to it.
+float TheatreCoast(float x, float z)
+{
+    const glm::vec2 v = glm::vec2(x, z) - (kTheatre - glm::vec2(12.0f, 0.0f));
+    const float r = glm::length(v);
+    const glm::vec2 dir = r > 0.01f ? v / r : glm::vec2(1.0f, 0.0f);
+    const float shore = kTheatreCoast + (Fbm(dir.x * 2.5f + 19.0f, dir.y * 2.5f + 64.0f, 3) - 0.5f) * 20.0f;
+    const float ragged = (Fbm(x * 0.02f - 27.0f, z * 0.02f + 9.0f, 3) - 0.5f) * 26.0f;
+    return std::max(shore - r, 42.0f + ragged - PlayersRoadDistance(x, z));
+}
+
 constexpr float kWestmoorStart = 1330.0f; // it reaches nothing east of here
+constexpr float kTheatreStart = 1400.0f;  // nor the theatre's headland east of here
 constexpr float kDawnwatchEnd = 960.0f;   // and Dawnwatch and its road nothing west of here
 
 } // namespace
@@ -109,6 +121,8 @@ float VampireRoadDistance(float x, float z, float* along) { return RoadDistance(
 float HospitalLaneDistance(float x, float z, float* along) { return RoadDistance(kHospitalLane, {x, z}, along); }
 
 float PilgrimsRoadDistance(float x, float z, float* along) { return RoadDistance(kPilgrimsRoad, {x, z}, along); }
+
+float PlayersRoadDistance(float x, float z, float* along) { return RoadDistance(kPlayersRoad, {x, z}, along); }
 
 float DawnwatchCoast(float x, float z)
 {
@@ -129,6 +143,7 @@ float CoastDistance(float x, float z)
 {
     const float moor = MoorCoastDistance(x, z);
     if (x < kDawnwatchEnd) return std::max(moor, DawnwatchCoast(x, z));
+    if (x > kTheatreStart && z < -480.0f) return std::max(moor, TheatreCoast(x, z));
     return x > kWestmoorStart && z > 0.0f ? std::max(moor, GreymarshCoast(x, z)) : moor;
 }
 
@@ -383,6 +398,23 @@ float Height(float x, float z)
         h = glm::mix(h, glm::mix(gentle, kHospitalLevel, Smoothstep(0.03f, 0.7f, along)), lane);
         h = glm::mix(h, kHospitalLevel, 1.0f - Smoothstep(kHospitalFlat, kHospitalFlat + 22.0f, r));
     }
+    // The theatre's headland: the floor level, the bank its seats are cut into rising round it on the landward side and
+    // falling away to meadow behind; the ground by the stage low and open to the sea. The road climbs to the bank's top.
+    if (x > kTheatreStart && z < -480.0f) {
+        const glm::vec2 v = glm::vec2(x, z) - kTheatre;
+        const float r = glm::length(v);
+        const float gentle = 4.4f + (Fbm(x * 0.012f, z * 0.012f, 2) - 0.5f) * 5.0f;
+        if (r < 130.0f) {
+            const float seats = Smoothstep(9.0f, 1.5f, v.x); // none on the stage's side
+            const float bank = std::clamp((r - 17.5f) / (kTheatreRim - 17.5f), 0.0f, 1.0f) * (1.0f - Smoothstep(41.0f, 66.0f, r));
+            const float meadow = glm::mix(kTheatreLevel, gentle + (Fbm(x * 0.05f + 8.0f, z * 0.05f, 2) - 0.5f) * 1.6f, Smoothstep(41.0f, 72.0f, r));
+            h = glm::mix(h, meadow + kTheatreRise * bank * seats, 1.0f - Smoothstep(80.0f, 125.0f, r));
+        }
+        float along = 0.0f;
+        const float road = 1.0f - Smoothstep(3.0f, 17.0f, PlayersRoadDistance(x, z, &along));
+        const float climb = glm::mix(gentle, kTheatreLevel + kTheatreRise, Smoothstep(0.66f, 0.97f, along));
+        h = glm::mix(h, climb, road * Smoothstep(0.0f, 0.06f, along) * Smoothstep(35.0f, 41.0f, r));
+    }
     // Dawnwatch's island: level under the abbey, its turf rolling a little beyond the walls.
     float pilgrims = 1e9f;
     if (x < kDawnwatchEnd) {
@@ -487,6 +519,19 @@ glm::vec4 Color(const glm::vec3& p, const glm::vec3& normal)
         const glm::vec2 yard = glm::abs(xz - (kHospital + glm::vec2(0.0f, -26.0f))) - glm::vec2(21.0f, 11.0f);
         const float court = (1.0f - Smoothstep(-1.0f, 2.5f, std::max(yard.x, yard.y) + (n2 - 0.5f) * 5.0f)) * Smoothstep(0.32f, 0.5f, n1 * 0.4f + n2 * 0.6f);
         c = glm::mix(c, glm::vec3(0.185f, 0.18f, 0.155f) * (0.75f + 0.45f * n2), std::max(lane, court * 0.85f));
+    }
+    // The theatre's headland: long grass going to seed, lilac and white where it flowers, the green and the flowers alike
+    // fading to grey toward the stage; the Players' Road, pale beaten earth.
+    if (p.x > kTheatreStart && p.z < -480.0f) {
+        const float r = glm::distance(xz, kTheatre), road = PlayersRoadDistance(p.x, p.z);
+        glm::vec3 grass = glm::mix(glm::vec3(0.10f, 0.15f, 0.05f), glm::vec3(0.25f, 0.23f, 0.09f), n1) * (0.85f + 0.3f * n2);
+        if (n2 > 0.6f) grass = glm::mix(grass, n1 > 0.5f ? glm::vec3(0.36f, 0.24f, 0.44f) : glm::vec3(0.44f, 0.42f, 0.38f), (n2 - 0.6f) * 1.9f);
+        const float grey = glm::dot(grass, glm::vec3(0.3f, 0.6f, 0.1f));
+        grass = glm::mix(grass, glm::vec3(0.82f, 0.78f, 0.9f) * grey, 0.72f * (1.0f - Smoothstep(24.0f, 62.0f, r)));
+        const float land = std::max(1.0f - Smoothstep(85.0f, 120.0f, r), (1.0f - Smoothstep(22.0f, 48.0f, road)) * Smoothstep(1452.0f, 1500.0f, p.x));
+        c = glm::mix(c, grass, land);
+        const float earth = (1.0f - Smoothstep(1.9f, 3.1f, road + (n2 - 0.5f) * 1.3f)) * Smoothstep(33.0f, 36.0f, r);
+        c = glm::mix(c, glm::vec3(0.31f, 0.255f, 0.18f) * (0.78f + 0.4f * n2), earth * 0.92f);
     }
     // Dawnwatch: bright, wind-cropped turf and sea pinks, and the Pilgrims' Road, pale worn paving.
     if (p.x < kDawnwatchEnd) {
