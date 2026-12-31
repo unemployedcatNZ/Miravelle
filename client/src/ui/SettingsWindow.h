@@ -16,7 +16,7 @@ union SDL_Event;
 
 namespace mv {
 
-// The Settings window: Display, Camera and Interface options as switches and sliders.
+// The Settings window: switches and sliders, a tab for each kind (Display, Graphics, Camera, Gameplay and Sound).
 // Changes take effect straight away.
 class SettingsWindow {
 public:
@@ -26,6 +26,7 @@ public:
     void Close();
     bool IsOpen() const { return m_open; }
     bool Contains(glm::vec2 pixel) const;
+    void ShowTab(std::size_t tab);
 
     // Mouse input. Returns true if the window used the event.
     bool HandleEvent(const SDL_Event& event, glm::vec2 mouse, GameSettings& settings);
@@ -36,7 +37,7 @@ public:
 
 private:
     struct Item {
-        std::string section; // starts a new section when it differs from the item before
+        std::string section; // the tab it's on
         std::string label;
         bool GameSettings::* toggle = nullptr;
         float GameSettings::* value = nullptr;
@@ -46,15 +47,25 @@ private:
         ui::Bounds hit;
     };
 
+    struct Tab {
+        std::string name;
+        int rows = 0;
+        ui::Bounds hit;
+    };
+
+    bool Shown(const Item& item) const { return item.section == m_tabs[m_tab].name; }
     void LoadFonts(float scale);
     void SetFromMouse(Item& item, float x, GameSettings& settings);
     static std::string FormatValue(const Item& item, float v);
 
     std::string m_assets;
-    std::unique_ptr<Font> m_titleFont, m_headingFont, m_bodyFont, m_smallFont;
+    std::unique_ptr<Font> m_titleFont, m_tabFont, m_bodyFont;
     float m_fontScale = 0.0f;
 
-    std::vector<Item> m_items;
+    std::vector<Item> m_items; // those on the same tab together
+    std::vector<Tab> m_tabs;
+    std::size_t m_tab = 0; // stays as it was when the window is opened again
+    int m_mostRows = 0;
     bool m_open = false;
     bool m_changed = false;
     int m_dragging = -1; // slider being dragged

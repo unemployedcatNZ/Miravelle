@@ -139,7 +139,10 @@ void Capture(int w, int h)
     }
     SettingsWindow settings(assets);
     settings.Open();
-    shot("settings", [&] { settings.Draw(canvas, w, h, {}, GameSettings{}); });
+    const auto drawSettings = [&] { settings.Draw(canvas, w, h, {}, GameSettings{}); };
+    shot("settings", drawSettings);
+    settings.ShowTab(1); // the longest
+    shot("settings-graphics", drawSettings);
 }
 } // namespace
 

@@ -7,7 +7,6 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <format>
 
@@ -49,23 +48,32 @@ SettingsWindow::SettingsWindow(const std::string& assetsDirectory)
         slider("Camera", "Mouse sensitivity", &GameSettings::mouseSensitivity, 0.25f, 3.0f, 0.05f, F::Multiplier),
         slider("Camera", "Arrow-key turn speed", &GameSettings::turnSpeed, 0.25f, 3.0f, 0.05f, F::Multiplier),
         toggle("Camera", "Invert camera tilt", &GameSettings::invertTilt),
-        toggle("Interface", "Minimap turns with the camera", &GameSettings::rotateMinimap),
-        toggle("Interface", "Names above characters", &GameSettings::showNames),
-        toggle("Interface", "Quest tracker", &GameSettings::showQuestTracker),
+        toggle("Gameplay", "Minimap turns with the camera", &GameSettings::rotateMinimap),
+        toggle("Gameplay", "Names above characters", &GameSettings::showNames),
+        toggle("Gameplay", "Quest tracker", &GameSettings::showQuestTracker),
+        toggle("Gameplay", "Auto loot (take everything from a corpse)", &GameSettings::autoLoot),
         slider("Sound", "Music volume", &GameSettings::musicVolume, 0.0f, 1.0f, 0.05f, F::Percent),
         slider("Sound", "Sound effects volume", &GameSettings::soundVolume, 0.0f, 1.0f, 0.05f, F::Percent),
-        toggle("Gameplay", "Auto loot (take everything from a corpse)", &GameSettings::autoLoot),
     };
+    for (const Item& item : m_items) {
+        if (m_tabs.empty() || m_tabs.back().name != item.section) m_tabs.push_back({item.section, 0, {}});
+        m_mostRows = std::max(m_mostRows, ++m_tabs.back().rows);
+    }
 }
 
 void SettingsWindow::LoadFonts(float scale)
 {
     const std::string dir = m_assets + "fonts/";
     m_titleFont = Font::Load(dir + kFontDisplay, std::round(26.0f * scale));
-    m_headingFont = Font::Load(dir + kFontSemiBold, std::round(12.5f * scale));
+    m_tabFont = Font::Load(dir + kFontSemiBold, std::round(14.5f * scale));
     m_bodyFont = Font::Load(dir + kFontRegular, std::round(16.0f * scale));
-    m_smallFont = Font::Load(dir + kFontRegular, std::round(13.5f * scale));
     m_fontScale = scale;
+}
+
+void SettingsWindow::ShowTab(std::size_t tab)
+{
+    m_tab = std::min(tab, m_tabs.size() - 1);
+    m_dragging = -1;
 }
 
 void SettingsWindow::Close()
@@ -130,13 +138,24 @@ bool SettingsWindow::HandleEvent(const SDL_Event& event, glm::vec2 mouse, GameSe
             return true;
         }
         if (Inside(mouse, m_resetMin, m_resetMax)) {
-            settings = GameSettings{};
+            // Only what's in view: nobody expects the other tabs to change behind their back.
+            const GameSettings defaults;
+            for (const Item& item : m_items) {
+                if (!Shown(item)) continue;
+                if (item.toggle) settings.*item.toggle = defaults.*item.toggle;
+                else settings.*item.value = defaults.*item.value;
+            }
             m_changed = true;
+            return true;
+        }
+        for (std::size_t i = 0; i < m_tabs.size(); ++i) {
+            if (!m_tabs[i].hit.Contains(mouse)) continue;
+            ShowTab(i);
             return true;
         }
         for (std::size_t i = 0; i < m_items.size(); ++i) {
             Item& item = m_items[i];
-            if (!item.hit.Contains(mouse)) continue;
+            if (!Shown(item) || !item.hit.Contains(mouse)) continue;
             if (item.toggle) {
                 settings.*item.toggle = !(settings.*item.toggle);
                 m_changed = true;
@@ -174,25 +193,19 @@ void SettingsWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm
     }
     const Viewport screen(screenWidth, screenHeight);
     const float w = screen.size.x, h = screen.size.y;
-    // Reserve the footer before scaling. Clamping just the panel used to put
-    // the last gameplay option underneath the buttons on shorter screens.
-    int sections = 0;
-    for (std::size_t i = 0; i < m_items.size(); ++i) {
-        if (i == 0 || m_items[i].section != m_items[i - 1].section) ++sections;
-    }
-    const float height = 188.0f + 26.0f * sections + 31.0f * static_cast<float>(m_items.size());
-    const float s = screen.Scale(height, 12);
+    // The same size whichever tab is open: room for the longest, with the footer under it.
+    constexpr float kTabsTop = 92.0f, kTabHeight = 40.0f, kRowsTop = kTabsTop + kTabHeight + 14.0f, kRowHeight = 44.0f;
+    const float height = kRowsTop + kRowHeight * static_cast<float>(m_mostRows) + 106.0f;
+    const float s = screen.Scale(820.0f, 12);
     if (std::abs(s - m_fontScale) > 0.04f) {
         LoadFonts(s);
     }
-    if (!m_titleFont || !m_headingFont || !m_bodyFont || !m_smallFont) {
+    if (!m_titleFont || !m_tabFont || !m_bodyFont) {
         return;
     }
 
-    // Size the window to its contents.
-    const float rowHeight = 31.0f * s;
-    const float sectionHeight = 26.0f * s;
-    const auto panel = screen.Centre({600 * s, height * s}, 12);
+    const float rowHeight = kRowHeight * s;
+    const auto panel = screen.Centre({640 * s, height * s}, 12);
     m_panelMin = panel.min;
     m_panelMax = panel.max;
 
@@ -211,21 +224,27 @@ void SettingsWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm
     m_closeMax = m_closeMin + cb;
     CloseButton(canvas, m_closeMin, m_closeMax, mouse, s);
 
+    // The tabs, side by side.
+    const float tabsTop = m_panelMin.y + kTabsTop * s;
+    const float tabWidth = (right - left) / static_cast<float>(m_tabs.size());
+    canvas.Rect({left, tabsTop}, {right, tabsTop + kTabHeight * s}, kCard, 9.0f * s);
+    for (std::size_t i = 0; i < m_tabs.size(); ++i) {
+        Tab& tab = m_tabs[i];
+        tab.hit.min = {left + tabWidth * static_cast<float>(i), tabsTop};
+        tab.hit.max = tab.hit.min + glm::vec2(tabWidth, kTabHeight * s);
+        const bool selected = i == m_tab;
+        if (selected) {
+            canvas.Rect(tab.hit.min + 3.0f * s, tab.hit.max - 3.0f * s, kCardHover, 7.0f * s, s, kAccent);
+        }
+        TextCentred(canvas, *m_tabFont, (tab.hit.min + tab.hit.max) * 0.5f, tab.name,
+            selected ? kAccent : tab.hit.Contains(mouse) ? kText : kTextDim);
+    }
+
     // Rows: a label on the left, its switch or slider on the right, a card behind the row under the mouse.
-    float y = m_panelMin.y + 86.0f * s;
+    float y = m_panelMin.y + kRowsTop * s;
     for (std::size_t i = 0; i < m_items.size(); ++i) {
         Item& item = m_items[i];
-        if (i == 0 || item.section != m_items[i - 1].section) {
-            std::string heading = item.section;
-            for (char& ch : heading) {
-                ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-            }
-            canvas.Text(*m_headingFont, {left, y + sectionHeight - m_headingFont->LineHeight() - 8.0f * s}, heading, kAccent);
-            const float rule = y + sectionHeight - 8 * s - m_headingFont->LineHeight() * 0.5f;
-            canvas.Gradient({left + m_headingFont->Measure(heading) + 12 * s, rule}, {right, rule + s},
-                kBorderStrong, WithAlpha(kGold, 0.0f), 0.0f, true);
-            y += sectionHeight;
-        }
+        if (!Shown(item)) continue;
         const float mid = y + rowHeight * 0.5f;
         const glm::vec2 rowMin(left - 12.0f * s, y + 2.0f * s), rowMax(right + 12.0f * s, y + rowHeight - 2.0f * s);
         const bool rowHover = Inside(mouse, rowMin, rowMax) || static_cast<int>(i) == m_dragging;
