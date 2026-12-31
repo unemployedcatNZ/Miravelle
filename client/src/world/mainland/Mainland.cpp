@@ -34,9 +34,9 @@ SceneLighting MakeMainlandLighting()
     l.sunColor = glm::vec3(1.3f, 1.12f, 0.86f);
     l.skyAmbient = glm::vec3(0.30f, 0.36f, 0.50f);
     l.groundAmbient = glm::vec3(0.11f, 0.12f, 0.06f);
-    l.skyZenith = glm::vec3(0.12f, 0.27f, 0.58f);
-    l.skyHorizon = glm::vec3(0.60f, 0.68f, 0.74f);
-    l.fogDensity = 0.0024f;
+    l.skyZenith = glm::vec3(0.09f, 0.29f, 0.70f);
+    l.skyHorizon = glm::vec3(0.50f, 0.70f, 0.90f);
+    l.fogDensity = 0.0011f;
     l.ocean = true;
     l.seaLevel = tutorial::kSeaLevel;
     l.seaColor = glm::vec3(0.025f, 0.15f, 0.24f);

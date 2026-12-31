@@ -35,6 +35,7 @@ struct Reply {
     bool changed = false;
 };
 
+// The mainland's skies are always clear, unless an administrator asks for something else for a while.
 class Cycle {
 public:
     explicit Cycle(std::uint32_t seed);
@@ -45,7 +46,6 @@ public:
 private:
     std::mt19937 m_random;
     Forecast m_current;
-    Kind Pick(bool initial = false);
     void Begin(Kind kind, double now, bool instant, bool forced, int minutes);
     std::string Status(double now) const;
 };

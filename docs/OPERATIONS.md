@@ -81,19 +81,19 @@ For an account character, the world writes a `.removal` file in the database-spe
 
 ## Mainland weather
 
-Protocol 36 sends a forecast and the time of day on world entry, reconnect and each weather change. The server picks a new pattern after a variable interval. Rain, fog, wind and lightning vary within a pattern. Weather affects presentation only. Velthymyr retains its story lighting. For a local preview, launch the client with `--offline --weather storm` on the mainland. Multiplayer ignores the preview flag.
+Protocol 36 sends a forecast and the time of day on world entry, reconnect and each weather change. The mainland is always clear unless an administrator asks for something else. Weather affects presentation only. Velthymyr retains its story lighting. For a local preview, launch the client with `--offline --weather storm` on the mainland. Multiplayer ignores the preview flag.
 
 Administrators can press Enter and type `/weather help` even before unlocking general chat. Commands and replies are private. The server logs changes with the administrator's name. An override affects everyone on the mainland, including players who join later.
 
 | Command | Result |
 |---|---|
-| `/weather status` | Show the target weather, automatic or admin mode and time remaining |
+| `/weather status` | Show the target weather, whether an administrator set it, and time remaining |
 | `/weather storm 10 instant` | Start a storm immediately for ten minutes |
 | `/weather random 5` | Blend into a different random pattern for five minutes |
 | `/weather clear` | Hold clear skies until released or the server restarts |
-| `/weather auto` | Resume the natural cycle, with an optional `instant` suffix |
+| `/weather auto` | Go back to clear skies, with an optional `instant` suffix |
 
-Choose `clear`, `cloudy`, `overcast`, `rain`, `heavy`, `storm`, `fog`, `densefog` or `random`. Optionally append a whole number of minutes (1–1440), then `instant` to skip blending. The timer includes the transition. Normal transitions last 30–180 seconds. An expired override automatically blends back into natural weather.
+Choose `clear`, `cloudy`, `overcast`, `rain`, `heavy`, `storm`, `fog`, `densefog` or `random`. Optionally append a whole number of minutes (1–1440), then `instant` to skip blending. The timer includes the transition. Normal transitions last 30–180 seconds. An expired override automatically clears.
 
 ## Character saves and upgrades
 

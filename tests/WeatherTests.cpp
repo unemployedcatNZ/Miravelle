@@ -4,7 +4,6 @@
 #include "net/NetSession.h"
 #include "world/Weather.h"
 
-#include <array>
 #include <chrono>
 #include <limits>
 #include <thread>
@@ -18,27 +17,22 @@ bool Same(const weather::State& a, const weather::State& b)
 }
 } // namespace
 
-MV_TEST("Weather varies in length and intensity, with continuous natural transitions")
+MV_TEST("The sky stays clear by itself, and clears again after anything an admin asks for")
 {
     using weather::Kind;
-    weather::Cycle cycle(51);
-    constexpr std::array<int, 8> minimum{10, 5, 5, 3, 5, 3, 5, 5};
-    constexpr std::array<int, 8> maximum{60, 30, 25, 20, 25, 15, 20, 20};
-    std::array<int, 8> seen{};
-    for (int i = 0; i < 1000; ++i) {
-        const auto previous = cycle.Current();
-        const auto index = static_cast<std::size_t>(previous.kind);
-        ++seen[index];
-        MV_CHECK(previous.duration >= minimum[index] * 60 && previous.duration <= maximum[index] * 60);
-        const double end = previous.start + previous.duration;
-        MV_CHECK(!cycle.Advance(end - .01));
-        MV_CHECK(cycle.Advance(end));
-        const auto& next = cycle.Current();
-        MV_CHECK(!next.forced && next.blend >= 30 && next.blend <= 180);
-        MV_CHECK(Same(previous.At(end), next.At(end)));
-        if (next.kind == Kind::Storm) MV_CHECK(previous.kind == Kind::Heavy || previous.kind == Kind::Rain);
+    for (const std::uint32_t seed : {0u, 51u, 2026u}) {
+        weather::Cycle cycle(seed);
+        for (double now = 0; now < 1e6; now += 5000) {
+            const auto sky = cycle.Current().At(now);
+            MV_CHECK(!cycle.Advance(now) && cycle.Current().kind == Kind::Clear && !cycle.Current().forced);
+            MV_CHECK(sky.cloud == 0 && sky.rain == 0 && sky.storm == 0 && sky.fog == 0);
+        }
+        MV_CHECK(cycle.Command("storm 1 instant", 1e6).changed);
+        const auto storm = cycle.Current();
+        MV_CHECK(cycle.Advance(1e6 + 60) && cycle.Current().kind == Kind::Clear && !cycle.Current().forced);
+        MV_CHECK(Same(storm.At(1e6 + 60), cycle.Current().At(1e6 + 60))); // it clears gradually
+        MV_CHECK(cycle.Current().At(1e6 + 300).cloud == 0 && !cycle.Advance(1e9));
     }
-    for (const auto count : seen) MV_CHECK(count > 0);
 }
 
 MV_TEST("Admin weather overrides validate arguments, expire, and serialize for late arrivals")
@@ -147,7 +141,7 @@ MV_TEST("The world checks weather privileges, replies privately and synchronizes
         visitor.Send(net::Channel::Reliable, net::Encode(net::Hello{.resumeToken = token, .compatibility = server.Compatibility()}));
         return pump([&] { return welcome && sky; });
     };
-    MV_CHECK(pump([&] { return admin.Joined() && admin.Forecast().duration > 0; }));
+    MV_CHECK(pump([&] { return admin.Joined() && admin.Forecast().seed != 0; }));
     admin.Say("/weather storm 1 instant");
     MV_CHECK(pump([&] { return admin.Forecast().forced && answer.find("storm") != std::string::npos; }));
     const auto storm = admin.Forecast();

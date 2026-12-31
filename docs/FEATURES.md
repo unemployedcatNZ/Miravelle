@@ -194,7 +194,7 @@ Miravelle's central idea is that **your decisions change how people react to you
 | Zones and streaming | ⬜ Not started | P0 | Loading parts of a large world as you move; today the whole island is built at start-up. |
 | A level editor or world tools | ⬜ Not started | P0 | Places, props, NPCs and spawns are placed in code today. Designers need tools. |
 | Day and night | ✅ Done | P2 | A day lasts 48 minutes, the same hour for everyone. People [live by it](ROUTINES.md). |
-| Weather | ✅ Done | P2 | Eight mainland weather patterns, server-controlled transitions, wind, rain, fog, lightning and thunder. [Admin commands](OPERATIONS.md#mainland-weather) support timed overrides. |
+| Weather | ✅ Done | P2 | The mainland is always clear, by design. Rain, storms and fog appear only when an administrator asks for them. [Admin commands](OPERATIONS.md#mainland-weather) support timed overrides. |
 | Water you can swim in | ⬜ Not started | P2 | |
 
 ---

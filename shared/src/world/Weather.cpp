@@ -1,7 +1,6 @@
 #include "miravelle/shared/world/Weather.h"
 
 #include <algorithm>
-#include <array>
 #include <charconv>
 #include <cmath>
 #include <format>
@@ -12,22 +11,18 @@ namespace {
 
 struct Pattern {
     std::string_view name;
-    int minMinutes, maxMinutes;
     float cloud, rain, storm, fog;
-    // Symmetric transition weights. Row totals are the long-run shares of spells
-    // (35,20,15,10,7,5,5,3), not percentages of elapsed time.
-    std::array<int, static_cast<int>(Kind::Count)> next;
 };
 
 constexpr Pattern kPatterns[] = {
-    {"clear",    10, 60, 0,    0,    0, 0,     {14,13,5,0,0,0,3,0}},
-    {"cloudy",    5, 30, .38f, 0,    0, 0,     {13,0,5,2,0,0,0,0}},
-    {"overcast",  5, 25, .78f, 0,    0, .06f,  {5,5,0,3,1,0,0,1}},
-    {"rain",      3, 20, .82f, .46f, 0, .10f,  {0,2,3,0,2,2,1,0}},
-    {"heavy",     5, 25, .96f, .85f, 0, .18f,  {0,0,1,2,1,3,0,0}},
-    {"storm",     3, 15, 1,    1,    1, .18f,  {0,0,0,2,3,0,0,0}},
-    {"fog",       5, 20, .52f, 0,    0, .43f,  {3,0,0,1,0,0,0,1}},
-    {"densefog",  5, 20, .74f, 0,    0, 1,     {0,0,1,0,0,0,1,1}},
+    {"clear",    0,    0,    0, 0},
+    {"cloudy",   .38f, 0,    0, 0},
+    {"overcast", .78f, 0,    0, .06f},
+    {"rain",     .82f, .46f, 0, .10f},
+    {"heavy",    .96f, .85f, 0, .18f},
+    {"storm",    1,    1,    1, .18f},
+    {"fog",      .52f, 0,    0, .43f},
+    {"densefog", .74f, 0,    0, 1},
 };
 static_assert(std::size(kPatterns) == static_cast<int>(Kind::Count));
 const Pattern& PatternFor(Kind kind) { return kPatterns[static_cast<int>(kind)]; }
@@ -57,20 +52,7 @@ State Forecast::At(double now) const
             glm::mix(from.wind, target.wind * (1.0f + .20f * gust), t)};
 }
 
-Cycle::Cycle(std::uint32_t seed) : m_random(seed) { Begin(Pick(true), 0, true, false, 0); }
-
-Kind Cycle::Pick(bool initial)
-{
-    const auto& next = PatternFor(m_current.kind).next;
-    if (initial) {
-        int roll = std::uniform_int_distribution<int>(0, 99)(m_random);
-        for (std::size_t i = 0; i < std::size(kPatterns); ++i) {
-            for (int weight : kPatterns[i].next) roll -= weight;
-            if (roll < 0) return static_cast<Kind>(i);
-        }
-    }
-    return static_cast<Kind>(std::discrete_distribution<int>(next.begin(), next.end())(m_random));
-}
+Cycle::Cycle(std::uint32_t seed) : m_random(seed) { Begin(Kind::Clear, 0, true, false, 0); }
 
 void Cycle::Begin(Kind kind, double now, bool instant, bool forced, int minutes)
 {
@@ -80,7 +62,7 @@ void Cycle::Begin(Kind kind, double now, bool instant, bool forced, int minutes)
     const float speed = roll(.25f, 1.0f) + p.rain * .8f + p.storm * 1.5f;
     const State target{p.cloud * roll(.88f, 1), p.rain * roll(.88f, 1), p.storm, p.fog * roll(.87f, 1),
                        glm::vec2(std::cos(angle), std::sin(angle)) * speed};
-    const float duration = forced ? minutes * 60.0f : roll(p.minMinutes * 60.0f, p.maxMinutes * 60.0f);
+    const float duration = minutes * 60.0f;
     // Short overrides still reach full intensity before they expire.
     const float blend = instant ? 0 : roll(30, duration > 0 ? std::min(180.0f, duration * .75f) : 180.0f);
     m_current = {kind, m_current.At(now), target, now, blend, duration, m_random(), forced};
@@ -89,7 +71,7 @@ void Cycle::Begin(Kind kind, double now, bool instant, bool forced, int minutes)
 bool Cycle::Advance(double now)
 {
     if (m_current.duration == 0 || now < m_current.start + m_current.duration) return false;
-    Begin(Pick(), now, false, false, 0);
+    Begin(Kind::Clear, now, false, false, 0); // whatever an administrator asked for is over
     return true;
 }
 
@@ -98,7 +80,7 @@ std::string Cycle::Status(double now) const
     const auto& f = m_current;
     const auto left = static_cast<int>(std::ceil(std::max(0.0, f.start + f.duration - now)));
     return std::format("Mainland weather: {} ({}), {}.", Name(f.kind), f.forced ? "admin" : "auto",
-        f.duration ? std::format("{}m {}s remaining", left / 60, left % 60) : "until /weather auto or restart");
+        f.duration ? std::format("{}m {}s remaining", left / 60, left % 60) : f.forced ? "until /weather auto or restart" : "as always");
 }
 
 Reply Cycle::Command(std::string_view arguments, double now)
@@ -119,9 +101,10 @@ Reply Cycle::Command(std::string_view arguments, double now)
     }
     if ((!option.empty() && option != "instant") || input >> extra) return usage;
     auto kind = Parse(mode);
-    if (mode == "auto") kind = Pick();
+    if (mode == "auto") kind = Kind::Clear;
     if (mode == "random") {
-        do { kind = Pick(true); } while (*kind == m_current.kind);
+        std::uniform_int_distribution<int> any(0, static_cast<int>(Kind::Count) - 1);
+        do { kind = static_cast<Kind>(any(m_random)); } while (*kind == m_current.kind);
     }
     if (!kind) return usage;
     Begin(*kind, now, option == "instant", mode != "auto", minutes);
