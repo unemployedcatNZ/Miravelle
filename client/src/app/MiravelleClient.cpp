@@ -309,7 +309,7 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
     // A selected person is let go once you've walked well away from them (or they've gone).
     if (m_selectedNpc >= 0 && m_selectedNpc < static_cast<int>(m_npcs.size())) {
         const Npc& n = m_npcs[static_cast<std::size_t>(m_selectedNpc)];
-        if (glm::distance(n.position, m_player.position) > kNpcSelectRange || !game::NpcPresent(m_character, n.id)) m_selectedNpc = -1;
+        if (glm::distance(n.position, m_player.position) > kNpcSelectRange || !NpcShown(n)) m_selectedNpc = -1;
     }
     // The same for a creature, unless you're still fighting it.
     if (m_selected != 0 && m_selected != m_attackTarget && m_selected != m_attacking) {

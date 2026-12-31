@@ -33,11 +33,11 @@ void Check(unsigned tag, const T& message, std::size_t size,
 
 std::string Text(std::size_t n) { return std::string(n, 'x'); }
 
-MV_TEST("Protocol 35 message tags, encoded sizes and framing for every packet")
+MV_TEST("Protocol 36 message tags, encoded sizes and framing for every packet")
 {
-    static_assert(kProtocolVersion == 35 && static_cast<unsigned>(MessageType::Last) == 60,
+    static_assert(kProtocolVersion == 36 && static_cast<unsigned>(MessageType::Last) == 60,
                   "Review the wire fixtures and add cases for new messages");
-    Check(1, Hello{35, Text(32), Text(80), 42, glm::vec2(1, 2), 1, Text(128), 7}, 277);
+    Check(1, Hello{36, Text(32), Text(80), 42, glm::vec2(1, 2), 1, Text(128), 7}, 277);
     Welcome welcome;
     welcome.name = Text(80);
     welcome.resumed = true;
@@ -78,7 +78,7 @@ MV_TEST("Protocol 35 message tags, encoded sizes and framing for every packet")
     events.events.front().text = Text(512);
     Check(15, events, 2 + 255 * 34 + 512);
     Check(16, TreeStates{std::vector<std::uint32_t>(100000, 9)}, 400005);
-    Check(17, AccountRequest{35, true, Text(254), Text(128)}, 392);
+    Check(17, AccountRequest{36, true, Text(254), Text(128)}, 392);
     CharacterList list;
     list.ok = true;
     list.characters.resize(32, {8, Text(80), 1, 3, 5});
@@ -136,7 +136,7 @@ MV_TEST("Protocol 35 message tags, encoded sizes and framing for every packet")
     Check(57, BankMove{7, 22}, 5);
     Check(58, MarketPrices{{{Text(64), 99}}}, 75);
     Check(59, CastSpell{1, 42}, 6);
-    Check(60, Weather{}, 79);
+    Check(60, Weather{}, 87);
 }
 
 template <class T>
@@ -148,9 +148,9 @@ void Fixture(const T& value, const Bytes& expected)
     MV_CHECK(Encode(decoded) == expected);
 }
 
-MV_TEST("Protocol 35 fixed bytes preserve field order, flags, lengths and little-endian values")
+MV_TEST("Protocol 36 fixed bytes preserve field order, flags, lengths and little-endian values")
 {
-    Fixture(AccountRequest{35, true, "a", "bc"}, {17, 35, 0, 0, 0, 1, 1, 0, 'a', 2, 0, 'b', 'c'});
+    Fixture(AccountRequest{36, true, "a", "bc"}, {17, 36, 0, 0, 0, 1, 1, 0, 'a', 2, 0, 'b', 'c'});
     Fixture(Reject{RejectReason::VersionMismatch, "old"}, {3, 1, 3, 0, 'o', 'l', 'd'});
     Fixture(BankDeposit{5, 0x01020304, 1}, {54, 5, 4, 3, 2, 1, 1});
     Fixture(TakeLoot{0x01020304, -1}, {47, 4, 3, 2, 1, 255, 255});

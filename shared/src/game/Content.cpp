@@ -129,6 +129,12 @@ bool LoadContent(const std::filesystem::path& directory, std::vector<std::string
     load("quests", content.quests, &ParseQuest);
     load("npcs", content.npcs, &ParseNpc);
     load("creatures", content.creatures, &ParseCreature);
+    std::vector<Settlement> settlements;
+    load("routines", settlements, &ParseRoutines);
+    content.settlements = std::make_shared<const std::vector<Settlement>>(std::move(settlements));
+    std::vector<SettlementRoutes> routes;
+    load("routes", routes, &ParseRoutes);
+    content.routes = std::make_shared<const std::vector<SettlementRoutes>>(std::move(routes));
     if (errors.size() == before) CheckContent(content, errors);
     if (errors.size() != before) return false;
     SetContent(std::move(content));
@@ -190,7 +196,7 @@ std::uint64_t ContentWatcher::Signature() const
     // A hash of every file's name, size and modification time.
     std::uint64_t h = 1469598103934665603ull;
     const auto mix = [&](std::uint64_t v) { h = (h ^ v) * 1099511628211ull; };
-    for (const char* folder : {"items", "quests", "npcs", "creatures"}) {
+    for (const char* folder : {"items", "quests", "npcs", "creatures", "routines", "routes"}) {
         for (const auto& path : JsonFiles(m_directory / folder)) {
             std::error_code ec;
             for (char ch : path.filename().string()) mix(static_cast<unsigned char>(ch));

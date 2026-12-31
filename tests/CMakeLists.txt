@@ -25,6 +25,7 @@ add_executable(miravelle_tests
     GameServerTests.cpp
     QuestJourneyTests.cpp
     GameplaySessionTests.cpp
+    RoutineTests.cpp
     WeatherTests.cpp
     ../client/src/world/Weather.cpp
     ContentTests.cpp

@@ -17,6 +17,7 @@ void NetSession::Start(const Settings& settings)
     Shutdown();
     m_settings = settings;
     m_weather = {};
+    m_worldClockAhead.reset();
     m_lastSend = -1.0;
     m_playerId = 0;
     m_status = Status::Connecting;
@@ -284,6 +285,7 @@ void NetSession::HandleMessage(const std::vector<std::uint8_t>& data, double loc
         if (net::Decode(data, update)) {
             m_clock.Observe(update.serverTime, localTime);
             m_weather = update.forecast;
+            m_worldClockAhead = update.worldClock - update.serverTime;
         }
         break;
     }

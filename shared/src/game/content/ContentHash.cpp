@@ -38,6 +38,28 @@ std::uint64_t GameplayHash(const Content& data)
             h.List(line.when, [&](const Condition& condition) { h.Fields(condition.quest, condition.is); });
         });
     });
+    // Where people are has to be worked out alike on both sides.
+    h.List(*data.settlements, [&](const Settlement& s) {
+        h.Add(s.id);
+        h.List(s.places, [&](const RoutinePlace& p) { h.Fields(p.name, p.at.x, p.at.y, p.yaw, p.doing); });
+        h.List(s.people, [&](const Routine& r) {
+            h.Fields(r.npc, r.pace);
+            h.List(r.day, [&](const RoutinePart& part) {
+                h.Fields(part.from, part.stayMin, part.stayMax, part.anyOrder);
+                h.List(part.visit, [&](int place) { h.Add(place); });
+            });
+        });
+    });
+    h.List(*data.routes, [&](const SettlementRoutes& r) {
+        h.Add(r.id);
+        h.Number(r.ground.size());
+        for (const auto& [name, height] : r.ground) h.Fields(name, height);
+        h.Number(r.legs.size());
+        for (const auto& [name, route] : r.legs) {
+            h.Add(name);
+            h.List(route.points, [&](const glm::vec3& p) { h.Fields(p.x, p.y, p.z); });
+        }
+    });
     return h.value;
 }
 

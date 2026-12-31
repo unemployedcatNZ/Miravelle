@@ -84,7 +84,7 @@ void MiravelleClient::UpdateParticles(float dt)
     }
 
     const bool mainland = m_land == Land::Mainland;
-    const float hour = m_options.timeOfDay ? *m_options.timeOfDay : daynight::TimeOfDay();
+    const float hour = TimeOfDay();
     const float night = mainland ? 1.0f - glm::smoothstep(0.2f, 0.27f, hour) * (1.0f - glm::smoothstep(0.76f, 0.82f, hour)) : 0.0f;
     const float woods = mainland ? mainland::WoodsAt(here.x, here.z) : 0.0f;
 

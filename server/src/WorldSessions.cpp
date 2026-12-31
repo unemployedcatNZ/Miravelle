@@ -298,7 +298,7 @@ void WorldServer::Sessions::Admit(std::uint32_t peer, Player& player, bool resum
     m_server.m_net.Send(peer, net::Channel::Reliable, net::Encode(welcome));
     // Then everything about their character, and which trees are down.
     m_server.m_net.Send(peer, net::Channel::Reliable, net::Encode(net::Progress{player.character}));
-    m_server.m_net.Send(peer, net::Channel::Reliable, net::Encode(net::Weather{m_server.m_time, m_server.m_weather.Current()}));
+    m_server.m_net.Send(peer, net::Channel::Reliable, net::Encode(net::Weather{m_server.m_time, m_server.WorldClock(), m_server.m_weather.Current()}));
     m_server.m_net.Send(peer, net::Channel::Reliable, net::Encode(net::TreeStates{m_server.m_trees.Felled()}));
     m_server.m_net.Send(peer, net::Channel::Reliable, net::Encode(net::GateStates{m_server.m_gates.OpenGates()}));
     m_server.m_net.Send(peer, net::Channel::Reliable, net::Encode(net::GroundState{player.ground.items}));

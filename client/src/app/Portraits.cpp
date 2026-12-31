@@ -80,7 +80,7 @@ void MiravelleClient::RenderDialoguePortrait()
 
     // Head and shoulders, facing us, in a dark studio with a warm key light from the front and side.
     std::vector<DrawItem> items;
-    model->AppendDrawItems(glm::vec3(0.0f), 0.0f, items);
+    model->AppendDrawItems(glm::vec3(0.0f), 0.0f, items, true);
     RenderView view;
     view.width = size.x;
     view.height = size.y;
@@ -162,7 +162,7 @@ void MiravelleClient::RenderFramePortraits()
     // Or an NPC's face, framed like our own.
     if (m_selectedNpc >= 0 && m_selectedNpc < static_cast<int>(m_npcs.size()) && m_npcs[static_cast<std::size_t>(m_selectedNpc)].model) {
         std::vector<DrawItem> items;
-        m_npcs[static_cast<std::size_t>(m_selectedNpc)].model->AppendDrawItems(glm::vec3(0.0f), 0.0f, items);
+        m_npcs[static_cast<std::size_t>(m_selectedNpc)].model->AppendDrawItems(glm::vec3(0.0f), 0.0f, items, true);
         for (DrawItem& item : items) item.visible = true;
         const float face = CharacterModel::kFaceHeight;
         render(m_targetPortrait, items, {0.2f, face, 1.55f}, {0.0f, face - 0.06f, 0.0f}, 30.0f, {0.0f, face, 0.0f});

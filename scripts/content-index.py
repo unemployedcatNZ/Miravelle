@@ -46,6 +46,7 @@ def render():
     npcs = definitions("npcs")
     items = definitions("items")
     creatures = definitions("creatures")
+    routines = definitions("routines")
     lines = [
         "# Content index", "",
         "**Story spoilers ahead.** For a first playthrough, use the [player guide](PLAY.md).", "",
@@ -82,6 +83,12 @@ def render():
     for key, creature in creatures.items():
         lines.append(row(link("creatures", key), creature["name"], creature["model"], creature["level"],
                          creature["health"], creature.get("xp", 0)))
+    lines += ["", "## Daily lives", "",
+              "Where people go and what they do through the day. See [daily lives](ROUTINES.md).", "",
+              "| Settlement | People | Places | Overheard conversations |", "|---|---:|---:|---:|"]
+    for key, settlement in routines.items():
+        lines.append(row(link("routines", key), len(settlement["people"]), len(settlement["places"]),
+                         len(settlement.get("chats", []))))
     lines += ["", "## NPC dialogue", "",
               "These files supply everyday lines. Quest dialogue lives in quest files. "
               "For placement and names see [NpcRoster.cpp](../shared/src/game/NpcRoster.cpp).", ""]

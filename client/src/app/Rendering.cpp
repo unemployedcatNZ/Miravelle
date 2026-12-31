@@ -110,7 +110,7 @@ void MiravelleClient::OnRender()
             for (std::size_t i = first; i < items.size(); ++i) items[i].transform = place * items[i].transform;
             continue;
         }
-        if (!game::NpcPresent(m_character, npc.id)) continue;
+        if (!NpcShown(npc) || glm::distance(npc.position, view.cameraPosition) > 170.0f) continue; // a speck from there
         if (npc.scale == 1.0f) {
             npc.model->AppendDrawItems(npc.position, npc.yaw, items);
             continue;
@@ -154,7 +154,7 @@ void MiravelleClient::OnRender()
                        {3.8f, 3.1f, 2.5f}, 4.5f});
     }
     if (m_land == Land::Mainland) { // the island keeps its own fixed sky, for the story told there
-        lighting = daynight::Apply(lighting, m_options.timeOfDay ? *m_options.timeOfDay : daynight::TimeOfDay());
+        lighting = daynight::Apply(lighting, TimeOfDay());
         // The Dreadwood keeps its own dusk whatever the hour: the sun weak and far off, a cold grey-blue fog closing
         // in, the colour drained out of everything.
         const float fromWood = glm::distance(glm::vec2(eye.x, eye.z), mainland::kDreadwood);

@@ -47,12 +47,27 @@ void CharacterModel::Animate(float speed, bool grounded, float dt)
     }
     m_blink = std::max(0.0f, m_blink - dt / 0.12f);
 
-    const float targetStride = std::clamp(speed / 6.0f, 0.0f, 1.0f);
+    const bool walking = m_strolling && speed > 0.08f;
+    const float targetStride = walking ? std::clamp(0.35f + 0.17f * speed, 0.0f, 1.0f) : m_strolling ? 0.0f : std::clamp(speed / 6.0f, 0.0f, 1.0f);
     m_stride += (targetStride - m_stride) * std::min(1.0f, dt * 10.0f);
     m_airborne += ((grounded ? 0.0f : 1.0f) - m_airborne) * std::min(1.0f, dt * 12.0f);
 
     // Steps per second grow with speed, so feet roughly match the ground.
-    m_phase += dt * (2.0f + speed * 1.15f);
+    if (walking) {
+        // Exactly: two steps to a cycle, each as long as the legs' swing reaches.
+        constexpr float kLeg = kHipY * kBodyHeightScale;
+        const float step = 2.0f * kLeg * std::sin(std::max(0.25f, 0.75f * m_stride));
+        m_phase += dt * glm::pi<float>() * speed / step;
+    } else {
+        m_phase += dt * (2.0f + speed * 1.15f);
+    }
+
+    // The pose for what they're at, or for what they're carrying while they walk.
+    m_doingTime += dt;
+    BodyPose pose = speed > 0.25f ? PoseCarrying(m_carrying) : PoseFor(m_doing, m_doingTime);
+    if (m_lantern) HoldLantern(pose);
+    m_pose = Blend(m_pose, pose, std::min(1.0f, dt * 7.0f));
+    m_look += (m_lookTarget - m_look) * std::min(1.0f, dt * 5.0f);
 
     if (m_fishing) m_castTime = std::min(kCastSeconds, m_castTime + dt);
     m_cookBlend += ((m_cooking ? 1.0f : 0.0f) - m_cookBlend) * std::min(1.0f, dt * 5.0f);
@@ -72,25 +87,27 @@ void CharacterModel::Animate(float speed, bool grounded, float dt)
     }
 }
 
-void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vector<DrawItem>& out) const
+void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vector<DrawItem>& out, bool portrait) const
 {
     const auto first = out.size();
+    static const BodyPose kPlain;
+    const BodyPose& pose = portrait ? kPlain : m_pose;
     const float swing = std::sin(m_phase) * 0.75f * m_stride * (1.0f - m_airborne);
     const float bob = std::abs(std::sin(m_phase)) * 0.06f * m_stride * (1.0f - m_airborne);
     const float idleBreath = std::sin(m_phase * 0.6f) * 0.008f * (1.0f - m_stride);
 
     // Cooking: down on the haunches a little, leaning in toward the fire.
     const float crouch = 0.18f * m_cookBlend;
-    glm::mat4 root = glm::translate(glm::mat4(1.0f), feet + glm::vec3(0.0f, bob - crouch, 0.0f));
+    glm::mat4 root = glm::translate(glm::mat4(1.0f), feet + glm::vec3(0.0f, bob - crouch - pose.drop, 0.0f));
     root = glm::rotate(root, yaw, glm::vec3(0, 1, 0));
     // Keep the standing silhouette near 1.6 m while allowing more room for the outfit.
     const glm::vec3 kBody(0.86f, kBodyHeightScale, 0.9f);
     const glm::vec3 kHeadScale(kHeadSize);
     root = glm::scale(root, kBody);
 
-    const float lean = 0.08f * m_stride + 0.32f * m_cookBlend; // lean into the run, or over the fire
+    const float lean = 0.08f * m_stride * (m_strolling ? 0.4f : 1.0f) + 0.32f * m_cookBlend + pose.lean; // lean into the run, or over the fire
     const glm::mat4 hips = glm::translate(root, {0, kHipY, 0});
-    const glm::mat4 torso = glm::rotate(hips, lean, glm::vec3(1, 0, 0));
+    const glm::mat4 torso = glm::rotate(glm::rotate(hips, pose.twist, glm::vec3(0, 1, 0)), lean, glm::vec3(1, 0, 0));
     out.push_back({&*m_torso, glm::translate(torso, {0, idleBreath, 0})});
     if (m_platebodyOn) out.push_back({&*m_platebody, glm::translate(torso, {0, idleBreath, 0})});
     if (m_cloakOn) out.push_back({&*m_cloak, glm::translate(torso, {0, idleBreath, 0})});
@@ -100,7 +117,9 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
     // A little nod and tilt while talking.
     const float nod = m_talking ? std::sin(m_talkTime * 2.3f) * 0.05f : 0.0f;
     const float tilt = m_talking ? std::sin(m_talkTime * 1.3f) * 0.04f : 0.0f;
-    const glm::mat4 head = glm::rotate(glm::rotate(glm::scale(neck, kHeadScale / kBody), -lean * 0.7f + nod, glm::vec3(1, 0, 0)), tilt, glm::vec3(0, 0, 1));
+    const float turn = portrait ? 0.0f : std::clamp(m_look + pose.headYaw * (1.0f - std::min(1.0f, std::abs(m_look) * 3.0f)) - pose.twist * 0.6f, -1.15f, 1.15f);
+    const glm::mat4 head = glm::rotate(glm::rotate(glm::rotate(glm::scale(neck, kHeadScale / kBody), turn, glm::vec3(0, 1, 0)),
+        -lean * 0.7f + nod + pose.headPitch, glm::vec3(1, 0, 0)), tilt, glm::vec3(0, 0, 1));
     out.push_back({&*m_head, head});
     if (m_hoodOn) out.push_back({&*m_necroHood, glm::scale(glm::translate(head, {0, 0.2f, 0}), glm::vec3(1.12f)) * glm::translate(glm::mat4(1.0f), {0, -0.2f, 0})});
     if (m_helmetOn && !m_hoodOn) out.push_back({&*m_helmet, glm::scale(glm::translate(head, {0, 0.2f, 0}), glm::vec3(1.18f)) * glm::translate(glm::mat4(1.0f), {0, -0.2f, 0})});
@@ -110,6 +129,7 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
     const Mesh* staff = m_staff ? &*m_staff : m_boneStaffOn ? &*m_necroStaff : nullptr;
     const Mesh* orb = m_spellOrb ? &*m_spellOrb : &*m_necroOrb;
     const float castK = m_spellTime < kSpellCastSeconds ? std::sin(glm::pi<float>() * m_spellTime / kSpellCastSeconds) : 0.0f;
+    std::array<glm::vec3, 2> hands{}; // where each hand is, for what's held in it
     for (int side = -1; side <= 1; side += 2) {
         const float s = static_cast<float>(side);
         // Arms swing opposite to the legs; in the air they lift outward.
@@ -118,10 +138,16 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
         float roll = s * (0.08f + m_airborne * 0.4f);
         // The elbow: a little bent at rest, more as the arm swings forward on a run, folded over the fire.
         float elbow = 0.18f + m_stride * (0.35f + 0.3f * std::max(0.0f, -s * std::sin(m_phase)));
+        const BodyPose::Arm& posed = pose.arms[side < 0 ? 0 : 1];
+        if (posed.weight > 0.001f) {
+            pitch = glm::mix(pitch, posed.pitch, posed.weight);
+            roll = glm::mix(roll, s * posed.roll, posed.weight);
+            elbow = glm::mix(elbow, posed.elbow, posed.weight);
+        }
         if (m_cookBlend > 0.001f) {
             // Both hands out over the fire, the right turning the spit now and then.
-            const float turn = side > 0 ? std::sin(m_cookTime * 1.7f) * 0.06f : 0.0f;
-            pitch = glm::mix(pitch, -0.85f + turn - lean, m_cookBlend);
+            const float stir = side > 0 ? std::sin(m_cookTime * 1.7f) * 0.06f : 0.0f;
+            pitch = glm::mix(pitch, -0.85f + stir - lean, m_cookBlend);
             roll = glm::mix(roll, -s * 0.22f, m_cookBlend);
             elbow = glm::mix(elbow, 0.35f, m_cookBlend);
         }
@@ -175,6 +201,7 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
         out.push_back({&*m_arm, arm});
         out.push_back({&*m_forearm, forearm});
         const glm::mat4& hand = forearm;
+        hands[side < 0 ? 0 : 1] = glm::vec3(hand * glm::vec4(0.0f, -0.66f, 0.02f, 1.0f));
         if (side > 0 && m_cookBlend > 0.5f) {
             out.push_back({&*m_spit, hand});
             // The fish near the stick's end, turned slowly round it so it cooks on every side.
@@ -206,10 +233,12 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
         const float tuck = m_airborne * (side < 0 ? 0.5f : -0.2f);
         // Crouched over the fire: thighs forward (a step apart), shins back under the body.
         const float knees = m_cookBlend * (side < 0 ? 0.75f : 0.5f);
-        const glm::mat4 leg = glm::rotate(hip, -s * swing - tuck - knees, glm::vec3(1, 0, 0));
+        const BodyPose::Leg& posedLeg = pose.legs[side < 0 ? 0 : 1];
+        const glm::mat4 leg = glm::rotate(hip, glm::mix(-s * swing - tuck - knees, posedLeg.pitch, posedLeg.weight), glm::vec3(1, 0, 0));
         // The knee: bends as the leg comes through, so the foot clears the ground; folded in a crouch or a jump.
-        const float knee = m_stride * (0.15f + 0.9f * std::max(0.0f, s * std::cos(m_phase))) * (1.0f - m_airborne) +
+        const float bend = m_stride * (0.15f + 0.9f * std::max(0.0f, s * std::cos(m_phase))) * (1.0f - m_airborne) +
                            m_airborne * (side < 0 ? 1.1f : 0.4f) + knees * 1.7f;
+        const float knee = glm::mix(bend, posedLeg.knee, posedLeg.weight);
         const glm::mat4 shin = glm::translate(glm::rotate(glm::translate(leg, {0.0f, kKneeY, 0.0f}), knee, glm::vec3(1, 0, 0)), {0.0f, -kKneeY, 0.0f});
         out.push_back({&*m_leg, leg});
         out.push_back({&*m_shin, shin});
@@ -217,6 +246,23 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
             out.push_back({&*m_platelegs, leg});
             out.push_back({&*m_platelegsLower, shin});
         }
+    }
+    if (!portrait) {
+        const auto level = [&](const glm::vec3& at, bool tipped) {
+            glm::mat4 m = glm::rotate(glm::translate(glm::mat4(1.0f), at), yaw + pose.twist, glm::vec3(0, 1, 0));
+            if (tipped) m = glm::rotate(glm::rotate(m, pose.toolPitch, glm::vec3(1, 0, 0)), pose.toolRoll, glm::vec3(0, 0, 1));
+            return m;
+        };
+        if (const auto [thing, how] = m_held; thing) {
+            switch (how) {
+            case Hold::RightHand: out.push_back({thing, level(hands[0], true)}); break;
+            case Hold::LeftHand: out.push_back({thing, level(hands[1], true)}); break;
+            case Hold::BothHands: out.push_back({thing, level((hands[0] + hands[1]) * 0.5f, true)}); break;
+            case Hold::Chest: out.push_back({thing, glm::rotate(glm::translate(torso, {-0.04f, 0.2f, 0.27f}), 0.38f, glm::vec3(0, 0, 1))}); break;
+            case Hold::Back: out.push_back({thing, glm::translate(torso, {-0.14f, 0.42f, -0.32f})}); break;
+            }
+        }
+        if (m_lantern) out.push_back({m_lantern, level(hands[1], false)});
     }
     for (auto i = first; i < out.size(); ++i) out[i].character = true;
 }

@@ -1,0 +1,93 @@
+{
+  "id": "velthymyr",
+  "origin": [0, 0],
+  "places": {
+    "carla_square": {"at": [-108.0, -40.2], "look": [-100.0, -40.0], "doing": "sweep"},
+    "carla_well": {"at": [-119.7, -49.0], "look": [-122.0, -49.0], "doing": "tend", "take": "bucket"},
+    "carla_stall": {"at": [-112.0, -47.2], "look": [-112.0, -50.0], "doing": "tend"},
+    "carla_lane": {"at": [-111.0, -37.0], "look": [-104.0, -36.0], "doing": "look"},
+    "chum_gate": {"at": [-119.4, 3.1], "look": [-119.4, -5.0], "doing": "look"},
+    "chum_feed": {"at": [-116.0, 2.9], "look": [-117.0, 6.0], "doing": "tend"},
+    "chum_side": {"at": [-113.6, 8.0], "look": [-117.0, 9.0], "doing": "tend"},
+    "chum_water": {"at": [-124.4, 2.9], "look": [-124.0, 6.0], "doing": "tend", "take": "bucket"},
+    "abraham_steps": {"at": [-149.4, -55.6], "look": [-149.4, -48.0], "doing": "stand"},
+    "abraham_sweep": {"at": [-146.0, -53.8], "look": [-143.0, -50.0], "doing": "sweep"},
+    "abraham_pray": {"at": [-151.5, -52.5], "look": [-151.0, -60.0], "doing": "kneel"},
+    "sam_door": {"at": [-118.3, -138.6], "look": [-115.4, -134.6], "doing": "look"},
+    "sam_mouth": {"at": [-111.0, -144.6], "look": [-110.0, -150.0], "doing": "look"},
+    "sam_sort": {"at": [-115.6, -136.2], "look": [-114.0, -137.0], "doing": "tend", "take": "sack"},
+    "jones_smelter": {"at": [22.1, -22.3], "look": [24.5, -24.5], "doing": "tend"},
+    "jones_yard": {"at": [19.4, -19.4], "look": [12.0, -14.0], "doing": "look"},
+    "sebridon_door": {"at": [-332.6, -49.4], "look": [-322.0, -50.0], "doing": "look"},
+    "sebridon_cast": {"at": [-329.6, -45.2], "look": [-335.0, -40.0], "doing": "cast"},
+    "sebridon_read": {"at": [-329.4, -54.6], "look": [-335.0, -52.0], "doing": "read"}
+  },
+  "people": {
+    "carla": {
+      "pace": 1.2,
+      "day": [
+        {"from": 6, "visit": ["carla_square", "carla_well", "carla_stall", "carla_lane"], "stay": [60, 110]},
+        {"from": 19, "visit": ["carla_square", "carla_lane"], "stay": [100, 170]}
+      ],
+      "says": [
+        "Ash in everything. Ash in the ash.",
+        "Somebody has to keep the place decent."
+      ]
+    },
+    "chum": {
+      "pace": 1.15,
+      "day": [
+        {"from": 6, "visit": ["chum_gate", "chum_feed", "chum_side", "chum_water"], "stay": [50, 100]},
+        {"from": 20, "visit": ["chum_gate"]}
+      ],
+      "says": [
+        "Who's a good pig? Who is? You are!",
+        "He only bites if he likes you."
+      ]
+    },
+    "father_abraham": {
+      "pace": 1.0,
+      "day": [
+        {"from": 6, "visit": ["abraham_steps", "abraham_sweep", "abraham_pray"], "stay": [90, 160]},
+        {"from": 20, "visit": ["abraham_steps"]}
+      ],
+      "says": [
+        "The roof may be gone, but the welcome isn't.",
+        "I ring the bell anyway."
+      ]
+    },
+    "sam": {
+      "pace": 1.15,
+      "day": [
+        {"from": 6, "visit": ["sam_door", "sam_mouth", "sam_sort"], "stay": [80, 140]},
+        {"from": 20, "visit": ["sam_door"]}
+      ],
+      "says": [
+        "Hear that? That's the hill settling. Probably.",
+        "Good stone in there. Bad company, but good stone."
+      ]
+    },
+    "jones": {
+      "pace": 1.1,
+      "day": [
+        {"from": 6, "visit": ["jones_smelter", "jones_yard"], "stay": [90, 160]},
+        {"from": 20, "visit": ["jones_yard"]}
+      ],
+      "says": [
+        "She burns hot today.",
+        "Don't lean on it. Everyone leans on it."
+      ]
+    },
+    "sebridon": {
+      "pace": 1.0,
+      "day": [
+        {"from": 6, "visit": ["sebridon_door", "sebridon_cast", "sebridon_read"], "stay": [90, 160]},
+        {"from": 20, "visit": ["sebridon_read", "sebridon_cast"], "stay": [110, 180]}
+      ],
+      "says": [
+        "Hm? Oh. Yes. Not yet, though.",
+        "The tower leans because it's listening."
+      ]
+    }
+  }
+}

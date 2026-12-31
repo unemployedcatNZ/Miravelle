@@ -60,11 +60,13 @@ void MiravelleClient::Hear(const std::string& from, const std::string& text)
 
 void MiravelleClient::DrawSpeechBubbles(int screenWidth, int screenHeight)
 {
-    if (!m_hudFont || (m_speech.empty() && m_creatureSpeech.empty())) return;
+    if (!m_hudFont || (m_speech.empty() && m_creatureSpeech.empty() && m_npcSpeech.empty())) return;
     // A bubble stays up long enough to read: a few seconds, longer for more words.
     auto seconds = [](const std::string& text) { return std::min(12.0f, 4.0f + static_cast<float>(text.size()) * 0.06f); };
     std::erase_if(m_speech, [&](const auto& entry) { return m_time - entry.second.time > seconds(entry.second.text); });
     std::erase_if(m_creatureSpeech, [&](const auto& entry) { return m_time - entry.second.time > seconds(entry.second.text) || !m_creatureViews.contains(entry.first); });
+
+    std::erase_if(m_npcSpeech, [&](const auto& entry) { return m_time - entry.second.time > seconds(entry.second.text); });
 
     // Who's where: us, and everyone we can see.
     std::vector<std::pair<const SpeechBubble*, glm::vec3>> shown;
@@ -81,6 +83,11 @@ void MiravelleClient::DrawSpeechBubbles(int screenWidth, int screenHeight)
         const CreatureView& v = m_creatureViews.at(id);
         // Over where it fell (its head is on the ground by now, so a little above its standing height's middle).
         shown.push_back({&bubble, CreatureFeet(v) + glm::vec3(0.0f, 0.6f * CreatureHeight(v) + 0.35f, 0.0f)});
+    }
+    for (const Npc& npc : m_npcs) {
+        const auto it = m_npcSpeech.find(npc.id);
+        if (it == m_npcSpeech.end() || !NpcShown(npc) || glm::distance(npc.position, m_player.position) > 22.0f) continue;
+        shown.push_back({&it->second, npc.position + glm::vec3(0.0f, npc.Height() + 0.15f, 0.0f)});
     }
     if (shown.empty()) return;
 

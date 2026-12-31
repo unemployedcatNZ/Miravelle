@@ -1,0 +1,158 @@
+{
+  "id": "dreadmere",
+  "origin": [1440, -965],
+  "places": {
+    "north_road1": {"at": [2.1, 61.5], "look": [0.0, 75.0], "doing": "guard"},
+    "north_road2": {"at": [-1.8, 48.0], "look": [0.0, 70.0], "doing": "look"},
+    "north_road3": {"at": [1.8, 14.8], "look": [0.0, 0.0], "doing": "look"},
+    "lamp1": {"at": [2.4, 28.0], "look": [3.8, 28.0], "doing": "tend"},
+    "lamp2": {"at": [-2.4, 46.0], "look": [-3.8, 46.0], "doing": "tend"},
+    "lamp3": {"at": [-2.4, -28.0], "look": [-3.8, -28.0], "doing": "tend"},
+    "lamp4": {"at": [28.0, -2.4], "look": [28.0, -3.8], "doing": "tend"},
+    "lamp5": {"at": [-28.0, 2.4], "look": [-28.0, 3.8], "doing": "tend"},
+    "lamp6": {"at": [13.2, 5.0], "look": [14.6, 6.0], "doing": "tend"},
+    "well1": {"at": [-2.35, 0.0], "look": [0.0, 0.0], "doing": "tend", "take": "bucket"},
+    "well2": {"at": [0.0, -2.35], "look": [0.0, 0.0], "doing": "tend", "take": "bucket"},
+    "wash1": {"at": [-3.6, -4.4], "look": [-5.2, -5.0], "doing": "tend", "take": "basket"},
+    "gallows": {"at": [-5.0, 8.4], "look": [-8.0, 6.0], "doing": "look"},
+    "gallows_back": {"at": [-4.6, 3.4], "look": [-8.0, 6.0], "doing": "stand"},
+    "bell_talk1": {"at": [5.4, 3.0], "look": [4.0, 3.6], "doing": "chat"},
+    "bell_talk2": {"at": [3.8, 3.7], "look": [5.4, 3.0], "doing": "chat"},
+    "mason1": {"at": [5.3, -6.1], "look": [8.0, -7.0], "doing": "tend"},
+    "mason2": {"at": [7.2, -4.6], "look": [8.0, -7.0], "doing": "kneel"},
+    "mason3": {"at": [3.2, 33.2], "look": [4.8, 34.0], "doing": "tend"},
+    "chapel1": {"at": [-34.0, -4.6], "look": [-34.0, 0.0], "doing": "sweep"},
+    "chapel2": {"at": [-33.9, -18.6], "look": [-34.0, -22.0], "doing": "kneel"},
+    "chapel3": {"at": [-26.5, -1.8], "look": [-20.0, 0.0], "doing": "look"},
+    "graves": {"at": [-34.0, -31.0], "look": [-34.0, -36.0], "doing": "kneel"},
+    "courier1": {"at": [26.5, -1.9], "look": [20.0, 0.0], "doing": "look", "take": "sack"},
+    "courier2": {"at": [-1.8, -46.0], "look": [0.0, -52.0], "doing": "stand", "take": "sack"},
+    "courier3": {"at": [-20.0, 1.8], "look": [-23.0, 4.4], "doing": "stand"},
+    "courier4": {"at": [2.0, 40.0], "look": [4.8, 45.0], "doing": "stand"},
+    "scribe1": {"at": [-2.1, -43.0], "look": [0.0, -52.0], "doing": "write"},
+    "scribe2": {"at": [3.8, -12.0], "look": [8.0, -7.0], "doing": "write"},
+    "scribe3": {"at": [-1.9, -30.0], "look": [-4.8, -34.0], "doing": "read"},
+    "home_nessa": {"at": [5.5, 45.2], "look": [-0.2, 45.2], "doing": "indoors"},
+    "home_orrick": {"at": [5.5, 23.0], "look": [-0.2, 23.0], "doing": "indoors"},
+    "home_ida": {"at": [-5.2, 23.0], "look": [0.5, 23.0], "doing": "indoors"},
+    "home_ephraim": {"at": [-5.5, -23.0], "look": [0.2, -23.0], "doing": "indoors"},
+    "home_dorrin": {"at": [5.5, -23.0], "look": [-0.2, -23.0], "doing": "indoors"},
+    "home_ansel": {"at": [5.5, -34.6], "look": [-0.2, -34.6], "doing": "indoors"},
+    "home_lark": {"at": [33.9, -5.5], "look": [33.9, 0.2], "doing": "indoors"}
+  },
+  "people": {
+    "nessa": {
+      "pace": 1.4,
+      "day": [
+        {"from": 6, "visit": ["north_road1", "north_road2"], "stay": [80, 140]},
+        {"from": 12, "visit": ["north_road3", "bell_talk2"], "stay": [60, 110]},
+        {"from": 14, "visit": ["north_road1", "north_road2"], "stay": [80, 140]},
+        {"from": 21, "visit": ["home_nessa"]}
+      ],
+      "says": [
+        "Something followed me in. It stopped at the sign.",
+        "Stay on the road. The road's the only thing that stays put."
+      ]
+    },
+    "orrick": {
+      "pace": 1.15,
+      "day": [
+        {"from": 5, "visit": ["lamp6", "lamp1"], "stay": [40, 70]},
+        {"from": 8, "visit": ["home_orrick"]},
+        {"from": 15, "visit": ["lamp1", "lamp2", "lamp6", "lamp4", "lamp5", "lamp3"], "stay": [25, 50]},
+        {"from": 21, "visit": ["lamp6", "lamp1", "lamp3"], "stay": [80, 140]}
+      ],
+      "says": [
+        "They go out on their own. That's what I tell people.",
+        "Keep it lit. Keep it lit. Keep it lit."
+      ]
+    },
+    "ida": {
+      "pace": 1.15,
+      "day": [
+        {"from": 6, "visit": ["well1", "wash1", "well2"], "stay": [60, 110]},
+        {"from": 13, "visit": ["wash1"]},
+        {"from": 14, "visit": ["well2", "wash1"], "stay": [80, 140]},
+        {"from": 17.5, "visit": ["home_ida"]}
+      ],
+      "says": [
+        "The water comes up cold, even at noon.",
+        "I hang six shirts. I take down seven."
+      ]
+    },
+    "ephraim": {
+      "pace": 0.8,
+      "day": [
+        {"from": 8, "visit": ["gallows", "bell_talk1"], "stay": [120, 200]},
+        {"from": 12, "visit": ["bell_talk1"]},
+        {"from": 14.5, "visit": ["gallows", "gallows_back"], "stay": [120, 200]},
+        {"from": 18, "visit": ["home_ephraim"]}
+      ],
+      "says": [
+        "He waved at me this morning. Him up there.",
+        "I don't look at it. I'm only standing near it."
+      ]
+    },
+    "dorrin": {
+      "pace": 1.15,
+      "day": [
+        {"from": 6.5, "visit": ["mason1", "mason2", "mason3"], "stay": [80, 140]},
+        {"from": 12, "visit": ["mason1"]},
+        {"from": 14, "visit": ["mason2", "mason3", "mason1"], "stay": [80, 140]},
+        {"from": 18.5, "visit": ["home_dorrin"]}
+      ],
+      "says": [
+        "Mended that wall Tuesday. And last Tuesday.",
+        "Stone doesn't rot. This stone rots."
+      ]
+    },
+    "sister_verity": {
+      "pace": 0.95,
+      "day": [
+        {"from": 6, "visit": ["chapel1", "chapel2", "graves"], "stay": [100, 170]},
+        {"from": 13, "visit": ["chapel3", "chapel1"], "stay": [100, 170]},
+        {"from": 18, "visit": ["chapel2"]}
+      ],
+      "says": [
+        "I leave a candle for each of them. I'm running short.",
+        "Come in out of it, child, whenever you like."
+      ]
+    },
+    "lark": {
+      "pace": 1.55,
+      "day": [
+        {"from": 6.5, "visit": ["courier1", "courier3", "courier4", "courier2"], "stay": [40, 80]},
+        {"from": 13, "visit": ["courier1"]},
+        {"from": 14.5, "visit": ["courier2", "courier3", "courier1"], "stay": [40, 80]},
+        {"from": 19.5, "visit": ["home_lark"]}
+      ],
+      "says": [
+        "Letter for number nine. There's no number nine.",
+        "Quick on your feet, that's all it takes. Mostly."
+      ]
+    },
+    "ansel": {
+      "pace": 1.0,
+      "day": [
+        {"from": 7, "visit": ["scribe1", "scribe3", "scribe2"], "stay": [90, 160]},
+        {"from": 13, "visit": ["scribe1"]},
+        {"from": 15, "visit": ["scribe2", "scribe1"], "stay": [100, 170]},
+        {"from": 19, "visit": ["home_ansel"]}
+      ],
+      "says": [
+        "The register says ninety. I count forty. I count again.",
+        "Names, names. Somebody has to keep them."
+      ]
+    }
+  },
+  "chats": [
+    {
+      "who": ["ephraim", "nessa"],
+      "lines": [
+        "Did it follow you?",
+        "Only as far as the sign.",
+        "That's what it does. It reads the sign."
+      ]
+    }
+  ]
+}

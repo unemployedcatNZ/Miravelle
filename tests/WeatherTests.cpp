@@ -59,9 +59,9 @@ MV_TEST("Admin weather overrides validate arguments, expire, and serialize for l
     MV_CHECK(storm.forced && storm.At(20).storm == 1 && storm.At(20).rain != storm.At(30).rain);
     MV_CHECK(cycle.Command("status", 30).text.find("50s") != std::string::npos);
     net::Weather decoded;
-    auto bytes = net::Encode(net::Weather{30, storm});
+    auto bytes = net::Encode(net::Weather{30, 5000, storm});
     MV_CHECK(net::Decode(bytes, decoded));
-    MV_CHECK(decoded.serverTime == 30 && decoded.forecast.seed == storm.seed && decoded.forecast.forced);
+    MV_CHECK(decoded.serverTime == 30 && decoded.worldClock == 5000 && decoded.forecast.seed == storm.seed && decoded.forecast.forced);
     int flashes = 0;
     for (int frame = 0; frame < 600; ++frame) {
         const double now = 20 + frame * .1;
@@ -74,7 +74,7 @@ MV_TEST("Admin weather overrides validate arguments, expire, and serialize for l
     MV_CHECK(flashes > 0);
     bytes.pop_back();
     MV_CHECK(!net::Decode(bytes, decoded));
-    net::Weather invalid{30, storm};
+    net::Weather invalid{30, 5000, storm};
     invalid.forecast.target.rain = std::numeric_limits<float>::quiet_NaN();
     MV_CHECK(!net::Decode(net::Encode(invalid), decoded));
     MV_CHECK(!cycle.Advance(79.99) && cycle.Advance(80) && !cycle.Current().forced);

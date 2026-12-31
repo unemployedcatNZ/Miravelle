@@ -66,7 +66,12 @@ void HeroesGuild(PropBuilder& b)
             b.SolidBox(P(s * (X - 2.5f), Zf - T * 0.5f, H * 0.5f - 0.5f), {5.0f, H + 1.0f, T}, pale); // the front's ends
         }
         // Dressing: a plinth, stone courses, buttresses down the sides and back, a cornice under the eaves.
-        b.Mesh().AddBox(P(0.0f, zc, 0.15f), {X * 2.0f + 0.8f, 0.7f, depth + 0.8f}, paleDark);
+        // (The plinth only edges the walls: a slab right across would bury the floor within, and everyone's feet.)
+        b.Mesh().AddBox(P(0.0f, Zb + T * 0.5f - 0.2f, 0.15f), {X * 2.0f + 0.8f, 0.7f, T + 0.4f}, paleDark);
+        for (const float s : {-1.0f, 1.0f}) {
+            b.Mesh().AddBox(P(s * (X - T * 0.5f + 0.2f), zc, 0.15f), {T + 0.4f, 0.7f, depth + 0.8f}, paleDark);
+            b.Mesh().AddBox(P(s * (X - 2.3f), Zf - T * 0.5f + 0.2f, 0.15f), {5.4f, 0.7f, T + 0.4f}, paleDark);
+        }
         for (float y = 1.6f; y < H; y += 1.6f) {
             b.Mesh().AddBox(P(0.0f, Zb - 0.02f, y), {X * 2.0f + 0.05f, 0.07f, T + 0.08f}, paleDark);
             for (const float s : {-1.0f, 1.0f}) b.Mesh().AddBox(P(s * (X - T * 0.5f), zc, y), {T + 0.08f, 0.07f, depth + 0.02f}, paleDark);
@@ -131,6 +136,10 @@ void HeroesGuild(PropBuilder& b)
         parts::PyramidRoof(b, {sp.x, y0 + H + rise + 8.0f, sp.z}, 5.4f / 2.84f, 5.4f / 2.84f, 10.0f, slate);
         Crystal(b, {sp.x, y0 + H + rise + 20.5f, sp.z}, 3.0f, 1.2f, kViolet * 1.5f);
         b.ColorLight({sp.x, y0 + H + rise + 20.0f, sp.z}, kViolet * 1.2f, 40.0f);
+        {
+            const glm::vec3 floor = P(0.0f, zc);
+            b.Mesh().AddBox({floor.x, y0 - 0.17f, floor.z}, {X * 2.0f - 1.0f, 0.4f, depth}, Lit(glm::vec3(0.38f, 0.36f, 0.44f))); // flagstones
+        }
         // Within: a dais at the back with the guildmaster's chair, banners, long tables, braziers.
         b.SolidBox(P(0.0f, Zb + 2.6f, 0.25f), {14.0f, 0.5f, 3.6f}, paleDark);
         {

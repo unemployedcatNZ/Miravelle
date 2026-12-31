@@ -109,6 +109,18 @@ Value is the base price before market changes. For renames see [saved item compa
 | [`vampire`](../assets/data/creatures/vampire.json) | Vampire | vampire | 11 | 85 | 175 |
 | [`zombie`](../assets/data/creatures/zombie.json) | Risen Farmhand | zombie | 11 | 85 | 175 |
 
+## Daily lives
+
+Where people go and what they do through the day. See [daily lives](ROUTINES.md).
+
+| Settlement | People | Places | Overheard conversations |
+|---|---:|---:|---:|
+| [`brightwater`](../assets/data/routines/brightwater.json) | 37 | 136 | 13 |
+| [`dreadmere`](../assets/data/routines/dreadmere.json) | 8 | 37 | 1 |
+| [`heroes_guild`](../assets/data/routines/heroes_guild.json) | 16 | 50 | 6 |
+| [`kingsreach`](../assets/data/routines/kingsreach.json) | 35 | 125 | 8 |
+| [`velthymyr`](../assets/data/routines/velthymyr.json) | 6 | 19 | 0 |
+
 ## NPC dialogue
 
 These files supply everyday lines. Quest dialogue lives in quest files. For placement and names see [NpcRoster.cpp](../shared/src/game/NpcRoster.cpp).

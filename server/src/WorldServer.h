@@ -14,6 +14,7 @@
 #include "miravelle/shared/net/Transport.h"
 #include "miravelle/shared/world/CollisionWorld.h"
 #include "miravelle/shared/world/Gates.h"
+#include "miravelle/shared/world/WorldClock.h"
 #include "miravelle/shared/game/Activities.h"
 
 #include <atomic>
@@ -53,6 +54,8 @@ struct ServerConfig {
     double autosaveSeconds = 60.0;
     // Quest and NPC files, reloaded whenever they change (developer servers only). Empty: never reloaded.
     std::string watchContent;
+    // Where the world's clock starts (WorldClock.h). Left out: the real time, so the sky carries on over a restart.
+    std::optional<double> worldClock;
 };
 
 // The authoritative world server. It owns the true state of the world;
@@ -100,6 +103,8 @@ public:
     std::size_t SaveFailures() const { return m_persistence.Failures(); }
     std::size_t PendingSaves() const { return m_persistence.Pending(); }
     double Time() const { return m_time; }
+    // The time of day everyone in the world goes by.
+    double WorldClock() const { return m_clockStart + m_time; }
     const game::TreeField& Trees() const { return m_trees; }
     const game::Gates& Gates() const { return m_gates; }
     const game::CreatureWorld& Creatures() const { return m_creatures; }
@@ -259,6 +264,8 @@ private:
     std::atomic<bool> m_running{false};
     std::uint64_t m_tickCount = 0;
     double m_time = 0.0;
+    double m_clockStart = worldclock::Now();
+    game::DailyLife m_lives; // where the people of the world are
     std::mt19937 m_gameRandom;
     weather::Cycle m_weather{std::random_device{}()};
     game::TreeField m_trees;

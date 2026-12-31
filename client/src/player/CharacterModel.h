@@ -1,11 +1,15 @@
 #pragma once
 
+#include "player/CharacterPoses.h"
+
 #include "miravelle/engine/render/Mesh.h"
 #include "miravelle/engine/render/Renderer.h"
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace mv {
@@ -95,6 +99,24 @@ public:
     static constexpr float kSpellCastSeconds = 0.7f;
     void SetHoldingSword(bool holding) { m_holdingSword = holding; }
     void SetSwingingSword(bool sword) { m_swingSword = sword; }
+    // What they're busy with (the pose for it), and what they're carrying as they walk.
+    void SetDoing(game::Doing doing) { m_doing = doing; }
+    void SetCarrying(game::Carrying carrying) { m_carrying = carrying; }
+    // Something in their hands (nothing: null). It must outlive the character.
+    enum class Hold : std::uint8_t {
+        RightHand, // upright from the hand, tipped as the pose says
+        LeftHand,
+        BothHands, // between the two
+        Chest,     // across the body (a lute)
+        Back,      // over the shoulder (a sack)
+    };
+    void SetHeld(const Mesh* thing, Hold how) { m_held = {thing, how}; }
+    void SetLantern(const Mesh* lantern) { m_lantern = lantern; }
+    bool HasStaff() const { return m_staff.has_value(); }
+    // An easy walk, the feet keeping to the ground, rather than the run that players are drawn with.
+    void SetStrolling(bool strolling) { m_strolling = strolling; }
+    // Turns the head this far (radians, left positive) from straight ahead.
+    void SetLook(float yaw) { m_lookTarget = yaw; }
     // Talking: the mouth moves and the head nods a little while true. Eyes blink on their own.
     void SetTalking(bool talking) { m_talking = talking; }
     // Where the middle of the face is, relative to the feet (for framing a portrait).
@@ -108,7 +130,8 @@ public:
     static constexpr float kChopSeconds = 1.2f; // one swing
 
     // Adds this character's parts, placed at `feet` and turned to `yaw` (radians, 0 faces +Z).
-    void AppendDrawItems(const glm::vec3& feet, float yaw, std::vector<DrawItem>& out) const;
+    // For a portrait: standing plainly, whatever they're really doing.
+    void AppendDrawItems(const glm::vec3& feet, float yaw, std::vector<DrawItem>& out, bool portrait = false) const;
 
 private:
     std::optional<Mesh> m_torso;
@@ -152,6 +175,14 @@ private:
     float m_chopBlend = 0.0f; // 0 = normal pose, 1 = chopping
     float m_chopCycle = 0.0f; // 0..1 through a swing
     int m_chopsLanded = 0;
+    game::Doing m_doing = game::Doing::Stand;
+    game::Carrying m_carrying = game::Carrying::Nothing;
+    BodyPose m_pose;            // eased toward the one for what they're doing
+    float m_doingTime = 0.0f;
+    std::pair<const Mesh*, Hold> m_held{nullptr, Hold::RightHand};
+    const Mesh* m_lantern = nullptr;
+    bool m_strolling = false;
+    float m_look = 0.0f, m_lookTarget = 0.0f;
     float m_phase = 0.0f;
     float m_stride = 0.0f;  // 0 = standing still, 1 = full stride
     float m_airborne = 0.0f;

@@ -3,16 +3,9 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/constants.hpp>
 
-#include <chrono>
 #include <cmath>
 
 namespace mv::daynight {
-
-float TimeOfDay()
-{
-    const double seconds = std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
-    return static_cast<float>(std::fmod(seconds, kDaySeconds) / kDaySeconds);
-}
 
 SceneLighting Apply(const SceneLighting& day, float t)
 {

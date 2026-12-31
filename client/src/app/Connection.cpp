@@ -24,6 +24,19 @@ const glm::vec4 kNoticeColor{0.75f, 0.85f, 1.0f, 1.0f};
 
 } // namespace
 
+double MiravelleClient::WorldClock() const
+{
+    if (!PlayingOffline()) {
+        if (const auto clock = m_net.WorldClock(LocalClock())) return *clock;
+    } else if (m_options.timeOfDay) {
+        // --time holds the sky at an hour. People start from it, and carry on.
+        return worldclock::AtHour(worldclock::Now() - m_time, *m_options.timeOfDay * 24.0) + m_time;
+    }
+    return worldclock::Now();
+}
+
+float MiravelleClient::TimeOfDay() const { return m_options.timeOfDay ? *m_options.timeOfDay : worldclock::TimeOfDay(WorldClock()); }
+
 double MiravelleClient::LocalClock()
 {
     using Clock = std::chrono::steady_clock;
@@ -95,6 +108,8 @@ void MiravelleClient::ClearWorldActions()
     m_floaters.clear();
     m_speech.clear();
     m_creatureSpeech.clear();
+    m_npcSpeech.clear();
+    m_overheard.reset();
     m_banners.clear();
     m_bannerTime = 0;
     m_messages.clear();

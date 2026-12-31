@@ -47,6 +47,7 @@ std::vector<std::uint8_t> Encode(const Weather& m)
     ByteWriter w = Begin(MessageType::Weather);
     const auto& f = m.forecast;
     w.Put(m.serverTime);
+    w.Put(m.worldClock);
     w.Put(f.kind);
     w.Put(f.start);
     w.Put(f.blend);
@@ -69,6 +70,7 @@ bool Decode(std::span<const std::uint8_t> data, Weather& m)
     if (!Open(data, MessageType::Weather, r)) return false;
     auto& f = m.forecast;
     m.serverTime = r.Get<double>();
+    m.worldClock = r.Get<double>();
     f.kind = r.Get<weather::Kind>();
     f.start = r.Get<double>();
     f.blend = r.Get<float>();
@@ -76,6 +78,7 @@ bool Decode(std::span<const std::uint8_t> data, Weather& m)
     f.seed = r.Get<std::uint32_t>();
     const auto forced = r.Get<std::uint8_t>();
     f.forced = forced != 0;
+    if (!(0 <= m.worldClock && m.worldClock <= 1e11)) return false;
     if (forced > 1 || f.kind >= weather::Kind::Count || !(0 <= f.start && f.start <= m.serverTime && m.serverTime <= 1e10) ||
         !(0 <= f.blend && f.blend <= 180 && 0 <= f.duration && f.duration <= 86400)) return false;
     for (auto* s : {&f.from, &f.target}) {

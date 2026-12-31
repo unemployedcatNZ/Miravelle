@@ -368,8 +368,7 @@ void MiravelleClient::SpawnNpcs()
         Npc n;
         place(n, def.id.c_str());
         n.model.emplace(v);
-        n.wanders = !is("guard") && !is("chop") && !is("smith") && !is("cook") && !is("bard") && !is("clerk") && !is("queen") &&
-                    !is("guildmaster") && !is("warrior"); // a clerk keeps to the counter
+        n.post = is("guard") || is("warrior") ? game::Doing::Guard : is("clerk") ? game::Doing::Write : game::Doing::LookAbout;
         if (is("warrior")) {
             n.model->SetWearing(true, true, true);
             n.model->SetHoldingSword(true);
@@ -378,29 +377,20 @@ void MiravelleClient::SpawnNpcs()
             n.model->SetWearing(true, true, true);
             n.model->SetHoldingSword(true);
         }
-        if (is("chop")) {
-            n.model->SetHoldingAxe(true);
-            n.model->SetChopping(true);
-        }
-        if (is("smith")) {
-            n.model->SetHoldingPickaxe(true);
-            n.model->SetSwingingPickaxe(true);
-            n.model->SetChopping(true);
-        }
         m_npcs.push_back(std::move(n));
     }
 
-    // NPCs are solid: you walk around them, not through them.
+    // Those who keep to one spot are solid: you walk around them, not through them.
+    game::DailyLife lives;
     for (Npc& npc : m_npcs) {
         npc.home = npc.position;
-        npc.lookYaw = npc.restingYaw;
-        npc.seed = static_cast<unsigned>(std::hash<std::string>{}(npc.id)) | 1u;
-        npc.wait = 1.0f + static_cast<float>(npc.seed % 700) / 100.0f; // not all setting off at once
+        npc.model->SetStrolling(true);
         // Someone who only turns up later (the Goblin General) mustn't block the road before then,
-        // and someone strolling about can't be a post standing where they started.
-        if (const game::NpcDef* def = game::FindNpc(npc.id); (def && !def->appearsWith.empty()) || npc.wanders) continue;
+        // and someone who goes about their day can't be a post standing where they started.
+        if (const game::NpcDef* def = game::FindNpc(npc.id); (def && !def->appearsWith.empty()) || lives.At(npc.id, 0.0)) continue;
         m_scene->collision->AddCylinder({npc.position.x, npc.position.z}, Npc::kRadius - 0.05f, npc.position.y, npc.position.y + Npc::kHeight);
     }
+    m_npcProps = std::make_unique<NpcProps>();
 }
 
 } // namespace mv

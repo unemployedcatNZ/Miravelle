@@ -3,6 +3,7 @@
 #include "miravelle/shared/game/Inventory.h"
 #include "miravelle/shared/game/Npcs.h"
 #include "miravelle/shared/game/Skills.h"
+#include "miravelle/shared/game/StorageAccess.h"
 
 #include <format>
 #include <set>
@@ -112,6 +113,34 @@ void CheckContent(const Content& content, std::vector<std::string>& errors)
                 if (!quest.empty() && !content.FindQuest(quest)) {
                     errors.push_back(file + ": lines[" + std::to_string(i) + "].when[" + std::to_string(k) + "].quest: there's no quest called \"" + quest + "\"");
                 }
+            }
+        }
+    }
+
+    // Daily lives: people who exist, one routine each, and nobody a quest needs shut away where they can't be reached.
+    std::set<std::string> needed, living;
+    for (const QuestDef& q : content.quests) {
+        needed.insert(q.giver);
+        needed.insert(q.turnIns.begin(), q.turnIns.end());
+    }
+    for (const Settlement& s : *content.settlements) {
+        const std::string file = "routines/" + s.id + ".json";
+        for (const Routine& r : s.people) {
+            const std::string at = file + ": people." + r.npc + ": ";
+            if (!FindNpc(r.npc)) errors.push_back(at + "there's no NPC called \"" + r.npc + "\"");
+            if (!living.insert(r.npc).second) errors.push_back(at + "they already have a routine");
+            if (IsTeller(r.npc)) errors.push_back(at + "a teller has to stay at the counter");
+            for (const RoutinePart& part : r.day) {
+                for (const int place : part.visit) {
+                    if (needed.contains(r.npc) && s.places[static_cast<std::size_t>(place)].doing == Doing::Indoors) {
+                        errors.push_back(at + "a quest needs them, so they can't go indoors (\"" + s.places[static_cast<std::size_t>(place)].name + "\")");
+                    }
+                }
+            }
+        }
+        for (const Exchange& chat : s.chats) {
+            for (const std::string& who : {chat.first, chat.second}) {
+                if (!FindNpc(who)) errors.push_back(file + ": chats: there's no NPC called \"" + who + "\"");
             }
         }
     }

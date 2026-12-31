@@ -1,0 +1,781 @@
+{
+  "id": "brightwater",
+  "origin": [1060, -40],
+  "places": {
+    "well_north": {"at": [0.0, 2.35], "look": [0.0, 0.0], "doing": "tend", "take": "bucket"},
+    "well_south": {"at": [0.0, -2.35], "look": [0.0, 0.0], "doing": "tend", "take": "bucket"},
+    "well_east": {"at": [-2.35, 0.0], "look": [0.0, 0.0], "doing": "tend", "take": "bucket"},
+    "well_talk": {"at": [2.6, 2.6], "look": [4.2, 3.8], "doing": "chat"},
+    "table1_a1": {"at": [6.33, 10.72], "look": [6.76, 8.77], "doing": "drink"},
+    "table1_a2": {"at": [7.3, 10.94], "look": [7.74, 8.99], "doing": "drink"},
+    "table1_b1": {"at": [6.7, 9.06], "look": [6.26, 11.01], "doing": "drink"},
+    "table1_b2": {"at": [7.67, 9.28], "look": [7.24, 11.23], "doing": "drink"},
+    "table2_a1": {"at": [11.66, 8.93], "look": [11.3, 6.96], "doing": "drink"},
+    "table2_a2": {"at": [12.64, 8.75], "look": [12.29, 6.78], "doing": "drink"},
+    "table2_b1": {"at": [11.36, 7.25], "look": [11.71, 9.22], "doing": "drink"},
+    "table2_b2": {"at": [12.34, 7.07], "look": [12.7, 9.04], "doing": "drink"},
+    "table3_a1": {"at": [-6.47, 10.86], "look": [-6.53, 8.87], "doing": "drink"},
+    "table3_a2": {"at": [-5.47, 10.83], "look": [-5.53, 8.84], "doing": "drink"},
+    "table3_b1": {"at": [-6.53, 9.17], "look": [-6.47, 11.16], "doing": "drink"},
+    "table3_b2": {"at": [-5.53, 9.14], "look": [-5.47, 11.13], "doing": "drink"},
+    "table4_a1": {"at": [8.8, 14.69], "look": [9.31, 12.76], "doing": "drink"},
+    "table4_a2": {"at": [9.76, 14.95], "look": [10.28, 13.02], "doing": "drink"},
+    "table4_b1": {"at": [9.24, 13.05], "look": [8.72, 14.98], "doing": "drink"},
+    "table4_b2": {"at": [10.2, 13.31], "look": [9.69, 15.24], "doing": "drink"},
+    "inn": {"at": [0.0, 18.7], "look": [0.0, 13.0], "doing": "indoors"},
+    "inn_step": {"at": [1.5, 16.2], "look": [2.5, 12.0], "doing": "sweep"},
+    "inn_front": {"at": [3.0, 15.2], "look": [3.0, 8.0], "doing": "call"},
+    "serve1": {"at": [5.0, 11.0], "look": [7.0, 10.0], "doing": "tend"},
+    "serve2": {"at": [9.7, 10.6], "look": [12.0, 8.0], "doing": "tend"},
+    "serve3": {"at": [-3.9, 9.6], "look": [-6.0, 10.0], "doing": "tend"},
+    "serve4": {"at": [11.7, 14.5], "look": [9.5, 14.0], "doing": "tend"},
+    "cookfire": {"at": [-12.0, 9.6], "look": [-12.0, 11.4], "doing": "cook"},
+    "cook_prep": {"at": [-10.2, 9.3], "look": [-9.8, 7.0], "doing": "tend"},
+    "play_tables": {"at": [8.6, 12.1], "look": [4.5, 5.0], "doing": "music"},
+    "play_well": {"at": [3.4, -3.6], "look": [0.0, -9.0], "doing": "music"},
+    "play_bank": {"at": [26.5, -0.6], "look": [20.0, -1.0], "doing": "music"},
+    "bread_call": {"at": [-10.69, -4.26], "look": [-4.61, -1.56], "doing": "call"},
+    "bread_tend": {"at": [-10.76, -5.33], "look": [-4.35, -2.15], "doing": "tend"},
+    "bread_buy1": {"at": [-7.42, -2.64], "look": [-9.24, -3.45], "doing": "look"},
+    "bread_buy2": {"at": [-6.89, -3.83], "look": [-8.72, -4.64], "doing": "look", "take": "basket"},
+    "fish_call": {"at": [-6.19, -10.22], "look": [-2.97, -4.41], "doing": "call"},
+    "fish_tend": {"at": [-5.92, -10.55], "look": [-2.59, -4.62], "doing": "tend"},
+    "fish_buy1": {"at": [-4.55, -6.96], "look": [-5.52, -8.71], "doing": "look"},
+    "fish_buy2": {"at": [-3.42, -7.59], "look": [-4.39, -9.34], "doing": "look", "take": "basket"},
+    "cloth_call": {"at": [5.41, -10.66], "look": [2.18, -4.85], "doing": "call"},
+    "cloth_tend": {"at": [6.21, -10.16], "look": [2.75, -4.53], "doing": "tend"},
+    "cloth_buy1": {"at": [3.5, -7.54], "look": [4.48, -9.29], "doing": "look"},
+    "cloth_buy2": {"at": [4.64, -6.91], "look": [5.61, -8.66], "doing": "look", "take": "basket"},
+    "meat_call": {"at": [10.33, -5.08], "look": [4.25, -2.38], "doing": "call"},
+    "meat_tend": {"at": [10.67, -4.19], "look": [4.51, -1.79], "doing": "tend"},
+    "meat_buy1": {"at": [6.93, -3.74], "look": [8.76, -4.55], "doing": "look"},
+    "meat_buy2": {"at": [7.46, -2.55], "look": [9.28, -3.36], "doing": "look", "take": "basket"},
+    "crates": {"at": [14.6, -3.4], "look": [16.5, -3.0], "doing": "tend", "take": "sack"},
+    "maud_door": {"at": [27.0, -1.8], "look": [20.0, -1.8], "doing": "look"},
+    "fen_home": {"at": [-12.0, 47.0], "look": [-12.0, 38.0], "doing": "stand"},
+    "rowan_home": {"at": [12.0, 47.0], "look": [12.0, 38.0], "doing": "stand"},
+    "greta_home": {"at": [-26.0, 28.0], "look": [-14.0, 20.0], "doing": "stand"},
+    "oswin_home": {"at": [-30.0, 44.0], "look": [-20.0, 38.0], "doing": "stand"},
+    "tilda_home": {"at": [24.0, -28.0], "look": [12.0, -22.0], "doing": "stand"},
+    "hamish_home": {"at": [31.0, 45.0], "look": [20.0, 38.0], "doing": "stand"},
+    "hugo_home": {"at": [10.0, -24.0], "look": [0.0, -24.0], "doing": "stand"},
+    "hugo_door": {"at": [5.5, -22.6], "look": [0.0, -22.6], "doing": "sweep"},
+    "mags_home": {"at": [-10.0, -24.0], "look": [0.0, -24.0], "doing": "stand"},
+    "mags_door": {"at": [-5.5, -22.6], "look": [0.0, -22.6], "doing": "sweep"},
+    "ivy_home": {"at": [-10.0, -38.0], "look": [0.0, -38.0], "doing": "stand"},
+    "ivy_door": {"at": [-5.5, -36.6], "look": [0.0, -36.6], "doing": "sweep"},
+    "jory_home": {"at": [10.0, -38.0], "look": [0.0, -38.0], "doing": "stand"},
+    "jory_door": {"at": [5.5, -36.6], "look": [0.0, -36.6], "doing": "sweep"},
+    "silas_home": {"at": [10.0, -52.0], "look": [0.0, -52.0], "doing": "stand"},
+    "silas_door": {"at": [5.5, -50.6], "look": [0.0, -50.6], "doing": "sweep"},
+    "lem_home": {"at": [-10.0, -52.0], "look": [0.0, -52.0], "doing": "stand"},
+    "lem_door": {"at": [-5.5, -50.6], "look": [0.0, -50.6], "doing": "sweep"},
+    "nell_home": {"at": [-26.0, -10.0], "look": [-26.0, 0.0], "doing": "stand"},
+    "nell_door": {"at": [-24.6, -5.5], "look": [-24.6, 0.0], "doing": "sweep"},
+    "cobb_home": {"at": [-26.0, 10.0], "look": [-26.0, 0.0], "doing": "stand"},
+    "cobb_door": {"at": [-24.6, 5.5], "look": [-24.6, 0.0], "doing": "sweep"},
+    "katrin_home": {"at": [-40.0, -10.0], "look": [-40.0, 0.0], "doing": "stand"},
+    "katrin_door": {"at": [-38.6, -5.5], "look": [-38.6, 0.0], "doing": "sweep"},
+    "percy_home": {"at": [-54.0, 10.0], "look": [-54.0, 0.0], "doing": "stand"},
+    "percy_door": {"at": [-52.6, 5.5], "look": [-52.6, 0.0], "doing": "sweep"},
+    "giles_home": {"at": [-54.0, -10.0], "look": [-54.0, 0.0], "doing": "stand"},
+    "giles_door": {"at": [-52.6, -5.5], "look": [-52.6, 0.0], "doing": "sweep"},
+    "quill_home": {"at": [-40.0, 10.0], "look": [-40.0, 0.0], "doing": "stand"},
+    "orla_home": {"at": [-24.0, -26.0], "look": [-24.0, -12.0], "doing": "stand"},
+    "edric_home": {"at": [24.0, -42.0], "look": [10.0, -42.0], "doing": "stand"},
+    "dorran_home": {"at": [40.0, -14.0], "look": [26.0, -14.0], "doing": "stand"},
+    "children_home": {"at": [-26.0, -40.0], "look": [-10.0, -40.0], "doing": "stand"},
+    "wren_home": {"at": [-25.1, -39.1], "look": [-26.0, -40.0], "doing": "stand"},
+    "hilda_home": {"at": [-53.0, -9.1], "look": [-54.0, -10.0], "doing": "stand"},
+    "romp1": {"at": [-4.0, 4.0], "look": [-1.2, 0.7], "doing": "play"},
+    "romp2": {"at": [-6.0, 2.0], "look": [-1.8, 0.1], "doing": "play"},
+    "romp3": {"at": [-3.4, -4.6], "look": [-1.02, -1.88], "doing": "play"},
+    "romp4": {"at": [3.6, 4.4], "look": [1.08, 0.82], "doing": "play"},
+    "romp5": {"at": [5.6, -2.2], "look": [1.68, -1.16], "doing": "play"},
+    "romp6": {"at": [-7.4, 5.6], "look": [-2.22, 1.18], "doing": "play"},
+    "romp7": {"at": [0.6, -7.8], "look": [0.18, -2.84], "doing": "play"},
+    "romp8": {"at": [-10.4, 1.2], "look": [-3.12, -0.14], "doing": "play"},
+    "romp_street1": {"at": [-18.0, 1.2], "look": [-12.0, 0.0], "doing": "play"},
+    "romp_street2": {"at": [1.2, -20.0], "look": [0.0, -12.0], "doing": "play"},
+    "anvil": {"at": [23.2, 15.4], "look": [24.6, 16.6], "doing": "hammer"},
+    "furnace": {"at": [24.3, 20.6], "look": [26.0, 19.0], "doing": "tend"},
+    "forge_wood": {"at": [28.6, 14.4], "look": [29.5, 16.0], "doing": "tend", "take": "firewood"},
+    "chopping": {"at": [36.0, -40.0], "look": [37.0, -41.5], "doing": "chop"},
+    "yard_wood": {"at": [38.2, -44.2], "look": [39.0, -43.0], "doing": "tend", "take": "firewood"},
+    "fire_wood": {"at": [-13.6, 9.9], "look": [-12.6, 11.2], "doing": "tend"},
+    "field1": {"at": [-45.0, -41.0], "look": [-49.0, -45.0], "doing": "hoe"},
+    "field2": {"at": [-46.5, -47.0], "look": [-50.0, -47.0], "doing": "hoe"},
+    "field3": {"at": [-43.6, -44.2], "look": [-45.6, -44.2], "doing": "hoe"},
+    "hay": {"at": [-38.6, -47.6], "look": [-37.6, -49.0], "doing": "tend", "take": "sack"},
+    "field_talk1": {"at": [-42.0, -38.0], "look": [-43.6, -37.2], "doing": "chat"},
+    "field_talk2": {"at": [-43.6, -37.2], "look": [-42.0, -38.0], "doing": "chat"},
+    "chapel_step": {"at": [-61.6, 20.0], "look": [-60.0, 14.0], "doing": "sweep"},
+    "chapel_altar": {"at": [-60.0, 34.6], "look": [-60.0, 37.0], "doing": "kneel"},
+    "pew1": {"at": [-61.8, 28.5], "look": [-61.8, 36.0], "doing": "sit"},
+    "pew2": {"at": [-61.8, 32.5], "look": [-61.8, 36.0], "doing": "sit"},
+    "graves": {"at": [-64.0, 37.6], "look": [-64.0, 39.0], "doing": "kneel"},
+    "chapel_talk": {"at": [-58.2, 19.0], "look": [-59.6, 18.2], "doing": "chat"},
+    "note1": {"at": [-20.0, 4.5], "look": [-20.0, 0.0], "doing": "write"},
+    "note2": {"at": [16.5, 3.5], "look": [9.0, 3.5], "doing": "write"},
+    "note3": {"at": [-14.6, -6.0], "look": [-8.0, -3.0], "doing": "write"},
+    "note4": {"at": [2.8, -30.0], "look": [0.0, -36.0], "doing": "write"},
+    "street_nell": {"at": [-24.0, -3.4], "look": [-24.8, -1.9], "doing": "chat"},
+    "street_cobb": {"at": [-24.8, -1.7], "look": [-24.0, -3.4], "doing": "chat"},
+    "street_hugo": {"at": [3.6, -27.0], "look": [2.2, -26.4], "doing": "chat"},
+    "street_ivy": {"at": [2.0, -26.2], "look": [3.6, -27.0], "doing": "chat"},
+    "bank_queue1": {"at": [38.5, 2.75], "look": [45.0, 2.75], "doing": "stand"},
+    "bank_queue2": {"at": [38.5, 7.0], "look": [45.0, 7.5], "doing": "stand"},
+    "bank_queue3": {"at": [37.2, -1.0], "look": [45.0, -2.0], "doing": "stand"},
+    "bank_hall": {"at": [34.5, 9.5], "look": [37.0, 5.0], "doing": "look"},
+    "gate_west": {"at": [-3.0, -66.0], "look": [-3.0, -80.0], "doing": "guard"},
+    "gate_east": {"at": [3.0, -66.0], "look": [3.0, -80.0], "doing": "guard"},
+    "post_square": {"at": [17.0, -9.0], "look": [8.0, -4.0], "doing": "guard"},
+    "post_bank": {"at": [28.6, 4.0], "look": [20.0, 3.0], "doing": "guard"},
+    "post_gate": {"at": [1.5, -61.5], "look": [0.0, -66.0], "doing": "guard"},
+    "post_chapel": {"at": [-50.0, 1.0], "look": [-60.0, 20.0], "doing": "guard"},
+    "post_inn": {"at": [-3.5, 14.0], "look": [-3.0, 6.0], "doing": "guard"},
+    "post_north": {"at": [18.0, 24.0], "look": [14.0, 34.0], "doing": "guard"},
+    "holt_talk": {"at": [17.4, -11.4], "look": [16.2, -10.2], "doing": "chat"},
+    "anya_talk": {"at": [16.0, -10.0], "look": [17.4, -11.4], "doing": "chat"},
+    "square_look": {"at": [-9.5, 3.6], "look": [0.0, 0.0], "doing": "look"}
+  },
+  "people": {
+    "marta": {
+      "pace": 1.2,
+      "day": [
+        {"from": 5.5, "visit": ["inn_step", "inn_front"], "stay": [60, 110]},
+        {"from": 9, "visit": ["serve1", "serve2", "inn_front", "serve4", "well_north", "serve3"], "stay": [35, 70], "order": "any"},
+        {"from": 14, "visit": ["inn_front", "bread_buy2", "inn", "meat_buy2"], "stay": [40, 80]},
+        {"from": 17, "visit": ["serve1", "serve2", "serve3", "serve4", "inn_front", "inn"], "stay": [30, 60], "order": "any"},
+        {"from": 23, "visit": ["inn"]}
+      ],
+      "says": [
+        "Pie's hot, ale's cold, and the chairs only wobble a little!",
+        "Wipe your boots, love, I've just done that step.",
+        "Mind the third table. Old Fen thinks he owns it."
+      ]
+    },
+    "bram": {
+      "pace": 1.2,
+      "day": [
+        {"from": 5, "visit": ["cookfire", "cook_prep"], "stay": [90, 150]},
+        {"from": 10, "visit": ["fish_buy2", "cook_prep", "cookfire", "bread_buy1", "forge_wood"], "stay": [50, 100]},
+        {"from": 12.5, "visit": ["cookfire", "cook_prep"], "stay": [110, 170]},
+        {"from": 22, "visit": ["inn"]}
+      ],
+      "says": [
+        "Needs salt. Everything needs salt.",
+        "Nobody touch that spoon.",
+        "It's stew. Don't ask which kind."
+      ]
+    },
+    "lysander": {
+      "pace": 1.3,
+      "day": [
+        {"from": 9.5, "visit": ["play_well", "play_tables"], "stay": [120, 200]},
+        {"from": 13, "visit": ["table1_a1"]},
+        {"from": 14, "visit": ["play_bank", "play_well"], "stay": [140, 200]},
+        {"from": 17.5, "visit": ["play_tables"]},
+        {"from": 23.5, "visit": ["inn"]}
+      ],
+      "says": [
+        "This next one's about a baker. Any baker. No one in particular.",
+        "Requests? Anything but 'The Miller's Goose'.",
+        "Ah, an audience! Two of you, even."
+      ]
+    },
+    "old_fen": {
+      "pace": 0.8,
+      "day": [
+        {"from": 7.5, "visit": ["maud_door", "well_talk", "table2_a1"], "stay": [60, 120]},
+        {"from": 10, "visit": ["table2_a1"]},
+        {"from": 15, "visit": ["square_look", "well_talk", "table2_a1"], "stay": [60, 120]},
+        {"from": 17, "visit": ["table2_a1"]},
+        {"from": 22.5, "visit": ["fen_home"]}
+      ],
+      "says": [
+        "In my day that well was twice as deep.",
+        "My chair, that. Has been since before the bank.",
+        "Hmph. Weather's turning. It's always turning."
+      ]
+    },
+    "della": {
+      "pace": 1.35,
+      "day": [
+        {"from": 7, "visit": ["inn", "serve3", "serve1"], "stay": [25, 60]},
+        {"from": 10, "visit": ["serve1", "serve4", "inn", "serve2", "serve3", "cook_prep"], "stay": [20, 45], "order": "any"},
+        {"from": 15, "visit": ["well_south", "cloth_buy1", "inn"], "stay": [40, 70]},
+        {"from": 17, "visit": ["serve1", "serve2", "serve3", "serve4", "inn", "cook_prep"], "stay": [18, 40], "order": "any"},
+        {"from": 23.5, "visit": ["inn"]}
+      ],
+      "says": [
+        "Coming, coming!",
+        "Four ales, two pies... or was it two ales?",
+        "If Rowan sings again, I'm going home."
+      ]
+    },
+    "rowan": {
+      "pace": 1.3,
+      "day": [
+        {"from": 7, "visit": ["rowan_home", "well_east", "crates"], "stay": [40, 70]},
+        {"from": 8.5, "visit": ["crates", "inn_step", "serve3"], "stay": [35, 60]},
+        {"from": 12.5, "visit": ["table2_b1"]},
+        {"from": 14, "visit": ["crates", "forge_wood", "crates", "fire_wood"], "stay": [35, 60]},
+        {"from": 18, "visit": ["table2_b1"]},
+        {"from": 23, "visit": ["rowan_home"]}
+      ],
+      "says": [
+        "Heavier than it looks, this.",
+        "One more load, then supper.",
+        "Did somebody count these crates, or am I meant to?"
+      ]
+    },
+    "greta": {
+      "pace": 1.15,
+      "day": [
+        {"from": 5, "visit": ["bread_tend", "bread_call"], "stay": [60, 120]},
+        {"from": 12.5, "visit": ["table3_a1"]},
+        {"from": 13.5, "visit": ["bread_call", "bread_tend", "bread_buy1"], "stay": [60, 120]},
+        {"from": 18.5, "visit": ["table3_a1", "well_talk"], "stay": [120, 200]},
+        {"from": 21.5, "visit": ["greta_home"]}
+      ],
+      "says": [
+        "Fresh loaves! Still warm!",
+        "Honey buns, two left. Well... one left.",
+        "Get it before Hamish does!"
+      ]
+    },
+    "oswin": {
+      "pace": 1.15,
+      "day": [
+        {"from": 5.5, "visit": ["fish_tend", "fish_call"], "stay": [60, 120]},
+        {"from": 13, "visit": ["table3_b1"]},
+        {"from": 14, "visit": ["fish_call", "fish_tend"], "stay": [60, 120]},
+        {"from": 18, "visit": ["table3_b1"]},
+        {"from": 21.5, "visit": ["oswin_home"]}
+      ],
+      "says": [
+        "River trout! Caught this morning!",
+        "That's how fish are meant to smell, madam.",
+        "Last of the eels! Nobody? Nobody."
+      ]
+    },
+    "tilda": {
+      "pace": 1.15,
+      "day": [
+        {"from": 6.5, "visit": ["cloth_tend", "cloth_call"], "stay": [70, 130]},
+        {"from": 12.5, "visit": ["table3_a2"]},
+        {"from": 13.5, "visit": ["cloth_call", "cloth_tend"], "stay": [70, 130]},
+        {"from": 18, "visit": ["bread_buy1", "well_talk"], "stay": [50, 90]},
+        {"from": 20, "visit": ["tilda_home"]}
+      ],
+      "says": [
+        "Good wool, honest wool!",
+        "Feel that weave. Go on, feel it.",
+        "I've blue in again, if you were asking."
+      ]
+    },
+    "hamish": {
+      "pace": 1.15,
+      "day": [
+        {"from": 6, "visit": ["meat_tend", "meat_call"], "stay": [60, 120]},
+        {"from": 12.5, "visit": ["table3_b2"]},
+        {"from": 14, "visit": ["meat_call", "meat_tend"], "stay": [60, 120]},
+        {"from": 18.5, "visit": ["table3_b2"]},
+        {"from": 22.5, "visit": ["hamish_home"]}
+      ],
+      "says": [
+        "Sausages! Best in the shire, and I'll fight the man who says otherwise!",
+        "Finest chops this side of the river!",
+        "Yes, I ate the last bun. No, I'm not sorry."
+      ]
+    },
+    "elder_maud": {
+      "pace": 0.85,
+      "day": [
+        {"from": 6.5, "visit": ["maud_door", "well_talk", "bread_buy1"], "stay": [70, 130]},
+        {"from": 11, "visit": ["maud_door", "square_look"], "stay": [100, 180]},
+        {"from": 15, "visit": ["pew1", "maud_door"], "stay": [110, 180]},
+        {"from": 18, "visit": ["maud_door"]}
+      ],
+      "says": [
+        "I remember every face that's come up this street. I'll remember yours.",
+        "The village keeps itself, if you let it.",
+        "Slow down, dear. The road will still be there."
+      ]
+    },
+    "pip": {
+      "pace": 2.6,
+      "day": [
+        {"from": 7.5, "visit": ["romp1", "romp3", "romp5", "romp7", "romp4", "romp8", "romp_street2"], "stay": [4, 12], "order": "any"},
+        {"from": 13, "visit": ["bread_buy2", "romp2", "romp_street1"], "stay": [15, 30]},
+        {"from": 14.5, "visit": ["romp1", "romp2", "romp4", "romp6", "romp8", "romp5"], "stay": [4, 12], "order": "any"},
+        {"from": 20, "visit": ["children_home"]}
+      ],
+      "says": [
+        "Can't catch me!",
+        "I'm a dragon! You have to run!",
+        "Wren cheated. She always cheats."
+      ]
+    },
+    "wren": {
+      "pace": 2.7,
+      "day": [
+        {"from": 7.6, "visit": ["romp2", "romp1", "romp3", "romp6", "romp4", "romp7", "romp_street1"], "stay": [4, 12], "order": "any"},
+        {"from": 13, "visit": ["bread_buy1", "romp1", "romp_street2"], "stay": [15, 30]},
+        {"from": 14.6, "visit": ["romp2", "romp3", "romp5", "romp7", "romp8", "romp6"], "stay": [4, 12], "order": "any"},
+        {"from": 20.1, "visit": ["wren_home"]}
+      ],
+      "says": [
+        "You're it! You're it, you're it!",
+        "Dragons can't come past the well. It's the rule.",
+        "I'm not tired. I'm NOT."
+      ]
+    },
+    "captain_holt": {
+      "pace": 1.35,
+      "day": [
+        {"from": 5.5, "visit": ["post_square", "post_gate", "post_bank", "post_inn"], "stay": [60, 110]},
+        {"from": 11, "visit": ["holt_talk"]},
+        {"from": 12, "visit": ["post_square", "post_chapel", "post_gate", "post_bank"], "stay": [60, 110]},
+        {"from": 18, "visit": ["holt_talk"]},
+        {"from": 19, "visit": ["post_inn", "post_square", "post_bank"], "stay": [80, 140]}
+      ],
+      "says": [
+        "Shoulders back, Pell. I can see you from here.",
+        "Quiet's good. Quiet means it's working.",
+        "Move along, nothing to see. Thankfully."
+      ]
+    },
+    "guard_anya": {
+      "pace": 1.4,
+      "day": [
+        {"from": 6, "visit": ["post_north", "post_chapel", "post_square"], "stay": [40, 80]},
+        {"from": 11, "visit": ["anya_talk"]},
+        {"from": 12, "visit": ["post_north", "post_gate", "post_square", "post_inn"], "stay": [40, 80]},
+        {"from": 18, "visit": ["anya_talk"]},
+        {"from": 19, "visit": ["post_square", "post_chapel", "post_gate", "post_north"], "stay": [40, 80]}
+      ],
+      "says": [
+        "Nice evening for a walk. Shame about the armour.",
+        "Third time round today. Same cat on the same wall.",
+        "Keep to the lamps after dark."
+      ]
+    },
+    "guard_corin": {
+      "pace": 1.4,
+      "day": [
+        {"from": 6, "visit": ["gate_east"]},
+        {"from": 13, "visit": ["gate_east", "post_gate", "post_chapel", "post_square"], "stay": [40, 80]},
+        {"from": 16, "visit": ["gate_east"]}
+      ],
+      "says": [
+        "All quiet at the gate.",
+        "Papers? No, only joking. We don't do papers."
+      ]
+    },
+    "guard_pell": {
+      "pace": 1.4,
+      "day": [
+        {"from": 6, "visit": ["gate_west", "post_gate", "post_square", "post_inn"], "stay": [40, 80]},
+        {"from": 9.5, "visit": ["gate_west"]},
+        {"from": 20, "visit": ["gate_west", "post_gate", "post_north"], "stay": [40, 80]},
+        {"from": 23, "visit": ["gate_west"]}
+      ],
+      "says": [
+        "Is the Captain looking? Don't look. Is he?",
+        "My feet hurt. Don't tell Corin."
+      ]
+    },
+    "dorran": {
+      "pace": 1.2,
+      "day": [
+        {"from": 6, "visit": ["furnace", "anvil", "forge_wood", "anvil"], "stay": [60, 130]},
+        {"from": 12.5, "visit": ["table4_a1"]},
+        {"from": 13.5, "visit": ["anvil", "furnace", "anvil"], "stay": [90, 160]},
+        {"from": 18.5, "visit": ["table4_a1"]},
+        {"from": 22, "visit": ["dorran_home"]}
+      ],
+      "says": [
+        "Hot metal! Mind yourself!",
+        "Three horseshoes and a hinge. Then I'm done. Then six more.",
+        "If it squeaks, bring it back. If it snaps, you did that."
+      ]
+    },
+    "edric": {
+      "pace": 1.2,
+      "day": [
+        {"from": 6, "visit": ["chopping", "yard_wood"], "stay": [90, 150]},
+        {"from": 11, "visit": ["fire_wood", "yard_wood"], "stay": [20, 40]},
+        {"from": 12.5, "visit": ["table4_b1"]},
+        {"from": 13.5, "visit": ["chopping", "yard_wood", "forge_wood", "chopping"], "stay": [70, 130]},
+        {"from": 18, "visit": ["table4_b1"]},
+        {"from": 21.5, "visit": ["edric_home"]}
+      ],
+      "says": [
+        "Oak splits when it wants to.",
+        "That's the last cartload. Till tomorrow's.",
+        "Mind the chips. They fly."
+      ]
+    },
+    "farmer_giles": {
+      "pace": 1.15,
+      "day": [
+        {"from": 5, "visit": ["field1", "field2", "field3", "hay"], "stay": [60, 120]},
+        {"from": 11.5, "visit": ["field_talk1"]},
+        {"from": 12.5, "visit": ["field2", "hay", "field1", "field3"], "stay": [60, 120]},
+        {"from": 17.5, "visit": ["table2_a2"]},
+        {"from": 21, "visit": ["giles_home"]}
+      ],
+      "says": [
+        "Turnips don't pull themselves.",
+        "Scarecrow's doing half the work and none of the complaining.",
+        "Bit more rain wouldn't hurt."
+      ]
+    },
+    "hilda": {
+      "pace": 1.15,
+      "day": [
+        {"from": 5.5, "visit": ["giles_door", "field3", "field1"], "stay": [60, 120]},
+        {"from": 11.5, "visit": ["field_talk2"]},
+        {"from": 12.5, "visit": ["well_south", "meat_buy1", "bread_buy2", "giles_door"], "stay": [40, 80]},
+        {"from": 15.5, "visit": ["field3", "field2", "hay"], "stay": [60, 120]},
+        {"from": 19, "visit": ["hilda_home"]}
+      ],
+      "says": [
+        "Giles! You've missed a row!",
+        "Back straight, knees bent, that's how you do it for forty years.",
+        "Smells like supper. Nobody's making supper. That's me."
+      ]
+    },
+    "sister_agnes": {
+      "pace": 1.05,
+      "day": [
+        {"from": 5.5, "visit": ["chapel_altar", "chapel_step", "graves"], "stay": [80, 150]},
+        {"from": 11, "visit": ["chapel_talk", "pew2", "chapel_step"], "stay": [80, 140]},
+        {"from": 15.5, "visit": ["percy_door", "nell_door", "chapel_step"], "stay": [50, 90]},
+        {"from": 18, "visit": ["chapel_altar"]},
+        {"from": 21, "visit": ["pew2"]}
+      ],
+      "says": [
+        "The door's never locked. The hinges wouldn't take it.",
+        "A quiet word costs nothing.",
+        "Light be with you on the road."
+      ]
+    },
+    "quill": {
+      "pace": 1.05,
+      "day": [
+        {"from": 7.5, "visit": ["note1", "note2", "note4", "note3"], "stay": [80, 150]},
+        {"from": 12.5, "visit": ["table1_b1"]},
+        {"from": 14, "visit": ["note3", "bank_hall", "note2"], "stay": [90, 150]},
+        {"from": 18.5, "visit": ["table1_b1"]},
+        {"from": 21.5, "visit": ["quill_home"]}
+      ],
+      "says": [
+        "'Market day. Eleven geese.' No... twelve.",
+        "Do hold still, I'm describing you.",
+        "History is mostly sheep, if I'm honest."
+      ]
+    },
+    "nell": {
+      "pace": 1.2,
+      "day": [
+        {"from": 7, "visit": ["nell_door", "well_east", "bread_buy1", "fish_buy2"], "stay": [40, 80]},
+        {"from": 10.5, "visit": ["street_nell"]},
+        {"from": 12.5, "visit": ["nell_home", "cloth_buy1"], "stay": [60, 120]},
+        {"from": 15.5, "visit": ["street_nell"]},
+        {"from": 18, "visit": ["nell_door", "nell_home"], "stay": [80, 150]},
+        {"from": 21, "visit": ["nell_home"]}
+      ],
+      "says": [
+        "Have you HEARD? No? Well.",
+        "I don't gossip. I inform."
+      ]
+    },
+    "cobb": {
+      "pace": 1.2,
+      "day": [
+        {"from": 7, "visit": ["cobb_door", "crates", "meat_buy1"], "stay": [50, 90]},
+        {"from": 10.5, "visit": ["street_cobb"]},
+        {"from": 12.5, "visit": ["cobb_home", "crates", "forge_wood"], "stay": [60, 110]},
+        {"from": 15.5, "visit": ["street_cobb"]},
+        {"from": 18, "visit": ["table1_a2"]},
+        {"from": 21.5, "visit": ["cobb_home"]}
+      ],
+      "says": [
+        "She's been talking since breakfast.",
+        "Mm. Mm-hm. Is that so."
+      ]
+    },
+    "hugo": {
+      "pace": 1.25,
+      "day": [
+        {"from": 7, "visit": ["hugo_door", "well_south", "crates"], "stay": [40, 80]},
+        {"from": 11, "visit": ["street_hugo"]},
+        {"from": 13, "visit": ["hugo_home", "meat_buy2", "fish_buy1"], "stay": [50, 100]},
+        {"from": 16.5, "visit": ["street_hugo"]},
+        {"from": 18.5, "visit": ["table1_a1"]},
+        {"from": 22, "visit": ["hugo_home"]}
+      ],
+      "says": [
+        "I'm fixing the roof tomorrow. I am.",
+        "Lovely day for not doing the roof."
+      ]
+    },
+    "ivy": {
+      "pace": 1.25,
+      "day": [
+        {"from": 7.2, "visit": ["ivy_door", "well_north", "cloth_buy2"], "stay": [40, 80]},
+        {"from": 11, "visit": ["street_ivy"]},
+        {"from": 13, "visit": ["ivy_home", "bread_buy2", "ivy_door"], "stay": [50, 100]},
+        {"from": 16.5, "visit": ["street_ivy"]},
+        {"from": 18.5, "visit": ["ivy_home"]}
+      ],
+      "says": [
+        "He's been fixing that roof since spring.",
+        "Washing's out. So it'll rain."
+      ]
+    },
+    "jory": {
+      "pace": 1.3,
+      "day": [
+        {"from": 7.4, "visit": ["jory_door", "well_east", "note4"], "stay": [40, 80]},
+        {"from": 10, "visit": ["crates", "bread_buy1", "post_square", "meat_buy2"], "stay": [30, 60]},
+        {"from": 14, "visit": ["jory_door", "square_look", "jory_home"], "stay": [60, 110]},
+        {"from": 18, "visit": ["table4_b2"]},
+        {"from": 22.5, "visit": ["jory_home"]}
+      ],
+      "says": [
+        "I could be a guard. I'd be a great guard.",
+        "Captain Holt nodded at me yesterday."
+      ]
+    },
+    "katrin": {
+      "pace": 1.2,
+      "day": [
+        {"from": 6.5, "visit": ["katrin_door", "well_south", "meat_buy1", "bread_buy2"], "stay": [45, 85]},
+        {"from": 12, "visit": ["katrin_home", "cloth_buy2"], "stay": [80, 140]},
+        {"from": 16, "visit": ["pew2", "katrin_door"], "stay": [80, 140]},
+        {"from": 19, "visit": ["katrin_home"]}
+      ],
+      "says": [
+        "Dust. Where does it come FROM?",
+        "Two loaves, one fish, and don't forget the thread..."
+      ]
+    },
+    "lem": {
+      "pace": 1.25,
+      "day": [
+        {"from": 6, "visit": ["lem_door", "crates", "forge_wood"], "stay": [40, 70]},
+        {"from": 9, "visit": ["crates", "hay"], "stay": [30, 50]},
+        {"from": 13, "visit": ["table1_b2"]},
+        {"from": 14.5, "visit": ["crates", "yard_wood", "crates"], "stay": [35, 60]},
+        {"from": 18.5, "visit": ["table1_b2"]},
+        {"from": 22, "visit": ["lem_home"]}
+      ],
+      "says": [
+        "Good wheels, bad roads. Story of my life.",
+        "Anything needs shifting, I shift it."
+      ]
+    },
+    "mags": {
+      "pace": 1.2,
+      "day": [
+        {"from": 6.8, "visit": ["mags_door", "well_north", "fish_buy1"], "stay": [45, 85]},
+        {"from": 11, "visit": ["mags_home", "cloth_buy1", "mags_door"], "stay": [60, 120]},
+        {"from": 16, "visit": ["meat_buy2", "bread_buy1", "well_talk"], "stay": [45, 85]},
+        {"from": 19, "visit": ["mags_home"]}
+      ],
+      "says": [
+        "Whose goose is that? Whose GOOSE is that?",
+        "I've soup on. I've always soup on."
+      ]
+    },
+    "orla": {
+      "pace": 1.25,
+      "day": [
+        {"from": 7, "visit": ["orla_home", "well_south", "square_look"], "stay": [50, 90]},
+        {"from": 10.5, "visit": ["cloth_buy1", "bread_buy1", "note2"], "stay": [50, 90]},
+        {"from": 14, "visit": ["well_talk", "square_look", "orla_home"], "stay": [70, 120]},
+        {"from": 18, "visit": ["table2_b2"]},
+        {"from": 22, "visit": ["orla_home"]}
+      ],
+      "says": [
+        "He played that one for me. I think. Maybe.",
+        "I only came out for thread."
+      ]
+    },
+    "percy": {
+      "pace": 0.8,
+      "day": [
+        {"from": 8, "visit": ["percy_door", "pew1"], "stay": [90, 160]},
+        {"from": 12, "visit": ["well_talk", "bread_buy2"], "stay": [80, 140]},
+        {"from": 15, "visit": ["percy_door", "square_look"], "stay": [100, 170]},
+        {"from": 18, "visit": ["percy_home"]}
+      ],
+      "says": [
+        "These knees knew Kingsreach before it had walls.",
+        "Morning. Or is it?"
+      ]
+    },
+    "silas": {
+      "pace": 1.25,
+      "day": [
+        {"from": 8, "visit": ["silas_door", "cloth_buy2", "fish_buy1", "meat_buy1"], "stay": [40, 80]},
+        {"from": 12, "visit": ["bank_queue1", "bank_hall"], "stay": [70, 120]},
+        {"from": 14, "visit": ["crates", "bread_buy1", "cloth_buy1"], "stay": [50, 90]},
+        {"from": 18, "visit": ["table4_a2"]},
+        {"from": 23, "visit": ["silas_home"]}
+      ],
+      "says": [
+        "Everything has a price. Mine's going up.",
+        "Buy low, my friend. And quietly."
+      ]
+    },
+    "widow_crane": {
+      "pace": 0.85,
+      "day": [
+        {"from": 9, "visit": ["bank_queue3", "bank_hall"], "stay": [150, 240]},
+        {"from": 13, "visit": ["bread_buy2", "pew1"], "stay": [90, 150]},
+        {"from": 17, "visit": ["mags_door"]},
+        {"from": 18.5, "visit": ["bank_queue3"]}
+      ],
+      "says": [
+        "I should like to count it again, if it's all the same.",
+        "My late husband never trusted banks. Or me."
+      ]
+    },
+    "barty": {
+      "pace": 1.2,
+      "day": [
+        {"from": 8.5, "visit": ["bank_queue2", "meat_buy2", "crates"], "stay": [80, 140]},
+        {"from": 13, "visit": ["hay", "field2"], "stay": [80, 140]},
+        {"from": 17.5, "visit": ["bank_queue2"]}
+      ],
+      "says": [
+        "Is this the queue?",
+        "Three coppers. I've come to put in three coppers."
+      ]
+    },
+    "lady_vespera": {
+      "pace": 1.15,
+      "day": [
+        {"from": 9, "visit": ["bank_hall", "cloth_buy2"], "stay": [120, 200]},
+        {"from": 13, "visit": ["square_look", "bank_queue1"], "stay": [100, 180]},
+        {"from": 18, "visit": ["bank_hall"]}
+      ],
+      "says": [
+        "Do they not sweep here?",
+        "My carriage is late. Again."
+      ]
+    }
+  },
+  "chats": [
+    {
+      "who": ["nell", "cobb"],
+      "lines": [
+        "Greta's buns were short again. Someone's helping himself.",
+        "Mm.",
+        "And we both know who. Big fellow. Apron.",
+        "Mm-hm."
+      ]
+    },
+    {
+      "who": ["nell", "cobb"],
+      "lines": [
+        "They say there's a light in Vesperrath again.",
+        "There's always a light in Vesperrath.",
+        "Well, exactly!"
+      ]
+    },
+    {
+      "who": ["hugo", "ivy"],
+      "lines": [
+        "I'll start on the roof tomorrow.",
+        "You said that at midsummer.",
+        "Tomorrow was different then."
+      ]
+    },
+    {
+      "who": ["hugo", "ivy"],
+      "lines": [
+        "What's for supper?",
+        "Whatever you're cooking.",
+        "...Bread, then."
+      ]
+    },
+    {
+      "who": ["farmer_giles", "hilda"],
+      "lines": [
+        "That row's straight enough.",
+        "If you tilt your head, maybe.",
+        "Turnips don't mind."
+      ]
+    },
+    {
+      "who": ["captain_holt", "guard_anya"],
+      "lines": [
+        "Anything to report?",
+        "One lost goose, Captain. Since found.",
+        "Write it down anyway."
+      ]
+    },
+    {
+      "who": ["captain_holt", "guard_anya"],
+      "lines": [
+        "You're early.",
+        "You're always earlier, sir.",
+        "That's what the captain bit is for."
+      ]
+    },
+    {
+      "who": ["old_fen", "rowan"],
+      "lines": [
+        "You're in my light.",
+        "It's evening, Fen.",
+        "Exactly. There's not much of it."
+      ]
+    },
+    {
+      "who": ["greta", "hamish"],
+      "lines": [
+        "There was one bun left, Hamish.",
+        "Was there?",
+        "There's honey on your beard."
+      ]
+    },
+    {
+      "who": ["oswin", "hamish"],
+      "lines": [
+        "Fish is better for you.",
+        "Better for who?",
+        "Not the fish, I'll grant you."
+      ]
+    },
+    {
+      "who": ["dorran", "edric"],
+      "lines": [
+        "That oak of yours burns too slow.",
+        "That's because it's good oak.",
+        "I didn't say stop bringing it."
+      ]
+    },
+    {
+      "who": ["quill", "lem"],
+      "lines": [
+        "Would you say you are a man of the road?",
+        "I'd say I'm a man of the cart.",
+        "Marvellous. 'Man... of the... cart.'"
+      ]
+    },
+    {
+      "who": ["pip", "wren"],
+      "lines": [
+        "I got you!",
+        "Did not! I was at the well!",
+        "The well doesn't count!"
+      ]
+    }
+  ]
+}

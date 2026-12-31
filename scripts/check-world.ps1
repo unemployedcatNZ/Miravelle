@@ -19,6 +19,23 @@ try {
         }
     }
     Write-Host "Collision and resource exports match."
+    # People's walks are found from the world, so a change to one can leave the other behind. (Slow in a debug build;
+    # the tests still check there that every walk exists and is clear.)
+    if ($Preset -eq 'release') {
+        $routes = Join-Path $dir 'routes'
+        & "$bin\MiravelleServer.exe" --world (Join-Path $root 'assets\world\velthymyr.collision') --bake-routes $routes
+        if ($LASTEXITCODE) { throw "Some of the walks in people's days can't be made (listed above)." }
+        $shipped = Join-Path $root 'assets\data\routes'
+        $names = @(Get-ChildItem -LiteralPath $routes, $shipped -Filter *.json | ForEach-Object Name | Sort-Object -Unique)
+        foreach ($name in $names) {
+            $texts = foreach ($folder in $routes, $shipped) {
+                $path = Join-Path $folder $name
+                if (Test-Path -LiteralPath $path) { [IO.File]::ReadAllText($path).Replace("`r", '') } else { '' }
+            }
+            if ($texts[0] -cne $texts[1]) { throw "assets\data\routes\$name is out of date. Bake the routes again (docs/ROUTINES.md)." }
+        }
+        Write-Host "Walking routes match."
+    }
 } finally {
     $env:APPDATA = $previous
 }

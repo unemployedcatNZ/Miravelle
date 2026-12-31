@@ -124,6 +124,12 @@ public:
     // The moment (server seconds) other characters should be drawn at now.
     const weather::Forecast& Forecast() const { return m_weather; }
     double WeatherTime(double localTime) const { return m_clock.Now(localTime); }
+    // The world's clock (WorldClock.h) by the server's reckoning, once it has told us.
+    std::optional<double> WorldClock(double localTime) const
+    {
+        if (!m_worldClockAhead) return std::nullopt;
+        return m_clock.Now(localTime) + *m_worldClockAhead;
+    }
     double RenderTime(double localTime) const { return m_clock.Now(localTime) - net::kInterpolationDelay; }
 
     static constexpr double kRetrySeconds = 3.0;
@@ -150,6 +156,7 @@ private:
     std::map<std::uint32_t, Remote> m_remotes;
     net::ServerClock m_clock;
     weather::Forecast m_weather;
+    std::optional<double> m_worldClockAhead; // of the server's own running time
     double m_tickSeconds = 1.0 / net::kTickRate;
     std::vector<net::NetEvent> m_events;
 };

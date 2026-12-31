@@ -31,6 +31,7 @@ WorldServer::WorldServer(const ServerConfig& config, std::unique_ptr<CollisionWo
     , m_trees(std::move(trees))
 {
     m_worldHash = m_trees.WorldHash(m_world->ShapesHash());
+    if (m_config.worldClock) m_clockStart = *m_config.worldClock;
     m_gates = game::Gates(*m_world, game::TutorialGates()); // after the fingerprint: gates are built in code on both sides
     m_creatures.Populate(spawns, m_gameRandom);
     if (!m_config.databaseConnection.empty()) {
@@ -300,7 +301,7 @@ void WorldServer::Save(Player& player, bool leaving)
 
 void WorldServer::BroadcastWeather()
 {
-    const auto packet = net::Encode(net::Weather{m_time, m_weather.Current()});
+    const auto packet = net::Encode(net::Weather{m_time, WorldClock(), m_weather.Current()});
     for (const auto& [peer, id] : m_sessions.Peers()) m_net.Send(peer, net::Channel::Reliable, packet);
 }
 

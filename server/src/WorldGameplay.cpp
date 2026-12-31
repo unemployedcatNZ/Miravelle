@@ -56,11 +56,19 @@ void WorldServer::Gameplay::Dispatch(Player& player, net::MessageType type, cons
         net::FinishTalk talk;
         if (!net::Decode(data, talk)) return Malformed(player);
         const game::NpcDef* npc = game::FindNpc(talk.npc);
-        // They must really be standing with the NPC (with a little slack for lag).
-        if (!npc || glm::distance(position, npc->position) > game::kTalkLeaveDistance + 1.0f) {
-            MV_WARN("{} tried to finish talking to '{}' from {:.1f} m away", player.name, talk.npc,
-                npc ? glm::distance(position, npc->position) : -1.0f);
-            m_server.m_guard.Caught(player, anticheat::Offence::OutOfReach);
+        // They must really be standing with the NPC (with a little slack for lag), wherever their day has taken them. They
+        // stop for whoever they're talking to, so where they were a few minutes ago counts too.
+        constexpr float kReach = game::kTalkLeaveDistance + 1.0f;
+        const double clock = m_server.WorldClock();
+        const bool goesAbout = npc && m_server.m_lives.At(npc->id, clock).has_value();
+        const bool with = npc && (goesAbout ? m_server.m_lives.LatelyNear(npc->id, position, kReach, clock, game::kTalkAllowanceSeconds)
+                                            : glm::distance(position, npc->position) <= kReach);
+        if (!with) {
+            MV_WARN("{} tried to finish talking to '{}' without being with them", player.name, talk.npc);
+            // Somewhere they do go, but not lately: a talk that went on too long, rather than cheating.
+            if (!goesAbout || !m_server.m_lives.EverNear(npc->id, position, kReach, clock)) {
+                m_server.m_guard.Caught(player, anticheat::Offence::OutOfReach);
+            }
             return;
         }
         game::FinishConversation(player.character, talk.npc, events);

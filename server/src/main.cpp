@@ -15,6 +15,7 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iterator>
 #include <memory>
 #include <stdexcept>
@@ -102,6 +103,7 @@ struct Options {
     mv::ServerConfig config;
     std::string worldFile = "assets/world/velthymyr.collision";
     bool useDatabase = true;
+    std::string bakeRoutes; // work out the ways between the places in people's routines, write them here, and exit
 };
 
 // The server's identity key lives in server.ini; made the first time so it stays the same from run to run.
@@ -130,6 +132,8 @@ Options ParseOptions(int argc, char* argv[])
             options.config.maxPlayers = static_cast<std::size_t>(std::max(1, std::atoi(argv[++i])));
         } else if (arg == "--world" && i + 1 < argc) {
             options.worldFile = argv[++i];
+        } else if (arg == "--bake-routes" && i + 1 < argc) {
+            options.bakeRoutes = argv[++i];
         } else if (arg == "--dev") {
             options.config.allowSpawnRequests = true;
             options.config.allowGuests = true;
@@ -186,6 +190,45 @@ std::vector<mv::game::TreeInfo> LoadTrees(const std::string& worldFile, const ch
     return trees;
 }
 
+// --bake-routes <folder>: finds the way between all the places in people's routines and writes a file for each
+// settlement. Needs no database. Fails if anywhere can't be reached.
+int BakeRoutes(const Options& options, const char* argv0)
+{
+    namespace fs = std::filesystem;
+    std::vector<std::string> problems;
+    if (!mv::game::LoadContent(MIRAVELLE_SOURCE_DATA, problems)) {
+        for (const std::string& p : problems) MV_ERROR("  {}", p);
+        return 1;
+    }
+    fs::create_directories(options.bakeRoutes);
+    // Each settlement on its own thread, with a world of its own (looking things up in one isn't safe to share).
+    const auto settlements = mv::game::GetContent().settlements;
+    struct Baked {
+        mv::game::SettlementRoutes routes;
+        std::vector<std::string> problems;
+    };
+    std::vector<std::future<Baked>> work;
+    for (const mv::game::Settlement& settlement : *settlements) {
+        work.push_back(std::async(std::launch::async, [&settlement, world = LoadWorld(options.worldFile, argv0)]() mutable {
+            Baked baked;
+            baked.routes = mv::game::BakeRoutes(settlement, *world, baked.problems);
+            return baked;
+        }));
+    }
+    for (std::size_t i = 0; i < work.size(); ++i) {
+        const mv::game::Settlement& settlement = (*settlements)[i];
+        const auto [routes, found] = work[i].get();
+        problems.insert(problems.end(), found.begin(), found.end());
+        const fs::path file = fs::path(options.bakeRoutes) / (settlement.id + ".json");
+        std::ofstream out(file, std::ios::binary);
+        out << mv::game::RoutesJson(routes);
+        if (!out.flush()) problems.push_back("Couldn't write " + file.string());
+        MV_INFO("{}: {} people, {} places, {} walks", settlement.id, settlement.people.size(), settlement.places.size(), routes.legs.size());
+    }
+    for (const std::string& p : problems) MV_ERROR("  {}", p);
+    return problems.empty() ? 0 : 1;
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -202,6 +245,7 @@ int main(int argc, char* argv[])
     int exitCode = 0;
     try {
         Options options = ParseOptions(argc, argv);
+        if (!options.bakeRoutes.empty()) return BakeRoutes(options, argv[0]);
         MV_INFO("World capacity: {} characters including reconnect reservations", options.config.maxPlayers);
         mv::ServerSettings settings;
         options.config.identity = LoadIdentity(settings, "world_key");

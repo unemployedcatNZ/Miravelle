@@ -7,6 +7,7 @@
 #include "net/LoginSession.h"
 #include "net/NetSession.h"
 #include "npc/Npc.h"
+#include "npc/NpcProps.h"
 #include "player/CharacterModel.h"
 #include "player/ClickMarker.h"
 #include "player/WaypointMarker.h"
@@ -49,6 +50,7 @@
 #include "miravelle/shared/progression/Experience.h"
 #include "miravelle/shared/world/CharacterMotor.h"
 #include "miravelle/shared/world/Pathfinder.h"
+#include "miravelle/shared/world/WorldClock.h"
 
 #include <deque>
 #include <map>
@@ -179,9 +181,21 @@ private:
     void TalkTo(int npc);
     void StartConversation(int npc);
     void UpdateNpcs(float deltaSeconds);
-    void LiveNpc(Npc& npc, bool attending, float deltaSeconds, float& yaw, float& speed); // their day, when nobody needs them
     // Called once the player has read a conversation to the end: the server (or, offline, the client) decides what follows.
     void FinishConversation(const Npc& npc);
+
+    // NpcLives.cpp
+    // Whether they're there to be seen: in the world for this character, and not indoors.
+    bool NpcShown(const Npc& npc) const { return !npc.indoors && game::NpcPresent(m_character, npc.id); }
+    void LiveNpcs(float deltaSeconds);                                  // everyone goes about their day
+    void FollowRoutine(Npc& npc, bool attending, double clock, float deltaSeconds, float& yaw, float& speed);
+    void GiveWay(Npc& npc, float deltaSeconds);                         // steps round whoever is in the way
+    void ActNpc(Npc& npc, bool attending, float deltaSeconds);          // the pose and tools for what they're doing
+
+    // NpcChatter.cpp
+    void UpdateChatter();                                               // things said in passing, near the player
+    void NpcSay(Npc& npc, const std::string& text);
+    std::string GreetingFrom(const Npc& npc, unsigned roll) const;
 
     // Navigation.cpp
     void ToggleWorldMap();
@@ -397,6 +411,9 @@ private:
     void MovePlayer(const MoveInput& input, float deltaSeconds); // predicted when online
     void DrawConnectionStatus(int screenWidth, int screenHeight);
     static double LocalClock();
+    // The world's clock (WorldClock.h): the server's, when there is one.
+    double WorldClock() const;
+    float TimeOfDay() const; // 0 to 1, as the sky shows it
 
     // AccountFlow.cpp
     // The screens before the world: logging in and choosing a character.
@@ -450,6 +467,21 @@ private:
     bool m_chatIntroduced = false; // told how to use the chat box this session
 
     std::vector<Npc> m_npcs;
+    game::DailyLife m_lives;
+    std::unique_ptr<NpcProps> m_npcProps;
+    glm::vec2 m_talkSpot{0.0f}; // where whoever we're walking over to was when we set off
+    float m_followedAt = 0.0f;
+    // Overheard: two people part way through a few words, and what's been said lately.
+    struct Overheard {
+        game::Exchange chat;
+        std::size_t line = 0;
+        float next = 0.0f;
+    };
+    std::optional<Overheard> m_overheard;
+    std::map<std::string, float> m_overheardAt; // by first line
+    std::map<std::string, SpeechBubble> m_npcSpeech; // by NPC id
+    float m_chatterAt = 0.0f, m_lastRemark = 0.0f;
+    std::mt19937 m_chatterRandom{std::random_device{}()};
     game::Gates m_gates;                 // their solid shapes, and which are open
     std::vector<GateModel> m_gateModels; // how they look
     bool m_gatesSynced = false;          // heard from the server once (later changes swing rather than jump)

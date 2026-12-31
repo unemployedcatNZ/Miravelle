@@ -10,6 +10,8 @@ add_executable(miravelle_client
     src/app/Picking.cpp
     src/app/NpcCast.cpp
     src/app/Npcs.cpp
+    src/app/NpcLives.cpp
+    src/app/NpcChatter.cpp
     src/app/Navigation.cpp
     src/app/PlayerControl.cpp
     src/app/Hud.cpp
@@ -42,6 +44,8 @@ add_executable(miravelle_client
     src/app/CreatureLooks.cpp
     src/player/CharacterModel.cpp
     src/player/CharacterBody.cpp
+    src/player/CharacterPoses.cpp
+    src/npc/NpcProps.cpp
     src/player/ClickMarker.cpp
     src/player/WaypointMarker.cpp
     src/ui/DialogueBox.cpp

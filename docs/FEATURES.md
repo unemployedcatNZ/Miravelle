@@ -39,11 +39,11 @@ An MMORPG is only playable once many players share one world that the server con
 | Feature | Status | Priority | Notes |
 |---|---|---|---|
 | Client–server connection | ✅ Done | — | UDP through ENet, with reliable and unreliable channels. A connection that goes silent for 8 seconds counts as dropped. |
-| Message format | ✅ Done | — | [Protocol 35](PROTOCOL.md) includes the shared weather forecast. Deploy both servers, the client and matching data together. |
+| Message format | ✅ Done | — | [Protocol 36](PROTOCOL.md) includes the shared weather forecast and world clock. Deploy both servers, the client and matching data together. |
 | Authoritative server simulation | ✅ Done | — | See section 2.2. |
 | Server-side movement | ✅ Done | — | The server runs the same movement code as the client, on the island's solid shapes (`assets/world/velthymyr.collision`). It runs a player's movement only as fast as real time passes, so sending extra movement can't make them faster. |
 | Client prediction and correction | ✅ Done | — | Your character moves instantly. When the server answers, the client replays any moves the server hasn't confirmed yet, and smooths out small differences. |
-| Interpolating other players | ✅ Done | — | Other players are drawn about 0.125 s in the past, gliding between server updates. NPCs don't move yet, so they aren't networked. |
+| Interpolating other players | ✅ Done | — | Other players are drawn about 0.125 s in the past, gliding between server updates. People of the world aren't networked: where they are [follows from the clock](ROUTINES.md#how-it-works). |
 | Interest management | ✅ Done | — | You hear about characters within 100 m and lose them beyond 120 m. A grid keeps the search cheap. |
 | Version check on connect | ✅ Done | — | A client with a different protocol version is turned away with a message to update. |
 | Disconnect, timeout and reconnect handling | ✅ Done | — | Controls pause during connection loss. The world keeps a dropped character for 60 seconds by default. Resume restores server progress and clears local actions. Esc returns to character selection or login. Offline play is explicit. |
@@ -179,7 +179,7 @@ Miravelle's central idea is that **your decisions change how people react to you
 | Talking NPCs with names, markers and dialogue | ✅ Done | — | |
 | Walk-up-and-talk and facing the player | ✅ Done | — | |
 | NPCs defined as data | 🟡 Partial | P0 | Dialogue is in JSON. Placement and appearance still use code. |
-| NPC routines (walking, working, schedules) | ⬜ Not started | P1 | |
+| NPC routines (walking, working, schedules) | ✅ Done | P1 | 102 people work, eat, talk, carry things about and go home, by data files. See [daily lives](ROUTINES.md). |
 | Vendors, trainers and bankers | 🟡 Partial | P1 | Bankers provide access to storage. |
 
 ---
@@ -193,7 +193,7 @@ Miravelle's central idea is that **your decisions change how people react to you
 | The mainland | 🟡 Partial | P0 | Several settlements exist. More regions and encounters are planned. |
 | Zones and streaming | ⬜ Not started | P0 | Loading parts of a large world as you move; today the whole island is built at start-up. |
 | A level editor or world tools | ⬜ Not started | P0 | Places, props, NPCs and spawns are placed in code today. Designers need tools. |
-| Day and night | ⬜ Not started | P2 | |
+| Day and night | ✅ Done | P2 | A day lasts 48 minutes, the same hour for everyone. People [live by it](ROUTINES.md). |
 | Weather | ✅ Done | P2 | Eight mainland weather patterns, server-controlled transitions, wind, rain, fog, lightning and thunder. [Admin commands](OPERATIONS.md#mainland-weather) support timed overrides. |
 | Water you can swim in | ⬜ Not started | P2 | |
 

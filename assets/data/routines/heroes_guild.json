@@ -1,0 +1,317 @@
+{
+  "id": "heroes_guild",
+  "origin": [1150, -615],
+  "places": {
+    "hall_front": {"at": [0.0, -14.6], "look": [0.0, 6.0], "doing": "look"},
+    "hall_table": {"at": [5.4, -24.5], "look": [8.0, -24.5], "doing": "read"},
+    "court_south": {"at": [0.5, -2.6], "look": [0.0, 6.0], "doing": "look"},
+    "ring_watch": {"at": [16.4, 3.0], "look": [24.0, 6.0], "doing": "look"},
+    "gate1": {"at": [4.5, 37.0], "look": [4.5, 50.0], "doing": "guard"},
+    "gate2": {"at": [-3.8, 34.5], "look": [0.0, 42.0], "doing": "guard"},
+    "walk_east": {"at": [-31.0, 3.0], "look": [-40.0, 3.0], "doing": "guard"},
+    "walk_west": {"at": [18.5, -8.0], "look": [30.0, -8.0], "doing": "guard"},
+    "spar1": {"at": [20.6, 6.0], "look": [28.0, 6.0], "doing": "train"},
+    "spar2": {"at": [27.4, 6.0], "look": [20.0, 6.0], "doing": "train"},
+    "dummy1": {"at": [19.0, 1.7], "look": [19.0, 0.0], "doing": "train"},
+    "dummy2": {"at": [29.0, 2.2], "look": [29.0, 0.5], "doing": "train"},
+    "ring_side": {"at": [24.0, 13.6], "look": [24.0, 6.0], "doing": "look"},
+    "aldwin_rest": {"at": [17.4, 8.6], "look": [22.0, 8.0], "doing": "stand"},
+    "mage1": {"at": [-22.0, 18.5], "look": [-24.0, 12.0], "doing": "cast"},
+    "mage2": {"at": [-28.5, 10.0], "look": [-22.0, 12.0], "doing": "cast"},
+    "mage3": {"at": [-15.5, 9.0], "look": [-22.0, 12.0], "doing": "read"},
+    "mage4": {"at": [-16.6, 15.4], "look": [-20.0, 13.0], "doing": "read"},
+    "pool1": {"at": [-7.2, 8.4], "look": [0.0, 6.0], "doing": "look"},
+    "pool2": {"at": [3.5, 13.0], "look": [0.0, 6.0], "doing": "cast"},
+    "pool3": {"at": [7.6, 3.4], "look": [0.0, 6.0], "doing": "kneel"},
+    "necro1": {"at": [29.5, -11.0], "look": [36.0, -11.0], "doing": "cast"},
+    "necro2": {"at": [31.0, -15.5], "look": [34.0, -10.0], "doing": "read"},
+    "necro3": {"at": [27.0, -13.4], "look": [30.0, -12.0], "doing": "kneel"},
+    "log1": {"at": [-9.42, 28.09], "look": [-12.0, 27.0], "doing": "sit"},
+    "log2": {"at": [-13.09, 29.58], "look": [-12.0, 27.0], "doing": "sit"},
+    "log3": {"at": [-14.58, 25.91], "look": [-12.0, 27.0], "doing": "sit"},
+    "log4": {"at": [-10.91, 24.42], "look": [-12.0, 27.0], "doing": "sit"},
+    "fire_play1": {"at": [-9.0, 29.8], "look": [-12.0, 27.0], "doing": "music"},
+    "fire_play2": {"at": [-15.6, 28.4], "look": [-12.0, 27.0], "doing": "music"},
+    "court_play": {"at": [5.6, 14.6], "look": [0.0, 6.0], "doing": "music"},
+    "fire_warm": {"at": [-12.2, 24.7], "look": [-12.0, 27.0], "doing": "warm"},
+    "butts1": {"at": [13.6, 21.0], "look": [27.0, 21.0], "doing": "look"},
+    "butts2": {"at": [13.6, 27.0], "look": [25.5, 27.0], "doing": "look"},
+    "butts_pull": {"at": [24.4, 25.6], "look": [25.5, 27.0], "doing": "tend"},
+    "butts_talk1": {"at": [14.6, 24.4], "look": [16.2, 24.2], "doing": "chat"},
+    "butts_talk2": {"at": [16.4, 24.2], "look": [14.6, 24.4], "doing": "chat"},
+    "grove1": {"at": [-8.5, 4.6], "look": [-12.0, 2.0], "doing": "kneel"},
+    "grove2": {"at": [-19.5, -3.0], "look": [-23.0, -4.0], "doing": "tend"},
+    "grove3": {"at": [-26.0, -1.0], "look": [-30.0, -2.0], "doing": "kneel"},
+    "heal1": {"at": [8.0, 9.6], "look": [10.0, 9.0], "doing": "tend"},
+    "heal2": {"at": [10.4, -5.0], "look": [13.0, -6.0], "doing": "tend", "take": "basket"},
+    "heal3": {"at": [22.0, 14.6], "look": [24.0, 12.0], "doing": "look"},
+    "hall_bench1": {"at": [-6.7, -27.0], "look": [-8.0, -27.0], "doing": "sit"},
+    "hall_bench2": {"at": [-9.3, -24.5], "look": [-8.0, -24.5], "doing": "sit"},
+    "hall_bench3": {"at": [-6.7, -24.0], "look": [-8.0, -24.0], "doing": "sit"},
+    "hall_bench4": {"at": [9.3, -27.0], "look": [8.0, -27.0], "doing": "sit"},
+    "hall_bench5": {"at": [6.7, -23.5], "look": [8.0, -23.5], "doing": "sit"},
+    "hall_bench6": {"at": [9.3, -24.0], "look": [8.0, -24.0], "doing": "sit"},
+    "hall_bench7": {"at": [-9.3, -27.5], "look": [-8.0, -27.5], "doing": "sit"}
+  },
+  "people": {
+    "karva": {
+      "pace": 1.1,
+      "day": [
+        {"from": 6, "visit": ["hall_front", "court_south", "ring_watch"], "stay": [90, 160]},
+        {"from": 12, "visit": ["hall_table", "hall_front"], "stay": [120, 200]},
+        {"from": 16, "visit": ["court_south", "hall_front", "ring_watch"], "stay": [90, 160]},
+        {"from": 20, "visit": ["hall_front"]}
+      ],
+      "says": [
+        "Again. Slower. Then again, faster.",
+        "The guild is not a building. The building leaks.",
+        "Every hero in here was terrible once. Some still are."
+      ]
+    },
+    "warden_halvard": {
+      "pace": 1.35,
+      "day": [
+        {"from": 6, "visit": ["gate1", "walk_east", "gate2"], "stay": [60, 110]},
+        {"from": 12, "visit": ["gate1"]},
+        {"from": 18, "visit": ["gate1", "walk_west", "gate2"], "stay": [60, 110]}
+      ],
+      "says": [
+        "The trail's quiet. I don't care for it.",
+        "Name? Purpose? ...Fine, just wipe your boots."
+      ]
+    },
+    "sir_aldwin": {
+      "pace": 1.3,
+      "day": [
+        {"from": 6.5, "visit": ["spar1", "aldwin_rest"], "stay": [80, 140]},
+        {"from": 12.5, "visit": ["hall_bench1"]},
+        {"from": 13.5, "visit": ["spar1", "aldwin_rest", "hall_front"], "stay": [80, 140]},
+        {"from": 19, "visit": ["log1"]},
+        {"from": 23, "visit": ["aldwin_rest"]}
+      ],
+      "says": [
+        "Keep the point up. No, up.",
+        "A blade is a question. Do try to have an answer."
+      ]
+    },
+    "brenna": {
+      "pace": 1.35,
+      "day": [
+        {"from": 6.5, "visit": ["spar2", "dummy2"], "stay": [80, 140]},
+        {"from": 12.5, "visit": ["hall_bench2"]},
+        {"from": 13.5, "visit": ["spar2", "dummy2"], "stay": [80, 140]},
+        {"from": 19, "visit": ["log2"]},
+        {"from": 23, "visit": ["hall_bench2"]}
+      ],
+      "says": [
+        "Hit it like it owes you money.",
+        "That dummy started it."
+      ]
+    },
+    "tormund": {
+      "pace": 1.25,
+      "day": [
+        {"from": 7, "visit": ["ring_side", "dummy2"], "stay": [90, 150]},
+        {"from": 12.5, "visit": ["hall_bench3"]},
+        {"from": 13.5, "visit": ["dummy1", "ring_side"], "stay": [90, 150]},
+        {"from": 19, "visit": ["log3"]},
+        {"from": 23, "visit": ["hall_bench3"]}
+      ],
+      "says": [
+        "Shield first. Everything else second.",
+        "Ha! Did you see that one? He didn't."
+      ]
+    },
+    "elowen": {
+      "pace": 1.05,
+      "day": [
+        {"from": 6, "visit": ["mage1", "pool2", "hall_table"], "stay": [90, 160]},
+        {"from": 12.5, "visit": ["hall_bench4"]},
+        {"from": 14, "visit": ["mage1", "pool2"], "stay": [110, 180]},
+        {"from": 20, "visit": ["mage4"]}
+      ],
+      "says": [
+        "Magic is only manners, applied to lightning.",
+        "Whoever turned the kettle into a newt: turn it back."
+      ]
+    },
+    "fennick": {
+      "pace": 1.2,
+      "day": [
+        {"from": 6.5, "visit": ["mage2", "pool1", "mage3"], "stay": [70, 130]},
+        {"from": 12.5, "visit": ["hall_bench5"]},
+        {"from": 13.5, "visit": ["mage2", "mage4", "pool1"], "stay": [70, 130]},
+        {"from": 20, "visit": ["mage2"]}
+      ],
+      "says": [
+        "Step back a little. A little more. Perfect.",
+        "That was SUPPOSED to be blue."
+      ]
+    },
+    "corvin": {
+      "pace": 1.2,
+      "day": [
+        {"from": 7, "visit": ["mage3", "mage4", "grove2"], "stay": [80, 140]},
+        {"from": 12.5, "visit": ["hall_bench6"]},
+        {"from": 13.5, "visit": ["mage3", "mage4", "pool3"], "stay": [90, 150]},
+        {"from": 19.5, "visit": ["log4"]},
+        {"from": 23, "visit": ["hall_bench6"]}
+      ],
+      "says": [
+        "Self-taught. You can tell by the eyebrows.",
+        "Hedges are very good listeners."
+      ]
+    },
+    "morrigan": {
+      "pace": 1.05,
+      "day": [
+        {"from": 6, "visit": ["necro1", "necro3"], "stay": [120, 200]},
+        {"from": 13, "visit": ["necro2", "necro1"], "stay": [120, 200]},
+        {"from": 20, "visit": ["necro1"]}
+      ],
+      "says": [
+        "The dead are patient. The living could learn it.",
+        "Mind where you step. He's resting."
+      ]
+    },
+    "vex": {
+      "pace": 1.15,
+      "day": [
+        {"from": 6, "visit": ["necro2", "necro3"], "stay": [100, 180]},
+        {"from": 13, "visit": ["pool3", "necro3", "pool1"], "stay": [100, 170]},
+        {"from": 19, "visit": ["necro3"]}
+      ],
+      "says": [
+        "Up. Up! ...No, not you. Him.",
+        "He was taller when I buried him."
+      ]
+    },
+    "lyra": {
+      "pace": 1.25,
+      "day": [
+        {"from": 8, "visit": ["fire_play1", "court_play"], "stay": [120, 200]},
+        {"from": 13, "visit": ["hall_bench7"]},
+        {"from": 14.5, "visit": ["court_play", "fire_play1"], "stay": [120, 200]},
+        {"from": 18.5, "visit": ["fire_play1"]}
+      ],
+      "says": [
+        "Same again, but sadder.",
+        "Tamlin, that's a G. It has always been a G."
+      ]
+    },
+    "tamlin": {
+      "pace": 1.25,
+      "day": [
+        {"from": 8.5, "visit": ["fire_play2", "fire_warm", "butts1"], "stay": [90, 150]},
+        {"from": 14, "visit": ["fire_play2"]},
+        {"from": 17, "visit": ["fire_warm", "fire_play2"], "stay": [90, 150]},
+        {"from": 19, "visit": ["fire_play2"]}
+      ],
+      "says": [
+        "I meant to play that. All of it.",
+        "What rhymes with 'Halvard'?"
+      ]
+    },
+    "hawke": {
+      "pace": 1.35,
+      "day": [
+        {"from": 6, "visit": ["butts1", "butts_pull", "butts1"], "stay": [60, 110]},
+        {"from": 11.5, "visit": ["butts_talk1"]},
+        {"from": 13, "visit": ["butts1", "walk_east", "butts_pull"], "stay": [60, 110]},
+        {"from": 19, "visit": ["butts_talk1"]},
+        {"from": 21.5, "visit": ["butts1"]}
+      ],
+      "says": [
+        "Wind's off the hall. Aim a thumb left.",
+        "Three in the red. Where's Sylva? Did she see?"
+      ]
+    },
+    "sylva": {
+      "pace": 1.4,
+      "day": [
+        {"from": 6.2, "visit": ["butts2", "butts_pull", "grove3"], "stay": [60, 110]},
+        {"from": 11.5, "visit": ["butts_talk2"]},
+        {"from": 13, "visit": ["butts2", "butts_pull"], "stay": [70, 120]},
+        {"from": 19, "visit": ["butts_talk2"]},
+        {"from": 21.5, "visit": ["butts2"]}
+      ],
+      "says": [
+        "The trees moved again last night. Politely.",
+        "Hawke only counts the ones that land."
+      ]
+    },
+    "oswald": {
+      "pace": 1.0,
+      "day": [
+        {"from": 5.5, "visit": ["grove1", "grove2", "grove3"], "stay": [90, 160]},
+        {"from": 12.5, "visit": ["pool1", "grove1"], "stay": [100, 180]},
+        {"from": 18, "visit": ["grove1"]}
+      ],
+      "says": [
+        "Good morning. ...I was talking to the moss.",
+        "Roots first, my friend. Always roots first."
+      ]
+    },
+    "mirela": {
+      "pace": 1.15,
+      "day": [
+        {"from": 6.5, "visit": ["heal1", "heal2", "heal3"], "stay": [80, 140]},
+        {"from": 13, "visit": ["heal1", "heal3"], "stay": [90, 160]},
+        {"from": 20, "visit": ["heal1"]}
+      ],
+      "says": [
+        "Hold still. This will only sting enormously.",
+        "That's the fourth nose this week, Brenna."
+      ]
+    }
+  },
+  "chats": [
+    {
+      "who": ["hawke", "sylva"],
+      "lines": [
+        "Ten paces further than yours.",
+        "Mine hit the target, though.",
+        "...Ten paces further."
+      ]
+    },
+    {
+      "who": ["sir_aldwin", "brenna"],
+      "lines": [
+        "You drop your shoulder.",
+        "You drop your sword.",
+        "Once! That was once!"
+      ]
+    },
+    {
+      "who": ["brenna", "tormund"],
+      "lines": [
+        "Your shield's cracked.",
+        "That's experience, that is.",
+        "That's a crack, Tormund."
+      ]
+    },
+    {
+      "who": ["lyra", "tamlin"],
+      "lines": [
+        "From the second verse.",
+        "There's a second verse?"
+      ]
+    },
+    {
+      "who": ["morrigan", "vex"],
+      "lines": [
+        "You left one standing by the kitchens.",
+        "He likes it there.",
+        "The cook does not."
+      ]
+    },
+    {
+      "who": ["elowen", "corvin"],
+      "lines": [
+        "Where did you learn that?",
+        "A very wise old hedge.",
+        "I see."
+      ]
+    }
+  ]
+}

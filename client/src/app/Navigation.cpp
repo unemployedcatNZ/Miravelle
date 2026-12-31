@@ -187,7 +187,7 @@ void MiravelleClient::UpdateWaypoint()
     m_minimap->waypoint = m_worldMap->GetWaypoint();
     m_minimap->questMarkers.clear();
     for (const Npc& npc : m_npcs) {
-        if (!game::NpcPresent(m_character, npc.id)) continue;
+        if (!NpcShown(npc)) continue;
         const glm::vec2 at(npc.position.x, npc.position.z);
         if (const std::string marker = game::QuestMarkerFor(m_character, npc.id); !marker.empty()) {
             m_minimap->questMarkers.push_back({at, marker == "?"});

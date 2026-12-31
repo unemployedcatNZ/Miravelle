@@ -2,6 +2,8 @@
 
 #include "player/CharacterModel.h"
 
+#include "miravelle/shared/game/Routines.h"
+
 #include <glm/glm.hpp>
 
 #include <cmath>
@@ -23,20 +25,20 @@ struct Npc {
     std::optional<CharacterModel> model;
     bool dead = false; // only their body is left (Velthymyr burned)
 
-    // Going about their day. Villagers with nothing in their hands stroll about near home; everyone else
-    // stays put but glances around now and then. Kept close to home so the server (which knows only
-    // where they live) still lets you talk to them.
-    glm::vec3 home{0.0f};
-    bool wanders = false;
-    float speed = 0.0f;          // how fast they're walking just now
-    glm::vec3 heading{0.0f};     // where they're walking to
+    // Going about their day (game::DailyLife says where they should be). They stop for whoever talks to them, and hurry
+    // to catch up afterwards, so each keeps a clock of their own that can fall a little behind the world's.
+    double clock = 0.0;
     bool walking = false;
-    float wait = 0.0f;           // seconds before they decide on something else
-    float lookYaw = 0.0f;        // where they're looking while standing about
-    float gesture = 0.0f;        // seconds left of talking to themselves / the neighbours
-    unsigned seed = 1;
-
-    static constexpr float kWanderRadius = 3.0f;
+    bool indoors = false;        // out of sight inside a building
+    game::Doing doing = game::Doing::Stand;
+    game::Carrying carrying = game::Carrying::Nothing;
+    game::Doing post = game::Doing::Stand; // what someone without a routine does where they stand
+    float speed = 0.0f;          // how fast they're walking just now
+    glm::vec2 sidestep{0.0f};    // out of the way of someone
+    float castWait = 0.0f;       // until a mage's next spell, practising
+    float talkUntil = 0.0f;      // saying something of their own until then
+    float spokeAt = -1000.0f, greetedAt = -1000.0f;
+    glm::vec3 home{0.0f};        // where NpcDef puts them
 
     static constexpr float kRadius = 0.45f;
     static constexpr float kHeight = 1.75f;

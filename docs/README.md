@@ -16,6 +16,7 @@
 | Where should a change live? | [Architecture and data flow](ARCHITECTURE.md) |
 | Which quest unlocks a feature? | [Content index with spoilers](CONTENT.md) |
 | How do I change dialogue, quests, NPCs, creatures or items? | [Content authoring](QUESTS.md) and [world placement](DEVELOPMENT.md#landmarks) |
+| How do I change where people go through the day? | [Daily lives](ROUTINES.md) |
 | Can I rename an item that players own? | [Item migrations](ITEM_MIGRATIONS.md) |
 | What interrupts gathering or combat? | [Player activities](ACTIVITIES.md) |
 | How do I change a network message? | [Protocol compatibility](PROTOCOL.md) |

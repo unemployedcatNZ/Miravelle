@@ -97,7 +97,7 @@ void MiravelleClient::DrawClock(int screenWidth)
 {
     using namespace ui;
     if (!m_hudFont || m_land != Land::Mainland) return; // the island keeps no time
-    const float t = m_options.timeOfDay ? *m_options.timeOfDay : daynight::TimeOfDay();
+    const float t = TimeOfDay();
     const int minutes = static_cast<int>(t * 24.0f * 60.0f) % (24 * 60);
     const int hour = minutes / 60;
     const std::string text = std::format("{}:{:02} {}", hour % 12 == 0 ? 12 : hour % 12, minutes % 60, hour < 12 ? "AM" : "PM");
@@ -243,7 +243,7 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
     m_canvas->Begin(screenWidth, screenHeight);
     for (int i = 0; i < static_cast<int>(m_npcs.size()); ++i) {
         const Npc& n = m_npcs[static_cast<std::size_t>(i)];
-        if (glm::distance(n.position, m_player.position) > 35.0f || !game::NpcPresent(m_character, n.id)) {
+        if (glm::distance(n.position, m_player.position) > 35.0f || !NpcShown(n)) {
             continue;
         }
         // Name above their head, in yellow.

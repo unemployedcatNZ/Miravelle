@@ -26,6 +26,7 @@ bool Decode(std::span<const std::uint8_t> data, GateStates& m);
 
 struct Weather {
     double serverTime = 0;
+    double worldClock = 0; // the world's clock (WorldClock.h) at serverTime
     weather::Forecast forecast;
 };
 

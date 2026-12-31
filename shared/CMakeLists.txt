@@ -23,6 +23,7 @@ add_library(miravelle_shared STATIC
     src/game/content/QuestParser.cpp
     src/game/content/CreatureParser.cpp
     src/game/content/ItemParser.cpp
+    src/game/content/RoutineParser.cpp
     src/game/content/ContentChecks.cpp
     src/game/content/ContentHash.cpp
     src/game/Character.cpp
@@ -32,6 +33,8 @@ add_library(miravelle_shared STATIC
     src/game/Gear.cpp
     src/game/QuestProgress.cpp
     src/game/NpcRoster.cpp
+    src/game/Routines.cpp
+    src/game/RouteBaking.cpp
     src/game/StoryPhases.cpp
     src/game/Conversations.cpp
     src/game/Trees.cpp
