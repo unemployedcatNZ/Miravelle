@@ -63,12 +63,15 @@ public:
 
 private:
     void UpdatePixelSize();
+    // A fullscreen window covers its screen exactly, or the mouse lands beside what it points at and slips off the edge.
+    void KeepFullscreenInPlace();
 
     SDL_Window* m_window = nullptr;
     SDL_GLContextState* m_glContext = nullptr;
     int m_pixelWidth = 0;
     int m_pixelHeight = 0;
     bool m_mouseCaptured = false;
+    int m_misplacedFrames = 0;
 };
 
 } // namespace mv

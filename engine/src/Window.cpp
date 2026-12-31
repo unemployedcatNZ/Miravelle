@@ -8,8 +8,12 @@
 #include <stdexcept>
 
 #ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <windows.h>
 #endif
 
@@ -17,6 +21,13 @@ namespace mv {
 
 Window::Window(const WindowConfig& config)
 {
+#ifdef _WIN32
+    // Loading keeps us from answering Windows for a while. Left to itself it puts a "Not responding" stand-in over the
+    // window, then moves the real one back to where the stand-in was: a fullscreen window ends up half off the screen.
+    DisableProcessWindowsGhosting();
+#endif
+    // A click on the window while something else has the focus is a click like any other, not just a way to focus it.
+    SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         throw std::runtime_error(std::string("SDL_Init failed: ") + SDL_GetError());
     }
@@ -111,9 +122,32 @@ bool Window::PollEvent(SDL_Event& event)
     return true;
 }
 
+void Window::KeepFullscreenInPlace()
+{
+#ifdef _WIN32
+    if (!(SDL_GetWindowFlags(m_window) & SDL_WINDOW_FULLSCREEN) || SDL_GetWindowFullscreenMode(m_window)) return;
+    auto* hwnd = static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(m_window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
+    if (!hwnd || IsIconic(hwnd)) return;
+    RECT window{};
+    MONITORINFO monitor{};
+    monitor.cbSize = sizeof(monitor);
+    if (!GetWindowRect(hwnd, &window) || !GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor)) return;
+    const RECT& screen = monitor.rcMonitor;
+    if (EqualRect(&window, &screen)) {
+        m_misplacedFrames = 0;
+        return;
+    }
+    // Not at once (it may be on its way there), nor every frame if something insists.
+    if (++m_misplacedFrames % 30 != 10) return;
+    MV_WARN("Fullscreen window was at {},{} ({}x{}); putting it back", window.left, window.top, window.right - window.left, window.bottom - window.top);
+    SetWindowPos(hwnd, nullptr, screen.left, screen.top, screen.right - screen.left, screen.bottom - screen.top, SWP_NOZORDER | SWP_NOACTIVATE);
+#endif
+}
+
 void Window::SwapBuffers()
 {
     SDL_GL_SwapWindow(m_window);
+    KeepFullscreenInPlace();
     // Keep the drawable's size true every frame, not only when Windows remembers to say it changed (after a display
     // scaling or resolution change, or a monitor coming or going, the event can be missed, and the mouse then lands
     // somewhere other than where it points).
