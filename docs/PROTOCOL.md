@@ -38,7 +38,7 @@ Database jobs capture values and player IDs. Only their replies may access live 
 
 ## Change checklist
 
-1. Update both directions in [Protocol.cpp](../shared/src/net/Protocol.cpp). Use fixed-width fields, keep limits consistent and validate incoming counts before allocating. Preserve which entries survive clipping. Input keeps the newest commands while snapshots keep the first entities.
+1. Update both directions in the topic's file under [net/protocol](../shared/src/net/protocol/). Use fixed-width fields, keep limits consistent and validate incoming counts before allocating. Preserve which entries survive clipping. Input keeps the newest commands while snapshots keep the first entities.
 2. In [ProtocolTests.cpp](../tests/ProtocolTests.cpp) add a numbered case per new message with an independently calculated byte size. Exercise legal limits and one beyond, including any intended clipping. Include a literal byte fixture for new packing or ordering rules. Review the expected version, last tag and fixtures against the intended format before updating them.
 3. Run `./scripts/build.ps1 -Preset release` followed by `./scripts/test-database.ps1 -Preset release`. The second command uses a disposable PostgreSQL cluster and exercises server refusals as well as codec tests. Check that no tests were skipped.
 4. When the version changes, update the upgrade notes in the README and this guide. Package and deploy the client and both servers together using the [release checklist](RELEASE.md).

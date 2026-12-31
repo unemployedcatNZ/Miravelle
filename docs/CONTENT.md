@@ -110,7 +110,7 @@ Value is the base price before market changes. For renames see [saved item compa
 
 ## NPC dialogue
 
-These files supply everyday lines. Quest dialogue lives in quest files. For placement and names see [Game.cpp](../shared/src/game/Game.cpp).
+These files supply everyday lines. Quest dialogue lives in quest files. For placement and names see [NpcRoster.cpp](../shared/src/game/NpcRoster.cpp).
 
 - **A** [`aldous`](../assets/data/npcs/aldous.json), [`ansel`](../assets/data/npcs/ansel.json)
 - **B** [`barnaby`](../assets/data/npcs/barnaby.json), [`barty`](../assets/data/npcs/barty.json), [`bess`](../assets/data/npcs/bess.json), [`bram`](../assets/data/npcs/bram.json), [`brenna`](../assets/data/npcs/brenna.json), [`brother_cuthbert`](../assets/data/npcs/brother_cuthbert.json)

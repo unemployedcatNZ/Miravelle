@@ -253,6 +253,6 @@ item with no market price is at its `value`, so changing `value` moves it.
 
 ## IDs you can use
 
-Use the [generated content index](CONTENT.md) for shipped quest prerequisites, item IDs, creature models and dialogue files. An NPC can exist without an everyday dialogue file. Look up names and placement in [Game.cpp](../shared/src/game/Game.cpp). Some NPCs appear only at a particular quest stage, including the Goblin General during `the_dark_general`.
+Use the [generated content index](CONTENT.md) for shipped quest prerequisites, item IDs, creature models and dialogue files. An NPC can exist without an everyday dialogue file. Look up names and placement in [NpcRoster.cpp](../shared/src/game/NpcRoster.cpp). Some NPCs appear only at a particular quest stage, including the Goblin General during `the_dark_general`.
 
 Skill IDs include `lumbering`, `mining`, `fishing` and `cooking`. Use [CheckContent](../shared/src/game/Content.cpp) to see how actions are validated. [Quest journey tests](../tests/QuestJourneyTests.cpp) cover progression. For future dialogue choices and reputation see the [roadmap](FEATURES.md#46-decisions-and-reputation-core-pillar).

@@ -12,11 +12,15 @@ add_library(miravelle_engine STATIC
     src/render/Mesh.cpp
     src/render/MeshBuilder.cpp
     src/render/Renderer.cpp
+    src/render/ParticleDrawing.cpp
+    src/render/PostProcessing.cpp
     src/render/RenderTarget.cpp
     src/ui/Canvas.cpp
     src/ui/Font.cpp
     src/ui/Minimap.cpp
     src/ui/WorldMap.cpp
+    src/ui/WorldMapInput.cpp
+    src/ui/WorldMapDrawing.cpp
 )
 add_library(Miravelle::Engine ALIAS miravelle_engine)
 

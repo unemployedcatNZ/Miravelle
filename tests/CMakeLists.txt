@@ -9,21 +9,35 @@ add_executable(miravelle_tests
     PathfinderTests.cpp
     TextTests.cpp
     ExperienceTests.cpp
-    NetTests.cpp
+    ServerTimingTests.cpp
+    MessageTests.cpp
+    PredictionTests.cpp
+    ReplicationTests.cpp
+    ConnectionTests.cpp
     ProtocolTests.cpp
     ReconnectTests.cpp
     ../client/src/net/NetSession.cpp
     ../client/src/net/KnownServers.cpp
-    GameTests.cpp
+    QuestTests.cpp
+    ItemTests.cpp
+    GatheringTests.cpp
+    TextRuleTests.cpp
+    GameServerTests.cpp
     QuestJourneyTests.cpp
     GameplaySessionTests.cpp
     WeatherTests.cpp
     ../client/src/world/Weather.cpp
     ContentTests.cpp
     CombatTests.cpp
-    AccountTests.cpp
+    AccountScreenTests.cpp
+    LoginTests.cpp
+    StoreTests.cpp
+    AccountSessionTests.cpp
+    DatabaseOutageChecks.cpp
+    BackupCheck.cpp
     AntiCheatTests.cpp
     ../client/src/ui/AccountScreen.cpp
+    ../client/src/ui/AccountScreenDrawing.cpp
 )
 
 find_package(SDL3 CONFIG REQUIRED)
@@ -45,6 +59,7 @@ add_executable(miravelle_ui_preview EXCLUDE_FROM_ALL
     ../client/src/ui/MenuBar.cpp
     ../client/src/Diagnostics.cpp
     ../client/src/ui/AccountScreen.cpp
+    ../client/src/ui/AccountScreenDrawing.cpp
     ../client/src/ui/BagWindow.cpp
     ../client/src/ui/DialogueBox.cpp
     ../client/src/ui/Icons.cpp

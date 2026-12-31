@@ -1,5 +1,5 @@
 #include "TestFramework.h"
-#include "CombatTargeting.h"
+#include "app/CombatTargeting.h"
 
 #include "miravelle/shared/game/Combat.h"
 #include "miravelle/shared/game/Content.h"

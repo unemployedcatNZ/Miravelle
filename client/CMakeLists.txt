@@ -3,8 +3,45 @@ find_package(SDL3 CONFIG REQUIRED)
 add_executable(miravelle_client
     src/main.cpp
     src/Diagnostics.cpp
-    src/MiravelleClient.cpp
+    src/app/MiravelleClient.cpp
+    src/app/Rendering.cpp
+    src/app/Lands.cpp
+    src/app/Input.cpp
+    src/app/Picking.cpp
+    src/app/NpcCast.cpp
+    src/app/Npcs.cpp
+    src/app/Navigation.cpp
+    src/app/PlayerControl.cpp
+    src/app/Hud.cpp
+    src/app/Announcements.cpp
+    src/app/Chat.cpp
+    src/app/Reports.cpp
+    src/app/Windows.cpp
+    src/app/Items.cpp
+    src/app/Bank.cpp
+    src/app/Gathering.cpp
+    src/app/Gates.cpp
+    src/app/Smelting.cpp
+    src/app/Fishing.cpp
+    src/app/Cooking.cpp
+    src/app/Examining.cpp
+    src/app/GameEvents.cpp
+    src/app/Portraits.cpp
+    src/app/Creatures.cpp
+    src/app/Targeting.cpp
+    src/app/Cursors.cpp
+    src/app/CombatActions.cpp
+    src/app/Looting.cpp
+    src/app/CombatHud.cpp
+    src/app/SpellEffects.cpp
+    src/app/WorldParticles.cpp
+    src/app/Connection.cpp
+    src/app/AccountFlow.cpp
+    src/app/OtherPlayers.cpp
+    src/app/WorldExport.cpp
+    src/app/CreatureLooks.cpp
     src/player/CharacterModel.cpp
+    src/player/CharacterBody.cpp
     src/player/ClickMarker.cpp
     src/player/WaypointMarker.cpp
     src/ui/DialogueBox.cpp
@@ -20,43 +57,84 @@ add_executable(miravelle_client
     src/ui/BankWindow.cpp
     src/ui/LootWindow.cpp
     src/audio/Music.cpp
+    src/audio/MusicScores.cpp
     src/audio/SoundEffects.cpp
-    src/world/HeroesGuild.cpp
-    src/world/Mainland.cpp
-    src/world/CityBuildings.cpp
-    src/world/Whisperwood.cpp
-    src/world/RogueCamp.cpp
-    src/world/Westmoor.cpp
-    src/world/Hospital.cpp
-    src/world/Dawnwatch.cpp
+    src/world/velthymyr/HeroesGuild.cpp
+    src/world/mainland/Mainland.cpp
+    src/world/mainland/BrightwaterBuildings.cpp
+    src/world/mainland/Brightwater.cpp
+    src/world/mainland/KingsreachGraveyard.cpp
+    src/world/mainland/Kingsreach.cpp
+    src/world/mainland/CityWall.cpp
+    src/world/mainland/Countryside.cpp
+    src/world/mainland/RoyalCastle.cpp
+    src/world/mainland/CityHouses.cpp
+    src/world/mainland/Cathedral.cpp
+    src/world/mainland/CityParks.cpp
+    src/world/mainland/Mills.cpp
+    src/world/mainland/Barracks.cpp
+    src/world/mainland/Whisperwood.cpp
+    src/world/mainland/HiddenGuild.cpp
+    src/world/mainland/Gloamhollow.cpp
+    src/world/mainland/Thornfield.cpp
+    src/world/mainland/Dreadwood.cpp
+    src/world/mainland/Dreadmere.cpp
+    src/world/mainland/DreadmereBuildings.cpp
+    src/world/mainland/WoodParts.cpp
+    src/world/mainland/RogueCamp.cpp
+    src/world/mainland/Westmoor.cpp
+    src/world/mainland/CastleVesperrath.cpp
+    src/world/mainland/Bats.cpp
+    src/world/mainland/Hospital.cpp
+    src/world/mainland/HospitalGrounds.cpp
+    src/world/mainland/Dawnwatch.cpp
+    src/world/mainland/DawnwatchChurch.cpp
     src/world/DayNight.cpp
     src/ui/SkillsWindow.cpp
     src/ui/CharacterWindow.cpp
     src/ui/Icons.cpp
-    src/world/ChoppableTree.cpp
-    src/world/MineableRock.cpp
-    src/world/Smelter.cpp
-    src/world/Pigs.cpp
-    src/world/Monastery.cpp
-    src/world/Mine.cpp
-    src/MiravelleClientCombat.cpp
-    src/MiravelleClientCombatActions.cpp
-    src/world/GateModel.cpp
-    src/MiravelleClientGathering.cpp
-    src/MiravelleClientNetwork.cpp
-    src/MiravelleClientParticles.cpp
+    src/world/objects/ChoppableTree.cpp
+    src/world/objects/MineableRock.cpp
+    src/world/velthymyr/Smelter.cpp
+    src/world/objects/Pigs.cpp
+    src/world/velthymyr/Monastery.cpp
+    src/world/props/Furnishings.cpp
+    src/world/velthymyr/Mine.cpp
+
+
+    src/world/objects/GateModel.cpp
+
+
+
     src/world/Particles.cpp
     src/world/Weather.cpp
     src/net/NetSession.cpp
     src/net/LoginSession.cpp
     src/net/KnownServers.cpp
     src/ui/AccountScreen.cpp
+    src/ui/AccountScreenDrawing.cpp
     src/ui/SettingsWindow.cpp
     src/settings/GameSettings.cpp
-    src/world/PropBuilder.cpp
-    src/world/TutorialCastle.cpp
-    src/world/WizardTower.cpp
-    src/world/Lake.cpp
+    src/world/props/PropBuilder.cpp
+    src/world/props/Shoreline.cpp
+    src/world/props/Fortifications.cpp
+    src/world/props/Clutter.cpp
+    src/world/props/Cottages.cpp
+    src/world/props/Chapel.cpp
+    src/world/props/VillageYard.cpp
+    src/world/props/Trees.cpp
+    src/world/velthymyr/TutorialCastle.cpp
+    src/world/velthymyr/IslandTerrain.cpp
+    src/world/velthymyr/Castle.cpp
+    src/world/velthymyr/Battlefield.cpp
+    src/world/velthymyr/Village.cpp
+    src/world/velthymyr/Woodland.cpp
+    src/world/velthymyr/Hill.cpp
+    src/world/velthymyr/GuildHeadland.cpp
+    src/world/velthymyr/IslandLighting.cpp
+    src/world/velthymyr/BurnedIsland.cpp
+    src/world/velthymyr/WizardTower.cpp
+    src/world/velthymyr/Lake.cpp
 )
 # The logo, as the program's icon (drawn by scripts/make_logo.py).
 if(WIN32)

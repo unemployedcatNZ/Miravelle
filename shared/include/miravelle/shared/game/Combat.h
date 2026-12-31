@@ -9,8 +9,12 @@
 //
 // The rules are the same on the server and offline in the client: the server runs them for everyone.
 
+#include "miravelle/shared/game/Character.h"
+#include "miravelle/shared/game/CombatStats.h"
 #include "miravelle/shared/game/Content.h"
-#include "miravelle/shared/game/Game.h"
+#include "miravelle/shared/game/CreatureSpawns.h"
+#include "miravelle/shared/game/Events.h"
+#include "miravelle/shared/game/Spells.h"
 
 #include <glm/glm.hpp>
 
@@ -22,25 +26,6 @@
 #include <vector>
 
 namespace mv::game {
-
-// Where creatures of a kind live: they're born and wander inside this rectangle, and fight inside it or close by.
-struct CreatureSpawn {
-    std::string creature; // id in creatures/
-    glm::vec2 center;
-    glm::vec2 halfSize;
-    int count = 1;
-    std::string requiresQuest; // only seen (and fought) by characters who have finished this quest; empty: everyone
-    // Only seen while this quest is under way and its kill isn't done yet (a one-off foe, like the Goblin General).
-    // Once you've killed it you still see its corpse to loot, but not the next one that comes back for someone else.
-    std::string duringQuest;
-    float turn = 0.0f;     // the rectangle turned about its centre (radians; its x axis then points along (cos, sin))
-    glm::vec2 chase{0.0f}; // how far past its edges (along x and z) they'll go after someone
-
-    // The nearest place to p inside the rectangle, or within reach of a chase.
-    glm::vec2 Nearest(glm::vec2 p, bool chasing) const;
-    glm::vec2 At(glm::vec2 local) const; // from the rectangle's own frame
-};
-const std::vector<CreatureSpawn>& TutorialSpawns();
 
 inline constexpr float kPlayerAttackSeconds = 2.4f;
 inline constexpr float kMeleeReach = 2.0f;        // centre to centre: close enough to hit (or be hit)
@@ -54,42 +39,6 @@ struct LootItem {
     std::string item; // "coins" goes into the coin pouch
     int count = 1;
 };
-
-int MaxHealth(const Character& c);
-
-// ---- Classes and spells ----
-// A character takes up a class by finishing the quest that teaches it (for now there's one: Morrigan teaches
-// Necromancy at the end of "Choosing a Path"). A class brings mana and spells, cast from the action bar.
-enum class CharacterClass : std::uint8_t { None = 0, Necromancer = 1 };
-CharacterClass ClassOf(const Character& c);
-const char* ClassName(CharacterClass k);
-
-enum class Spell : std::uint8_t { None = 0, ShadowBlast = 1, RaiseDead = 2 };
-inline constexpr int kSpellCount = 3; // counting None
-struct SpellDef {
-    Spell id = Spell::None;
-    const char* key = "";   // its icon, and the id the client knows it by
-    const char* name = "";
-    const char* description = "";
-    int mana = 0;
-    float cooldown = 0.0f;  // seconds before it can be cast again
-    float range = 0.0f;     // how far the target may be (0: needs none)
-    bool needsTarget = false;
-};
-const SpellDef& GetSpell(Spell s);
-// The spells a character can cast, in the order they go on the action bar.
-std::vector<Spell> KnownSpells(const Character& c);
-// Mana: none without a class.
-int MaxMana(const Character& c);
-// What a Shadow Blast does, the least and most.
-glm::ivec2 SpellDamage(const Character& c);
-inline constexpr float kGlobalCooldown = 1.5f;     // after any spell, before the next
-inline constexpr float kRiseSeconds = 60.0f;       // a raised skeleton crumbles after this
-inline constexpr const char* kMinionKind = "risen_skeleton";
-// What the character is wearing adds up to this (see ItemDef::armour).
-int Armour(const Character& c);
-// The least and most a character's blow does, with what they're holding.
-glm::ivec2 PlayerDamage(const Character& c);
 
 // A character's side of a fight.
 struct Fighter {

@@ -20,13 +20,49 @@ add_library(miravelle_shared STATIC
     src/game/ItemTransfers.cpp
     src/game/Market.cpp
     src/game/Content.cpp
-    src/game/Game.cpp
+    src/game/content/QuestParser.cpp
+    src/game/content/CreatureParser.cpp
+    src/game/content/ItemParser.cpp
+    src/game/content/ContentChecks.cpp
+    src/game/content/ContentHash.cpp
+    src/game/Character.cpp
+    src/game/Progression.cpp
+    src/game/StorageAccess.cpp
+    src/game/GroundItems.cpp
+    src/game/Gear.cpp
+    src/game/QuestProgress.cpp
+    src/game/NpcRoster.cpp
+    src/game/StoryPhases.cpp
+    src/game/Conversations.cpp
+    src/game/Trees.cpp
+    src/game/Chopping.cpp
+    src/game/Smelting.cpp
+    src/game/Fishing.cpp
+    src/game/Cooking.cpp
+    src/game/Examining.cpp
+    src/game/DevSetup.cpp
+    src/game/CreatureSpawns.cpp
+    src/game/Spells.cpp
+    src/game/CombatStats.cpp
     src/game/Combat.cpp
+    src/game/CombatSimulation.cpp
+    src/game/Loot.cpp
     src/game/Chat.cpp
     src/game/Reports.cpp
     src/game/Accounts.cpp
-    src/net/Protocol.cpp
-    src/net/Transport.cpp
+    src/net/protocol/Common.cpp
+    src/net/protocol/Session.cpp
+    src/net/protocol/Movement.cpp
+    src/net/protocol/Accounts.cpp
+    src/net/protocol/Items.cpp
+    src/net/protocol/World.cpp
+    src/net/protocol/Combat.cpp
+    src/net/protocol/Community.cpp
+    src/net/protocol/Activities.cpp
+    src/net/protocol/Progress.cpp
+    src/net/ServerIdentity.cpp
+    src/net/NetServer.cpp
+    src/net/NetClient.cpp
     src/net/Movement.cpp
     src/net/Interpolation.cpp
     src/net/Interest.cpp

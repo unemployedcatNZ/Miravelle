@@ -8,7 +8,7 @@
 // The server proves who it is with a long-term key; the client remembers that key the first time and refuses
 // a server whose key has changed, which would mean someone is pretending to be it.
 //
-// Nothing outside Transport.cpp sees ENet or libsodium.
+// Nothing outside NetServer.cpp, NetClient.cpp and what they share sees ENet or libsodium.
 
 #include "miravelle/shared/net/Protocol.h"
 

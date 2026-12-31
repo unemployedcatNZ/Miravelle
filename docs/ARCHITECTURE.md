@@ -20,15 +20,24 @@ The diagram shows the default ports. Login hands the client an address and ticke
 | Concern | Start here | Boundary |
 |---|---|---|
 | Window, rendering, input | [Engine](../engine/) | Keep quest and account rules in the game layers |
-| Frame loop and scene | [MiravelleClient](../client/src/MiravelleClient.cpp), [world builders](../client/src/world/) | Own local presentation, camera, interaction and orchestration |
-| Multiplayer client | [Client network integration](../client/src/MiravelleClientNetwork.cpp), [sessions](../client/src/net/) | Translate replies into display state, control reconnects and movement prediction |
-| Gameplay presentation | [Combat](../client/src/MiravelleClientCombat.cpp), [gathering](../client/src/MiravelleClientGathering.cpp), [windows](../client/src/ui/) | Show confirmed events and explain refusals |
-| Game rules | [Game](../shared/src/game/Game.cpp), [combat](../shared/src/game/Combat.cpp), [inventory](../shared/src/game/Inventory.cpp) | Keep offline and multiplayer decisions consistent |
-| Content | [Definitions](../assets/data/), [loader](../shared/src/game/Content.cpp) | Validate references and publish a complete revision |
-| Wire format | [Protocol declarations](../shared/include/miravelle/shared/net/Protocol.h), [codecs](../shared/src/net/Protocol.cpp) | Keep tags, bounds, version and fixtures consistent |
+| Frame loop and scene | [MiravelleClient](../client/src/app/MiravelleClient.cpp), [rendering](../client/src/app/Rendering.cpp), [input](../client/src/app/Input.cpp), [world builders](../client/src/world/) | Own local presentation, camera, interaction and orchestration |
+| Multiplayer client | [Client network integration](../client/src/app/Connection.cpp), [sessions](../client/src/net/) | Translate replies into display state, control reconnects and movement prediction |
+| Gameplay presentation | [Creatures](../client/src/app/Creatures.cpp), [combat display](../client/src/app/CombatHud.cpp), [game events](../client/src/app/GameEvents.cpp), [windows](../client/src/ui/) | Show confirmed events and explain refusals |
+| Game rules | [One file per topic](../shared/src/game/), [conversations](../shared/src/game/Conversations.cpp), [combat](../shared/src/game/CombatSimulation.cpp), [inventory](../shared/src/game/Inventory.cpp) | Keep offline and multiplayer decisions consistent |
+| Content | [Definitions](../assets/data/), [loader](../shared/src/game/Content.cpp), [parsers and checks](../shared/src/game/content/) | Validate references and publish a complete revision |
+| Wire format | [Protocol declarations](../shared/include/miravelle/shared/net/protocol/), [codecs](../shared/src/net/protocol/) | Keep tags, bounds, version and fixtures consistent |
 | Account and character requests | [LoginServer](../server/login/LoginServer.cpp) | Authenticate, manage characters and issue world tickets |
 | World | [WorldServer](../server/src/WorldServer.cpp) | Own players and the order of simulation, database replies and replication |
-| Persistence | [CharacterPersistence](../server/src/CharacterPersistence.cpp), [Store](../server/common/Store.cpp), [SaveJournal](../server/common/SaveJournal.cpp) | Preserve save ordering, reservations and recovery |
+| Persistence | [CharacterPersistence](../server/src/CharacterPersistence.cpp), [Store](../server/common/store/), [SaveJournal](../server/common/SaveJournal.cpp) | Preserve save ordering, reservations and recovery |
+
+### Keeping files focused
+
+Each source file covers one topic, and its opening comment says which. When adding something, put it with its topic. If it starts a topic of its own, give it a new file and add that file to the nearest `CMakeLists.txt`.
+
+- **Client.** `MiravelleClient` is one class whose functions are spread over the files in [client/src/app](../client/src/app/). [Its header](../client/src/app/MiravelleClient.h) lists the functions under the file that holds them.
+- **World.** [velthymyr](../client/src/world/velthymyr/) and [mainland](../client/src/world/mainland/) hold a file per place. [props](../client/src/world/props/) holds the pieces places are built from, and [objects](../client/src/world/objects/) the things that move or can be used. Build order decides the random numbers a place gets, so moving a call changes the world. Follow the [export check](DEVELOPMENT.md#world-exports).
+- **Rules and messages.** `Game.h` and `Protocol.h` only gather their topic headers. New code can include just the topics it uses.
+- **Helpers.** Keep a helper in the file that uses it. When several files need it, move it to the header those files already share, such as `IslandParts.h` or `StoreHelpers.h`.
 
 ## From character selection to the first update
 
@@ -42,7 +51,7 @@ A peer identifies a connection. A world player ID identifies the simulated chara
 
 ## Inside a world tick
 
-The default rate is 20 Hz, giving each tick 50 ms. [Transport](../shared/src/net/Transport.cpp) services network traffic between simulation updates. Transport round-trip time and the time until a gameplay change appears measure different things.
+The default rate is 20 Hz, giving each tick 50 ms. [Transport](../shared/src/net/NetServer.cpp) services network traffic between simulation updates. Transport round-trip time and the time until a gameplay change appears measure different things.
 
 | Order | Work | Why it matters |
 |---|---|---|
@@ -73,11 +82,11 @@ The [replication interface](../server/src/WorldReplication.h) borrows player dat
 
 | Decision | Owner |
 |---|---|
-| Which visible target is next? | [CombatTargeting](../client/src/CombatTargeting.h) ranks living non-minions within 40 metres. Tab cycles the front group first, then the rest. Shift+Tab reverses the order. |
-| How do I approach the target? | [Client combat actions](../client/src/MiravelleClientCombatActions.cpp) tracks selection, moves into reach and submits attacks, spells and loot requests. |
+| Which visible target is next? | [CombatTargeting](../client/src/app/CombatTargeting.h) ranks living non-minions within 40 metres. Tab cycles the front group first, then the rest. Shift+Tab reverses the order. |
+| How do I approach the target? | [Client combat actions](../client/src/app/CombatActions.cpp) moves into reach and submits attacks and spells. [Targeting](../client/src/app/Targeting.cpp) tracks selection and [looting](../client/src/app/Looting.cpp) submits loot requests. |
 | Can this attack land? | [CreatureWorld](../shared/src/game/Combat.cpp) checks the creature's life, owner and quest visibility. The simulation checks distance and attack timing as combat advances. |
 | Who gets XP and loot? | Shared combat rules credit the killer. Opening and taking loot both require a visible corpse, ownership and proximity. Uncollected items stay on the corpse until it expires. |
-| How does a hit look? | [Combat presentation](../client/src/MiravelleClientCombat.cpp) interpolates creature views, animates models and draws damage numbers, spell effects and unit frames. |
+| How does a hit look? | [Creatures](../client/src/app/Creatures.cpp) interpolates creature views and animates models. [The combat display](../client/src/app/CombatHud.cpp) draws damage numbers, health bars and unit frames, and [spell effects](../client/src/app/SpellEffects.cpp) draws spells. |
 
 The selected creature, the one the client is chasing and the fighter's confirmed target can differ. Selecting something never awards damage. A player can request melee while approaching, but can only hit within melee reach. Changing quest phase can invalidate a previously accepted target.
 
@@ -96,7 +105,7 @@ A transfer returns a status and the quantity moved. A refusal moves zero items a
 - Withdrawals of non-stackable items take as many as fit. A stack that would overflow the bag count is refused. The bank loses exactly the quantity the bag accepted.
 - Equipping swaps the previous item into the selected bag slot. Eligible tools move to an unlocked belt. When returning equipment or a tool to the bag, the source clears only after the bag accepts it.
 
-[Game tests](../tests/GameTests.cpp) check container limits and unchanged progress on refusal. [Gameplay session tests](../tests/GameplaySessionTests.cpp) compare offline state with server replies and freshly loaded characters.
+[Item tests](../tests/ItemTests.cpp) check container limits and unchanged progress on refusal. [Gameplay session tests](../tests/GameplaySessionTests.cpp) compare offline state with server replies and freshly loaded characters.
 
 ## Saving and recovery
 
@@ -109,9 +118,9 @@ After an interruption, keep the original journal and database together. Read [re
 | Change | Review together | Evidence |
 |---|---|---|
 | New player action | Shared rule, client request, gameplay dispatch, response and interruption behaviour | [Gameplay sessions](../tests/GameplaySessionTests.cpp) and [activities](ACTIVITIES.md) |
-| New packet or changed meaning | [Protocol checklist](PROTOCOL.md), both endpoints and version | [Protocol fixtures](../tests/ProtocolTests.cpp) and [network tests](../tests/NetTests.cpp) |
+| New packet or changed meaning | [Protocol checklist](PROTOCOL.md), both endpoints and version | [Protocol fixtures](../tests/ProtocolTests.cpp) and [message tests](../tests/MessageTests.cpp) |
 | Quest or item change | [Authoring](QUESTS.md), stable IDs, reload and existing saves | [Content tests](../tests/ContentTests.cpp) and [quest journey](../tests/QuestJourneyTests.cpp) |
-| New saved field | Database migration, read and write paths, change tracking, journal representation and compatibility | [Account tests](../tests/AccountTests.cpp), [persistence tests](../tests/CharacterPersistenceTests.cpp) and outage rehearsal |
+| New saved field | Database migration, read and write paths, change tracking, journal representation and compatibility | [Store tests](../tests/StoreTests.cpp), [persistence tests](../tests/CharacterPersistenceTests.cpp) and outage rehearsal |
 | NPC or terrain change | Approach, visibility, collision and [exports](DEVELOPMENT.md#world-exports) | Debug world check, offline inspection and a multiplayer join |
 
 Run the [test guide](TESTING.md) from the repository root.

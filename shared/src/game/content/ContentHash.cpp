@@ -1,0 +1,52 @@
+#include "ContentHash.h"
+
+#include "miravelle/shared/game/Content.h"
+#include "miravelle/shared/game/Inventory.h"
+#include "miravelle/shared/world/TutorialTerrain.h"
+
+// A fingerprint of the rules, so a client and server with different ones refuse to play together.
+namespace mv::game {
+
+std::uint64_t GameplayHash(const Content& data)
+{
+    RulesHash h;
+    const auto id = [&](const std::string& s) { h.Add(s); };
+    const auto action = [&](const Action& a) { h.Fields(a.what, a.item, a.count, a.skill); };
+    h.List(data.quests, [&](const QuestDef& q) {
+        h.Fields(q.id, q.giver, q.requiresLevel, q.xpReward);
+        h.List(q.turnIns, id);
+        h.List(q.requiresQuests, id);
+        h.List(q.objectives, [&](const ObjectiveDef& o) {
+            h.Fields(o.id, o.type, o.item, o.creature, o.thing, o.count, o.areaCenter.x, o.areaCenter.y, o.areaRadius);
+        });
+        h.List(q.onAccept, action);
+        h.List(q.onComplete, action);
+        h.List(q.itemRewards, [&](const ItemReward& r) { h.Fields(r.item, r.count); });
+    });
+    h.List(data.Items(), [&](const ItemDef& i) {
+        h.Fields(i.id, i.stackable, i.slot, i.damageMin, i.damageMax, i.armour, i.heals, i.currency, i.tool, i.toolTier, i.value);
+        h.List(i.legacyIds, id);
+    });
+    h.List(data.creatures, [&](const CreatureDef& c) {
+        h.Fields(c.id, c.level, c.health, c.damageMin, c.damageMax, c.attackSeconds, c.temper, c.aggroRange,
+            c.walkSpeed, c.runSpeed, c.xp, c.respawnSeconds, c.spares, c.oneAtATime);
+        h.List(c.loot, [&](const LootDrop& d) { h.Fields(d.item, d.count, d.countMax, d.chance); });
+    });
+    h.List(data.npcs, [&](const NpcDialogue& npc) {
+        h.Add(npc.id);
+        h.List(npc.lines, [&](const NpcLine& line) {
+            h.List(line.when, [&](const Condition& condition) { h.Fields(condition.quest, condition.is); });
+        });
+    });
+    return h.value;
+}
+
+std::uint64_t CompatibilityId(std::uint64_t worldHash)
+{
+    RulesHash hash{worldHash};
+    hash.Number(GetContent().gameplayHash);
+    hash.Number(tutorial::kTerrainVersion); // the ground is code, so the world's own fingerprint doesn't cover it
+    return hash.value;
+}
+
+} // namespace mv::game

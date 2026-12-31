@@ -29,7 +29,7 @@ Run examples from the repository root after a [Debug build](SETUP.md). Use dispo
 
 ## Reproduce a scene
 
-Run one example at a time. These commands use Debug and offline play. The full argument parser is in [main.cpp](../client/src/main.cpp) and field descriptions are in [MiravelleClient.h](../client/src/MiravelleClient.h).
+Run one example at a time. These commands use Debug and offline play. The full argument parser is in [main.cpp](../client/src/main.cpp) and field descriptions are in [ClientOptions.h](../client/src/app/ClientOptions.h).
 
 ```powershell
 # Walk to Kyron and begin talking
@@ -70,11 +70,11 @@ The coordinates below are **X, Z** reference points in [MainlandTerrain.h](../sh
 | Thornfield Farm | 1440 | -614 |
 | Dreadmere well | 1440 | -965 |
 
-Start *The King Across the Sea* before previewing a mainland spawn. [WrongLand](../shared/src/game/Game.cpp) moves a character back to the region allowed by quest progress. From the farm, Dreadmere lies about 351 metres south along the same X coordinate.
+Start *The King Across the Sea* before previewing a mainland spawn. [WrongLand](../shared/src/game/StoryPhases.cpp) moves a character back to the region allowed by quest progress. From the farm, Dreadmere lies about 351 metres south along the same X coordinate.
 
 ### Example change in Dreadmere
 
-To change Sister Verity's words, edit [sister_verity.json](../assets/data/npcs/sister_verity.json). To move her, find `kDreadmereFolk` in [Game.cpp](../shared/src/game/Game.cpp). Positions there are offsets from the well. Her offset of (-32, -2.3) corresponds to (1408, -967.3). Check nearby geometry, approach distance, facing and the ring at her feet. Follow the export check below for placement changes.
+To change Sister Verity's words, edit [sister_verity.json](../assets/data/npcs/sister_verity.json). To move her, find `kDreadmereFolk` in [NpcRoster.cpp](../shared/src/game/NpcRoster.cpp). Positions there are offsets from the well. Her offset of (-32, -2.3) corresponds to (1408, -967.3). Check nearby geometry, approach distance, facing and the ring at her feet. Follow the export check below for placement changes.
 
 ```powershell
 .\build\debug\bin\Miravelle.exe --offline --quest the_king_across_the_sea active --spawn 1411 -967 --talk-to sister_verity

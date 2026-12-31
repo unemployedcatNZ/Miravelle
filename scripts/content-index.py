@@ -84,7 +84,7 @@ def render():
                          creature["health"], creature.get("xp", 0)))
     lines += ["", "## NPC dialogue", "",
               "These files supply everyday lines. Quest dialogue lives in quest files. "
-              "For placement and names see [Game.cpp](../shared/src/game/Game.cpp).", ""]
+              "For placement and names see [NpcRoster.cpp](../shared/src/game/NpcRoster.cpp).", ""]
     for letter in sorted({key[0] for key in npcs}):
         lines.append(f"- **{letter.upper()}** " + ", ".join(link("npcs", key) for key in npcs if key[0] == letter))
     return "\n".join(lines) + "\n"
