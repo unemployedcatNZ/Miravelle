@@ -91,6 +91,18 @@ To change Sister Verity's words, edit [sister_verity.json](../assets/data/npcs/s
 
 ## World exports
 
+### Water and grass heights
+
+Building the client or tests generates `build/<preset>/bin/assets/world/ground.heights` with the headless `miravelle_bake_ground` tool. CMake reruns the tool when its executable changes or the output is missing. To generate the grid without running the game, build the `miravelle_ground_asset` target in a configured build. The generated file stays under `build`. No large binary belongs in source control.
+
+The [grid implementation](../shared/src/world/GroundHeights.cpp) stores a 40-byte little-endian header, a SHA-256 digest of the sample bytes and row-major float heights. The header covers the magic, format version, terrain revision, dimensions, 2 m spacing and world bounds. Keep raising `tutorial::kTerrainVersion` when terrain changes. Change the format version for incompatible layout changes.
+
+At startup the client verifies the length and header before allocating the payload. It checks the digest and rejects non-finite heights. Missing, incompatible or damaged files produce a warning and the same grid is sampled in memory using at most four threads including the caller. Only the graphics thread uploads the result. The fallback leaves the installation untouched. For a damaged development copy, remove only the generated grid and rebuild. Collision, movement, swimming and map sampling continue to use the original terrain function.
+
+[Ground height tests](../tests/GroundHeightsTests.cpp) compare every baked float with an independently sampled serial reference and exercise damaged files. In a client profile, compare `ground_total_ms` in the [benchmark](CLIENT_BENCHMARK.md) across builds. It includes reading and validation, any fallback computation, and CPU upload submission.
+
+### Collision and resources
+
 The server runs the game itself, using the island's solid shapes and trees from `assets/world/velthymyr.collision` and
 `velthymyr.trees`. Those files are made by the client. **After changing anything solid in the world, export it again:**
 

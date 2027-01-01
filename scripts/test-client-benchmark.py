@@ -76,6 +76,13 @@ class BenchmarkTest(unittest.TestCase):
         self.assertEqual(values["peak_MiB"], 1)
         self.assertEqual(values["stalls"], 1)
         self.assertEqual(values["gpu_render_p99_ms"], 60)
+        report["samples_ms"]["ground_upload"] = dict(total=2, count=1)
+        report["samples_ms"]["ground_sampling"] = dict(total=2700, count=1)
+        self.assertEqual(benchmark["metrics"](report, "transition")["ground_total_ms"], 2702)
+        report["samples_ms"]["ground_load"] = dict(total=10, count=1)
+        self.assertEqual(benchmark["metrics"](report, "transition")["ground_total_ms"], 2712)
+        del report["samples_ms"]["ground_sampling"]
+        self.assertEqual(benchmark["metrics"](report, "transition")["ground_total_ms"], 12)
         report["marks_ms"]["island_present"] = 600
         with self.assertRaises(ValueError):
             benchmark["metrics"](report, "transition")

@@ -44,11 +44,15 @@ def metrics(report, scenario):
     values["frames"] = samples["frame"]["count"]
     values["route_ms"] = samples["frame"]["total"]
     values["stalls"] = samples["frame"]["over_50"]
-    for key in ("island_build", "mainland_build", "chunk_split", "mesh_upload", "ground_sampling",
+    for key in ("island_build", "mainland_build", "chunk_split", "mesh_upload", "ground_load", "ground_sampling",
                 "ground_upload", "map_heights", "map_upload", "minimap_capture", "navigation_init", "land_setup"):
         if key in samples:
             values[key + "_ms"] = samples[key]["total"]
             values[key + "_count"] = samples[key]["count"]
+    # Comparable across the serial baseline, a baked load and a failed read followed by fallback.
+    if "ground_upload" in samples:
+        values["ground_total_ms"] = sum(values.get(key + "_ms", 0) for key in
+                                        ("ground_load", "ground_sampling", "ground_upload"))
     return values
 
 

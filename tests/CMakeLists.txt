@@ -8,6 +8,7 @@ add_executable(miravelle_tests
     LayoutTests.cpp
     PathfinderTests.cpp
     WildsTests.cpp
+    GroundHeightsTests.cpp
     TextTests.cpp
     ExperienceTests.cpp
     ServerTimingTests.cpp
@@ -47,6 +48,9 @@ target_include_directories(miravelle_tests PRIVATE ../client/src)
 set_source_files_properties(../client/src/Diagnostics.cpp PROPERTIES COMPILE_DEFINITIONS "MIRAVELLE_BUILD_CONFIG=\"$<CONFIG>\"")
 target_link_libraries(miravelle_tests PRIVATE SDL3::SDL3 Miravelle::Engine Miravelle::Shared Miravelle::ServerCore Miravelle::LoginCore)
 miravelle_configure_target(miravelle_tests)
+add_dependencies(miravelle_tests miravelle_ground_asset)
+set_source_files_properties(GroundHeightsTests.cpp PROPERTIES
+    COMPILE_DEFINITIONS "MV_GROUND_FILE=\"${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets/world/ground.heights\"")
 # The tests play the real quests, straight from the source folder.
 target_compile_definitions(miravelle_tests PRIVATE MV_DATA_DIR="${CMAKE_SOURCE_DIR}/assets/data" MV_WORLD_FILE="${CMAKE_SOURCE_DIR}/assets/world/velthymyr.collision")
 

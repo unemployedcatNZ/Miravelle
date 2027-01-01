@@ -9,6 +9,7 @@
 #include "miravelle/shared/Log.h"
 #include "miravelle/shared/Version.h"
 #include "miravelle/shared/world/TutorialTerrain.h"
+#include "miravelle/shared/world/GroundHeights.h"
 
 #include <SDL3/SDL.h>
 #include <glad/glad.h>
@@ -95,21 +96,18 @@ void MiravelleClient::OnStart()
     m_mainland = std::make_unique<TutorialCastleScene>(BuildMainland(*m_scene->collision));
     mainlandBuild.Finish();
     {
-        profile::Span ground("ground_sampling");
-        // The lie of the land under all the water, so the renderer can foam it where it runs shallow at a shore.
-        constexpr float kStep = 2.0f;
-        const glm::vec2 min = tutorial::kWorldMin, max = tutorial::kWorldMax;
-        const int w = static_cast<int>((max.x - min.x) / kStep) + 1, d = static_cast<int>((max.y - min.y) / kStep) + 1;
-        std::vector<float> heights(static_cast<std::size_t>(w) * static_cast<std::size_t>(d));
-        for (int z = 0; z < d; ++z) {
-            for (int x = 0; x < w; ++x) {
-                heights[static_cast<std::size_t>(z) * static_cast<std::size_t>(w) + static_cast<std::size_t>(x)] =
-                    tutorial::TerrainHeight(min.x + static_cast<float>(x) * kStep, min.y + static_cast<float>(z) * kStep);
-            }
+        profile::Span readGrid("ground_load");
+        auto heights = ground::Read(std::filesystem::path(AssetsDirectory()) / "world/ground.heights");
+        readGrid.Finish();
+        if (heights.empty()) {
+            MV_WARN("Missing or invalid ground heights, sampling terrain locally");
+            profile::Span sample("ground_sampling");
+            heights = ground::Sample();
+        } else {
+            MV_INFO("Loaded baked ground heights ({}x{})", ground::kWidth, ground::kDepth);
         }
-        ground.Finish();
         profile::Span upload("ground_upload");
-        m_renderer->SetGroundHeights(heights, w, d, min, min + glm::vec2(static_cast<float>(w - 1), static_cast<float>(d - 1)) * kStep);
+        m_renderer->SetGroundHeights(heights, ground::kWidth, ground::kDepth, tutorial::kWorldMin, tutorial::kWorldMax);
     }
 
     SpawnTrees();

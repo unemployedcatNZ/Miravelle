@@ -12,6 +12,7 @@ add_library(miravelle_shared STATIC
     src/world/CharacterMotor.cpp
     src/world/Pathfinder.cpp
     src/world/TutorialTerrain.cpp
+    src/world/GroundHeights.cpp
     src/world/MainlandTerrain.cpp
     src/world/MainlandWilds.cpp
     src/world/MainlandWildsColor.cpp

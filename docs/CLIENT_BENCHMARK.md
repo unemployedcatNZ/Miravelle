@@ -22,6 +22,21 @@ For [#60](https://github.com/unemployedcatNZ/Miravelle/issues/60), compare the f
 
 **Screen checks.** Each short scenario ran once for three seconds after presentation. The account screen appeared at 16.99 s. The burned-island loading screen appeared at 12.73 s and gameplay at 14.62 s. The scripted crossing took 68 ms from phase change to mainland presentation with the mainland already built. A separate loopback guest check recorded world admission at 13.40 s and first control at 15.02 s. That check used normal settings and screenshot capture, so it is excluded from the benchmark CSV.
 
+## Baked ground heights for issue #60
+
+The [paired results](client-results-60.csv) compare the saved #63 Release executable with the baked build on the same machine at 1280 × 720. Each pair ran the baseline first, then the candidate. Both used a three-second offline island orbit. The table excludes pair 0 and reports the median of the next ten launches per build. All ten pairs reached both scene readiness and first control sooner with the baked grid.
+
+| Metric | Original | Baked | Change |
+|---|---:|---:|---:|
+| Ground preparation including upload | 2,618.55 ms | 29.57 ms | −98.9% |
+| Scene ready | 11.455 s | 8.884 s | −22.4% |
+| First control | 12.996 s | 10.428 s | −19.8% |
+| Peak working set | 2,107.66 MiB | 2,107.63 MiB | Essentially unchanged |
+
+The candidate met the island milestone. This comparison uses the interleaved baseline from the same session. The earlier standalone #63 timings above came from a different run. Three seconds of camera motion is too short to draw conclusions about sustained frame pacing. The largest remaining measured stage was mainland construction at 6.72 s, even on the island.
+
+All 11 candidate launches loaded the grid. The measured executable and asset footprint grew by 4,085,652 bytes. The grid itself accounts for 4,073,876 bytes installed and 1,933,727 bytes compressed in the test ZIP. In separate fixed-camera checks, a missing grid on the island and a corrupted grid at the mainland river both recovered by sampling in memory. The shoreline and river retained their foam. The [serial comparison](../tests/GroundHeightsTests.cpp) verified bitwise equality across all 1,018,451 samples.
+
 ## Run it
 
 Use Windows, Python 3.10 or later and PowerShell from the repository root. Keep the client visible, leave the controls alone and close other graphics workloads. Each launch exits automatically. Choose a fresh output directory for each command.
@@ -49,6 +64,8 @@ The runner alternates baseline and candidate for each scenario. Run 0 stays sepa
 - **runs.csv** contains per-launch values. Check the spread before drawing conclusions from a percentage.
 - **summary.json** records executable hashes, executable plus adjacent DLL and asset bytes, per-scenario first values, repeat medians and ranges, and candidate changes relative to nonzero baseline medians. A negative timing change means faster. The installed-size measure excludes unrelated executables, logs and symbols. Use clean staged packages for distribution comparisons.
 - **client-profile.json** inside each run contains individual milestones and aggregate spans. The accompanying logs can include local paths or connection details. Review them before sharing.
+
+For [ground height changes](DEVELOPMENT.md#water-and-grass-heights), use `ground_total_ms` to compare the complete operation. The original client recorded sampling and upload. The baked path records load and upload. A missing or invalid grid records all three. Check `ground_sampling_count` to detect an unexpected fallback. A blank cell means that stage did not run.
 
 After ten paired repeats the island target requires a median scene time reduction of at least 20%, lower first-control time and no increase in peak working set. Review transition time and stalls separately before accepting a change. The earlier 20.58-second measurement used a different start point and settings. Establish a fresh paired baseline.
 

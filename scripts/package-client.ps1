@@ -44,12 +44,14 @@ try {
     $assets = git -C $root ls-files -- assets/data assets/fonts assets/icon/miravelle.bmp
     if ($LASTEXITCODE -or !$assets) { throw 'Cannot list tracked client assets' }
     foreach ($path in $assets) {
-        if ($path -cnotmatch '^assets/data/(quests|creatures|items|npcs)/[\w.-]+\.json$' -and
+        if ($path -cnotmatch '^assets/data/(quests|creatures|items|npcs|routes|routines)/[\w.-]+\.json$' -and
             $path -cnotmatch '^assets/fonts/((Cinzel|EBGaramond|Inter)(\.ttf|-OFL\.txt)|Inter(Medium|SemiBold)\.ttf)$' -and
             $path -cne 'assets/icon/miravelle.bmp') { throw "Review unexpected asset: $path" }
         [IO.Directory]::CreateDirectory((Split-Path "$stage/$path")) | Out-Null
         Copy-Item -LiteralPath "$root/$path" -Destination "$stage/$path"
     }
+    [IO.Directory]::CreateDirectory("$stage/assets/world") | Out-Null
+    Copy-Item -LiteralPath "$build/bin/assets/world/ground.heights" -Destination "$stage/assets/world/ground.heights"
     @"
 Miravelle $version (protocol $protocol) - Windows x64, OpenGL 4.6
 Extract the entire ZIP to a new writable folder. Open PowerShell there.
@@ -103,7 +105,7 @@ Use a test account. Keep logs private. Quote $id when reporting bugs.
     if ($client.ExitCode -ne 0) { throw "Packaged client exited with $($client.ExitCode)" }
     $log = Get-Content "$checks/client.log" -Raw
     $quests = @($assets -like 'assets/data/quests/*').Count
-    foreach ($expected in "Miravelle client v$version protocol $protocol","Loaded $quests quests",'Scene ready','Playing offline','Screenshot saved') {
+    foreach ($expected in "Miravelle client v$version protocol $protocol","Loaded $quests quests",'Loaded baked ground heights','Scene ready','Playing offline','Screenshot saved') {
         if (!$log.Contains($expected)) { throw "Missing smoke test evidence: $expected" }
     }
     Copy-Item -LiteralPath "$work/smoke.png" -Destination $checks

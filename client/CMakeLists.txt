@@ -1,5 +1,21 @@
 find_package(SDL3 CONFIG REQUIRED)
 
+# Generate once per terrain build, independently of the desktop-only scene exporter.
+add_executable(miravelle_bake_ground src/world/BakeGround.cpp)
+target_link_libraries(miravelle_bake_ground PRIVATE Miravelle::Shared)
+miravelle_configure_target(miravelle_bake_ground)
+set(ground_dir "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets/world")
+add_custom_command(OUTPUT "${ground_dir}/ground.heights"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${ground_dir}"
+    COMMAND miravelle_bake_ground assets/world/ground.heights.tmp
+    COMMAND ${CMAKE_COMMAND} -E rename "${ground_dir}/ground.heights.tmp" "${ground_dir}/ground.heights"
+    WORKING_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
+    DEPENDS miravelle_bake_ground
+    COMMENT "Baking world ground heights"
+    VERBATIM
+)
+add_custom_target(miravelle_ground_asset DEPENDS "${ground_dir}/ground.heights")
+
 add_executable(miravelle_client
     src/main.cpp
     src/Diagnostics.cpp
@@ -170,6 +186,7 @@ target_link_libraries(miravelle_client PRIVATE
 set_target_properties(miravelle_client PROPERTIES OUTPUT_NAME "Miravelle")
 
 miravelle_configure_target(miravelle_client)
+add_dependencies(miravelle_client miravelle_ground_asset)
 # On a developer's machine, quests are read straight from the source folder, so edits show without a rebuild.
 target_compile_definitions(miravelle_client PRIVATE MIRAVELLE_SOURCE_DATA="${CMAKE_SOURCE_DIR}/assets/data")
 
