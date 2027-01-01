@@ -348,16 +348,19 @@ void WorldServer::UpdateGameplay(double tickSeconds)
         if (player.smelt.active && player.peer != 0) {
             game::Events smeltEvents;
             game::UpdateSmelting(player.character, player.smelt, {player.state.position.x, player.state.position.z}, static_cast<float>(tickSeconds), smeltEvents);
+            player.watch.WorkUpdate(smeltEvents, player.smelt.active);
             SendEvents(player, smeltEvents);
         }
         if (player.fish.active && player.peer != 0) {
             game::Events fishEvents;
             game::UpdateFishing(player.character, player.fish, {player.state.position.x, player.state.position.z}, static_cast<float>(tickSeconds), m_gameRandom, fishEvents);
+            player.watch.WorkUpdate(fishEvents, player.fish.active);
             SendEvents(player, fishEvents);
         }
         if (player.cook.active && player.peer != 0) {
             game::Events cookEvents;
             game::UpdateCooking(player.character, player.cook, {player.state.position.x, player.state.position.z}, static_cast<float>(tickSeconds), cookEvents);
+            player.watch.WorkUpdate(cookEvents, player.cook.active);
             SendEvents(player, cookEvents);
         }
     }
@@ -368,6 +371,7 @@ void WorldServer::UpdateGameplay(double tickSeconds)
         game::Events own;
         game::UpdateChopping(player.character, player.chop, m_trees, {player.state.position.x, player.state.position.z},
             static_cast<float>(tickSeconds), m_gameRandom, own, world);
+        player.watch.WorkUpdate(own, player.chop.tree >= 0);
         SendEvents(player, own);
     }
     for (auto& [id, player] : m_players) {

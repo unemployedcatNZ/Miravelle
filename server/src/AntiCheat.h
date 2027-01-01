@@ -6,6 +6,8 @@
 // Each offence adds points and points fade with time, so a one-off caused by lag comes to nothing. Enough points tells
 // the staff, and more removes the player. Times are seconds on any clock that keeps up with real time.
 
+#include "miravelle/shared/game/Events.h"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -30,7 +32,7 @@ inline constexpr double kFlagScore = 30.0;    // staff are told
 inline constexpr double kKickScore = 60.0;    // the player is removed
 inline constexpr double kFadePerSecond = 0.5; // so a full score is forgotten in two minutes
 
-// Work a player starts by hand, over and over. Machines do it with a regularity people can't.
+// Repeated manual input can be regular even when work fails or an accessibility device is in use.
 enum class Work : std::uint8_t { Chop, Smelt, Fish, Cook, Count };
 
 class Watch {
@@ -47,7 +49,9 @@ public:
     void Add(Offence offence, double now);
 
     // For staff to look at, never punished by itself: people can be regular, or play all day.
-    void Worked(Work work, double now);
+    void WorkAttempt(Work work, bool accepted, double now);
+    void WorkUpdate(const game::Events& events, bool running);
+    void InterruptWork();
     void Active(double now); // did something on purpose
 
     enum class Verdict { None, Flag, Kick };
@@ -67,6 +71,7 @@ private:
     struct Rhythm {
         double last = -1.0;
         std::vector<double> gaps;
+        std::size_t attempts = 0, starts = 0, completed = 0, interrupted = 0;
     };
 
     Bucket m_movement{600.0, 60.0}; // the game sends 30 a second; the burst covers a connection that stalled
@@ -82,7 +87,10 @@ private:
     double m_activeSince = -1.0;
     double m_activeAt = 0.0;
     bool m_rhythmReported = false, m_marathonReported = false;
-    std::optional<std::string> m_review;
+    std::optional<Work> m_work;
+    std::size_t m_breaks = 0;
+    std::string m_rhythmReview;
+    bool m_marathonPending = false;
 };
 
 } // namespace mv::anticheat

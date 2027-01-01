@@ -33,8 +33,7 @@ constexpr double kClockTolerance = 1.02;
 constexpr double kStallCredit = 10.0;
 constexpr double kAheadLimit = 3.0;
 
-// Bots: this many gaps between starting the same work, all the same to within a few hundredths of a second.
-// People's timing varies by far more than that.
+// Manual attempt intervals only. Server-driven payouts never contribute timing samples.
 constexpr std::size_t kRhythmGaps = 40;
 constexpr double kRhythmSpread = 0.035;
 constexpr double kShortestGap = 1.0, kLongestGap = 180.0;
@@ -104,41 +103,89 @@ Watch::Verdict Watch::Judge(double now)
     return Verdict::None;
 }
 
-void Watch::Worked(Work work, double now)
+void Watch::InterruptWork()
 {
+    if (!m_work) return;
+    ++m_rhythms[static_cast<std::size_t>(*m_work)].interrupted;
+    m_work.reset();
+}
+
+void Watch::WorkUpdate(const game::Events& events, bool running)
+{
+    if (!m_work) return;
+    // Continuous skills can pay out several times per start. A stopped timer
+    // alone is not a completion (e.g. no room in the bag or a lost tool).
+    const bool produced = std::any_of(events.begin(), events.end(), [](const game::Event& event) {
+        return event.type == game::EventType::ItemReceived && event.count > 0;
+    });
+    if (produced) ++m_rhythms[static_cast<std::size_t>(*m_work)].completed;
+    if (!running) {
+        if (produced) m_work.reset();
+        else InterruptWork();
+    }
+}
+
+void Watch::WorkAttempt(Work work, bool accepted, double now)
+{
+    InterruptWork(); // BeginWork cancels the old timer even if the replacement fails
+    if (accepted) {
+        Active(now);
+        m_work = work;
+    }
+    if (m_rhythmReported) return;
     Rhythm& r = m_rhythms[static_cast<std::size_t>(work)];
+    if (r.last >= 0 && now - r.last > kLongestGap) r = {};
+    ++r.attempts;
+    if (accepted) ++r.starts;
     const double gap = now - r.last;
-    const bool first = r.last < 0.0;
-    r.last = now;
-    if (first || gap < kShortestGap) return; // clicking twice says nothing either way
-    if (gap > kLongestGap) {
-        r.gaps.clear();
+    if (r.last < 0) {
+        r.last = now;
         return;
     }
+    r.last = now;
+    if (gap < kShortestGap) return;
     r.gaps.push_back(gap);
     if (r.gaps.size() < kRhythmGaps) return;
     double mean = 0.0, spread = 0.0;
     for (const double g : r.gaps) mean += g / static_cast<double>(r.gaps.size());
     for (const double g : r.gaps) spread += (g - mean) * (g - mean) / static_cast<double>(r.gaps.size());
     spread = std::sqrt(spread);
-    r.gaps.clear();
-    if (spread > kRhythmSpread || m_rhythmReported) return;
+    if (spread > kRhythmSpread) {
+        // The last attempt also starts the next observation window.
+        r = {};
+        r.last = now;
+        r.attempts = 1;
+        r.starts = accepted ? 1 : 0;
+        return;
+    }
     m_rhythmReported = true;
     constexpr std::array<const char*, static_cast<std::size_t>(Work::Count)> kNames = {"chopping or mining", "smelting", "fishing", "cooking"};
-    m_review = std::format("Possible bot: started {} {} times, every {:.2f} s, never more than a blink out.",
-        kNames[static_cast<std::size_t>(work)], kRhythmGaps + 1, mean);
+    m_rhythmReview = std::format("{}: {} attempts, {} accepted, {} failed, {} completed yields, {} interruptions. "
+        "{} gaps averaging {:.2f}s (SD {:.3f}s).", kNames[static_cast<std::size_t>(work)], r.attempts,
+        r.starts, r.attempts - r.starts, r.completed, r.interrupted, kRhythmGaps, mean, spread);
 }
 
 void Watch::Active(double now)
 {
-    if (m_activeSince < 0.0 || now - m_activeAt > kBreak) m_activeSince = now;
+    if (m_activeSince < 0.0 || now - m_activeAt >= kBreak) {
+        if (m_activeSince >= 0) ++m_breaks;
+        m_activeSince = now;
+    }
     m_activeAt = now;
     if (now - m_activeSince < kMarathon || m_marathonReported) return;
     m_marathonReported = true;
-    m_review = std::format("Possible bot: active for {:.0f} hours without a ten-minute break.", kMarathon / 3600.0);
+    m_marathonPending = true;
 }
 
-std::optional<std::string> Watch::TakeReview() { return std::exchange(m_review, std::nullopt); }
+std::optional<std::string> Watch::TakeReview()
+{
+    // One slot per reason. A single staff report can carry both.
+    if (m_rhythmReview.empty() && !m_marathonPending) return std::nullopt;
+    std::string detail = "Timing review. ";
+    if (std::exchange(m_marathonPending, false)) detail += "12h of recurring actions. ";
+    if (!m_rhythmReview.empty()) detail += std::exchange(m_rhythmReview, {}) + " ";
+    return detail + std::format("Breaks of 10m or more: {}.", m_breaks);
+}
 
 std::string Watch::Summary() const
 {

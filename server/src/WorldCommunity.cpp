@@ -41,6 +41,7 @@ void WorldServer::Community::HandleChat(Player& player, const net::ChatSay& say)
         Tell(player, "Complete Speak Up to use general chat.");
         return;
     }
+    player.watch.Active(m_server.m_guard.Now());
     MV_INFO("[chat] {}: {}", player.name, text);
     if (m_server.m_db) {
         m_server.m_db->Post([id = player.persistence.Id(), name = player.name, text](Database& db) -> DatabaseWorker::Reply {

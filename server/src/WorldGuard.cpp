@@ -58,10 +58,7 @@ double WorldServer::Guard::Now() const
 
 bool WorldServer::Guard::Allow(Player& player, net::MessageType type)
 {
-    const double now = Now();
-    if (!player.watch.Allow(type == net::MessageType::Input, now)) return false;
-    if (type != net::MessageType::Input) player.watch.Active(now);
-    return true;
+    return player.watch.Allow(type == net::MessageType::Input, Now());
 }
 
 void WorldServer::Guard::Caught(Player& player, anticheat::Offence offence)
@@ -96,6 +93,8 @@ void WorldServer::Guard::Enforce()
     const double now = Now();
     std::vector<std::uint32_t> removals; // afterwards, since removing someone changes the list
     for (auto& [id, player] : m_server.m_players) {
+        // Explicit stops, movement, combat and disconnects can all clear work timers.
+        if (player.chop.tree < 0 && !player.smelt.active && !player.fish.active && !player.cook.active) player.watch.InterruptWork();
         if (const auto review = player.watch.TakeReview()) {
             MV_WARN("[anticheat] {}: {}", player.name, *review);
             Record(player, store::CheatAction::Review, *review);

@@ -172,7 +172,103 @@ MV_TEST("The anti-cheat flags once, then removes, whoever keeps cheating")
     MV_CHECK(back.Score(2.0) > 19.0);
 }
 
-MV_TEST("Clockwork timing is put forward for review, and people's isn't")
+MV_TEST("Regular failed attempts are labelled separately from productive work")
+{
+    Watch watch;
+    auto character = game::NewCharacter();
+    game::Smelting smelt;
+    for (int i = 0; i <= 40; ++i) {
+        game::Events events;
+        const bool accepted = game::StartSmelting(character, smelt, game::kSmelterPosition, events);
+        MV_CHECK(!accepted);
+        watch.WorkAttempt(Work::Smelt, accepted, i * 6.0);
+    }
+    const auto review = watch.TakeReview();
+    MV_CHECK(review && review->find("41 attempts, 0 accepted, 41 failed, 0 completed yields, 0 interruptions") != std::string::npos);
+    MV_CHECK(!watch.TakeReview() && watch.Score(240) == 0 && watch.Judge(240) == Watch::Verdict::None);
+}
+
+MV_TEST("A work timer pays for actual yields and records explicit and involuntary interruptions")
+{
+    Watch watch;
+    for (int i = 0; i <= 40; ++i) {
+        auto character = game::NewCharacter();
+        game::Smelting smelt;
+        game::Events events;
+        character.bag.Add("stone", 2);
+        const bool accepted = game::StartSmelting(character, smelt, game::kSmelterPosition, events);
+        MV_CHECK(accepted);
+        watch.WorkAttempt(Work::Smelt, accepted, i * 6.0);
+        if (i % 4 == 0) {
+            watch.InterruptWork();
+            watch.InterruptWork(); // a redundant stop is not another interruption
+            continue;
+        }
+        for (int j = 0; j < 2 && smelt.active; ++j) {
+            events.clear();
+            const auto position = i % 4 == 1 ? glm::vec2(0.0f) : game::kSmelterPosition;
+            game::UpdateSmelting(character, smelt, position, game::kSmeltSeconds, events);
+            watch.WorkUpdate(events, smelt.active);
+        }
+    }
+    const auto review = watch.TakeReview();
+    MV_CHECK(review && review->find("41 attempts, 41 accepted, 0 failed, 40 completed yields, 20 interruptions") != std::string::npos);
+    MV_CHECK(watch.Score(240) == 0 && watch.Judge(240) == Watch::Verdict::None);
+}
+
+MV_TEST("Idle traffic cannot sustain a session and accessible input can raise both review reasons without scoring")
+{
+    Watch idle;
+    for (int i = 0; i <= 13 * 60; ++i) {
+        MV_CHECK(idle.Allow(false, i * 60.0));
+        idle.Moved(0, i * 60.0);
+    }
+    MV_CHECK(!idle.TakeReview() && idle.Score(13 * 3600) == 0);
+
+    Watch watch;
+    watch.Active(0);
+    for (int i = 0; i <= 12 * 60; ++i) {
+        const double now = 600 + i * 60.0; // exactly ten minutes of rest first
+        if (i < 680) watch.Active(now);
+        else {
+            watch.WorkAttempt(Work::Fish, true, now);
+            watch.WorkUpdate({{.type = game::EventType::ItemReceived, .count = 1}}, true);
+        }
+        if (i < 720) MV_CHECK(!watch.TakeReview());
+    }
+    const auto review = watch.TakeReview();
+    MV_CHECK(review && review->find("12h") != std::string::npos && review->find("fishing") != std::string::npos);
+    MV_CHECK(review && review->find("Breaks of 10m or more: 1") != std::string::npos && game::CleanReportText(*review) == *review);
+    MV_CHECK(!watch.TakeReview() && watch.Score(43800) == 0 && watch.Judge(43800) == Watch::Verdict::None);
+}
+
+MV_TEST("Ordinary gathering with variable swings stays quiet")
+{
+    Watch watch;
+    std::mt19937 random(42);
+    auto character = game::NewCharacter();
+    character.bag.Add("stone_axe");
+    game::TreeField trees(std::vector<game::TreeInfo>(60));
+    double now = 0;
+    for (std::uint32_t tree = 0; tree < trees.Count(); ++tree) {
+        game::Chopping chop;
+        game::Events own, world;
+        const bool accepted = game::StartChopping(character, chop, trees, tree, glm::vec2(0), own);
+        MV_CHECK(accepted);
+        watch.WorkAttempt(Work::Chop, accepted, now);
+        for (int swing = 0; swing < game::kMaxBlows && chop.tree >= 0; ++swing) {
+            own.clear();
+            game::UpdateChopping(character, chop, trees, glm::vec2(0), game::kChopSeconds, random, own, world);
+            watch.WorkUpdate(own, chop.tree >= 0);
+            now += game::kChopSeconds;
+        }
+        MV_CHECK(character.bag.Remove("logs", 1));
+        now += 2.0;
+    }
+    MV_CHECK(!watch.TakeReview() && watch.Score(now) == 0 && watch.Judge(now) == Watch::Verdict::None);
+}
+
+MV_TEST("Regular and varied work timing stays review-only")
 {
     std::mt19937 random(11);
     const auto play = [&](double jitter) {
@@ -181,7 +277,8 @@ MV_TEST("Clockwork timing is put forward for review, and people's isn't")
         double now = 0.0;
         for (int i = 0; i < 200; ++i) {
             now += 6.0 + late(random);
-            watch.Worked(Work::Fish, std::floor(now * 20.0) / 20.0); // the server notices on its next tick
+            watch.WorkAttempt(Work::Fish, true, std::floor(now * 20.0) / 20.0); // the server notices on its next tick
+            watch.WorkUpdate({{.type = game::EventType::ItemReceived, .count = 1}}, false);
         }
         MV_CHECK(watch.Judge(now) == Watch::Verdict::None); // never punished by itself
         return watch.TakeReview();

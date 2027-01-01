@@ -55,13 +55,19 @@ Offline play shares simulation code but has no world-server enforcement. Guest w
 
 **Acceptance test.** Reconstruct a removal from its record, link it to the report and confirm that a moderator can record a mistaken decision. In a [load test](LOAD_TEST.md), compare tick latency and memory with and without collection. Verify that metric series stay bounded as player count grows.
 
-### 4. Medium — improve bot reviews without automating punishment
+### 4. Timing reviews for issue #58
 
-**Finding.** The work handlers call `Worked` before the game accepts the start. Regular failed attempts can therefore resemble productive work. `Guard::Allow` marks permitted non-movement messages as activity before gameplay validation. The long-session alert measures observed traffic and movement, which can differ from time spent actively playing. Watch also has one pending review slot, so two reasons raised before collection can overwrite one another.
+The [gameplay handlers](../server/src/WorldGameplay.cpp) pass the result of each decoded work request to [Watch](../server/src/AntiCheat.cpp). A regular series of failed attempts can prompt a review. Its report shows zero accepted starts and zero yields. Regular timing can also reflect assistive input. Neither timing reason contributes points, flags, removals or suspensions.
 
-**Change.** Distinguish attempts, accepted starts and completions. Count intentional actions for activity duration. Preserve both reasons in a bounded review record. Show moderators interruption counts and breaks alongside the timing pattern. Keep all timing-based signals review-only.
+**Reading the report**
 
-**Acceptance test.** Compare failed starts, interrupted work, long idle sessions, regular accessible input and ordinary gathering. Verify that simultaneous reasons survive, failed attempts are labelled correctly and none of these cases alone raises the score.
+- Attempts include accepted and refused starts. Chopping and mining share one timer. Each skill group tracks its own interval window. The report captures the window when the triggering request arrives, so that start may still be running.
+- Completed yields count successful item awards from work updates. One fishing, smelting or cooking start can produce multiple items over time. A lost tool, full bag or explicit stop can end work without an award. Interruptions count cancelled timers, including a previous timer cancelled by a rejected replacement.
+- Timing uses 40 intervals of one to 180 seconds and reports their mean and standard deviation. Shorter gaps do not enter the timing sample. A longer gap clears the window. The regularity threshold is 35 ms of standard deviation.
+- The long-session reason describes twelve hours of recurring deliberate actions. A gap of at least ten minutes between actions resets the stretch and counts as a break. Accepted work starts, valid movement requests, public chat and successful gameplay actions count. Merely passing the packet limiter, idle updates, rejected work and automatic payouts do not. This is an estimate of activity, not proof of continuous attention.
+- One pending slot per reason lets both reach the same staff report. Each reason fires at most once for the lifetime of that world player, including resumes.
+
+The [tests](../tests/AntiCheatTests.cpp) compare rejected smelting, interrupted and successful batches, regular accessible input, varied gathering intervals, idle traffic, breaks and simultaneous reasons. Review these counts alongside gameplay context before drawing conclusions.
 
 ### 5. Medium — audit valuable rewards across reconnects
 
