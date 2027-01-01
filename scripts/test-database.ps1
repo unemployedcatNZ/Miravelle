@@ -51,7 +51,7 @@ try {
         # Only this parent process controls pg_ctl, always against the cluster created above.
         # The test signals once it has observed the intended query blocked on a table lock.
         $env:MIRAVELLE_TEST_DATABASE = "host=127.0.0.1 port=$port dbname=postgres user=test_runner password=$secret connect_timeout=2"
-        $probe = Start-Process -FilePath $test -ArgumentList '--outages' -WorkingDirectory $dir -PassThru -WindowStyle Hidden -RedirectStandardOutput "$dir\out.log" -RedirectStandardError "$dir\err.log"
+        $probe = Start-Process -FilePath $test -ArgumentList '--queue-crash' -WorkingDirectory $dir -PassThru -WindowStyle Hidden -RedirectStandardOutput "$dir\queue.log" -RedirectStandardError "$dir\queue.err"
         function Wait-OutageSignal([string]$name) {
             $deadline = [DateTime]::UtcNow.AddSeconds(60)
             while (!(Test-Path -LiteralPath "$dir\$name")) {
@@ -61,6 +61,11 @@ try {
             }
         }
         try {
+            Wait-OutageSignal "full.stop"
+            Write-Host "Interrupting a full journal queue in the disposable cluster"
+            $probe.Kill()
+            $probe.WaitForExit()
+            $probe = Start-Process -FilePath $test -ArgumentList '--outages' -WorkingDirectory $dir -PassThru -WindowStyle Hidden -RedirectStandardOutput "$dir\out.log" -RedirectStandardError "$dir\err.log"
             foreach ($phase in 'login','load','autosave','logout','crash') {
                 Wait-OutageSignal "$phase.stop"
                 Write-Host "Interrupting $phase in the disposable cluster"
@@ -86,7 +91,7 @@ try {
         } finally {
             if (!$probe.HasExited) { $probe.Kill(); $probe.WaitForExit() }
             if ($Diagnostics) {
-                $files = @{ 'out.log'='outages.log'; 'err.log'='outages-stderr.log'; 'recover.log'='recovery.log'; 'recover.err'='recovery-stderr.log' }
+                $files = @{ 'queue.log'='queue.log'; 'queue.err'='queue-stderr.log'; 'out.log'='outages.log'; 'err.log'='outages-stderr.log'; 'recover.log'='recovery.log'; 'recover.err'='recovery-stderr.log' }
                 foreach ($name in $files.Keys) {
                     if (Test-Path "$dir/$name") {
                         Copy-Item -LiteralPath "$dir/$name" -Destination (Join-Path $Diagnostics $files[$name])
@@ -96,7 +101,7 @@ try {
             if ($probe.ExitCode -eq 0) {
                 Get-Content "$dir\recover.log" -Tail 1
             } else {
-                Get-Content "$dir\out.log","$dir\err.log","$dir\recover.log","$dir\recover.err" -ErrorAction SilentlyContinue
+                Get-Content "$dir\queue.log","$dir\queue.err","$dir\out.log","$dir\err.log","$dir\recover.log","$dir\recover.err" -ErrorAction SilentlyContinue
             }
         }
     }

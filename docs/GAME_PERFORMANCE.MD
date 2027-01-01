@@ -95,7 +95,7 @@ The [endurance study](ENDURANCE.md) recorded 100-player crowded tick p95 of 67.9
 
 - **Replication.** [WorldReplication](../server/src/WorldReplication.cpp) already uses an interest grid. When everyone can see everyone else, the number of recipient–entity pairs still approaches N². Count visible pairs, bytes and oldest unsent update per recipient. Test lower update frequency for distant, stationary entities with an age-based priority queue and periodic full refresh. Keep local corrections, combat, reliable entry and exit, and respawns prompt. Test packet loss and interpolation before adopting any delta encoding.
 - **Movement latency.** Record queue age at receipt, simulation, publish and client reconciliation. Compare those distributions with tick time and network round trip. A high movement delay with acceptable tick time needs a different fix from a saturated simulation thread.
-- **Persistence.** The [journal study](SAVE_JOURNAL.md) attributed 75–86% of mass logout tick time to synchronous journal work. Prototype a bounded single-writer queue with ordered acknowledgements. Preserve durable publication before releasing claims or treating a logout as saved. Never coalesce distinct anti-cheat removals. Repeat [outage and crash checks](DATABASE_OUTAGES.md), including shutdown under backlog, before deployment.
+- **Persistence.** [Issue #71](SAVE_JOURNAL.md) moves file publication to a bounded writer. Monitor queue age alongside simulation time. [Crash and recovery tests](DATABASE_OUTAGES.md) cover a full queue, interrupted logout and duplicate penalties.
 
 ## How to verify improvements
 

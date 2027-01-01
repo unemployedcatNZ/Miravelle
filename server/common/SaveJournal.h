@@ -6,8 +6,8 @@
 
 namespace mv {
 
-// One writer per database. Startup runs on the DB worker, then the simulation
-// owns the journal and removes only the latest acknowledged snapshot.
+// Startup recovery runs on the DB worker. JournalWriter then serializes all
+// publication and removal under the same exclusive world lock.
 class SaveJournal {
 public:
     SaveJournal() = default;

@@ -100,8 +100,8 @@ WorldServer::ShutdownResult WorldServer::Shutdown()
     if (result.Clean()) {
         MV_INFO("world_shutdown state=clean pending_saves=0 db_jobs=0 elapsed_ms={}", elapsed);
     } else {
-        MV_ERROR("world_shutdown state=timeout pending_saves={} unconfirmed={} journaled={} db_jobs={} elapsed_ms={}",
-            result.pending, result.unconfirmed, result.journaled, result.jobs, elapsed);
+        MV_ERROR("world_shutdown state=timeout pending_saves={} unconfirmed={} journaled={} unpublished={} db_jobs={} elapsed_ms={}",
+            result.pending, result.unconfirmed, result.journaled, result.unconfirmed - result.journaled, result.jobs, elapsed);
     }
     m_shutdown = result;
     return result;
@@ -147,6 +147,8 @@ void WorldServer::RecordMetrics(Clock::time_point now, double tickMs)
     m_dbJobs = m_db ? m_db->Pending() : 0;
     const double oldest = m_persistence.OldestSeconds(now);
     auto& w = m_metrics;
+    const auto& writer = m_persistence.Writer();
+    w.journalPeak = std::max(w.journalPeak, writer.Pending());
     w.Record(tickMs, budgetMs, m_dbJobs, oldest);
     const double seconds = std::chrono::duration<double>(now - m_windowStart).count();
     if (seconds < 5.0) return;
@@ -164,10 +166,12 @@ void WorldServer::RecordMetrics(Clock::time_point now, double tickMs)
         "world_metrics alerts={} window_s={:.2f} players={} disconnects={} logouts={} replacements={} "
         "rtt_p50_ms={} rtt_p95_ms={} ticks={} hz={:.2f} tick_avg_ms={:.2f} tick_max_ms={:.2f} overruns={} "
         "db_jobs={} db_peak={} pending_saves={} oldest_s={:.2f} oldest_peak_s={:.2f} "
-        "save_failures={} save_retries={} retries_per_s={:.2f}",
+        "save_failures={} save_retries={} retries_per_s={:.2f} "
+        "journal_pending={} journal_peak={} journal_oldest_s={:.3f} journal_pressure_total={}",
         alerts, seconds, ConnectedCount(), w.disconnects, w.logouts, w.replacements,
         percentile(50), percentile(95), w.ticks, w.ticks / seconds, w.totalMs / w.ticks, w.maxMs, w.overruns,
-        m_dbJobs, w.dbPeak, PendingSaves(), oldest, w.oldestPeak, w.failed, w.retries, w.retries / seconds);
+        m_dbJobs, w.dbPeak, PendingSaves(), oldest, w.oldestPeak, w.failed, w.retries, w.retries / seconds,
+        writer.Pending(), w.journalPeak, writer.OldestSeconds(), writer.Pressure());
     if (!warning && m_previousAlerts != "none") MV_INFO("world_recovered previous_alerts={}", m_previousAlerts);
     m_previousAlerts = alerts;
     w = {};
@@ -241,6 +245,7 @@ void WorldServer::Tick()
     const auto start = m_config.profileTicks ? Clock::now() : Clock::time_point{};
     const double tickSeconds = 1.0 / m_config.tickRate;
     ++m_tickCount;
+    m_profile.tick = m_tickCount;
     m_autosavesThisTick = 0;
     m_time += tickSeconds;
     if (m_weather.Advance(m_time)) BroadcastWeather();

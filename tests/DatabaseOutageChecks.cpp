@@ -121,6 +121,72 @@ void ExerciseListFailures(Database& db, const std::string& connection)
     }
 }
 
+// The parent kills this process with an acknowledged save on disk, a
+// committed penalty awaiting confirmation and a replacement still queued.
+void FillAndCrash(Database& db)
+{
+    CheckCluster(db);
+    RequireOutage(ResetDatabase(db), "Cannot prepare queue crash database");
+    SaveJournal journal;
+    RequireOutage(journal.BeginWorld(db, "queue-crash"), "Cannot open crash journal");
+    const auto account = store::CreateAccount(db, "queue@example.com", "queue test password").accountId;
+    const auto id = store::CreateCharacter(db, account, "Aldric", {}).characterId;
+    auto saved = store::LoadCharacter(db, id).value();
+    RequireOutage(store::ClaimCharacter(db, id, &saved.session) == store::Admission::Claimed, "Claim failed");
+    saved.position = glm::vec3(0.0f);
+    saved.character.coins = 71;
+    saved.sequence = 1;
+    JournalWriter writer;
+    bool published = true;
+    const auto ack = [&](bool ok) { published = published && ok; };
+    writer.Post([&journal, saved] { return journal.Write(saved); }, ack);
+    std::vector<store::Removal> events;
+    for (int i = 0; i < 3; ++i) {
+        const auto event = store::NewRemoval(account, id, "Aldric", "speed x4");
+        events.push_back(event);
+        writer.Post([&journal, event] { return journal.WriteRemoval(event); }, ack);
+    }
+    writer.Drain();
+    RequireOutage(published, "Queue publication failed");
+    for (const auto& event : events)
+        RequireOutage(store::RecordRemoval(db, event) != store::RemovalResult::Failed, "Penalty failed");
+    RequireOutage(db.Exec("SELECT count(*) FROM account_suspensions").Int(0, 0) == 1, "Missing penalty");
+
+    const auto temp = std::filesystem::path("queue-crash") / db.Exec("SELECT journal_id FROM world_generation").Text(0, 0)
+        / (std::to_string(id) + ".save.tmp");
+    std::promise<void> paused;
+    auto ready = paused.get_future();
+    writer.Post([&] {
+        std::ofstream(temp) << "interrupted";
+        paused.set_value();
+        Transition("queue", true);
+        return true;
+    });
+    for (std::size_t i = 1; i < JournalWriter::kCapacity; ++i) {
+        ++saved.sequence;
+        ++saved.character.coins;
+        writer.Post([&journal, saved] { return journal.Write(saved); });
+    }
+    ready.get();
+    RequireOutage(writer.Pending() == JournalWriter::kCapacity, "Expected a saturated writer");
+    Transition("full", false);
+    throw std::runtime_error("Expected forced termination");
+}
+
+void CheckQueueRecovery(Database& db)
+{
+    CheckCluster(db);
+    SaveJournal journal;
+    RequireOutage(journal.BeginWorld(db, "queue-crash"), "Queue replay failed");
+    const auto row = db.Exec("SELECT coins FROM characters");
+    RequireOutage(row.Rows() == 1 && row.Int(0, 0) == 71, "Lost last durable generation");
+    RequireOutage(db.Exec("SELECT count(*) FROM character_sessions").Int(0, 0) == 0, "Stale claim");
+    RequireOutage(db.Exec("SELECT count(*) FROM cheat_log").Int(0, 0) == 3 &&
+        db.Exec("SELECT count(*) FROM reports JOIN cheat_log USING (removal_id)").Int(0, 0) == 3 &&
+        db.Exec("SELECT count(*) FROM account_suspensions").Int(0, 0) == 1, "Missing event or duplicate penalty");
+    std::puts("[ OK ] Full journal queue crash, interrupted replacement and exactly-once penalty replay");
+}
+
 void ExerciseOutages(const std::string& connection)
 {
     Database seed(connection);
@@ -431,7 +497,7 @@ int RunShutdownPlayers(const char* port, const char* scenario)
     }
 }
 
-int RunDatabaseOutages(bool recover)
+int RunDatabaseOutages(bool recover, bool queueCrash)
 {
     try {
         const auto connection = DisposableConnection();
@@ -439,6 +505,11 @@ int RunDatabaseOutages(bool recover)
             ExerciseRecovery(connection);
             std::puts("[ OK ] Forced logout crash, damaged journal, repeated recovery, newer progress and deletion");
             return 0;
+        }
+        {
+            Database db(connection);
+            if (queueCrash) FillAndCrash(db);
+            CheckQueueRecovery(db);
         }
         ExerciseOutages(connection);
         std::puts("[ OK ] PostgreSQL restarts during login, character load, autosave and logout");

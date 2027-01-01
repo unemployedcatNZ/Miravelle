@@ -42,12 +42,72 @@ struct Fixture {
 
     void FlushAt(double now)
     {
+        saves.FlushJournal();
         saves.Poll(worker, now);
         saves.Submit(worker);
         worker.Drain(5);
+        saves.FlushJournal();
         MV_CHECK(worker.Pending() == 0);
     }
 };
+
+MV_TEST("The journal bounds unacknowledged work and delivers failures in FIFO order")
+{
+    JournalWriter writer;
+    std::vector<std::size_t> replies;
+    const auto owner = std::this_thread::get_id();
+    for (std::size_t i = 0; i <= JournalWriter::kCapacity; ++i) {
+        writer.Post([owner, i] { return std::this_thread::get_id() != owner && i != 7; }, [&, i](bool ok) {
+            MV_CHECK(std::this_thread::get_id() == owner && ok == (i != 7));
+            replies.push_back(i);
+        });
+    }
+    MV_CHECK(writer.Pending() == JournalWriter::kCapacity && writer.Pressure() == 1);
+    MV_CHECK(replies.size() == 1 && replies.front() == 0);
+    writer.Drain();
+    MV_CHECK(!writer.Pending() && replies.size() == JournalWriter::kCapacity + 1);
+    for (std::size_t i = 0; i < replies.size(); ++i) MV_CHECK(replies[i] == i);
+}
+
+MV_TEST("An unpublished logout retains the previous journal and cannot release the claim")
+{
+    Fixture f;
+    auto session = f.saves.StartSession(f.character, 0);
+    f.character.character.coins = 12;
+    f.saves.Save(session, f.character, false);
+    f.saves.FlushJournal();
+    const auto temp = f.journal.string() + ".tmp";
+    MV_CHECK(std::filesystem::create_directory(temp)); // deny creation of the replacement
+    f.character.character.coins = 45;
+    f.saves.Save(session, f.character, true);
+    f.saves.Submit(f.worker);
+    MV_CHECK(f.worker.Pending() == 0);
+    f.saves.FlushJournal();
+    MV_CHECK(f.saves.Failures() == 1 && std::filesystem::exists(f.journal));
+    MV_CHECK(store::ClaimCharacter(f.db, f.character.id) == Admission::AlreadyHeld);
+    MV_CHECK(!f.saves.CanAdmit(f.character.id, Admission::Claimed));
+    MV_CHECK(std::filesystem::remove(temp));
+    MV_CHECK(f.saves.Drain(f.worker, 0, {}).Clean());
+    MV_CHECK(store::LoadCharacter(f.db, f.character.id).value().character.coins == 45);
+    MV_CHECK(!std::filesystem::exists(f.journal));
+}
+
+MV_TEST("A full queue preserves the final generation through shutdown")
+{
+    Fixture f;
+    auto session = f.saves.StartSession(f.character, 0);
+    for (std::size_t i = 0; i <= JournalWriter::kCapacity; ++i) {
+        f.character.character.coins = static_cast<int>(i);
+        f.saves.Save(session, f.character, i == JournalWriter::kCapacity);
+    }
+    MV_CHECK(f.saves.Writer().Pressure() == 1);
+    f.saves.Submit(f.worker);
+    MV_CHECK(f.worker.Pending() == 0 && f.saves.Pending() == 1);
+    MV_CHECK(f.saves.Drain(f.worker, 0, {}).Clean());
+    MV_CHECK(f.profile.saves.size() == 1 && f.profile.saves.front().finalSnapshot);
+    MV_CHECK(store::LoadCharacter(f.db, f.character.id).value().character.coins == static_cast<int>(JournalWriter::kCapacity));
+    MV_CHECK(!std::filesystem::exists(f.journal));
+}
 
 MV_TEST("A superseded autosave cannot confirm the logout journal or admit stale progress")
 {
@@ -58,6 +118,7 @@ MV_TEST("A superseded autosave cannot confirm the logout journal or admit stale 
     f.character.character.coins = 11;
     f.saves.Save(session, f.character, false);
     MV_CHECK(!f.saves.Due(session, 11) && f.saves.Due(session, 12));
+    f.saves.FlushJournal();
     f.saves.Submit(f.worker);
 
     // Queue both replacements before allowing the first reply through.

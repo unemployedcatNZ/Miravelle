@@ -64,20 +64,56 @@ void CharacterPersistence::Save(Session& session, store::SavedCharacter snapshot
     if (pending.writing && pending.replacementSince == Clock::time_point{}) pending.replacementSince = Clock::now();
     pending.latest = std::make_shared<const store::SavedCharacter>(std::move(snapshot));
     // Publish replacements immediately, even during an older write or retry backoff.
-    pending.durable = Publish(*pending.latest, leaving, false);
+    Publish(pending, false);
 }
 
 void CharacterPersistence::Poll(DatabaseWorker& worker, double now)
 {
     m_now = now;
+    m_writer.Poll();
     worker.Poll();
 }
 
-bool CharacterPersistence::Publish(const store::SavedCharacter& snapshot, bool leaving, bool retry)
+void CharacterPersistence::Publish(PendingSave& entry, bool retry)
 {
-    if (!m_profile) return m_journal.Write(snapshot);
-    auto& attempt = m_profile->journal.emplace_back(JournalAttempt{leaving, retry, {}});
-    return m_journal.Write(snapshot, &attempt.timing);
+    entry.durable = false;
+    entry.publishing = true;
+    const auto snapshot = entry.latest;
+    const auto start = Clock::now();
+    auto attempt = m_profile ? std::make_shared<JournalAttempt>(JournalAttempt{entry.leaving, retry, {}, m_profile->tick}) : nullptr;
+    m_writer.Post([this, snapshot, start, attempt] {
+        const bool ok = m_journal.Write(*snapshot, attempt ? &attempt->timing : nullptr);
+        if (attempt) attempt->latencyMs = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+        return ok;
+    }, [this, snapshot, attempt](bool ok) {
+        if (attempt) m_profile->journal.push_back(*attempt);
+        const auto it = m_saves.find(snapshot->id);
+        // Pointer identity includes session and sequence. An older generation
+        // cannot authorize a replacement, even when the DB is still retrying.
+        if (it == m_saves.end() || it->second.latest != snapshot) return;
+        auto& current = it->second;
+        current.publishing = false;
+        current.durable = ok;
+        if (!ok) Retry(current);
+    });
+}
+
+// A removal must be recoverable before the kick. Keep this rare barrier
+// separate from normal logouts and never merge events by account or character.
+bool CharacterPersistence::PublishRemoval(const store::Removal& event)
+{
+    bool durable = false;
+    m_writer.Post([this, event] { return m_journal.WriteRemoval(event); }, [&](bool ok) { durable = ok; });
+    FlushJournal();
+    return durable;
+}
+
+bool CharacterPersistence::ConfirmRemoval(const std::string& id)
+{
+    bool confirmed = false;
+    m_writer.Post([this, id] { return m_journal.ConfirmRemoval(id); }, [&](bool ok) { confirmed = ok; });
+    FlushJournal();
+    return confirmed;
 }
 
 void CharacterPersistence::Submit(DatabaseWorker& worker)
@@ -85,11 +121,8 @@ void CharacterPersistence::Submit(DatabaseWorker& worker)
     for (auto& [id, pending] : m_saves) {
         if (pending.writing || pending.retryAt > m_now) continue;
         if (pending.latest && !pending.durable) {
-            pending.durable = Publish(*pending.latest, pending.leaving, true);
-            if (!pending.durable) {
-                Retry(pending);
-                continue;
-            }
+            if (!pending.publishing) Publish(pending, true);
+            continue;
         }
         if (pending.retryAt > 0) ++m_metrics.retries;
         pending.replacementSince = {};
@@ -110,13 +143,15 @@ void CharacterPersistence::Complete(std::int64_t id, const Snapshot& snapshot, b
 {
     auto& entry = m_saves.at(id);
     if (ok && entry.latest == snapshot) {
-        if (snapshot) m_journal.Confirm(id);
+        // Enqueue before erasing. A later generation can only publish after
+        // this removal, and an outdated DB reply never queues a removal.
+        if (snapshot) m_writer.Post([this, id] { return m_journal.Confirm(id); });
         m_saves.erase(id);
         return;
     }
     entry.writing = false;
     if (ok) {
-        // The journal already contains a newer snapshot. Keep it until its own reply.
+        // A newer snapshot is pending. Keep it until its own reply.
         entry.since = entry.replacementSince;
         entry.retryAt = 0;
         entry.delay = 1;
@@ -146,7 +181,13 @@ double CharacterPersistence::OldestSeconds(Clock::time_point now) const
 CharacterPersistence::ShutdownResult CharacterPersistence::Drain(DatabaseWorker& worker, double stoppedAt,
     const std::function<void()>& service, std::chrono::milliseconds budget)
 {
-    for (auto& [id, entry] : m_saves) entry.retryAt = stoppedAt;
+    // Finish outstanding publications before starting the DB retry budget.
+    FlushJournal();
+    for (auto& [id, entry] : m_saves) {
+        entry.retryAt = stoppedAt;
+        if (entry.latest && !entry.durable) Publish(entry, true);
+    }
+    FlushJournal();
     const auto drainStart = Clock::now();
     const auto deadline = drainStart + budget;
     auto nextReport = drainStart;
@@ -154,6 +195,7 @@ CharacterPersistence::ShutdownResult CharacterPersistence::Drain(DatabaseWorker&
     for (;;) {
         const auto now = Clock::now();
         m_now = stoppedAt + std::chrono::duration<double>(now - drainStart).count();
+        m_writer.Poll();
         Submit(worker);
         if (now >= nextReport) {
             MV_INFO("world_shutdown state=draining pending_saves={} db_jobs={}", Pending(), worker.Pending());
@@ -171,6 +213,7 @@ CharacterPersistence::ShutdownResult CharacterPersistence::Drain(DatabaseWorker&
         if (!result.jobs) std::this_thread::sleep_for(std::chrono::milliseconds(25));
     }
 
+    FlushJournal(); // includes removals queued by the last database replies
     for (const auto& [id, entry] : m_saves) {
         if (!entry.latest) {
             MV_ERROR("Unconfirmed session release for character {}", id);

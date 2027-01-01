@@ -9,7 +9,7 @@ namespace mv {
 // One wall-clock reporting interval. All counters belong to the simulation thread.
 struct WorldMetrics {
     std::size_t ticks = 0, overruns = 0, disconnects = 0, logouts = 0, replacements = 0;
-    std::size_t dbPeak = 0, failed = 0, retries = 0;
+    std::size_t dbPeak = 0, journalPeak = 0, failed = 0, retries = 0;
     double totalMs = 0, maxMs = 0, oldestPeak = 0;
 
     void Record(double ms, double budgetMs, std::size_t jobs, double oldestSeconds)

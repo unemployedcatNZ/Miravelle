@@ -3,6 +3,7 @@
 #include "AutosaveSchedule.h"
 #include "Database.h"
 #include "SaveJournal.h"
+#include "JournalWriter.h"
 #include "WorldMetrics.h"
 
 #include <chrono>
@@ -21,6 +22,8 @@ public:
     struct JournalAttempt {
         bool leaving, retry;
         SaveJournal::Timing timing;
+        std::uint64_t tick;
+        double latencyMs = 0;
     };
     struct SaveAttempt {
         bool leaving, success;
@@ -28,6 +31,7 @@ public:
         std::shared_ptr<const store::SavedCharacter> finalSnapshot; // profiling only, for post-shutdown verification
     };
     struct Profile {
+        std::uint64_t tick = 0;
         std::vector<SaveAttempt> saves; // replies delivered this tick
         std::vector<JournalAttempt> journal;
     };
@@ -53,14 +57,18 @@ public:
         : m_schedule(seconds, tickRate), m_metrics(metrics), m_profile(profile) {}
     bool BeginWorld(DatabaseWorker& worker, const std::filesystem::path& journalRoot);
 
-    SaveJournal& Journal() { return m_journal; }
+    std::vector<store::Removal> TakePendingReports() { return m_journal.TakePendingReports(); }
+    bool PublishRemoval(const store::Removal& event);
+    bool ConfirmRemoval(const std::string& id);
+    void FlushJournal() { m_writer.Drain(); }
+    const JournalWriter& Writer() const { return m_writer; }
 
     // Only for loading a fresh copy. An already-live player resumes in memory.
     bool CanAdmit(std::int64_t id, store::Admission admission) const;
     void AbandonClaim(std::int64_t id);
     Session StartSession(const store::SavedCharacter& saved, std::uint64_t tick);
     bool Due(const Session& session, std::uint64_t tick) const;
-    // Journal immediately. A final save retires the session and releases its
+    // Queue an immutable generation. A final save retires the session and releases its
     // database claim in the same transaction as the latest snapshot.
     void Save(Session& session, store::SavedCharacter snapshot, bool leaving);
 
@@ -81,6 +89,7 @@ private:
         Clock::time_point replacementSince{};
         Snapshot latest; // null means release an unused claim without writing data
         std::shared_ptr<store::SaveHistory> history; // outlives the player during logout
+        bool publishing = false;
         bool durable = false;
         bool leaving = false;
         bool writing = false;
@@ -88,7 +97,7 @@ private:
         double delay = 1;
     };
 
-    bool Publish(const store::SavedCharacter& snapshot, bool leaving, bool retry);
+    void Publish(PendingSave& entry, bool retry);
     void Complete(std::int64_t id, const Snapshot& snapshot, bool ok);
     void Retry(PendingSave& entry);
 
@@ -99,6 +108,7 @@ private:
     double m_now = 0;
     std::size_t m_saveFailures = 0;
     std::map<std::int64_t, PendingSave> m_saves;
+    JournalWriter m_writer; // joins before the journal and pending state are destroyed
 };
 
 } // namespace mv

@@ -85,7 +85,7 @@ void Serve(const std::string &connection, Database &db, const std::vector<game::
     std::ofstream journal("journal.csv");
     std::ofstream saves("saves.csv");
     Require(out.good() && journal.good() && saves.good(), "Cannot open profile logs");
-    journal << "tick,kind,retry,bytes,serialize_ms,write_ms,flush_ms,close_ms,replace_ms,total_ms,failed\n";
+    journal << "tick,kind,retry,bytes,serialize_ms,write_ms,flush_ms,close_ms,replace_ms,total_ms,failed,latency_ms,ack_tick\n";
     saves << "reply_tick,kind,ahead,posted_ms,wait_ms,write_ms,success\n" << std::fixed << std::setprecision(6);
     std::map<std::int64_t, std::shared_ptr<const store::SavedCharacter>> expected;
     int tickId = 0, logoutSaves = 0;
@@ -106,9 +106,9 @@ void Serve(const std::string &connection, Database &db, const std::vector<game::
             << ',' << profile.assembly << ',' << profile.delivery << ',' << ++tickId << ',' << double(memory.PrivateUsage) / 1048576.0 << '\n';
         for (const auto& attempt : profile.journal) {
             const auto& t = attempt.timing;
-            journal << tickId << ',' << (attempt.leaving ? "logout" : "autosave") << ',' << attempt.retry << ',' << t.bytes
+            journal << attempt.tick << ',' << (attempt.leaving ? "logout" : "autosave") << ',' << attempt.retry << ',' << t.bytes
                     << ',' << t.serialize << ',' << t.write << ',' << t.flush << ',' << t.close << ',' << t.replace
-                    << ',' << t.total << ',' << t.failed << '\n';
+                    << ',' << t.total << ',' << t.failed << ',' << attempt.latencyMs << ',' << tickId << '\n';
         }
         for (const auto& save : profile.saves) {
             using Ms = std::chrono::duration<double, std::milli>;

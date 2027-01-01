@@ -1,7 +1,8 @@
-"""Pool comparable -Journal scenario folders, retaining only ticks that published saves."""
+"""Group journal work by request tick and report clean shutdown times."""
 import argparse
 import csv
 import math
+import re
 import statistics
 import sys
 from collections import Counter, defaultdict
@@ -19,6 +20,12 @@ def summary(folders):
     for folder in folders:
         client, = read(folder / "clients.csv")
         ticks = {r["tick"]: r for r in read(folder / "ticks.csv")}
+        log = folder / "world.log"
+        if log.exists():
+            clean = re.search(r"world_shutdown state=clean .*elapsed_ms=(\d+)", log.read_text(encoding="utf-8"))
+            if not clean:
+                raise ValueError(f"{folder}: no clean shutdown")
+            samples["shutdown", "elapsed_ms"].append(int(clean[1]))
         attempts = defaultdict(list)
         for row in read(folder / "journal.csv"):
             attempts[row["tick"]].append(row)
@@ -37,7 +44,9 @@ def summary(folders):
                 if row["failed"] != "none":
                     failures[action, row["failed"] + "_ms"] += 1
                     failures[action, "total_ms"] += 1
-                for field in ("bytes", "serialize_ms", "write_ms", "flush_ms", "close_ms", "replace_ms", "total_ms"):
+                for field in ("bytes", "serialize_ms", "write_ms", "flush_ms", "close_ms", "replace_ms", "total_ms", "latency_ms"):
+                    if field == "latency_ms" and field not in row:
+                        continue
                     value = float(row[field])
                     if value >= 0:  # skipped operations have no duration
                         samples[action, field].append(value)

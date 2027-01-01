@@ -31,7 +31,7 @@ void ReportFailure(const char* file, int line, const std::string& message)
 } // namespace mv::test
 
 int RunLoopbackCheck();
-int RunDatabaseOutages(bool recover);
+int RunDatabaseOutages(bool recover, bool queueCrash = false);
 int RunShutdownPlayers(const char* port, const char* scenario);
 int RunBackupCheck(std::string_view mode);
 
@@ -55,6 +55,7 @@ int main(int argc, char** argv)
     }
     if (argc == 2 && std::string_view(argv[1]) == "--loopback") return RunLoopbackCheck();
     if (argc == 4 && std::string_view(argv[1]) == "--shutdown-players") return RunShutdownPlayers(argv[2], argv[3]);
+    if (argc == 2 && std::string_view(argv[1]) == "--queue-crash") return RunDatabaseOutages(false, true);
     if (argc == 2 && std::string_view(argv[1]) == "--outages") return RunDatabaseOutages(false);
     if (argc == 2 && std::string_view(argv[1]) == "--recover") return RunDatabaseOutages(true);
     if (argc == 2) {

@@ -23,6 +23,7 @@ Counters reset each window. `window_s` uses elapsed wall time. `ticks` counts co
 - `players` is the current connected character count. RTT percentiles sample smoothed ENet round trips across those peers at window end. Both values are zero in an empty world. Movement acknowledgement can lag even with low RTT.
 - `disconnects` counts lost established sessions. `logouts` counts explicit exits and `replacements` counts connections displaced by a resume or another login. Rejected handshakes and server shutdown are excluded.
 - `db_jobs` includes queued and running jobs of all kinds. `pending_saves` counts distinct characters awaiting write confirmation, including retry backoff. `oldest_s` measures elapsed time since the earliest outstanding save request. New snapshots and failed attempts do not restart that wait. `db_peak` and `oldest_peak_s` are the highest end-of-tick samples in the window.
+- `journal_pending` counts queued, active and completed file operations awaiting acknowledgement. `journal_peak` is the highest end-of-tick count in the window. `journal_oldest_s` measures the oldest outstanding operation. A rising `journal_pressure_total` means the world reached 128 outstanding operations and had to consume the oldest result before accepting another. Check local storage latency, free space and permissions.
 - `save_failures` counts failed attempts. `save_retries` counts actual resubmissions after failure. `retries_per_s` divides those retries by elapsed seconds.
 
 ## Verify alerts and recovery

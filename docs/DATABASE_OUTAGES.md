@@ -1,6 +1,6 @@
 # PostgreSQL outage and recovery tests
 
-Run from PowerShell after building the matching test executable. The full isolated suite and Windows CI include the outage scenario. For the character list checks and five interruptions alone, use the following command.
+Run from PowerShell after building the matching test executable. The full isolated suite and Windows CI include the outage scenario. For the character list checks, full-queue crash and five database interruptions alone, use the following command.
 
 ```powershell
 ./scripts/test-database.ps1 -Preset release -OutagesOnly
@@ -8,11 +8,13 @@ Run from PowerShell after building the matching test executable. The full isolat
 
 The runner creates a new cluster in a unique temporary directory, bound to a random loopback port. Pass `-PgBin` for a custom PostgreSQL installation. The login and world test servers use loopback UDP ports 27594, 27597 and 27598. Leave these ports free. The runner ignores `server.ini` and never controls the installed PostgreSQL service.
 
+The full-queue test first commits three removal decisions and leaves their files unconfirmed. It also publishes a character snapshot, stages an interrupted temporary file and fills the writer with outstanding work. The parent kills only that test process. Restart must recover the published generation, release its claim and produce three reports with one suspension. A separate forced logout crash interrupts database processing after publication.
+
 ## Character save ordering
 
 [WorldServer](../server/src/WorldServer.cpp) supplies the character's current state and handles live reconnects. [CharacterPersistence](../server/src/CharacterPersistence.h) reserves an autosave slot per admitted character. A reconnect keeps the session, sequence and schedule. Each tick polls worker replies before collecting due snapshots and submitting writes.
 
-Every new snapshot replaces the journal entry immediately, even during retry backoff. At most one write per character is in flight on the shared database worker. The store owns serialization and the last confirmed state. An older successful reply leaves the replacement queued. Only confirmation of the latest snapshot clears its journal. A failed write retries the newest state.
+Every new snapshot enters the [journal writer](SAVE_JOURNAL.md) even during database retry backoff. The simulation may continue while the file is pending. The server can submit a character write only after it receives the matching durable publication result. At most one write per character is in flight on the shared database worker. The store owns serialization and the last confirmed state. An older successful reply leaves the replacement queued. Only confirmation of the latest snapshot clears its journal. A failed write retries the newest state.
 
 A fresh login requires a new database claim and no pending save or release for that character. An unused claim queues a release without creating a snapshot. On shutdown the world supplies final snapshots including disconnected players in grace, then services disconnects while the component drains writes and late claim releases.
 
@@ -95,7 +97,7 @@ The outage scenario additionally attempts deletion after the interrupted autosav
 
 At the next tick boundary the world stops gameplay and admissions, sends connected players a shutdown notice and snapshots persistent characters, including those in reconnect grace. After attempting to journal the final snapshots it allows ten seconds for database work and retries. A blocked database worker cannot extend this wait indefinitely. Disk writes and process startup or cleanup are outside this budget.
 
-Look for `world_shutdown` in the log. During draining, `pending_saves` counts characters awaiting a save or session release, and `db_jobs` counts outstanding database work. A clean drain reports zero for both. On timeout, compare `unconfirmed` snapshots with `journaled` snapshots. If fewer were journaled, check the per-character errors immediately. Recovery cannot guarantee the latest changes for those characters. A database timeout can also leave a session release or other job unfinished even with no missing snapshots.
+Look for `world_shutdown` in the log. During draining, `pending_saves` counts characters awaiting a save or session release, and `db_jobs` counts outstanding database work. A clean drain reports zero for both. On timeout, `unpublished` counts snapshots that have no matching durable acknowledgement. Compare `unconfirmed` snapshots with `journaled` snapshots. If fewer were journaled, check the per-character errors immediately. Recovery cannot guarantee the latest changes for those characters. A database timeout can also leave a session release or other job unfinished even with no missing snapshots.
 
 Ctrl+C and Ctrl+Break request the same drain from the running console. Closing the console, logging off or shutting down Windows can interrupt it. The close handler waits at most four seconds and Windows may terminate the process sooner. Use the stop command before a reboot.
 

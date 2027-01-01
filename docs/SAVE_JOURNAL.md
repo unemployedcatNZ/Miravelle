@@ -1,8 +1,31 @@
 # Measuring save journal stalls
 
-## Release results
+## Bounded journal writer for issue #71
 
-**Recommendation.** Move journal publication to a dedicated writer after meeting the requirements below.
+[CharacterPersistence](../server/src/CharacterPersistence.cpp) queues immutable snapshots on one [writer](../server/src/JournalWriter.h). The 128 slots include the active operation and unconsumed replies. Posting at capacity consumes the oldest acknowledgement first, blocking if necessary. This bounds the queue to one 100-player burst plus 28 other operations. The 129th operation cannot displace a logout. At most 127 operations can be ahead of an accepted request. A stalled disk has no fixed time limit. [Monitor queue pressure and age](MONITORING.md) alongside the oldest pending save.
+
+A request in memory can be lost in a crash. The durable boundary remains the successful write-through replacement. The simulation checks snapshot identity before allowing a database write. Only the latest committed generation can queue file removal, in order before any subsequent publication. Transport disconnection does not release a claim. The logout transaction saves progress and releases the claim together. File errors retain the prior file and the newest in-memory state for retry.
+
+Each anti-cheat removal keeps its own event ID. Publication and cleanup use the same writer with a barrier at enforcement so the normal kick path waits for the disk result. A failed write retains the existing database fallback and in-memory retry. Saturation and these rare barriers can still stall a tick. Shutdown drains final publications before the database retry budget, then waits for queued file cleanup. See [failure cases and recovery](DATABASE_OUTAGES.md).
+
+### Measured change
+
+The [comparison CSV](journal-results-71.csv) pools five consecutive baseline trials at `eb8b222` followed by five writer trials using the command below. The same Windows machine hosted the Release world, 100 encrypted clients and a fresh PostgreSQL cluster per run. Each trial delivered all 100 logout requests in one tick. Across 1,000 characters there were no lost clients, missed saves or failed publications. All 100 planned reconnects succeeded. The new queue never saturated during these bursts.
+
+| Metric in milliseconds | Baseline median | Writer median | Baseline p95 | Writer p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Logout tick | 411.87 | 62.01 | 768.61 | 84.59 |
+| Per-file publication work | 3.13 | 2.91 | 8.60 | 4.14 |
+| Request to durable publication | 3.13 | 130.90 | 8.60 | 236.43 |
+| Shutdown after client drain | 0 | 0 | 0 | 49 |
+
+Logout tick p95 fell 89%. With only five bursts per build p95 is the maximum. All five writer bursts still exceeded the 50 ms budget. Per-file results use 500 logout attempts per build. Synchronous publication began immediately when each request reached the writer. Later characters waited for earlier files before their requests could even start. The asynchronous timer includes that wait inside the queue. Its longest observed interval to durability was 257.23 ms. These samples exclude transport and database time.
+
+The load driver waits for session release before asking the world to stop. Shutdown times therefore measure residual work. In the separate two-player shutdown test a five-second database lock drained in 5.314 s before and 5.321 s after. The new build timed out after 10.021 s with the lock held and 10.016 s with PostgreSQL down. Both cases retained two durable snapshots and zero unpublished saves. Restart verified progress and cleared the claims. The saturation tests cover a 129th submission, a full shutdown drain and a forced process exit with 128 outstanding operations.
+
+## Original synchronous Release results
+
+The original study motivated the dedicated writer.
 In five trials, synchronous journal work consumed 75–86% of each mass logout tick.
 Even the fastest 100-player logout tick took 343 ms against a 50 ms budget.
 Staggered autosaves generally fit, but 12 of 1,173 affected ticks ran long.
@@ -55,7 +78,8 @@ This exercises normal logouts independently of process shutdown.
 
 ## Reading the data
 
-- With tick profiling enabled, `journal.csv` records each synchronous publication attempt, including retries.
+- With tick profiling enabled, `journal.csv` records each publication attempt, including retries.
+  The tick identifies the request. On the asynchronous build, `ack_tick` records reply delivery and `latency_ms` includes waiting through publication.
   The timer starts at serialization of the immutable snapshot and ends at publication or failure.
   Serialization includes the checksum. Write includes path creation, opening the temporary file and writing its bytes.
   Flush measures `FlushFileBuffers`. Close is separate. Replace measures the write-through rename.
@@ -66,13 +90,13 @@ This exercises normal logouts independently of process shutdown.
   Profiling is disabled by default. No character identifiers or session secrets are written to these CSV files.
 - Join the two CSVs by tick within each run. The summary sums journal time within each affected tick and
   reports full tick duration and overrun (duration above 50 ms, floored at zero). A tick with both kinds of
-  publication is classified as mixed. Per-attempt stages remain attributed to the original kind.
+  publication is classified as mixed. On the writer build, summed file time is background work and can overlap other ticks. Per-attempt stages remain attributed to the original kind.
   The median averages the middle pair for even samples. p95 and p99 use nearest rank.
   These are local elapsed times, including scheduling delays. They do not measure network ping.
 
 ## Requirements for a dedicated writer
 
-Keep synchronous publication until a replacement meets these conditions.
+The original study set these criteria for the replacement.
 
 1. Give one writer exclusive ownership of file publication and removal under the existing world lock.
    Send immutable snapshots identified by character, session and increasing sequence. Keep the newest pending

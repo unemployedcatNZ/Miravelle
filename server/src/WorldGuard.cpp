@@ -122,7 +122,7 @@ void WorldServer::Guard::Enforce()
         m_server.m_community.TellStaff("[Anti-cheat] Removed " + name + ": " + summary + ".");
         if (m_server.m_db && player.accountId && player.persistence.Id()) {
             const auto event = store::NewRemoval(player.accountId, player.persistence.Id(), name, summary);
-            const bool durable = m_server.m_persistence.Journal().WriteRemoval(event);
+            const bool durable = m_server.m_persistence.PublishRemoval(event);
             m_pending.emplace(event.id, PendingRemoval{event, durable});
             if (!durable) MV_ERROR("[anticheat] removal={} only in memory, check journal disk space and permissions", event.id);
             MV_INFO("[anticheat] removal={} pending_removals={} journaled={}", event.id, m_pending.size(), durable);
@@ -136,7 +136,7 @@ void WorldServer::Guard::Enforce()
 
 void WorldServer::Guard::ResumeReports()
 {
-    for (const auto& event : m_server.m_persistence.Journal().TakePendingReports()) {
+    for (const auto& event : m_server.m_persistence.TakePendingReports()) {
         m_pending.emplace(event.id, PendingRemoval{event, true, true});
     }
 }
@@ -146,7 +146,7 @@ void WorldServer::Guard::SubmitRemovals(double now)
     for (auto& [id, pending] : m_pending) {
         if (pending.running || pending.retryAt > now) continue;
         if (!pending.durable && pending.retryAt > 0) {
-            pending.durable = m_server.m_persistence.Journal().WriteRemoval(pending.event);
+            pending.durable = m_server.m_persistence.PublishRemoval(pending.event);
         }
         pending.running = true;
         m_server.m_db->Post([this, event = pending.event, recorded = pending.recorded](Database& db) -> DatabaseWorker::Reply {
@@ -162,7 +162,7 @@ void WorldServer::Guard::SubmitRemovals(double now)
                     m_server.m_community.TellStaff("[Anti-cheat] Suspended " + entry.event.name + " for a day after repeated removals.");
                     RemoveAccount(entry.event.account, kRemoved);
                 }
-                if (reported && (!entry.durable || m_server.m_persistence.Journal().ConfirmRemoval(key))) {
+                if (reported && (!entry.durable || m_server.m_persistence.ConfirmRemoval(key))) {
                     m_pending.erase(key);
                     MV_INFO("[anticheat] removal={} confirmed pending_removals={}", key, m_pending.size());
                     if (*m_server.m_alive) m_server.m_community.ShowStaffReports();
