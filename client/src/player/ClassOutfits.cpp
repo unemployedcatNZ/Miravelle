@@ -22,8 +22,8 @@ glm::vec4 Darker(const glm::vec4& c, float k) { return {glm::vec3(c) * k, c.a}; 
 // Plates round the hips, to the top of the thighs, over whatever's worn underneath.
 void AddFaulds(MeshBuilder& b, const glm::vec4& plate, const glm::vec4& edge)
 {
-    Limb(b, -0.24f, 0.05f, 0.575f, 0.385f, 0.85f, plate);
-    Limb(b, -0.25f, -0.225f, 0.59f, 0.4f, 1.0f, edge);
+    Skirt(b, -0.24f, 0.05f, 0.575f, 0.385f, 0.85f, plate);
+    Skirt(b, -0.25f, -0.225f, 0.59f, 0.4f, 1.0f, edge);
 }
 
 // A robe to the ankles, hemmed, with a mantle over the shoulders and a line of trim down the front.
@@ -32,8 +32,8 @@ void AddRobe(MeshBuilder& b, const Build& body, const glm::vec4& cloth, const gl
     const float w = body.wide;
     Lump(b, {0.0f, 0.42f, 0.01f}, glm::vec3(0.53f * w, 0.42f, 0.33f), cloth, 5, 12);
     Limb(b, 0.08f, 0.34f, 0.45f * w, 0.3f, 1.15f, cloth);
-    Limb(b, -0.88f, 0.1f, 0.6f * w + 0.1f, 0.47f, 0.78f, cloth, 0.0f, 0.0f, 12); // wide enough at the hips for what's under it
-    Limb(b, -0.9f, -0.8f, 0.6f * w + 0.115f, 0.485f, 0.97f, trim, 0.0f, 0.0f, 12);
+    Skirt(b, -0.88f, 0.1f, 0.6f * w + 0.1f, 0.47f, 0.78f, cloth, true); // wide enough at the hips for what's under it
+    Skirt(b, -0.9f, -0.8f, 0.6f * w + 0.128f, 0.498f, 0.97f, trim, true);
     SoftBand(b, Transform({0.0f, 0.095f, 0.0f}, {0.47f * w + 0.1f, 0.06f, 0.38f}), 12, shade);
     Soft(b, {0.0f, 0.36f, 0.17f}, {0.035f, 0.3f, 0.02f}, trim);
     SoftBand(b, Transform({0.0f, 0.6f, -0.01f}, {0.52f * w, 0.1f, 0.34f}), 12, shade);
@@ -45,12 +45,12 @@ void AddCoat(MeshBuilder& b, const Build& body, const glm::vec4& cloth, const gl
     const float w = body.wide;
     Lump(b, {0.0f, 0.42f, 0.01f}, glm::vec3(0.53f * w, 0.42f, 0.33f), cloth, 5, 12);
     Limb(b, 0.08f, 0.34f, 0.45f * w, 0.3f, 1.15f, cloth);
-    Limb(b, -0.27f, 0.08f, 0.5f + 0.08f * w, 0.39f, 0.86f, skirt); // hips are no narrower for a slighter build
+    Skirt(b, -0.27f, 0.08f, 0.5f + 0.08f * w, 0.39f, 0.86f, skirt); // hips are no narrower for a slighter build
     SoftBand(b, Transform({0.0f, 0.08f, 0.0f}, {0.46f * w + 0.03f, 0.075f, 0.32f}), 12, belt);
     Soft(b, {0.0f, 0.08f, 0.165f}, {0.08f, 0.07f, 0.02f}, kGold);
 }
 
-void AddClothLeg(MeshBuilder& b, const glm::vec4& cloth) { Limb(b, kKneeY - 0.02f, -0.03f, 0.19f, 0.205f, 1.16f, cloth); }
+void AddClothLeg(MeshBuilder& b, const glm::vec4& cloth) { Limb(b, kKneeY - 0.02f, -0.03f, 0.212f, 0.232f, 1.08f, cloth); }
 void AddClothShin(MeshBuilder& b, const glm::vec4& cloth) { Limb(b, -0.7f, kKneeY + 0.03f, 0.165f, 0.175f, 1.12f, cloth); }
 
 // Sleeves and gloves: what the arms need to match the chest.
@@ -357,7 +357,7 @@ void Wizard(ClassOutfit& o, const Build& body)
     for (int i = 0; i < 14; ++i) { // stars scattered over the skirt
         const float a = static_cast<float>(i) * 2.4f, k = 0.1f + 0.8f * std::fmod(static_cast<float>(i) * 0.37f, 1.0f);
         const float r = 1.0f - 0.3f * k;
-        b.AddBox(Transform({std::sin(a) * (0.31f * w + 0.025f) * r, -0.88f + k, std::cos(a) * 0.22f * r}, glm::vec3(0.035f), a, 0.0f, 0.785f), star);
+        b.AddBox(Transform({std::sin(a) * (0.3f * w + 0.06f) * r, -0.88f + k, std::cos(a) * 0.243f * r}, glm::vec3(0.035f), a, 0.0f, 0.785f), star);
     }
     AddDiscEmblem(b, {0.0f, 0.5f, 0.185f}, 0.07f, 8, star);
     o.chest.emplace(b.Build());
@@ -478,6 +478,7 @@ WeaponStyle StyleOf(CharacterClass k)
 ClassOutfit BuildOutfit(CharacterClass k, const Build& body)
 {
     ClassOutfit o;
+    o.robed = k == CharacterClass::Necromancer || k == CharacterClass::Wizard || k == CharacterClass::Cleric;
     switch (k) {
     case CharacterClass::Necromancer: Necromancer(o, body); break;
     case CharacterClass::Paladin: Paladin(o, body); break;

@@ -5,6 +5,7 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <memory>
 #include <span>
 #include <vector>
@@ -73,6 +74,14 @@ struct Particle {
     glm::vec3 streak{0.0f};   // if not zero: drawn as a thin streak this long and this way (rain), `size` across
 };
 
+// How a skirt, coat or cloak hangs about the legs inside it, in the garment's own space (the origin between the hips, y
+// up, +z forward): whatever of it is below the hips is pushed out to clear them, and everything above stays as it is.
+struct Drape {
+    std::array<glm::mat4, 2> legs{glm::mat4(0.0f), glm::mat4(0.0f)}; // columns: hip, knee, ankle, toes, each with the leg's thickness (radius) there
+    glm::vec2 drift{0.0f};   // how far it's carried (x, z) for each metre it hangs: by a lean, or the wind of moving
+    float floor = -1000.0f;  // it lies on this rather than sinking through
+};
+
 // One mesh placed in the world. Transforms must be rigid (rotation + translation) or uniformly scaled.
 struct DrawItem {
     const Mesh* mesh = nullptr;
@@ -85,6 +94,7 @@ struct DrawItem {
     // the ground at `ghostFeet` (a height in the world). Only its nearest surface shows, never what's inside it.
     bool ghost = false;
     float ghostFeet = 0.0f;
+    std::shared_ptr<const Drape> drape; // for cloth about a pair of legs; shared by everything one person has on
 };
 
 struct RenderView {

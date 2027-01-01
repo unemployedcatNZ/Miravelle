@@ -26,6 +26,7 @@ struct ClassOutfit {
     std::optional<Mesh> head, chest, leg, shin, back, weapon;
     std::optional<Mesh> sleeve, glove; // on the upper arm and the forearm, with the chest
     std::optional<Mesh> light; // gathered in the hand as a skill is used
+    bool robed = false; // the chest comes with a robe to the ankles
     std::optional<Mesh> arrow; // on the bow's string as it's drawn (Rangers only)
 };
 

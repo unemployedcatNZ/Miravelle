@@ -1,5 +1,6 @@
 #include "miravelle/engine/render/Renderer.h"
 
+#include "shaders/DrapeShaders.h"
 #include "shaders/GrassShaders.h"
 #include "shaders/ParticleShaders.h"
 #include "shaders/PostShaders.h"
@@ -22,6 +23,25 @@ namespace {
 std::string WithHeader(const char* body)
 {
     return std::string("#version 460 core\n") + kCommonFS + body;
+}
+
+// A vertex shader for things that may be draped cloth.
+std::string WithDrape(const char* body)
+{
+    return std::string("#version 460 core\n") + kDrapeVS + body;
+}
+
+// How the next item's cloth hangs, if it's draped. `current` is what the shader was last told.
+void SetDrape(Shader& shader, const DrawItem& item, const Drape*& current)
+{
+    const Drape* drape = item.drape.get();
+    if (drape == current) return;
+    if (!drape || !current) shader.Set("uDraped", drape ? 1 : 0);
+    current = drape;
+    if (!drape) return;
+    shader.Set("uDrapeLeft", drape->legs[0]);
+    shader.Set("uDrapeRight", drape->legs[1]);
+    shader.Set("uDrapeHang", glm::vec3(drape->drift, drape->floor));
 }
 
 void APIENTRY GlDebugCallback(GLenum /*source*/, GLenum type, GLuint id, GLenum severity, GLsizei /*length*/,
@@ -50,8 +70,8 @@ Renderer::Renderer()
         MV_DEBUG("OpenGL debug output enabled");
     }
 
-    m_sceneShader = std::make_unique<Shader>(kSceneVS, WithHeader(kSceneFS), "scene");
-    m_shadowShader = std::make_unique<Shader>(kShadowVS, kShadowFS, "shadow");
+    m_sceneShader = std::make_unique<Shader>(WithDrape(kSceneVS), WithHeader(kSceneFS), "scene");
+    m_shadowShader = std::make_unique<Shader>(WithDrape(kShadowVS), kShadowFS, "shadow");
     m_skyShader = std::make_unique<Shader>(kSkyVS, WithHeader(kSkyFS), "sky");
     m_aoShader = std::make_unique<Shader>(kFullscreenVS, kAoFS, "ambient occlusion");
     m_bloomDownShader = std::make_unique<Shader>(kFullscreenVS, kBloomDownFS, "bloom down");
@@ -175,9 +195,12 @@ void Renderer::Render(const RenderView& view, const SceneLighting& lighting, con
 
     m_shadowShader->Bind();
     m_shadowShader->Set("uLightViewProj", lightViewProj);
+    m_shadowShader->Set("uDraped", 0);
+    const Drape* shadowDrape = nullptr;
     for (const DrawItem& item : items) {
         if (item.castsShadow && item.alpha >= 1.0f) {
             m_shadowShader->Set("uModel", item.transform);
+            SetDrape(*m_shadowShader, item, shadowDrape);
             item.mesh->Draw(lightViewProj * item.transform);
         }
     }
@@ -266,6 +289,8 @@ void Renderer::Render(const RenderView& view, const SceneLighting& lighting, con
     bool character = false, ghost = false;
     scene.Set("uCharacter", 0);
     scene.Set("uGhost", 0);
+    scene.Set("uDraped", 0);
+    const Drape* sceneDrape = nullptr;
     const auto setMaterial = [&](const DrawItem& item) {
         if (item.character != character) {
             character = item.character;
@@ -276,6 +301,7 @@ void Renderer::Render(const RenderView& view, const SceneLighting& lighting, con
             scene.Set("uGhost", ghost ? 1 : 0);
         }
         if (ghost) scene.Set("uGhostFeet", item.ghostFeet);
+        SetDrape(scene, item, sceneDrape);
     };
     for (const DrawItem& item : items) {
         if (!item.visible || item.alpha < 1.0f) {

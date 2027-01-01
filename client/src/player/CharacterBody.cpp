@@ -17,6 +17,7 @@ namespace mv {
 CharacterModel::CharacterModel(const CharacterAppearance& look)
 {
     m_bareHanded = look.ghost;
+    m_robed = look.robe;
     const glm::vec4& kSkin = look.skin;
     const glm::vec4& kTunic = look.tunic;
     const glm::vec4& kLeather = look.leather;
@@ -39,7 +40,9 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         const float hip = 0.21f + wide * 0.04f;
         b.AddProfile({{{0, -0.22f, 0}, {hip, 0.163f}, shadow},
                       {{0, -0.19f, 0}, {hip, 0.163f}, kTunicShade},
+                      {{0, -0.135f, 0}, {0.244f, 0.158f}, glm::mix(kTunicShade, kTunic, 0.5f)},
                       {{0, -0.08f, 0}, {0.238f, 0.153f}, kTunic},
+                      {{0, -0.02f, 0}, {0.224f, 0.1415f}, glm::mix(kTunic, shadow, 0.5f)},
                       {{0, 0.04f, 0}, {0.21f, 0.13f}, shadow},
                       {{0, 0.14f, 0}, {0.18f * wide, 0.11f}, kTunicShade},
                       {{0, 0.29f, 0}, {0.215f * wide, 0.13f}, kTunic},
@@ -48,7 +51,8 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
                       {{0, 0.575f, 0}, {0.23f * wide, 0.103f}, kTunicShade},
                       {{0, 0.61f, 0}, {0.05f, 0.048f}, shadow}},
                      28);
-        Limb(b, -0.2f, -0.186f, 2 * hip + 0.005f, 0.33f, 1, piping);
+        Skirt(b, -0.2f, -0.186f, 2 * hip + 0.005f, 0.33f, 1, piping);
+        Skirt(b, -0.218f, -0.02f, 2 * hip - 0.035f, 0.29f, 0.88f, shadow); // the lining, seen as the hem swings
         Limb(b, 0.025f, 0.115f, 0.44f, 0.28f, 0.94f, kLeather);
         b.AddBox({0, 0.07f, 0.143f}, {0.104f, 0.075f, 0.018f}, brass);
         b.AddBox({0, 0.07f, 0.154f}, {0.072f, 0.048f, 0.01f}, kLeather);
@@ -91,15 +95,15 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         if (look.apron) {
             const float front = look.female ? 0.125f : 0.14f;
             Soft(b, Transform({0.0f, 0.37f, front + 0.01f}, {0.24f, 0.22f, 0.02f}, 0.0f, -0.15f), look.cloth); // bib
-            Soft(b, Transform({0.0f, -0.04f, front + 0.05f}, {0.42f, 0.42f, 0.02f}, 0.0f, 0.12f), look.cloth); // skirt
+            Soft(b, Transform({0.0f, -0.04f, front + 0.065f}, {0.42f, 0.42f, 0.02f}, 0.0f, 0.12f), look.cloth); // skirt
             SoftBand(b, Transform({0.0f, 0.12f, 0.0f}, {0.36f * wide + 0.04f, 0.04f, 0.27f}), 12, look.cloth);  // ties
         }
         if (look.robe) {
             // The robe falls from the belt to the ankles, flaring, with a rope belt and a hood down the back.
-            Limb(b, -0.88f, 0.12f, 0.6f * wide + 0.04f, 0.42f, 0.7f, kTunic, 0.0f, 0.0f, 12);
-            Limb(b, -0.9f, -0.8f, 0.62f * wide + 0.05f, 0.44f, 0.97f, kTunicShade, 0.0f, 0.0f, 12); // its hem
+            Skirt(b, -0.88f, 0.12f, 0.6f * wide + 0.04f, 0.42f, 0.72f, kTunic, true);
+            Skirt(b, -0.9f, -0.8f, 0.6f * wide + 0.07f, 0.45f, 0.97f, kTunicShade, true); // its hem
             SoftBand(b, Transform({0.0f, 0.08f, 0.0f}, {0.43f * wide + 0.03f, 0.05f, 0.3f}), 12, look.cloth); // rope belt
-            Soft(b, Transform({0.09f, -0.16f, 0.16f}, {0.03f, 0.42f, 0.03f}, 0.0f, 0.1f), look.cloth);            // its end
+            Soft(b, Transform({0.09f, -0.14f, 0.18f}, {0.03f, 0.42f, 0.03f}, 0.0f, -0.07f), look.cloth);            // its end
             Lump(b, {0.0f, 0.55f, -0.15f}, {0.34f, 0.22f, 0.16f}, kTunicShade, 4, 8);                             // hood
         }
         if (look.armour) {
@@ -193,9 +197,7 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
                 return glm::vec3(side * (0.25f + 0.09f * v) * wide, 0.58f - hem, -0.2f - 0.16f * v + 0.1f * side * side * (1.0f - 0.35f * v) + ripple);
             }, look.cloth, glm::vec4(glm::vec3(look.cloth) * 0.5f, 1.0f));
         } else if (look.cape) {
-            SoftBand(b, Transform({0.0f, 0.58f, -0.1f}, {0.42f * wide, 0.08f, 0.16f}), 10, look.cloth * 0.8f); // gathered at the shoulders
-            Soft(b, Transform({0.0f, 0.22f, -0.2f}, {0.5f * wide, 0.72f, 0.04f}, 0.0f, -0.05f), look.cloth);
-            Soft(b, Transform({0.0f, -0.4f, -0.25f}, {0.56f * wide, 0.58f, 0.04f}, 0.0f, -0.12f), look.cloth * 0.92f);
+            AddCloak(b, m_build, look.cloth, glm::vec4(glm::vec3(look.cloth) * 0.7f, 1.0f), brass);
         }
         return b.Build();
     };

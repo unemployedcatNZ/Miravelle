@@ -17,6 +17,25 @@ namespace {
 constexpr float kHipY = 0.95f;
 constexpr float kShoulderY = 1.47f;
 
+// How the clothes hang about the legs: `torso` is where they're worn, `legs` and `shins` where the left and right ones
+// are, `drift` how far moving carries the cloth (x, z, for each metre it hangs), `floor` the ground's height.
+std::shared_ptr<const Drape> DrapeOver(const glm::mat4& torso, const std::array<glm::mat4, 2>& legs, const std::array<glm::mat4, 2>& shins,
+    float thigh, glm::vec2 drift, float floor)
+{
+    auto drape = std::make_shared<Drape>();
+    const glm::mat4 toCloth = glm::inverse(torso);
+    for (std::size_t i = 0; i < 2; ++i) {
+        const glm::mat4 leg = toCloth * legs[i], shin = toCloth * shins[i];
+        const auto at = [](const glm::mat4& m, float y, float z, float thick) { return glm::vec4(glm::vec3(m * glm::vec4(0.0f, y, z, 1.0f)), thick); };
+        drape->legs[i] = glm::mat4(at(leg, 0.0f, 0.0f, 0.085f), at(leg, kKneeY, 0.0f, thigh), at(shin, -0.86f, 0.0f, 0.1f), at(shin, -0.915f, 0.165f, 0.105f));
+    }
+    // Cloth hangs straight down, however the body leans.
+    const glm::vec3 down = glm::normalize(glm::vec3(toCloth * glm::vec4(0.0f, -1.0f, 0.0f, 0.0f)));
+    drape->drift = drift + glm::vec2(down.x, down.z) / std::max(0.3f, -down.y) * 0.85f;
+    drape->floor = (toCloth * glm::vec4(torso[3].x, floor, torso[3].z, 1.0f)).y + 0.02f;
+    return drape;
+}
+
 // An axe-blow's arm, a fraction `f` of the way through it: drawn back over the head, then brought down hard.
 float BlowPitch(float f)
 {
@@ -55,6 +74,7 @@ void CharacterModel::Dress(const game::ShownGear& gear)
                       *weapon = Outfit(gear.weapon);
     m_classHead = head ? Piece(head->head) : nullptr;
     m_classChest = chest ? Piece(chest->chest) : nullptr;
+    m_classRobed = chest && chest->robed;
     m_classSleeve = chest ? Piece(chest->sleeve) : nullptr;
     m_classGlove = chest ? Piece(chest->glove) : nullptr;
     m_classLeg = legs ? Piece(legs->leg) : nullptr;
@@ -109,10 +129,10 @@ void CharacterModel::Animate(float speed, bool grounded, float dt)
     if (walking) {
         // Exactly: two steps to a cycle, each as long as the legs' swing reaches.
         constexpr float kLeg = kHipY * kBodyHeightScale;
-        const float step = 2.0f * kLeg * std::sin(std::max(0.25f, 0.75f * m_stride));
+        const float step = 2.0f * kLeg * std::sin(std::max(0.25f, Reach() * m_stride));
         m_phase += dt * glm::pi<float>() * speed / step;
     } else {
-        m_phase += dt * (2.0f + speed * 1.15f);
+        m_phase += dt * (2.0f + speed * (m_robed || m_classRobed ? 1.35f : 1.15f)); // shorter steps come quicker
     }
 
     // The pose for what they're at, or for what they're carrying while they walk.
@@ -145,7 +165,7 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
     const auto first = out.size();
     static const BodyPose kPlain;
     const BodyPose& pose = portrait ? kPlain : m_pose;
-    const float swing = std::sin(m_phase) * 0.75f * m_stride * (1.0f - m_airborne);
+    const float swing = std::sin(m_phase) * Reach() * m_stride * (1.0f - m_airborne);
     const float bob = std::abs(std::sin(m_phase)) * 0.06f * m_stride * (1.0f - m_airborne);
     const float idleBreath = std::sin(m_phase * 0.6f) * 0.008f * (1.0f - m_stride);
 
@@ -160,19 +180,22 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
 
     const float lean = 0.08f * m_stride * (m_strolling ? 0.4f : 1.0f) + 0.32f * m_cookBlend + pose.lean; // lean into the run, or over the fire
     const glm::mat4 hips = glm::translate(root, {0, kHipY, 0});
-    const glm::mat4 torso = glm::rotate(glm::rotate(hips, pose.twist, glm::vec3(0, 1, 0)), lean, glm::vec3(1, 0, 0));
+    // The shoulders turn a little against the hips with each step.
+    const float counter = 0.11f * std::sin(m_phase) * m_stride * (1.0f - m_airborne) * (1.0f - std::max(m_chopBlend, m_cookBlend));
+    const glm::mat4 torso = glm::rotate(glm::rotate(hips, pose.twist + counter, glm::vec3(0, 1, 0)), lean, glm::vec3(1, 0, 0));
     const bool noPack = (m_classChest || m_classBack) && m_torsoNoPack;
     out.push_back({noPack ? &*m_torsoNoPack : &*m_torso, glm::translate(torso, {0, idleBreath, 0})});
     if (m_platebodyOn) out.push_back({&*m_platebody, glm::translate(torso, {0, idleBreath, 0})});
     if (m_cloakOn) out.push_back({&*m_cloak, glm::translate(torso, {0, idleBreath, 0})});
     if (m_classChest) out.push_back({m_classChest, glm::translate(torso, {0, idleBreath, 0})});
     if (m_classBack) out.push_back({m_classBack, glm::translate(torso, {0, idleBreath, 0})});
+    const auto clothesEnd = out.size();
 
     const glm::mat4 neck = glm::translate(torso, {0, kNeckY - kHipY + idleBreath, 0});
     // A little nod and tilt while talking.
     const float nod = m_talking ? std::sin(m_talkTime * 2.3f) * 0.05f : 0.0f;
     const float tilt = m_talking ? std::sin(m_talkTime * 1.3f) * 0.04f : 0.0f;
-    const float turn = portrait ? 0.0f : std::clamp(m_look + pose.headYaw * (1.0f - std::min(1.0f, std::abs(m_look) * 3.0f)) - pose.twist * 0.6f, -1.15f, 1.15f);
+    const float turn = portrait ? 0.0f : std::clamp(m_look + pose.headYaw * (1.0f - std::min(1.0f, std::abs(m_look) * 3.0f)) - pose.twist * 0.6f - counter, -1.15f, 1.15f);
     const glm::mat4 head = glm::rotate(glm::rotate(glm::rotate(glm::scale(neck, kHeadScale / kBody), turn, glm::vec3(0, 1, 0)),
         -lean * 0.7f + nod + pose.headPitch, glm::vec3(1, 0, 0)), tilt, glm::vec3(0, 0, 1));
     out.push_back({&*m_head, head});
@@ -199,6 +222,7 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
     // An instrument brought round and played, each stroke across the strings as a blow would land.
     const float play = instrument ? std::max(m_swingSword ? m_chopBlend : 0.0f, std::min(1.0f, castK * 2.5f)) : 0.0f;
     const float stroke = castK > 0.0f ? castF : m_chopCycle;
+    std::array<glm::mat4, 2> legs, shins;
     std::array<glm::vec3, 2> hands{}; // where each hand is, for what's held in it
     for (int side = -1; side <= 1; side += 2) {
         const float s = static_cast<float>(side);
@@ -328,10 +352,12 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
         const BodyPose::Leg& posedLeg = pose.legs[side < 0 ? 0 : 1];
         const glm::mat4 leg = glm::rotate(hip, glm::mix(-s * swing - tuck - knees, posedLeg.pitch, posedLeg.weight), glm::vec3(1, 0, 0));
         // The knee: bends as the leg comes through, so the foot clears the ground; folded in a crouch or a jump.
-        const float bend = m_stride * (0.15f + 0.9f * std::max(0.0f, s * std::cos(m_phase))) * (1.0f - m_airborne) +
+        const float bend = m_stride * (0.15f + (m_robed || m_classRobed ? 0.5f : 0.9f) * std::max(0.0f, s * std::cos(m_phase))) * (1.0f - m_airborne) +
                            m_airborne * (side < 0 ? 1.1f : 0.4f) + knees * 1.7f;
         const float knee = glm::mix(bend, posedLeg.knee, posedLeg.weight);
         const glm::mat4 shin = glm::translate(glm::rotate(glm::translate(leg, {0.0f, kKneeY, 0.0f}), knee, glm::vec3(1, 0, 0)), {0.0f, -kKneeY, 0.0f});
+        legs[side < 0 ? 0 : 1] = leg;
+        shins[side < 0 ? 0 : 1] = shin;
         out.push_back({&*m_leg, leg});
         out.push_back({&*m_shin, shin});
         if (m_platelegsOn) {
@@ -340,6 +366,13 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
         }
         if (m_classLeg) out.push_back({m_classLeg, leg});
         if (m_classShin) out.push_back({m_classShin, shin});
+    }
+    {
+        // Whatever's worn on the body falls round the legs, streaming back a little on the move and swaying with each step.
+        const float moving = m_stride * (1.0f - m_airborne);
+        const glm::vec2 drift(0.05f * std::cos(m_phase) * moving, -0.13f * moving + 0.03f * std::sin(m_phase * 2.0f) * moving - 0.1f * m_airborne);
+        const auto drape = DrapeOver(torso, legs, shins, m_platelegsOn || m_classLeg ? 0.14f : 0.108f, drift, feet.y);
+        for (auto i = first; i < clothesEnd; ++i) out[i].drape = drape;
     }
     if (instrument) {
         if (play > 0.35f) {

@@ -13,6 +13,9 @@ namespace mv {
 // Shapes, all as unit primitives placed and stretched: a rounded lump, a tapered limb, a box.
 void Lump(MeshBuilder& b, const glm::vec3& at, const glm::vec3& size, const glm::vec4& c, int rings = 5, int segments = 10);
 // From `bottom` (width across, depth) up to `top` (scaled by k), along Y.
+// A skirt of cloth, open at the bottom and seen from both sides, with enough in it to bend as it's draped over the legs
+// (see Drape). Sized as Limb is; `pleated` lets it fall in folds, deeper toward the floor.
+void Skirt(MeshBuilder& b, float y0, float y1, float width, float depth, float k, const glm::vec4& c, bool pleated = false);
 void Limb(MeshBuilder& b, float y0, float y1, float width, float depth, float k, const glm::vec4& c, float x = 0.0f, float z = 0.0f, int segments = 10);
 // Soft stand-ins for boxes and cylinders: the same size, but rounded and smooth-shaded.
 void Soft(MeshBuilder& b, const glm::mat4& box, const glm::vec4& c);

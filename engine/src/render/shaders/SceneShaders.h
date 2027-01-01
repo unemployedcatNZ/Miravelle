@@ -9,7 +9,7 @@ namespace mv {
 // Shaders. Kept inline for now; they'll move to asset files once we have an asset pipeline.
 // ---------------------------------------------------------------------------------------------
 
-inline constexpr const char* kSceneVS = R"(#version 460 core
+inline constexpr const char* kSceneVS = R"(
 layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec4 aColor;
@@ -23,9 +23,9 @@ out vec4 vColor;
 
 void main()
 {
-    vec4 world = uModel * vec4(aPosition, 1.0);
+    vec4 world = uModel * vec4(Drape(aPosition), 1.0);
     vWorldPos = world.xyz;
-    vNormal = transpose(inverse(mat3(uModel))) * aNormal;
+    vNormal = transpose(inverse(mat3(uModel))) * DrapeNormal(aPosition, aNormal);
     vColor = aColor;
     gl_Position = uViewProj * world;
 }
@@ -466,13 +466,13 @@ void main()
 }
 )";
 
-inline constexpr const char* kShadowVS = R"(#version 460 core
+inline constexpr const char* kShadowVS = R"(
 layout(location = 0) in vec3 aPosition;
 uniform mat4 uLightViewProj;
 uniform mat4 uModel;
 void main()
 {
-    gl_Position = uLightViewProj * uModel * vec4(aPosition, 1.0);
+    gl_Position = uLightViewProj * uModel * vec4(Drape(aPosition), 1.0);
 }
 )";
 

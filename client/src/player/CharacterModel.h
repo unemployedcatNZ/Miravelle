@@ -138,6 +138,9 @@ public:
     void AppendDrawItems(const glm::vec3& feet, float yaw, std::vector<DrawItem>& out, bool portrait = false) const;
 
 private:
+    // How far the legs swing from straight down (radians) at a full stride: less inside a robe.
+    float Reach() const { return m_robed || m_classRobed ? 0.5f : 0.72f; }
+
     std::optional<Mesh> m_torso;
     std::optional<Mesh> m_torsoNoPack; // the same without the traveller's pack, which a class's outfit has no room for
     std::optional<Mesh> m_head;
@@ -152,6 +155,7 @@ private:
     std::optional<Mesh> m_spellOrb; // glowing in the free hand of whoever casts
     std::optional<Mesh> m_cloak;    // the Wardweave Cloak, when it's worn
     bool m_cloakOn = false;
+    bool m_robed = false, m_classRobed = false; // in a robe to the ankles: of their own, or their class's
     // The outfits of the classes they've worn anything of, built as they're first needed.
     const ClassOutfit* Outfit(game::CharacterClass k);
     std::array<std::unique_ptr<ClassOutfit>, game::kClassCount> m_outfits;

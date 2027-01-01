@@ -41,6 +41,17 @@ void Limb(MeshBuilder& b, float y0, float y1, float width, float depth, float k,
     b.AddTaper(Transform({x, (y0 + y1) * 0.5f, z}, {width, y1 - y0, depth}), std::max(segments * 2, 16), k, c);
 }
 
+void Skirt(MeshBuilder& b, float y0, float y1, float width, float depth, float k, const glm::vec4& c, bool pleated)
+{
+    const auto point = [=](float u, float v) {
+        const float a = (u - 0.5f) * glm::two_pi<float>(), y = glm::mix(y0, y1, v), r = 0.5f * glm::mix(1.0f, k, v);
+        const float fold = pleated ? 0.011f * glm::smoothstep(0.05f, 0.85f, -y) * std::cos(a * 11.0f) : 0.0f;
+        return glm::vec3(std::sin(a) * (width * r + fold), y, std::cos(a) * (depth * r + fold));
+    };
+    const int rows = std::max(2, static_cast<int>(std::ceil((y1 - y0) / 0.055f)));
+    b.AddCloth(pleated ? 66 : 36, rows, point, c, glm::vec4(glm::vec3(c) * 0.45f, c.a));
+}
+
 // Soft stand-ins for boxes and cylinders: the same size, but rounded and smooth-shaded.
 void Soft(MeshBuilder& b, const glm::mat4& box, const glm::vec4& c)
 {
@@ -65,7 +76,7 @@ void AddPlatebody(MeshBuilder& b, const Build& body, const glm::vec4& plate, con
     Soft(b, {0.0f, 0.42f, 0.17f}, {0.03f, 0.36f, 0.02f}, edge);
     for (int i = 0; i < 2; ++i) SoftBand(b, Transform({0.0f, 0.17f + 0.07f * i, 0.0f}, {0.44f * w, 0.025f, 0.3f}), 12, edge);
     SoftBand(b, Transform({0.0f, 0.07f, 0.0f}, {0.46f * w, 0.07f, 0.31f}), 12, strap);
-    Limb(b, -0.2f, 0.05f, 0.5f * w, 0.33f, 0.88f, plate * 0.92f);
+    Skirt(b, -0.2f, 0.05f, 0.5f * w, 0.33f, 0.88f, plate * 0.92f);
     for (const float s : {-1.0f, 1.0f}) {
         Lump(b, {s * (body.shoulderX - 0.03f), 0.57f, 0.0f}, glm::vec3(0.27f, 0.17f, 0.29f) * w, plate, 4, 10);
         Lump(b, {s * (body.shoulderX - 0.02f), 0.5f, 0.0f}, glm::vec3(0.27f, 0.07f, 0.3f) * w, edge, 3, 10);
