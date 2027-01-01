@@ -35,6 +35,7 @@ Read the workload and build details with each measurement. Local loopback result
 
 | Report | What it measures |
 |---|---|
+| [Game performance and load times](GAME_PERFORMANCE.MD) | Client startup timings, terrain benchmark and priorities for rendering, navigation and multiplayer |
 | [World capacity](LOAD_TEST.md) | Tick cost, network traffic, crowded and dispersed populations |
 | [Endurance](ENDURANCE.md) | Longer sessions, reconnect waves and sustained resource use |
 | [Save queue](SAVE_QUEUE.md) | Database work during autosaves and simultaneous logouts |
