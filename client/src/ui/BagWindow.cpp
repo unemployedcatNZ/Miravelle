@@ -205,8 +205,9 @@ void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec
         else if (hovered->Raw()) { use = "Raw: it needs cooking before you can eat it"; useColor = kTextFaint; }
         const std::string title = hovered->stackable && hoveredCount > 1 ? hovered->name + " (" + std::to_string(hoveredCount) + ")" : hovered->name;
         const std::string worth = game::WorthText(hovered->id, hoveredCount);
+        const std::vector<std::string> gives = GearLines(*hovered);
         const float fixed = m_headingFont->LineHeight() + 32 +
-            static_cast<float>((use.empty() ? 1 : 2) + (worth.empty() ? 0 : 1)) * m_smallFont->LineHeight();
+            static_cast<float>((use.empty() ? 1 : 2) + (worth.empty() ? 0 : 1) + static_cast<int>(gives.size())) * m_smallFont->LineHeight();
         const auto capacity = static_cast<std::size_t>(std::max(1.0f, (screen.size.y - 20 - fixed) / m_smallFont->LineHeight()));
         if (lines.size() > capacity) {
             lines.resize(capacity);
@@ -219,6 +220,10 @@ void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec
         float y = tmin.y + 10.0f;
         canvas.TextFit(*m_headingFont, {tmin.x + 12.0f, y}, title, kText, width);
         y += m_headingFont->LineHeight() + 6.0f;
+        for (const std::string& l : gives) {
+            canvas.TextFit(*m_smallFont, {tmin.x + 12.0f, y}, l, l.front() == '+' ? kSuccess : kText, width);
+            y += m_smallFont->LineHeight();
+        }
         for (const std::string& l : lines) {
             canvas.TextFit(*m_smallFont, {tmin.x + 12.0f, y}, l, kTextDim, width);
             y += m_smallFont->LineHeight();

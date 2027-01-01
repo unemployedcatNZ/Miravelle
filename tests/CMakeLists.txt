@@ -33,6 +33,7 @@ add_executable(miravelle_tests
     ContentTests.cpp
     CombatTests.cpp
     ClassTests.cpp
+    StatsTests.cpp
     AccountScreenTests.cpp
     LoginTests.cpp
     StoreTests.cpp

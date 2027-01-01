@@ -5,6 +5,7 @@
     "icon": "warrior_head",
     "slot": "head",
     "armour": 1,
+    "stats": { "strength": 1, "stamina": 1 },
     "value": 80,
     "outfit": "warrior"
 }

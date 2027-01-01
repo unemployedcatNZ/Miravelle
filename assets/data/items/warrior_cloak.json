@@ -5,6 +5,7 @@
     "icon": "warrior_back",
     "slot": "back",
     "armour": 1,
+    "stats": { "stamina": 2 },
     "value": 80,
     "outfit": "warrior"
 }

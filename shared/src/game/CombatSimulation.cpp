@@ -182,7 +182,10 @@ void CreatureWorld::UpdateMinion(Creature& m, float dt, std::span<Combatant> pla
     m.swing += dt;
     if (m.swing < def->attackSeconds) return;
     m.swing -= def->attackSeconds;
-    if (const CreatureDef* fdef = GetContent().FindCreature(foe->kind)) Hurt(*foe, *fdef, Roll({def->damageMin, def->damageMax}, random), *owner, players, random, world, m.kind, true);
+    if (const CreatureDef* fdef = GetContent().FindCreature(foe->kind)) {
+        const int damage = Roll(SpellAmount(*owner->character, GetSpell(Spell::RaiseDead)), random); // as strong as whoever raised it
+        Hurt(*foe, *fdef, damage, *owner, players, random, world, m.kind, true);
+    }
 }
 
 void CreatureWorld::Update(float dt, std::span<Combatant> players, std::mt19937& random, Events& world)
@@ -210,7 +213,7 @@ void CreatureWorld::Update(float dt, std::span<Combatant> players, std::mt19937&
         }
         // Mana comes back all the time: in full over half a minute, three times as fast out of a fight.
         if (f.mana < f.maxMana) {
-            f.manaRegen += dt * static_cast<float>(f.maxMana) / (f.sinceCombat > kOutOfCombatSeconds ? 10.0f : 30.0f);
+            f.manaRegen += dt * ManaPerSecond(*p.character) * (f.sinceCombat > kOutOfCombatSeconds ? 3.0f : 1.0f);
             const int whole = static_cast<int>(f.manaRegen);
             f.mana = std::min(f.maxMana, f.mana + whole);
             f.manaRegen -= static_cast<float>(whole);

@@ -2,6 +2,7 @@
 #include "CharacterWindow.h"
 
 #include "Icons.h"
+#include "Layout.h"
 #include "miravelle/shared/game/Combat.h"
 
 #include <SDL3/SDL.h>
@@ -37,7 +38,7 @@ glm::vec2 SlotPlace(EquipSlot slot)
 } // namespace
 
 CharacterWindow::CharacterWindow(const std::string& assetsDirectory)
-    : SidePanel(assetsDirectory, "Character", {330.0f, 740.0f})
+    : SidePanel(assetsDirectory, "Character", {330.0f, 710.0f})
 {
 }
 
@@ -133,6 +134,10 @@ void CharacterWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, gl
     canvas.Text(*m_smallFont, {left, y}, xp, kTextDim);
     y += m_smallFont->LineHeight() + 4.0f;
     canvas.Text(*m_smallFont, {left, y}, std::format("{} XP earned in all", c.experience.Total()), kTextFaint);
+    if (c.characterClass != game::CharacterClass::None) {
+        const std::string kind = game::ClassName(c.characterClass);
+        canvas.Text(*m_smallFont, {right - m_smallFont->Measure(kind), y}, kind, kAccent);
+    }
     y += m_smallFont->LineHeight() + 12.0f;
 
     const auto section = [&](const std::string& title) {
@@ -218,23 +223,35 @@ void CharacterWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, gl
         y += rowStep + 4.0f;
     }
 
-    // Stats: the class, and what the character can take and deal.
+    // Stats: the five the character is made of, then what they come to.
     section("STATS");
+    const game::Stats have = game::StatsOf(c);
+    auto hoveredStat = game::Stat::Count;
     {
-        const game::CharacterClass kind = game::ClassOf(c);
-        const glm::ivec2 melee = game::PlayerDamage(c);
-        std::vector<std::pair<std::string, std::string>> rows{
-            {"Class", kind == game::CharacterClass::None ? "None yet" : game::ClassName(kind)},
-            {"Health", std::format("{} / {}", stats.health, stats.maxHealth)},
-        };
+        const game::Stats own = game::BaseStats(c.characterClass, c.experience.Level());
+        const float step = (right - left) / static_cast<float>(game::kStatCount);
+        const float tall = m_smallFont->LineHeight() + m_bodyFont->LineHeight();
+        for (int i = 0; i < game::kStatCount; ++i) {
+            const auto stat = static_cast<game::Stat>(i);
+            const glm::vec2 at(left + step * static_cast<float>(i), y);
+            const bool hover = Inside(mouse, at, at + glm::vec2(step, tall));
+            canvas.Text(*m_smallFont, at, game::StatName(stat), hover ? kText : kTextFaint);
+            canvas.Text(*m_bodyFont, at + glm::vec2(0.0f, m_smallFont->LineHeight()), std::to_string(have[stat]), have[stat] > own[stat] ? kSuccess : kText);
+            if (hover) {
+                hoveredStat = stat;
+                hoveredAt = at;
+            }
+        }
+        y += tall + 6.0f;
+    }
+    {
+        std::vector<std::pair<std::string, std::string>> rows{{"Health", std::format("{} / {}", stats.health, stats.maxHealth)}};
         if (stats.maxMana > 0) rows.push_back({"Mana", std::format("{} / {}", stats.mana, stats.maxMana)});
         rows.push_back({"Armour", std::to_string(game::Armour(c))});
-        rows.push_back({"Melee", std::format("{} \xE2\x80\x93 {}", melee.x, melee.y)});
+        rows.push_back({"Melee", game::RangeText(game::PlayerDamage(c))});
         for (const game::Spell s : game::KnownSpells(c)) {
             const game::SpellDef& spell = game::GetSpell(s);
-            if (spell.effect != game::SpellEffect::Strike && spell.effect != game::SpellEffect::Sweep) continue;
-            const glm::ivec2 damage = game::SpellDamage(c, spell);
-            rows.push_back({spell.name, std::format("{} \xE2\x80\x93 {}", damage.x, damage.y)});
+            rows.push_back({spell.name, game::RangeText(game::SpellAmount(c, spell))});
         }
         // Three to a row, label above value, so they sit compactly.
         const float colW = (right - left) / 3.0f;
@@ -242,73 +259,50 @@ void CharacterWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, gl
             const float x = left + colW * static_cast<float>(i % 3);
             canvas.Text(*m_smallFont, {x, y}, rows[i].first, kTextFaint);
             canvas.Text(*m_bodyFont, {x, y + m_smallFont->LineHeight()}, rows[i].second,
-                rows[i].first == "Class" ? kAccent : rows[i].first == "Mana" ? glm::vec4(0.5f, 0.68f, 1.0f, 1.0f) : kText);
+                rows[i].first == "Mana" ? glm::vec4(0.5f, 0.68f, 1.0f, 1.0f) : kText);
             if (i % 3 == 2 || i + 1 == rows.size()) y += m_smallFont->LineHeight() + m_bodyFont->LineHeight() + 6.0f;
         }
         y += 6.0f;
-    }
-
-    // Skills, briefly (the Skills window has the detail).
-    section("SKILLS");
-    int shown = 0;
-    for (const Skill& skill : c.skills.All()) {
-        if (!skill.unlocked) continue;
-        ++shown;
-        canvas.Text(*m_bodyFont, {left, y}, skill.name, kText);
-        const std::string lv = std::format("Level {}", skill.xp.Level());
-        canvas.Text(*m_bodyFont, {right - m_bodyFont->Measure(lv), y}, lv, kTextDim);
-        y += m_bodyFont->LineHeight() + 2.0f;
-    }
-    if (shown == 0) {
-        canvas.Text(*m_smallFont, {left, y}, "None yet.", kTextFaint);
     }
 
     const std::string hint = "Click your gear to put it in your Bag.";
     const float hw = m_smallFont->Measure(hint);
     canvas.Text(*m_smallFont, {(pageMin.x + pageMax.x - hw) * 0.5f, pageMax.y - 8.0f - m_smallFont->LineHeight()}, hint, kTextFaint);
 
-    // Tooltip to the left of the panel.
-    if (hovered) {
-        const float w = std::max({m_smallFont->Measure(hovered->description), m_headingFont->Measure(hovered->name), m_smallFont->Measure(action)});
-        const float width = std::min(w, 260.0f);
-        // Wrap the description.
-        std::vector<std::string> lines;
-        std::string line;
-        std::size_t start = 0;
-        const std::string& text = hovered->description;
-        while (start < text.size()) {
-            std::size_t end = text.find(' ', start);
-            if (end == std::string::npos) end = text.size();
-            const std::string word = text.substr(start, end - start);
-            const std::string candidate = line.empty() ? word : line + " " + word;
-            if (!line.empty() && m_smallFont->Measure(candidate) > width) {
-                lines.push_back(line);
-                line = word;
-            } else {
-                line = candidate;
-            }
-            start = end + 1;
+    // Tooltip to the left of the panel: a piece of gear, or what a stat is for.
+    if (hovered || hoveredStat != game::Stat::Count) {
+        struct Line {
+            std::string text;
+            glm::vec4 color;
+        };
+        const float width = 260.0f;
+        const std::string title = hovered ? hovered->name : game::StatName(hoveredStat);
+        std::vector<Line> lines;
+        if (hovered) {
+            for (const std::string& l : GearLines(*hovered)) lines.push_back({l, l.front() == '+' ? kSuccess : kText});
         }
-        if (!line.empty()) lines.push_back(line);
-        const std::string worth = game::WorthText(hovered->id, 1);
-        const float h = m_headingFont->LineHeight() + 12.0f + static_cast<float>(lines.size() + (worth.empty() ? 1 : 2)) * m_smallFont->LineHeight();
-        const glm::vec2 tmax(m_min.x - 10.0f, std::min(hoveredAt.y + h + 20.0f, static_cast<float>(screenHeight) - 10.0f));
-        const glm::vec2 tmin = tmax - glm::vec2(width + 24.0f, h + 20.0f);
+        for (const std::string& l : WrapText(*m_smallFont, hovered ? hovered->description : game::StatDescription(hoveredStat), width)) {
+            lines.push_back({l, kTextDim});
+        }
+        if (hovered) {
+            if (const std::string worth = game::WorthText(hovered->id, 1); !worth.empty()) lines.push_back({worth, kCoin});
+            lines.push_back({action, kAccent});
+        } else {
+            const int own = game::BaseStats(c.characterClass, c.experience.Level())[hoveredStat];
+            lines.push_back({std::format("{} of your own, {} from gear", own, have[hoveredStat] - own), kAccent});
+        }
+        const float h = m_headingFont->LineHeight() + 26.0f + static_cast<float>(lines.size()) * m_smallFont->LineHeight();
+        const glm::vec2 tmax(m_min.x - 10.0f, std::min(hoveredAt.y + h, static_cast<float>(screenHeight) - 10.0f));
+        const glm::vec2 tmin = tmax - glm::vec2(width + 24.0f, h);
         canvas.Shadow(tmin, tmax, kShadow, 10.0f, 12.0f);
         canvas.Rect(tmin, tmax, kPanelSolid, 10.0f, 1.0f, kBorderStrong);
         float ty = tmin.y + 10.0f;
-        canvas.Text(*m_headingFont, {tmin.x + 12.0f, ty}, hovered->name, kText);
+        canvas.Text(*m_headingFont, {tmin.x + 12.0f, ty}, title, kText);
         ty += m_headingFont->LineHeight() + 6.0f;
-        for (const std::string& l : lines) {
-            canvas.Text(*m_smallFont, {tmin.x + 12.0f, ty}, l, kTextDim);
+        for (const Line& l : lines) {
+            canvas.Text(*m_smallFont, {tmin.x + 12.0f, ty}, l.text, l.color);
             ty += m_smallFont->LineHeight();
         }
-        ty += 6.0f;
-        if (!worth.empty()) {
-            canvas.Text(*m_smallFont, {tmin.x + 12.0f, ty}, worth, kCoin);
-            ty += m_smallFont->LineHeight();
-        }
-        canvas.Text(*m_smallFont, {tmin.x + 12.0f, ty}, action, kAccent);
     }
     canvas.End();
 }

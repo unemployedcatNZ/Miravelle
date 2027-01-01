@@ -5,6 +5,7 @@
     "icon": "ranger_hands",
     "slot": "hands",
     "armour": 1,
+    "stats": { "agility": 1, "stamina": 1 },
     "value": 80,
     "outfit": "ranger"
 }

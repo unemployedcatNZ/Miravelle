@@ -5,6 +5,7 @@
     "icon": "paladin_head",
     "slot": "head",
     "armour": 1,
+    "stats": { "strength": 1, "spirit": 1 },
     "value": 80,
     "outfit": "paladin"
 }

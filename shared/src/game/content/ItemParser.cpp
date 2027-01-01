@@ -19,7 +19,7 @@ bool ParseItem(const std::string& text, const std::string& file, ItemDef& item, 
     json o;
     if (!Parse(text, r, o)) return false;
     if (!r.Object(o, "", {"id", "name", "description", "icon", "stackable", "slot", "damage", "armour", "heals", "currency", "tool",
-            "toolTier", "value", "outfit", "legacyIds"})) {
+            "toolTier", "value", "outfit", "stats", "legacyIds"})) {
         return false;
     }
     item = {};
@@ -55,6 +55,15 @@ bool ParseItem(const std::string& text, const std::string& file, ItemDef& item, 
         }
     }
     item.armour = static_cast<int>(r.Number(o, "", "armour", 0, 0, 10000));
+    if (o.contains("stats")) {
+        if (r.Object(o["stats"], "stats", {"strength", "agility", "intellect", "spirit", "stamina"})) {
+            for (int i = 0; i < kStatCount; ++i) {
+                const auto stat = static_cast<Stat>(i);
+                item.stats[stat] = static_cast<int>(r.Number(o["stats"], "stats", StatKey(stat), 0, 0, 10000));
+            }
+        }
+        if (!item.Equippable()) r.Error("stats", "only means something with \"slot\"");
+    }
     item.heals = static_cast<int>(r.Number(o, "", "heals", 0, 0, 100000));
     if (o.contains("tool")) {
         const std::string tool = r.String(o, "", "tool", true);

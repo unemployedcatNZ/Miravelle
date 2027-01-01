@@ -80,9 +80,9 @@ The server handles combat, loot, equipment, banking, XP, quests, skills, gatheri
 | Character levels 1–100 | ✅ Done | — | Steep curve; about 271 million XP to reach level 100. |
 | What levels give you | ✅ Done | — | Level affects health and damage. |
 | Health and death | ✅ Done | — | Health, combat damage and respawning. |
-| Character stats | 🟡 Partial | P0 | Health, mana and damage calculations exist. Balance needs playtesting. |
+| Character stats | 🟡 Partial | P0 | Strength, Agility, Intellect, Spirit and Stamina come from class, level and gear, and decide every skill's strength. Balance needs playtesting. See [Stats](#stats). |
 | Classes | ✅ Done | P0 | Seven, each with two skills, an outfit and a quest of its own. See [Classes](#classes). |
-| Character sheet (equipment and stats window) | 🟡 Partial | P1 | The Character window (C) shows your name, level, experience, skills and gear. Stats will join it when they exist. |
+| Character sheet (equipment and stats window) | 🟡 Partial | P1 | The Character window (C) shows your name, class, level, experience, gear and stats. Hover over a stat to see what it does. |
 
 #### Classes
 
@@ -102,6 +102,25 @@ A kill counts if the last thing to hurt the foe was one of the player's class sk
 | Necromancer | Morrigan | Shadow Blast, Raise Dead | Cleansing Thornfield | Thornfield Farm |
 
 What each skill does and costs is in [Spells.cpp](../shared/src/game/Spells.cpp).
+
+#### Stats
+
+Every character has five stats. Each starts at 10, grows with level (fastest for the ones the class relies on) and is raised by gear.
+
+| Stat | What it does | Powers |
+|---|---|---|
+| Strength | Harder blows | Paladin: Hammer of Dawn. Warrior: both skills |
+| Agility | Harder blows | Ranger: both skills |
+| Intellect | More mana | Necromancer and Wizard: both skills. Bard: Piercing Note. Cleric: Cleansing Light |
+| Spirit | Mana comes back sooner | Paladin: Dawn's Aegis. Bard: Song of Courage. Cleric: Mending Light |
+| Stamina | More health | |
+
+Plain blows use Strength or Agility, whichever is higher. Every amount a skill deals, heals or shields is a number worked out from the
+caster's stats, never a share of someone's health. Hovering over a skill shows that number for your character. Each class's outfit
+carries its own stats, and hovering over a piece lists them. Putting gear on makes room for more health and mana but doesn't fill it.
+
+Growth for each class is in [Stats.cpp](../shared/src/game/Stats.cpp), and what gear gives is in each item's `stats`
+(see [items](QUESTS.md)).
 
 ### 4.2 Combat
 

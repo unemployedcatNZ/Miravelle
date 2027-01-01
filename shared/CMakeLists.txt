@@ -51,6 +51,7 @@ add_library(miravelle_shared STATIC
     src/game/Classes.cpp
     src/game/Spells.cpp
     src/game/SpellCasting.cpp
+    src/game/Stats.cpp
     src/game/CombatStats.cpp
     src/game/Combat.cpp
     src/game/CombatSimulation.cpp

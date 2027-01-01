@@ -259,6 +259,7 @@ Spawn positions and population are defined in [Combat.cpp](../shared/src/game/Co
 | `slot` | worn or held: `head`, `chest`, `hands`, `legs`, `feet`, `main_hand`, `off_hand` or `back` |
 | `damage` | a weapon: the least and most it hits for |
 | `armour` | worn: softens every blow taken |
+| `stats` | worn or held: points added to the wearer's own, for example `{ "intellect": 2, "spirit": 1 }`. Use `strength`, `agility`, `intellect`, `spirit` and `stamina`. See [stats](FEATURES.md#stats). |
 | `outfit` | worn or held: the class whose look it has, for example `paladin` |
 | `heals` | food: health back for eating one |
 | `currency` | `true` for coins (kept in the coin pouch) |

@@ -30,6 +30,7 @@ std::uint64_t GameplayHash(const Content& data)
     });
     h.List(data.Items(), [&](const ItemDef& i) {
         h.Fields(i.id, i.stackable, i.slot, i.damageMin, i.damageMax, i.armour, i.heals, i.currency, i.tool, i.toolTier, i.value);
+        for (const int v : i.stats.values) h.Add(v);
         h.List(i.legacyIds, id);
     });
     h.List(data.creatures, [&](const CreatureDef& c) {

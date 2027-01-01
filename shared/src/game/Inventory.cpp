@@ -250,6 +250,19 @@ int Inventory::Remove(const std::string& item, int count)
     return removed;
 }
 
+std::vector<std::string> GearLines(const ItemDef& item)
+{
+    std::vector<std::string> lines;
+    if (!item.Equippable()) return lines;
+    if (item.damageMax > 0) lines.push_back("Damage " + std::to_string(item.damageMin) + " \xE2\x80\x93 " + std::to_string(item.damageMax));
+    if (item.armour > 0) lines.push_back("Armour " + std::to_string(item.armour));
+    for (int i = 0; i < game::kStatCount; ++i) {
+        const auto stat = static_cast<game::Stat>(i);
+        if (item.stats[stat] > 0) lines.push_back("+" + std::to_string(item.stats[stat]) + " " + game::StatName(stat));
+    }
+    return lines;
+}
+
 int Inventory::Count(const std::string& item) const
 {
     int total = 0;

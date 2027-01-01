@@ -5,6 +5,7 @@
     "icon": "necro_robe",
     "slot": "chest",
     "armour": 2,
+    "stats": { "intellect": 2, "spirit": 1, "stamina": 2 },
     "value": 80,
     "outfit": "necromancer"
 }

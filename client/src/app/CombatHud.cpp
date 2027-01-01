@@ -3,6 +3,7 @@
 #include "app/ClientHelpers.h"
 #include "ui/Hud.h"
 #include "ui/Icons.h"
+#include "ui/Layout.h"
 #include "ui/Theme.h"
 
 #include <algorithm>
@@ -238,9 +239,12 @@ void MiravelleClient::DrawActionBar(int screenWidth, int screenHeight)
         const std::string cost = def.cooldown > 0.0f ? std::format("{} mana  \xC2\xB7  {} sec cooldown", def.mana, static_cast<int>(def.cooldown))
                                                      : std::format("{} mana", def.mana);
         const std::string range = def.range > 0.0f ? std::format("  \xC2\xB7  {} m range", static_cast<int>(def.range)) : std::string();
-        const float tw = std::max({m_bannerFont->Measure(def.name), m_hudFont->Measure(cost + range), m_hudFont->Measure(def.description)});
+        const auto lines = WrapText(*m_hudFont, game::SpellText(m_character, def), 420.0f);
+        const std::string grows = std::string("Stronger with ") + game::StatName(def.stat);
+        float tw = std::max({m_bannerFont->Measure(def.name), m_hudFont->Measure(cost + range), m_hudFont->Measure(grows)});
+        for (const std::string& l : lines) tw = std::max(tw, m_hudFont->Measure(l));
         const glm::vec2 slot = m_actionBarMin + glm::vec2(static_cast<float>(hovered) * (m_actionSlotSize + m_actionSlotGap), 0.0f);
-        const float th = m_bannerFont->LineHeight() + m_hudFont->LineHeight() * 2.0f + 30.0f;
+        const float th = m_bannerFont->LineHeight() + m_hudFont->LineHeight() * static_cast<float>(lines.size() + 2) + 34.0f;
         const glm::vec2 tMin(std::clamp(slot.x + m_actionSlotSize * 0.5f - tw * 0.5f - 14.0f, 10.0f, w - tw - 38.0f), slot.y - 24.0f - th);
         const glm::vec2 tMax = tMin + glm::vec2(tw + 28.0f, th);
         Panel(*m_canvas, tMin, tMax, 1.0f, 6.0f);
@@ -249,7 +253,11 @@ void MiravelleClient::DrawActionBar(int screenWidth, int screenHeight)
         y += m_bannerFont->LineHeight() + 4.0f;
         m_canvas->Text(*m_hudFont, {tMin.x + 14.0f, y}, cost + range, kInfo);
         y += m_hudFont->LineHeight() + 4.0f;
-        m_canvas->Text(*m_hudFont, {tMin.x + 14.0f, y}, def.description, kTextDim);
+        for (const std::string& l : lines) {
+            m_canvas->Text(*m_hudFont, {tMin.x + 14.0f, y}, l, kTextDim);
+            y += m_hudFont->LineHeight();
+        }
+        m_canvas->Text(*m_hudFont, {tMin.x + 14.0f, y + 4.0f}, grows, kSuccess);
     }
     m_canvas->End();
 }

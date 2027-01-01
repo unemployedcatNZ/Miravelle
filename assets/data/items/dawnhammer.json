@@ -8,6 +8,7 @@
         3,
         6
     ],
+    "stats": { "strength": 2, "spirit": 1 },
     "value": 80,
     "outfit": "paladin"
 }

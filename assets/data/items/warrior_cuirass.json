@@ -5,6 +5,7 @@
     "icon": "warrior_chest",
     "slot": "chest",
     "armour": 2,
+    "stats": { "strength": 2, "stamina": 3 },
     "value": 80,
     "outfit": "warrior"
 }

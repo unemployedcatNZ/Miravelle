@@ -1,6 +1,7 @@
 #pragma once
 
 #include "miravelle/shared/game/Classes.h"
+#include "miravelle/shared/game/Stats.h"
 
 #include <array>
 #include <cstdint>
@@ -45,6 +46,7 @@ struct ItemDef {
     EquipSlot slot = EquipSlot::Count;
     int damageMin = 0, damageMax = 0; // a weapon in hand (0: not a weapon)
     int armour = 0;                   // worn: softens every blow taken (see game::Armour)
+    game::Stats stats;                // worn or held: added to the character's own
     int heals = 0;                    // food: eating one gives back this much health (0: not something you can eat)
     bool currency = false;            // coins: kept in the coin pouch, never in the bag
     ToolKind tool = ToolKind::Count;  // a tool: goes on the toolbelt (Count: not a tool)
@@ -60,6 +62,9 @@ struct ItemDef {
     // Raw food (raw_pork, raw_potato): it wants cooking before it can be eaten.
     bool Raw() const { return id.starts_with("raw_"); }
 };
+
+// What a piece of gear gives, a line each: "Damage 3 – 6", "Armour 2", "+2 Intellect". Empty for anything else.
+std::vector<std::string> GearLines(const ItemDef& item);
 
 // Every item in the game, by id. Returns nullptr for an unknown id. Items come from assets/data/items/<id>.json,
 // loaded with the rest of the content. Borrowed until the next reload or end of the

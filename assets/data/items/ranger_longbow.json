@@ -8,6 +8,7 @@
         2,
         4
     ],
+    "stats": { "agility": 2, "spirit": 1 },
     "value": 80,
     "outfit": "ranger"
 }

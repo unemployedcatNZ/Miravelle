@@ -8,6 +8,7 @@
         2,
         4
     ],
+    "stats": { "intellect": 1, "spirit": 2 },
     "value": 80,
     "outfit": "cleric"
 }

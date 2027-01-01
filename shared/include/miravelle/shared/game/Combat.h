@@ -48,6 +48,8 @@ struct Fighter {
     bool swinging = false;    // in reach and attacking (for the animation)
     int health = 0;
     int maxHealth = 0;
+    int level = 0;               // when Prepare last saw them (0: not yet)...
+    CharacterClass kind = CharacterClass::None; // ...and their class
     float sinceCombat = 1000.0f; // seconds since hitting or being hit
     float regen = 0.0f;
     float breather = 0.0f;       // hostile creatures leave them be for this much longer, unless they strike first
@@ -61,7 +63,7 @@ struct Fighter {
     std::uint32_t queuedTarget = 0;
     int ward = 0;            // damage a shield of light will still soak up...
     float wardLeft = 0.0f;   // ...for this much longer
-    float rallyPower = 0.0f; // hitting harder by this much...
+    int rallyBonus = 0;      // every blow does this much more...
     float rallyLeft = 0.0f;  // ...for this much longer
 };
 
@@ -132,7 +134,8 @@ public:
     // Moves the fight on. Events everyone nearby should see (blows landing, deaths) go to `world`.
     void Update(float deltaSeconds, std::span<Combatant> players, std::mt19937& random, Events& world);
 
-    // A character just arrived or levelled up: makes sure their health is set.
+    // Sets how much health and mana a character can have. Arriving, a new level or a new class fills them up by the
+    // difference; putting on better gear only makes room for more.
     static void Prepare(const Character& c, Fighter& f);
 
 private:

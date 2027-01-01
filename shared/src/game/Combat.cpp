@@ -117,15 +117,18 @@ bool CreatureWorld::Cast(const Character& who, Fighter& f, Spell spell, std::uin
 
 void CreatureWorld::Prepare(const Character& c, Fighter& f)
 {
+    const bool grown = c.experience.Level() > f.level || ClassOf(c) != f.kind;
+    f.level = c.experience.Level();
+    f.kind = ClassOf(c);
     const int mana = MaxMana(c);
-    if (mana > f.maxMana) f.mana += mana - f.maxMana; // a new class, or a level: topped up by the difference
+    if (grown && mana > f.maxMana) f.mana += mana - f.maxMana;
     f.maxMana = mana;
     f.mana = std::clamp(f.mana, 0, mana);
     const int max = MaxHealth(c);
     if (f.maxHealth == 0) {
         f.health = max;
-    } else if (max > f.maxHealth) {
-        f.health += max - f.maxHealth; // levelling up tops you up by the difference
+    } else if (grown && max > f.maxHealth) {
+        f.health += max - f.maxHealth;
     }
     f.maxHealth = max;
     f.health = std::clamp(f.health, 0, max);

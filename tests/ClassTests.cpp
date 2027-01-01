@@ -271,7 +271,9 @@ MV_TEST("Songs and mending light reach friends nearby and nobody further off")
         a.heroes[1].at = a.Me().at + glm::vec2(6.0f, 0.0f);
         a.heroes[2].at = a.Me().at + glm::vec2(40.0f, 0.0f);
         MV_CHECK(a.Use(Spell::SongOfCourage));
-        MV_CHECK(game::Rallied(a.Me().fighter, 20) == 25 && game::Rallied(a.heroes[1].fighter, 20) == 25 && game::Rallied(a.heroes[2].fighter, 20) == 20);
+        const int lifted = 20 + game::SpellAmount(a.Me().character, game::GetSpell(Spell::SongOfCourage)).x;
+        MV_CHECK(lifted > 20 && game::Rallied(a.Me().fighter, 20) == lifted && game::Rallied(a.heroes[1].fighter, 20) == lifted);
+        MV_CHECK(game::Rallied(a.heroes[2].fighter, 20) == 20);
         for (int i = 0; i < 420; ++i) a.Step();
         MV_CHECK(game::Rallied(a.Me().fighter, 20) == 20);
     }

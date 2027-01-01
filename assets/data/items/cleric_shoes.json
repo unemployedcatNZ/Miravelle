@@ -5,6 +5,7 @@
     "icon": "cleric_feet",
     "slot": "feet",
     "armour": 1,
+    "stats": { "spirit": 1, "stamina": 1 },
     "value": 80,
     "outfit": "cleric"
 }

@@ -5,6 +5,7 @@
     "icon": "wizard_legs",
     "slot": "legs",
     "armour": 1,
+    "stats": { "intellect": 1, "spirit": 1, "stamina": 1 },
     "value": 80,
     "outfit": "wizard"
 }

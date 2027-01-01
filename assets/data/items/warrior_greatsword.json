@@ -8,6 +8,7 @@
         4,
         7
     ],
+    "stats": { "strength": 2, "stamina": 1 },
     "value": 80,
     "outfit": "warrior"
 }

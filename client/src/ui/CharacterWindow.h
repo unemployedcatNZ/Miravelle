@@ -11,7 +11,7 @@ union SDL_Event;
 
 namespace mv {
 
-// Character (C): who you are, your level and skills, and the gear you're wearing and holding.
+// Character (C): who you are, your level, the gear you're wearing and holding, and your stats with what they come to.
 // Clicking a piece of gear takes it off and puts it in the Bag.
 // What the window shows under Stats that only the fight knows (the rest comes from the character).
 struct CharacterStats {

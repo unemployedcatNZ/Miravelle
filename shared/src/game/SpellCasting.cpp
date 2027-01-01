@@ -23,17 +23,11 @@ void ForFriends(CreatureWorld::Combatant& caster, std::span<CreatureWorld::Comba
     }
 }
 
-int MendedBy(const Fighter& f, float share)
-{
-    return std::min(f.maxHealth - f.health, static_cast<int>(std::ceil(static_cast<float>(f.maxHealth) * share)));
-}
-
 } // namespace
 
 int Rallied(const Fighter& f, int damage)
 {
-    if (f.rallyLeft <= 0.0f) return damage;
-    return damage + std::max(1, static_cast<int>(std::lround(static_cast<float>(damage) * f.rallyPower)));
+    return f.rallyLeft > 0.0f ? damage + f.rallyBonus : damage;
 }
 
 void CreatureWorld::CastQueued(Combatant& p, std::span<Combatant> players, std::mt19937& random, Events& world)
@@ -42,6 +36,7 @@ void CreatureWorld::CastQueued(Combatant& p, std::span<Combatant> players, std::
     const Spell spell = f.queued;
     f.queued = Spell::None;
     const SpellDef& def = GetSpell(spell);
+    const glm::ivec2 amount = SpellAmount(*p.character, def);
     if (spell == Spell::None || f.globalCooldown > 0.0f || f.cooldowns[static_cast<int>(spell)] > 0.0f || f.mana < def.mana) return;
     const auto warn = [&](std::string text) { p.own.push_back({.type = EventType::Message, .text = std::move(text), .warning = true}); };
     const auto spend = [&](std::uint32_t at) {
@@ -55,7 +50,7 @@ void CreatureWorld::CastQueued(Combatant& p, std::span<Combatant> players, std::
         if (!kind) return;
         f.sinceCombat = 0.0f;
         if (def.hold > 0.0f) c.held = std::max(c.held, def.hold);
-        Hurt(c, *kind, Rallied(f, Roll(SpellDamage(*p.character, def), random)), p, players, random, world, {}, true);
+        Hurt(c, *kind, Rallied(f, Roll(amount, random)), p, players, random, world, {}, true);
     };
 
     switch (def.effect) {
@@ -100,31 +95,35 @@ void CreatureWorld::CastQueued(Combatant& p, std::span<Combatant> players, std::
     }
     case SpellEffect::Ward:
         spend(0);
-        f.ward = static_cast<int>(std::ceil(static_cast<float>(f.maxHealth) * def.power));
+        f.ward = Roll(amount, random);
         f.wardLeft = def.seconds;
         p.own.push_back({.type = EventType::Message, .text = std::format("{} will soak up {} damage.", def.name, f.ward)});
         return;
     case SpellEffect::Mend: {
         bool hurt = false;
-        ForFriends(p, players, def.radius, [&](Combatant& friendly) { hurt = hurt || MendedBy(*friendly.fighter, def.power) > 0; });
+        ForFriends(p, players, def.radius, [&](Combatant& friendly) { hurt = hurt || friendly.fighter->health < friendly.fighter->maxHealth; });
         if (!hurt) return warn("Nobody here needs healing.");
         spend(0);
         ForFriends(p, players, def.radius, [&](Combatant& friendly) {
-            const int mended = MendedBy(*friendly.fighter, def.power);
+            const int mended = std::min(Roll(amount, random), friendly.fighter->maxHealth - friendly.fighter->health);
             if (mended <= 0) return;
             friendly.fighter->health += mended;
             friendly.own.push_back({.type = EventType::Message, .text = std::format("{} gives you back {} health.", def.name, mended)});
         });
         return;
     }
-    case SpellEffect::Rally:
+    case SpellEffect::Rally: {
+        const int bonus = Roll(amount, random);
         spend(0);
         ForFriends(p, players, def.radius, [&](Combatant& friendly) {
-            friendly.fighter->rallyPower = def.power;
-            friendly.fighter->rallyLeft = def.seconds;
-            friendly.own.push_back({.type = EventType::Message, .text = std::string(def.name) + " lifts you: you hit harder."});
+            Fighter& lifted = *friendly.fighter;
+            if (lifted.rallyLeft > 0.0f && lifted.rallyBonus > bonus) return; // a better song is still ringing in their ears
+            lifted.rallyBonus = bonus;
+            lifted.rallyLeft = def.seconds;
+            friendly.own.push_back({.type = EventType::Message, .text = std::format("{} lifts you: every hit does {} more damage.", def.name, bonus)});
         });
         return;
+    }
     }
 }
 

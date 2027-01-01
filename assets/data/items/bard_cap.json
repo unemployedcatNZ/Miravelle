@@ -5,6 +5,7 @@
     "icon": "bard_head",
     "slot": "head",
     "armour": 1,
+    "stats": { "intellect": 1, "spirit": 1 },
     "value": 80,
     "outfit": "bard"
 }
