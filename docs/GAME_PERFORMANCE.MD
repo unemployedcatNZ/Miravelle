@@ -87,7 +87,7 @@ These are source-based candidates. The launch experiment did not measure sustain
 Two memory estimates help prioritise these changes.
 
 - **Mesh indices.** At three 32-bit indices per triangle, the mainland index stream alone is 222 MiB. The builder, constructor copy, sorted output and one 32-bit cell ID per triangle can overlap at roughly **741 MiB**. This estimate excludes vertices, driver copies and spare capacity. Moving the builder's index vector can eliminate one 222 MiB copy when ownership ends there.
-- **Routes.** The [seven arrays](../shared/include/miravelle/shared/world/Pathfinder.h) use 22 bytes per 0.5 m cell. The 840 m island costs about **59 MiB** and the 1,720 m mainland **248 MiB** before search queues. Pages of 64 × 64 cells cost 88 KiB each. Track how many pages typical journeys touch before introducing a second routing algorithm.
+- **Routes.** [Issue #67 measurements](PATHFINDING.md) compare the original dense grid with 64 × 64 pages and a two-level entrance search. The shared pathfinder now allocates only visited pages. The hierarchical trial stays in the benchmark.
 
 ## Multiplayer and persistence
 

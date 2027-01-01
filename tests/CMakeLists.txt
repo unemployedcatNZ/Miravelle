@@ -86,3 +86,9 @@ add_executable(miravelle_load EXCLUDE_FROM_ALL LoadTest.cpp)
 target_link_libraries(miravelle_load PRIVATE Miravelle::ServerCore)
 target_compile_definitions(miravelle_load PRIVATE MV_ASSETS="${CMAKE_SOURCE_DIR}/assets")
 miravelle_configure_target(miravelle_load)
+
+# Optional CPU benchmark using the same collision export as the route tests.
+add_executable(miravelle_routes EXCLUDE_FROM_ALL RouteBenchmark.cpp)
+target_link_libraries(miravelle_routes PRIVATE Miravelle::Shared)
+target_compile_definitions(miravelle_routes PRIVATE MV_WORLD_FILE="${CMAKE_SOURCE_DIR}/assets/world/velthymyr.collision")
+miravelle_configure_target(miravelle_routes)

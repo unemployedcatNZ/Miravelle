@@ -1,6 +1,7 @@
 #include "miravelle/shared/world/Pathfinder.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <utility>
 
@@ -37,14 +38,26 @@ Pathfinder::Pathfinder(const CollisionWorld& world, const MotorSettings& motor, 
     const glm::vec2 size = regionMax - regionMin;
     m_cellsX = std::max(1, static_cast<int>(std::ceil(size.x / cellSize)));
     m_cellsZ = std::max(1, static_cast<int>(std::ceil(size.y / cellSize)));
-    const std::size_t count = static_cast<std::size_t>(m_cellsX) * static_cast<std::size_t>(m_cellsZ);
-    m_state.assign(count, Unknown);
-    m_height.assign(count, 0.0f);
-    m_stamp.assign(count, 0);
-    m_cost.assign(count, 0.0f);
-    m_parent.assign(count, -1);
-    m_closed.assign(count, 0);
-    m_floodStamp.assign(count, 0);
+    m_columns = (m_cellsX + kSide - 1) / kSide;
+    const int rows = (m_cellsZ + kSide - 1) / kSide;
+    m_pages.resize(static_cast<std::size_t>(m_columns) * static_cast<std::size_t>(rows));
+    m_stats.bytes = m_pages.capacity() * sizeof(m_pages.front());
+}
+
+Pathfinder::Page& Pathfinder::Allocate(std::unique_ptr<Page>& slot)
+{
+    const auto start = std::chrono::steady_clock::now();
+    slot = std::make_unique<Page>(); // zero state and stamps, including partial edge pages
+    m_stats.allocationMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    ++m_stats.pages;
+    m_stats.bytes += sizeof(Page);
+    return *slot;
+}
+
+Pathfinder::Page& Pathfinder::PageAt(int x, int z)
+{
+    auto& slot = m_pages[Slot(x, z)];
+    return slot ? *slot : Allocate(slot);
 }
 
 glm::ivec2 Pathfinder::CellOf(glm::vec2 p) const
@@ -75,22 +88,22 @@ bool Pathfinder::Standable(glm::vec2 p, float fromHeight, float& height) const
 
 void Pathfinder::Forget()
 {
-    std::fill(m_state.begin(), m_state.end(), static_cast<std::uint8_t>(Unknown));
+    for (auto& page : m_pages) if (page) page->state.fill(Unknown);
 }
 
-bool Pathfinder::Visit(int x, int z, float fromHeight)
+bool Pathfinder::Visit(Page& page, int x, int z, float fromHeight)
 {
-    const int i = Index(x, z);
-    if (m_state[i] == Unknown) {
+    const auto i = Offset(x, z);
+    if (page.state[i] == Unknown) {
         float h = 0.0f;
-        m_state[i] = Standable(CenterOf(x, z), fromHeight, h) ? Open : Blocked;
-        m_height[i] = h;
+        page.state[i] = Standable(CenterOf(x, z), fromHeight, h) ? Open : Blocked;
+        page.height[i] = h;
     }
-    if (m_state[i] != Open) {
+    if (page.state[i] != Open) {
         return false;
     }
     // Cached heights come from the first approach; still refuse a climb that is too high.
-    return m_height[i] <= fromHeight + m_motor.stepHeight && m_height[i] >= fromHeight - kMaxDrop;
+    return page.height[i] <= fromHeight + m_motor.stepHeight && page.height[i] >= fromHeight - kMaxDrop;
 }
 
 bool Pathfinder::CanWalkCells(const glm::vec3& from, const glm::vec2& to)
@@ -106,8 +119,9 @@ bool Pathfinder::CanWalkCells(const glm::vec3& from, const glm::vec2& to)
         if (cell == last) continue;
         // A diagonal step between cells needs both of the cells beside it open too, as in the search.
         if (cell.x != last.x && cell.y != last.y && (!Visit(cell.x, last.y, height) || !Visit(last.x, cell.y, height))) return false;
-        if (!Visit(cell.x, cell.y, height)) return false;
-        height = m_height[Index(cell.x, cell.y)];
+        Page& page = PageAt(cell.x, cell.y);
+        if (!Visit(page, cell.x, cell.y, height)) return false;
+        height = page.height[Offset(cell.x, cell.y)];
         last = cell;
     }
     return true;
@@ -154,13 +168,14 @@ void Pathfinder::Begin(const glm::vec3& start, const glm::vec3& goal, int maxExp
 {
     m_phase = Phase::Idle;
     m_result = {};
+    m_stats.expanded = m_stats.flooded = 0;
     m_start = start;
     m_goal = goal;
     m_maxExpansions = maxExpansions;
     m_alternatives = 0;
     m_flood.clear();
     if (++m_floodId == 0) { // wrapped: clear it
-        std::fill(m_floodStamp.begin(), m_floodStamp.end(), 0u);
+        for (auto& page : m_pages) if (page) page->floodStamp.fill(0);
         m_floodId = 1;
     }
     // Short, clear trips need no search at all.
@@ -254,7 +269,7 @@ bool Pathfinder::NearestGround(const glm::vec3& goal, float reach, glm::vec3& ou
                 if (x < 0 || z < 0 || x >= m_cellsX || z >= m_cellsZ) {
                     continue;
                 }
-                if (m_floodStamp[Index(x, z)] == m_floodId) {
+                if (const auto& page = m_pages[Slot(x, z)]; page && page->floodStamp[Offset(x, z)] == m_floodId) {
                     continue; // closed off
                 }
                 const glm::vec2 c = CenterOf(x, z);
@@ -275,7 +290,7 @@ bool Pathfinder::NearestGround(const glm::vec3& goal, float reach, glm::vec3& ou
 void Pathfinder::StartSearch(const glm::vec3& target, int maxExpansions)
 {
     if (++m_search == 0) { // stamp wrapped: clear it
-        std::fill(m_stamp.begin(), m_stamp.end(), 0u);
+        for (auto& page : m_pages) if (page) page->stamp.fill(0);
         m_search = 1;
     }
     m_target = target;
@@ -285,12 +300,14 @@ void Pathfinder::StartSearch(const glm::vec3& target, int maxExpansions)
     const glm::ivec2 startCell = CellOf({m_start.x, m_start.z});
     const int startIndex = Index(startCell.x, startCell.y);
     // The start cell is always usable (we are standing in it, even if pressed against a wall).
-    m_state[startIndex] = Open;
-    m_height[startIndex] = m_start.y;
-    m_stamp[startIndex] = m_search;
-    m_cost[startIndex] = 0.0f;
-    m_parent[startIndex] = -1;
-    m_closed[startIndex] = 0;
+    Page& page = PageAt(startCell.x, startCell.y);
+    const auto start = Offset(startCell.x, startCell.y);
+    page.state[start] = Open;
+    page.height[start] = m_start.y;
+    page.stamp[start] = m_search;
+    page.cost[start] = 0.0f;
+    page.parent[start] = -1;
+    page.closed[start] = 0;
     m_best = startIndex;
     m_bestH = Octile(startCell, CellOf({target.x, target.z}));
     m_open.push({m_bestH, startIndex});
@@ -300,14 +317,6 @@ bool Pathfinder::AdvanceSearch(int& cells)
 {
     const glm::ivec2 goalCell = CellOf({m_target.x, m_target.z});
     const int goalIndex = Index(goalCell.x, goalCell.y);
-    const auto touch = [&](int i) {
-        if (m_stamp[i] != m_search) {
-            m_stamp[i] = m_search;
-            m_cost[i] = 1e30f;
-            m_parent[i] = -1;
-            m_closed[i] = 0;
-        }
-    };
     static constexpr int kDX[8] = {1, -1, 0, 0, 1, 1, -1, -1};
     static constexpr int kDZ[8] = {0, 0, 1, -1, 1, -1, 1, -1};
 
@@ -315,11 +324,16 @@ bool Pathfinder::AdvanceSearch(int& cells)
         if (cells <= 0) return false;
         const Node node = m_open.top();
         m_open.pop();
-        if (m_closed[node.index]) {
+        const int cx = node.index % m_cellsX;
+        const int cz = node.index / m_cellsX;
+        Page& current = PageAt(cx, cz);
+        const auto at = Offset(cx, cz);
+        if (current.closed[at]) {
             continue;
         }
-        m_closed[node.index] = 1;
+        current.closed[at] = 1;
         ++m_expansions;
+        ++m_stats.expanded;
         --cells;
         if (node.index == goalIndex) {
             m_best = goalIndex;
@@ -327,15 +341,13 @@ bool Pathfinder::AdvanceSearch(int& cells)
             break;
         }
 
-        const int cx = node.index % m_cellsX;
-        const int cz = node.index / m_cellsX;
         const float h = Octile({cx, cz}, goalCell);
         if (h < m_bestH) {
             m_bestH = h;
             m_best = node.index;
         }
 
-        const float fromHeight = m_height[node.index];
+        const float fromHeight = current.height[at];
         bool straightOpen[4] = {false, false, false, false};
         for (int d = 0; d < 8; ++d) {
             const int nx = cx + kDX[d];
@@ -351,22 +363,28 @@ bool Pathfinder::AdvanceSearch(int& cells)
                     continue;
                 }
             }
-            if (!Visit(nx, nz, fromHeight)) {
+            Page& next = PageAt(nx, nz);
+            if (!Visit(next, nx, nz, fromHeight)) {
                 continue;
             }
             if (d < 4) {
                 straightOpen[d] = true;
             }
             const int ni = Index(nx, nz);
-            touch(ni);
-            if (m_closed[ni]) {
+            const auto n = Offset(nx, nz);
+            if (next.stamp[n] != m_search) {
+                next.stamp[n] = m_search;
+                next.cost[n] = 1e30f;
+                next.closed[n] = 0;
+            }
+            if (next.closed[n]) {
                 continue;
             }
             const float step = d < 4 ? 1.0f : 1.41421356f;
-            const float cost = m_cost[node.index] + step;
-            if (cost < m_cost[ni]) {
-                m_cost[ni] = cost;
-                m_parent[ni] = node.index;
+            const float cost = current.cost[at] + step;
+            if (cost < next.cost[n]) {
+                next.cost[n] = cost;
+                next.parent[n] = node.index;
                 m_open.push({cost + Octile({nx, nz}, goalCell), ni});
             }
         }
@@ -383,7 +401,7 @@ void Pathfinder::StartFlood(const glm::vec3& from)
     m_flood.clear();
     m_floodNext = 0;
     m_flood.push_back({index, from.y});
-    m_floodStamp[index] = m_floodId;
+    PageAt(cell.x, cell.y).floodStamp[Offset(cell.x, cell.y)] = m_floodId;
 }
 
 Pathfinder::Flood Pathfinder::AdvanceFlood(int& cells)
@@ -395,6 +413,7 @@ Pathfinder::Flood Pathfinder::AdvanceFlood(int& cells)
     while (m_floodNext < m_flood.size()) {
         if (cells <= 0) return Flood::Going;
         --cells;
+        ++m_stats.flooded;
         const FloodCell cell = m_flood[m_floodNext++];
         if (cell.index == startIndex || m_flood.size() > kClosedOffCells) return Flood::Open;
         // Every cell we could have stepped here from. (Diagonal steps need both sides open, so they lead nowhere new.)
@@ -403,12 +422,13 @@ Pathfinder::Flood Pathfinder::AdvanceFlood(int& cells)
             if (x < 0 || z < 0 || x >= m_cellsX || z >= m_cellsZ) continue;
             const int index = Index(x, z);
             if (index == startIndex) return Flood::Open;
-            if (m_floodStamp[index] == m_floodId) continue;
+            auto& stamp = PageAt(x, z).floodStamp[Offset(x, z)];
+            if (stamp == m_floodId) continue;
             // From as high as we'd drop or as low as we'd climb. Not remembered: these are asked from the wrong side.
             // If in doubt it counts as a way in, which costs only time.
             float h = 0.0f;
             if (!Standable(CenterOf(x, z), cell.height + kMaxDrop - m_motor.stepHeight, h) && !Standable(CenterOf(x, z), cell.height, h)) continue;
-            m_floodStamp[index] = m_floodId;
+            stamp = m_floodId;
             m_flood.push_back({index, h});
         }
     }
@@ -424,9 +444,13 @@ void Pathfinder::CollectRoute(int best)
 
     // Walk back from the end to collect the cell route.
     std::vector<glm::vec3> cells;
-    for (int i = best; i != -1; i = m_parent[i]) {
-        const glm::vec2 c = CenterOf(i % m_cellsX, i / m_cellsX);
-        cells.push_back({c.x, m_height[i], c.y});
+    for (int i = best; i != -1;) {
+        const int x = i % m_cellsX, z = i / m_cellsX;
+        const Page& page = PageAt(x, z);
+        const auto at = Offset(x, z);
+        const glm::vec2 c = CenterOf(x, z);
+        cells.push_back({c.x, page.height[at], c.y});
+        i = page.parent[at];
     }
     std::reverse(cells.begin(), cells.end());
     cells.front() = m_start;

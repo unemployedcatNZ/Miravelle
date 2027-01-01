@@ -5,7 +5,9 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <cstddef>
+#include <memory>
 #include <cstdint>
 #include <queue>
 #include <vector>
@@ -41,6 +43,14 @@ public:
     // True when a character can walk straight from `from` to `to` (feet heights follow the ground).
     bool CanWalkStraight(const glm::vec3& from, const glm::vec2& to) const;
 
+    // Node counts cover every phase since Begin. Storage and allocation time
+    // accumulate for the lifetime of this grid, excluding frontier and route vectors.
+    struct Stats {
+        std::size_t expanded = 0, flooded = 0, pages = 0, bytes = 0;
+        double allocationMs = 0;
+    };
+    const Stats& Statistics() const { return m_stats; }
+
     float CellSize() const { return m_cellSize; }
 
     // Forgets which cells are walkable, after something in the world moved (a gate opened or closed).
@@ -52,8 +62,21 @@ private:
     int Index(int x, int z) const { return z * m_cellsX + x; }
     glm::ivec2 CellOf(glm::vec2 p) const;
     glm::vec2 CenterOf(int x, int z) const;
+    static constexpr int kSide = 64;
+    static constexpr int kArea = kSide * kSide;
+    struct Page {
+        std::array<std::uint8_t, kArea> state, closed;
+        std::array<float, kArea> height, cost;
+        std::array<std::int32_t, kArea> parent;
+        std::array<std::uint32_t, kArea> stamp, floodStamp;
+    };
+    std::size_t Slot(int x, int z) const { return static_cast<std::size_t>((z / kSide) * m_columns + x / kSide); }
+    static std::size_t Offset(int x, int z) { return static_cast<std::size_t>((z % kSide) * kSide + x % kSide); }
+    Page& PageAt(int x, int z);
+    Page& Allocate(std::unique_ptr<Page>& slot);
     // Tests a cell reached from a neighbour whose feet were at `fromHeight`. Returns false if blocked.
-    bool Visit(int x, int z, float fromHeight);
+    bool Visit(Page& page, int x, int z, float fromHeight);
+    bool Visit(int x, int z, float fromHeight) { return Visit(PageAt(x, z), x, z, fromHeight); }
     // CanWalkStraight, but through the cell cache: cheap enough to straighten a long route with.
     bool CanWalkCells(const glm::vec3& from, const glm::vec2& to);
     bool Standable(glm::vec2 p, float fromHeight, float& height) const;
@@ -70,6 +93,7 @@ private:
     Flood AdvanceFlood(int& cells);
     bool Finish();
 
+    Stats m_stats;
     const CollisionWorld& m_world;
     MotorSettings m_motor;
     float m_cellSize;
@@ -77,15 +101,9 @@ private:
     int m_cellsX = 0;
     int m_cellsZ = 0;
 
-    // Per-cell cache (filled lazily).
-    std::vector<std::uint8_t> m_state;
-    std::vector<float> m_height;
-
-    // Per-search scratch, reset cheaply with a search stamp.
-    std::vector<std::uint32_t> m_stamp;
-    std::vector<float> m_cost;
-    std::vector<std::int32_t> m_parent;
-    std::vector<std::uint8_t> m_closed;
+    // Stable page addresses. Parent links and frontier entries keep global row-major indices.
+    int m_columns = 0;
+    std::vector<std::unique_ptr<Page>> m_pages;
     std::uint32_t m_search = 0;
 
     // The search under way.
@@ -118,7 +136,6 @@ private:
     std::priority_queue<Node> m_open;
     std::vector<FloodCell> m_flood;
     std::size_t m_floodNext = 0;
-    std::vector<std::uint32_t> m_floodStamp; // m_floodId where this search's floods have been
     std::uint32_t m_floodId = 0;
     Result m_result;
 };

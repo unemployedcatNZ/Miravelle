@@ -53,6 +53,50 @@ MV_TEST("A clear route is one straight line")
     const auto result = finder.FindPath({0, 0, 0}, {10, 0, 5});
     MV_CHECK(result.reachedGoal);
     MV_CHECK(result.waypoints.size() == 1);
+    MV_CHECK(finder.Statistics().pages == 0 && finder.Statistics().expanded == 0);
+}
+
+MV_TEST("Navigation allocates only touched pages and reuses them across searches")
+{
+    CollisionWorld world = FlatWorld();
+    world.AddBox({0, 1, 0}, {1, 2, 5});
+    // The obstacle straddles four pages. The rest of the mainland-sized grid stays empty.
+    Pathfinder finder(world, MotorSettings{}, {-832,-832}, {888,888});
+    const auto directory = finder.Statistics().bytes;
+    MV_CHECK(directory < 32 * 1024 && finder.Statistics().pages == 0);
+    const auto route = finder.FindPath({-6,0,0}, {6,0,0});
+    const auto first = finder.Statistics();
+    MV_CHECK(route.reachedGoal && first.pages == 4 && first.expanded > 0);
+    MV_CHECK(first.bytes == directory + 4 * 88 * 1024);
+    finder.Forget();
+    MV_CHECK(finder.FindPath({-6,0,0}, {6,0,0}).waypoints == route.waypoints);
+    MV_CHECK(finder.Statistics().pages == first.pages && finder.Statistics().expanded == first.expanded);
+    MV_CHECK(finder.FindPath({-6,0,0}, {-5,0,0}).reachedGoal);
+    MV_CHECK(finder.Statistics().expanded == 0 && finder.Statistics().flooded == 0);
+}
+
+MV_TEST("A drop across a page edge remains one-way even when both heights are cached")
+{
+    CollisionWorld world([](float x, float) { return x < 0 ? 0.9f : 0.0f; }, {-32,-8}, {9,8});
+    world.AddBox({-3, 1, 0}, {1, 3, 3}); // force a search, including a partial page on the right
+    Pathfinder finder(world, MotorSettings{});
+    const glm::vec3 high(-6, 0.9f, 0), low(6, 0, 0);
+    const auto down = finder.FindPath(high, low);
+    MV_CHECK(down.reachedGoal && finder.Statistics().pages == 2);
+    MV_CHECK(!finder.FindPath(low, high).reachedGoal);
+    MV_CHECK(finder.FindPath(high, low).reachedGoal);
+}
+
+MV_TEST("A gap wider than the body but narrower than route clearance stays blocked across pages")
+{
+    CollisionWorld world([](float, float) { return 0.0f; }, {-32,-32}, {32,32});
+    // Centre the 0.9 m gap on a cell. The motor is 0.76 m wide, but routing needs 1 m.
+    world.AddBox({0,1,-16.2f}, {1,2,32});
+    world.AddBox({0,1,16.7f}, {1,2,32});
+    Pathfinder finder(world, MotorSettings{});
+    const auto route = finder.FindPath({-5,0,0.25f}, {5,0,0.25f});
+    MV_CHECK(!route.reachedGoal && !route.waypoints.empty());
+    for (const auto& p : route.waypoints) MV_CHECK(p.x < 0);
 }
 
 MV_TEST("Routes walk around a wall")
@@ -338,4 +382,6 @@ MV_TEST("A gate blocks the way shut and lets you through open")
     const glm::vec3 end = FollowRoute(world, {0, 0, 0}, route);
     MV_CHECK(glm::distance(glm::vec2(end.x, end.z), glm::vec2(0.0f, 8.0f)) < 0.5f);
     MV_CHECK(gates.Set(0, false) && gates.OpenGates().empty());
+    finder.Forget();
+    MV_CHECK(!finder.FindPath({0, 0, 0}, {0, 0, 8}, 20000).reachedGoal);
 }
