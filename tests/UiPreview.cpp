@@ -1,6 +1,7 @@
 #include "ui/AccountScreen.h"
 #include "ui/BagWindow.h"
 #include "ui/DialogueBox.h"
+#include "ui/Icons.h"
 #include "ui/Hud.h"
 #include "ui/MenuBar.h"
 #include "ui/Theme.h"
@@ -8,6 +9,7 @@
 #include "ui/SettingsWindow.h"
 #include "miravelle/engine/render/RenderTarget.h"
 #include "miravelle/shared/game/Combat.h"
+#include "miravelle/shared/game/Spells.h"
 
 #include <SDL3/SDL.h>
 #include <glad/glad.h>
@@ -95,7 +97,47 @@ void Capture(int w, int h)
     drawDialogue();
     dialogue.Advance();
     if (!dialogue.Finished()) throw std::runtime_error("Cannot finish dialogue");
-    QuestLog log;
+    // Choosing a class: no key accepts it, thinking it over leaves it unfinished, and the button takes it.
+    const auto offer = [&] {
+        dialogue.Open("Tormund", {"One page.", "We keep the dawn. Will you keep it with us?"});
+        dialogue.Offer("Become a Necromancer");
+        for (int i = 0; i < 8; ++i) {
+            drawDialogue();
+            dialogue.Advance();
+        }
+        if (!dialogue.IsOpen()) throw std::runtime_error("A key accepted a class");
+        drawDialogue();
+    };
+    offer();
+    shot("class-choice", drawDialogue);
+    const auto press = [&](bool accept) { // the two buttons share a row at the bottom right: the last is the choice
+        for (float y = h - 1.0f; y >= 0 && dialogue.IsOpen(); y -= 4) {
+            if (accept) for (float x = w - 1.0f; x >= w * 0.5f && dialogue.IsOpen(); x -= 8) dialogue.Click({x, y});
+            else for (float x = 0; x < w && dialogue.IsOpen(); x += 8) dialogue.Click({x, y});
+        }
+        if (dialogue.IsOpen() || dialogue.Finished() != accept) throw std::runtime_error("Cannot answer a class choice");
+    };
+    press(false);
+    offer();
+    press(true);
+    shot("class-icons", [&] {
+        canvas.Begin(w, h);
+        const float cell = std::min(w / 9.5f, h / 7.5f);
+        for (int k = 1; k < game::kClassCount; ++k) {
+            const auto kind = static_cast<game::CharacterClass>(k);
+            const auto at = [&](int column) { return glm::vec2((column + 0.7f) * cell, (k - 0.35f) * cell); };
+            for (int piece = 0; piece < static_cast<int>(OutfitPiece::Count); ++piece)
+                DrawItemIcon(canvas, OutfitIcon(kind, static_cast<OutfitPiece>(piece)), at(piece), cell * 0.8f);
+            int column = static_cast<int>(OutfitPiece::Count);
+            for (int i = 1; i < game::kSpellCount; ++i) {
+                const auto& spell = game::GetSpell(static_cast<game::Spell>(i));
+                if (spell.taughtTo == kind) DrawSpellIcon(canvas, spell.key, at(column++), cell * 0.8f);
+            }
+        }
+        canvas.End();
+    });
+    game::Character reader;
+    QuestLog& log = reader.quests;
     Quest quest;
     quest.id = "sample";
     quest.title = "The last travellers on the road to Dreadmere";
@@ -108,7 +150,7 @@ void Capture(int w, int h)
     log.Add(quest);
     QuestJournal journal(assets);
     journal.Open(log);
-    const auto drawJournal = [&] { journal.Draw(canvas, w, h, {}, log); };
+    const auto drawJournal = [&] { journal.Draw(canvas, w, h, {}, reader); };
     shot("journal", drawJournal);
     journal.HandleWheel({w * 0.6f, h * 0.5f}, -1000);
     shot("reward", drawJournal);

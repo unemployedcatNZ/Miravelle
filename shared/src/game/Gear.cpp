@@ -10,26 +10,54 @@ bool HoldingAxe(const Character& c) { return c.gear.In(EquipSlot::MainHand) == "
 
 bool HasAxe(const Character& c) { return HoldingAxe(c) || c.bag.Has("stone_axe") || c.belt.Has("stone_axe"); }
 
-std::uint8_t PackGear(const Character& c)
+ShownGear GearShown(const Character& c)
 {
+    ShownGear g;
+    // A slot shows either its class's piece or the plain kind.
+    const auto show = [&](EquipSlot slot, CharacterClass& outfit, bool& plain) {
+        const ItemDef* item = FindItem(c.gear.In(slot));
+        if (!item) return;
+        outfit = item->outfit;
+        plain = outfit == CharacterClass::None;
+    };
+    show(EquipSlot::Head, g.head, g.helmet);
+    show(EquipSlot::Chest, g.chest, g.platebody);
+    show(EquipSlot::Legs, g.legs, g.platelegs);
+    show(EquipSlot::Back, g.back, g.cloak);
     const std::string& hand = c.gear.In(EquipSlot::MainHand);
-    const GearHand held = hand == "stone_axe" ? GearHand::Axe : hand == "stone_pickaxe" ? GearHand::Pickaxe : hand == "stone_sword" ? GearHand::Sword
-                                                                                                                                       : GearHand::Empty;
-    const std::string& chest = c.gear.In(EquipSlot::Chest);
-    const std::string& legs = c.gear.In(EquipSlot::Legs);
-    const bool robes = chest == "necromancer_robe";
-    return static_cast<std::uint8_t>((c.gear.In(EquipSlot::Head).empty() ? 0 : 1) | (chest.empty() || robes ? 0 : 2) |
-                                     (legs.empty() || legs == "necromancer_leggings" ? 0 : 4) | (static_cast<std::uint8_t>(held) << 3) |
-                                     (c.gear.In(EquipSlot::Back).empty() ? 0 : 32) | (robes ? 64 : 0) | (hand == "bone_staff" ? 128 : 0));
+    if (const ItemDef* item = FindItem(hand)) g.weapon = item->outfit;
+    const bool blade = g.weapon == CharacterClass::Paladin || g.weapon == CharacterClass::Warrior;
+    g.hand = hand == "stone_axe" ? GearHand::Axe : hand == "stone_pickaxe" ? GearHand::Pickaxe : hand == "stone_sword" || blade ? GearHand::Sword : GearHand::Empty;
+    return g;
 }
 
-ShownGear UnpackGear(std::uint8_t bits)
+// Bits 0-3: helmet, platebody, platelegs, cloak. 4-5: the hand. Then a class in three bits each: head, chest, legs, back, weapon.
+PackedGear PackGear(const Character& c)
 {
-    const bool robes = (bits & 64) != 0;
-    ShownGear g{(bits & 1) != 0 && !robes, (bits & 2) != 0, (bits & 4) != 0, static_cast<GearHand>((bits >> 3) & 3), (bits & 32) != 0};
-    g.robes = robes;
-    g.hood = robes && (bits & 1) != 0;
-    g.boneStaff = (bits & 128) != 0;
+    const ShownGear g = GearShown(c);
+    PackedGear bits = (g.helmet ? 1u : 0u) | (g.platebody ? 2u : 0u) | (g.platelegs ? 4u : 0u) | (g.cloak ? 8u : 0u) | (static_cast<PackedGear>(g.hand) << 4);
+    int at = 6;
+    for (const CharacterClass k : {g.head, g.chest, g.legs, g.back, g.weapon}) {
+        static_assert(kClassCount <= 8, "three bits hold eight classes");
+        bits |= static_cast<PackedGear>(k) << at;
+        at += 3;
+    }
+    return bits;
+}
+
+ShownGear UnpackGear(PackedGear bits)
+{
+    ShownGear g;
+    g.helmet = (bits & 1) != 0;
+    g.platebody = (bits & 2) != 0;
+    g.platelegs = (bits & 4) != 0;
+    g.cloak = (bits & 8) != 0;
+    g.hand = static_cast<GearHand>((bits >> 4) & 3);
+    int at = 6;
+    for (CharacterClass* k : {&g.head, &g.chest, &g.legs, &g.back, &g.weapon}) {
+        *k = static_cast<CharacterClass>((bits >> at) & 7);
+        at += 3;
+    }
     return g;
 }
 

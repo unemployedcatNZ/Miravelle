@@ -229,10 +229,6 @@ void MiravelleClient::OnStart()
     if (m_options.talk && !m_npcs.empty()) {
         TalkTo(0);
     }
-    for (int i = 0; i < static_cast<int>(m_npcs.size()); ++i) {
-        if (m_npcs[static_cast<std::size_t>(i)].id == m_options.talkTo) TalkTo(i);
-    }
-    if (!m_options.ask.empty() && m_dialogue->Ask(m_options.ask)) m_dialogue->Advance(); // shown whole
     if (m_options.openStaff && PlayingOffline()) {
         m_characterRole = game::Role::Admin; // to look at the window; the server never takes the client's word for it
         m_offlineReports = {

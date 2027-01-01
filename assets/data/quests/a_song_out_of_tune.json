@@ -1,0 +1,67 @@
+{
+    "id": "a_song_out_of_tune",
+    "title": "A Song Out of Tune",
+    "location": "The Lastsong Theatre",
+    "giver": "lyra",
+    "requires": {
+        "quests": [
+            "choosing_a_path"
+        ],
+        "class": "bard"
+    },
+    "description": "Beyond Thornfield, on a headland in the far west, stands the Lastsong Theatre, where a company of minstrels played one wrong song and have never been able to stop. Lyra has sent me to silence eight of the Discordant Minstrels with my own music.",
+    "completedText": "I played the Lastsong Theatre, to the worst audience of my life, and brought eight Discordant Minstrels to the end of their song. Lyra is writing it down.",
+    "objectives": [
+        {
+            "id": "step_1",
+            "type": "kill",
+            "creature": "discordant_minstrel",
+            "count": 8,
+            "withSkills": true,
+            "text": "Use your skills to silence 8 Discordant Minstrels at the Lastsong Theatre.",
+            "area": {
+                "x": 1810,
+                "z": -690,
+                "radius": 24
+            }
+        },
+        {
+            "id": "step_2",
+            "type": "turn_in",
+            "text": "Report back to Lyra by the campfire."
+        }
+    ],
+    "rewards": {
+        "xp": 900,
+        "items": [
+            {
+                "item": "coins",
+                "count": 175
+            }
+        ]
+    },
+    "dialogue": {
+        "offer": [
+            "Oh, that is a good hat on you. The lute's Silverstring. She's never flat, though she can be a little sharp, and then so are you. Welcome to the path, Bard!",
+            "Now, your first engagement. Have you heard of the Lastsong Theatre? No. Nobody mentions it. We're superstitious people.",
+            "The finest company in Miravelle played there. One night somebody handed them a new song, with no name on it. It was the wrong song. They started it, and it has never let them stop.",
+            "It's in the far west. Take the trail to Thornfield Farm, and just south of it the Players' Road turns off and runs out to the headland. You'll hear the place before you see it. I'm sorry about that.",
+            "Your Piercing Note will cut clean through theirs. And sing the Song of Courage before you start: it's for you as much as for anyone.",
+            "Bring eight of them to their last bar. Somebody ought to give them an ending."
+        ],
+        "active": [
+            "The Lastsong Theatre: west to Thornfield, then out along the Players' Road. Eight of them, by your own music. Don't hum along. Whatever you do, don't hum along."
+        ],
+        "turnIn": [
+            "Shh, wait. Say something. ...Good, you're still in key. I was worried.",
+            "@you: Eight of them, Lyra. They've stopped playing.",
+            "How did it sound? At the end, I mean. Was it quiet?",
+            "@you: It was quiet.",
+            "Then you gave them the best thing a musician can have: a rest. ...That was a joke, and I am also crying a little. Bards can do both.",
+            "I knew some of them. I'll put them in the song, and you too. It's getting longer, your song."
+        ],
+        "complete": [
+            "Your song's up to nine verses now. I'm having trouble rhyming \"Discordant\"."
+        ]
+    }
+}

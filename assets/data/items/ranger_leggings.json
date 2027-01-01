@@ -1,0 +1,10 @@
+{
+    "id": "ranger_leggings",
+    "name": "Greenwood Leggings",
+    "description": "Soft brown leggings that make no noise in bracken.",
+    "icon": "ranger_legs",
+    "slot": "legs",
+    "armour": 1,
+    "value": 80,
+    "outfit": "ranger"
+}

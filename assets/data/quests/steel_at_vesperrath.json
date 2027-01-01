@@ -1,0 +1,67 @@
+{
+    "id": "steel_at_vesperrath",
+    "title": "Steel at Vesperrath",
+    "location": "Castle Vesperrath",
+    "giver": "sir_aldwin",
+    "requires": {
+        "quests": [
+            "choosing_a_path"
+        ],
+        "class": "warrior"
+    },
+    "description": "There's a light again in Castle Vesperrath, on its crag above the Western Road, and travellers have stopped arriving. Sir Aldwin has sent me into the courtyard to cut down eight of its Vampires with the Crushing Blow and Sweeping Steel.",
+    "completedText": "I climbed the crag to Castle Vesperrath and put down eight Vampires in their own courtyard, sword in hand. Sir Aldwin said my guard had improved. Slightly.",
+    "objectives": [
+        {
+            "id": "step_1",
+            "type": "kill",
+            "creature": "vampire",
+            "count": 8,
+            "withSkills": true,
+            "text": "Use your skills to cut down 8 Vampires in the courtyard of Castle Vesperrath.",
+            "area": {
+                "x": 1758,
+                "z": -249,
+                "radius": 28
+            }
+        },
+        {
+            "id": "step_2",
+            "type": "turn_in",
+            "text": "Report back to Sir Aldwin by the sparring ring."
+        }
+    ],
+    "rewards": {
+        "xp": 900,
+        "items": [
+            {
+                "item": "coins",
+                "count": 175
+            }
+        ]
+    },
+    "dialogue": {
+        "offer": [
+            "Stand straight. There. Now you look like somebody I'd think twice about. The sword's a Bladesworn's. You'll grow into it. Welcome to the path, Warrior.",
+            "You'll want something to hit that isn't me. There's a castle out west called Vesperrath. Empty a hundred years, the maps say. There's been a light in it since autumn.",
+            "Vampires. I've fought them once. They're quick, they're polite, and they talk too much. None of it helps them once you're close.",
+            "Take the Western Road out of Kingsreach. At Widow's Fork, turn off and climb, all the way up the crag to the gate. They'll be in the courtyard.",
+            "Crushing Blow as soon as it comes round. If two or three come at you together, let them, and use the Sweep. And keep your guard up on the left.",
+            "Eight of them. Then come back and show me your sword. I'll know if you've been using the flat."
+        ],
+        "active": [
+            "Vesperrath. The Western Road, and up the crag from Widow's Fork. Eight vampires, by the skills I taught you. Left side, remember. Guard up."
+        ],
+        "turnIn": [
+            "Sword. ...Hm. Notched here, and here. And you've cleaned it. Good.",
+            "@you: Eight of them, Sir Aldwin.",
+            "And did they talk?",
+            "@you: The whole time.",
+            "They do that. I've known knights to stand there listening until it was too late.",
+            "You dropped your guard on the left again, didn't you? I can see the scratch. But you came back, and they didn't. That's the whole of the trade, Warrior. Well fought."
+        ],
+        "complete": [
+            "Ready for another round in the ring? No? Wise. You're learning."
+        ]
+    }
+}

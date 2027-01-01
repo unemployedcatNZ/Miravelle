@@ -26,10 +26,11 @@ std::vector<std::uint8_t> Encode(const CastSpell& m);
 bool Decode(std::span<const std::uint8_t> data, CastSpell& m);
 
 // A creature as everyone sees it.
-inline constexpr std::uint8_t kCreatureMoving = 1, kCreatureRooting = 2, kCreatureAttacking = 4, kCreatureDead = 8, kCreatureFighting = 16,
+inline constexpr std::uint16_t kCreatureMoving = 1, kCreatureRooting = 2, kCreatureAttacking = 4, kCreatureDead = 8, kCreatureFighting = 16,
                                  kCreatureLootable = 32, // a corpse you may loot
                                  kCreatureMinion = 64,   // someone's raised minion: not to be fought
-                                 kCreatureYours = 128;   // ...and it's yours
+                                 kCreatureYours = 128,   // ...and it's yours
+                                 kCreatureHeld = 256;    // rooted or frozen by a skill
 
 struct CreatureState {
     std::uint32_t id = 0;
@@ -37,7 +38,7 @@ struct CreatureState {
     glm::vec2 position{0.0f};
     float yaw = 0.0f;
     std::int32_t health = 0;
-    std::uint8_t flags = 0;
+    std::uint16_t flags = 0;
 };
 
 struct Creatures {
@@ -47,6 +48,8 @@ struct Creatures {
     std::int32_t mana = 0, maxMana = 0;    // yours (none without a class)
     float globalCooldown = 0.0f;
     std::vector<float> cooldowns;          // seconds left on each spell, by game::Spell
+    std::int32_t ward = 0;                 // damage your shield of light will still soak up...
+    float wardLeft = 0.0f, rallyLeft = 0.0f; // ...and how much longer it, and a song that lifts you, will last
     std::vector<CreatureState> creatures;
 };
 

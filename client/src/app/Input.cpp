@@ -84,7 +84,7 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             return;
         }
         if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT) {
-            if (!m_dialogue->AskAt(CursorPixels())) m_dialogue->Advance();
+            m_dialogue->Click(CursorPixels());
             return;
         }
     }

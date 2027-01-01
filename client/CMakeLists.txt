@@ -52,6 +52,7 @@ add_executable(miravelle_client
     src/app/Looting.cpp
     src/app/CombatHud.cpp
     src/app/SpellEffects.cpp
+    src/app/SpellLooks.cpp
     src/app/WorldParticles.cpp
     src/app/Connection.cpp
     src/app/AccountFlow.cpp
@@ -61,6 +62,8 @@ add_executable(miravelle_client
     src/player/CharacterModel.cpp
     src/player/CharacterBody.cpp
     src/player/CharacterPoses.cpp
+    src/player/CharacterShapes.cpp
+    src/player/ClassOutfits.cpp
     src/npc/NpcProps.cpp
     src/player/ClickMarker.cpp
     src/player/WaypointMarker.cpp
@@ -79,6 +82,7 @@ add_executable(miravelle_client
     src/audio/Music.cpp
     src/audio/MusicScores.cpp
     src/audio/SoundEffects.cpp
+    src/audio/SkillSounds.cpp
     src/world/velthymyr/HeroesGuild.cpp
     src/world/mainland/Mainland.cpp
     src/world/mainland/BrightwaterBuildings.cpp
@@ -126,6 +130,7 @@ add_executable(miravelle_client
     src/ui/SkillsWindow.cpp
     src/ui/CharacterWindow.cpp
     src/ui/Icons.cpp
+    src/ui/ClassIcons.cpp
     src/world/objects/ChoppableTree.cpp
     src/world/objects/MineableRock.cpp
     src/world/velthymyr/Smelter.cpp

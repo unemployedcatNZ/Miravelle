@@ -101,7 +101,8 @@ This simplified example illustrates the format. See the [live definition](../ass
 | `title`, `location` | yes | Shown in the Quest Log and tracker. |
 | `giver` | yes | The NPC who offers it (see the NPC ids below). |
 | `turnIn` | no | The NPC you hand it in to, or a list of them (`["teller_wim", "teller_agatha"]`) when any of them will do. Leave it out to hand it back to the giver. |
-| `requires` | no | `quests`: ones that must be complete first. `level`: the lowest character level. |
+| `requires` | no | `quests`: ones that must be complete first. `level`: the lowest character level. `class`: only for characters of that class. |
+| `paths` | no | Hands the quest in to any of several class trainers. See [choosing a class](#choosing-a-class). |
 | `description`, `completedText` | yes | The Quest Log's story, before and after. Written as the player's own notes. |
 | `objectives` | yes | The steps, in order. The tracker shows the first one not yet done. |
 | `onAccept`, `onComplete` | no | Actions that happen when the quest is accepted or handed in. |
@@ -112,6 +113,22 @@ This simplified example illustrates the format. See the [live definition](../ass
 A page can be spoken by someone else in the conversation, for scenes with more than two people: start it with
 `@` and their NPC id, or `@you` for the player, then a colon. `"@queen_aveline: Vedrick, I've read of this."` shows
 the Queen's name and face for that page; pages without a tag are the NPC you're talking to.
+
+### Choosing a class
+
+A quest with `paths` can be handed in to any trainer listed, and doing so sets the character's class for good.
+Use it instead of `turnIn` and `dialogue.turnIn`. [Choosing a Path](../assets/data/quests/choosing_a_path.json) is the live example.
+
+| Field of a path | Meaning |
+|---|---|
+| `trainer` | The NPC who teaches it |
+| `class` | `necromancer`, `paladin`, `bard`, `warrior`, `ranger`, `wizard` or `cleric` |
+| `items` | What the trainer gives, written like the items in `rewards` |
+| `completedText` | The Quest Log's story for a player who took this path |
+| `dialogue` | The trainer's pages. The last shows buttons to choose or to think about it. Closing it chooses nothing. |
+
+Follow a path with a quest whose `requires` names that `class`. The skills themselves are in code, in
+[Spells.cpp](../shared/src/game/Spells.cpp).
 
 ### Objectives
 
@@ -125,7 +142,7 @@ such as `speak_to_carla`. New steps start empty on active quests. Completed ques
 | `turn_in` | the quest is handed in | |
 | `have_item` | you're carrying enough of the item (it un-ticks if you drop them) | `item`, `count` (default 1) |
 | `wear_item` | the item is equipped, worn or held (it un-ticks if you take it off) | `item` (something you can equip) |
-| `kill` | you've killed `count` of that creature (default 1) while the quest is under way; the tracker shows how many | `creature`, `count` |
+| `kill` | you've killed `count` of that creature (default 1) while the quest is under way; the tracker shows how many | `creature`, `count`, `withSkills` (`true` to count only kills made with a class skill or a raised minion) |
 | `examine` | The player examines a world object | `thing` from `Examinables()`, as in [Something Dark](../assets/data/quests/something_dark.json) |
 | `lose_to` | A sparring opponent defeats the player and spares them | `creature` with `spares` enabled, as in [The Bladesworn's Challenge](../assets/data/quests/the_bladesworns_challenge.json) |
 | `chat` | you've said something in the chat box while the quest is under way | |
@@ -242,6 +259,7 @@ Spawn positions and population are defined in [Combat.cpp](../shared/src/game/Co
 | `slot` | worn or held: `head`, `chest`, `hands`, `legs`, `feet`, `main_hand`, `off_hand` or `back` |
 | `damage` | a weapon: the least and most it hits for |
 | `armour` | worn: softens every blow taken |
+| `outfit` | worn or held: the class whose look it has, for example `paladin` |
 | `heals` | food: health back for eating one |
 | `currency` | `true` for coins (kept in the coin pouch) |
 | `tool`, `toolTier` | `axe`, `pickaxe` or `fishing_rod`, and how good it is; it goes on the toolbelt, and a higher tier replaces a lower |

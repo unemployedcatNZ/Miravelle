@@ -9,7 +9,7 @@
 namespace mv::targeting {
 
 // Client targeting operates on the visible, interpolated creature views.
-inline bool Attackable(std::uint8_t flags)
+inline bool Attackable(std::uint16_t flags)
 {
     return !(flags & (net::kCreatureDead | net::kCreatureMinion));
 }
@@ -20,7 +20,7 @@ struct Candidate {
     float distance;
 };
 
-inline void Consider(std::vector<Candidate>& options, std::uint32_t id, std::uint8_t flags, glm::vec2 offset, glm::vec2 facing)
+inline void Consider(std::vector<Candidate>& options, std::uint32_t id, std::uint16_t flags, glm::vec2 offset, glm::vec2 facing)
 {
     if (!Attackable(flags)) return;
     const float distance = glm::length(offset);

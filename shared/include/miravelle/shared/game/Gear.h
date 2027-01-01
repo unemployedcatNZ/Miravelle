@@ -13,21 +13,23 @@ namespace mv::game {
 bool HoldingAxe(const Character& c);
 // An axe in hand or in the bag: enough to chop trees with.
 bool HasAxe(const Character& c);
-// What others see of a character's gear, in a byte: bit 0 helmet, 1 platebody, 2 platelegs (anything in those slots);
-// bits 3-4 what's in hand (GearHand).
+// What's in hand, of the things with a look of their own. A class's blade (a sword or hammer) is held as a sword is.
 enum class GearHand : std::uint8_t { Empty = 0, Axe = 1, Pickaxe = 2, Sword = 3 };
-std::uint8_t PackGear(const Character& c);
 
-// Bit 5 a cloak; bit 6 the Gravewarden's robes (with bit 0, its hood rather than a helmet); bit 7 a bone staff in hand.
+// What others see of a character's gear: plain things, or pieces of a class's outfit (None: not one).
 struct ShownGear {
-    bool helmet = false, platebody = false, platelegs = false;
+    bool helmet = false, platebody = false, platelegs = false, cloak = false; // the plain kind
     GearHand hand = GearHand::Empty;
-    bool cloak = false;
-    bool robes = false, hood = false, boneStaff = false;
+    CharacterClass head = CharacterClass::None, chest = CharacterClass::None, legs = CharacterClass::None, back = CharacterClass::None,
+                   weapon = CharacterClass::None;
 };
 
-ShownGear UnpackGear(std::uint8_t bits);
-// The same for a pickaxe, to mine rocks with.
+ShownGear GearShown(const Character& c);
+// The same, packed small to send and to keep.
+using PackedGear = std::uint32_t;
+PackedGear PackGear(const Character& c);
+ShownGear UnpackGear(PackedGear bits);
+// A pickaxe, to mine rocks with.
 bool HoldingPickaxe(const Character& c);
 bool HasPickaxe(const Character& c);
 // Whether the character has a fishing rod (in the bag or on the belt).

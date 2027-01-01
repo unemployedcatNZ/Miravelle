@@ -1,0 +1,10 @@
+{
+    "id": "wizard_robe",
+    "name": "Starseer Robe",
+    "description": "Midnight-blue robes. The stars on them are where they really were, the night it was made.",
+    "icon": "wizard_chest",
+    "slot": "chest",
+    "armour": 2,
+    "value": 80,
+    "outfit": "wizard"
+}

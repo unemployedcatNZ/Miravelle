@@ -46,6 +46,17 @@ bool ParseItemIcon(const std::string& name, ItemIcon& icon)
             return true;
         }
     }
+    // "paladin_head": a piece of a class's outfit.
+    static const char* const kPieces[] = {"head", "chest", "hands", "legs", "feet", "back", "weapon"};
+    static_assert(std::size(kPieces) == static_cast<std::size_t>(OutfitPiece::Count));
+    const auto split = name.find('_');
+    const game::CharacterClass kind = game::ClassFromKey(name.substr(0, split));
+    if (split == std::string::npos || kind == game::CharacterClass::None || kind == game::CharacterClass::Necromancer) return false;
+    for (std::size_t i = 0; i < std::size(kPieces); ++i) {
+        if (name.substr(split + 1) != kPieces[i]) continue;
+        icon = OutfitIcon(kind, static_cast<OutfitPiece>(i));
+        return true;
+    }
     return false;
 }
 

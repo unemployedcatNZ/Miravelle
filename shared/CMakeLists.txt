@@ -48,7 +48,9 @@ add_library(miravelle_shared STATIC
     src/game/Examining.cpp
     src/game/DevSetup.cpp
     src/game/CreatureSpawns.cpp
+    src/game/Classes.cpp
     src/game/Spells.cpp
+    src/game/SpellCasting.cpp
     src/game/CombatStats.cpp
     src/game/Combat.cpp
     src/game/CombatSimulation.cpp

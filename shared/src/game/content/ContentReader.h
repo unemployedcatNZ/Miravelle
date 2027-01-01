@@ -72,6 +72,16 @@ public:
         return n;
     }
 
+    bool Bool(const json& o, const std::string& path, const char* key, bool fallback)
+    {
+        if (!o.contains(key)) return fallback;
+        if (!o[key].is_boolean()) {
+            Error(Join(path, key), "should be true or false");
+            return fallback;
+        }
+        return o[key].get<bool>();
+    }
+
     float Decimal(const json& o, const std::string& path, const char* key, float fallback, float min, float max)
     {
         if (!o.contains(key)) return fallback;

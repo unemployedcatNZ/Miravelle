@@ -1,0 +1,10 @@
+{
+    "id": "wizard_boots",
+    "name": "Starseer Boots",
+    "description": "Pointed boots with a silver star at each toe.",
+    "icon": "wizard_feet",
+    "slot": "feet",
+    "armour": 1,
+    "value": 80,
+    "outfit": "wizard"
+}

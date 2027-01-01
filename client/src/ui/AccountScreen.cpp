@@ -90,7 +90,7 @@ game::Appearance AccountScreen::PreviewLook() const
     return {};
 }
 
-std::uint8_t AccountScreen::PreviewGear() const
+game::PackedGear AccountScreen::PreviewGear() const
 {
     if (m_page == Page::Characters && m_selected < static_cast<int>(m_characters.size())) return m_characters[static_cast<std::size_t>(m_selected)].gear;
     return 0; // a new character starts with nothing on

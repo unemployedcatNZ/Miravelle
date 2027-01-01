@@ -303,16 +303,18 @@ void MiravelleClient::SpawnNpcs()
         if (is("guard")) { // the king's guard: plate, and the royal blue
             v.armour = true;
             v.tabard = {0.05f, 0.09f, 0.34f, 1.0f};
-            v.metal = {0.42f, 0.42f, 0.45f, 1.0f};
+            v.metal = v.plate = {0.27f, 0.28f, 0.31f, 1.0f};
+            v.plateEdge = {0.16f, 0.16f, 0.18f, 1.0f};
         }
         // The Heroes' Guild, and royalty.
         if (is("warrior")) { // plate and a tabard in their own colours
             static const glm::vec3 kTabards[] = {{0.4f, 0.05f, 0.05f}, {0.05f, 0.25f, 0.25f}, {0.08f, 0.08f, 0.1f}, {0.12f, 0.24f, 0.06f}};
             v.armour = true;
             v.tabard = glm::vec4(any(kTabards), 1.0f);
-            v.metal = {0.5f, 0.5f, 0.53f, 1.0f};
+            v.metal = v.plate = {0.27f, 0.28f, 0.31f, 1.0f};
+            v.plateEdge = {0.16f, 0.16f, 0.18f, 1.0f};
         }
-        if (is("mage")) { // robes of deep blue or violet, a tall hat to match, a staff with a crystal
+        if (is("wizard")) { // robes of deep blue or violet, a tall hat to match, a staff with a crystal
             static const glm::vec3 kRobes[] = {{0.08f, 0.1f, 0.32f}, {0.22f, 0.08f, 0.32f}, {0.06f, 0.2f, 0.28f}};
             v.robe = true;
             v.tunic = shade(any(kRobes));
@@ -343,9 +345,9 @@ void MiravelleClient::SpawnNpcs()
             v.staff = true;
             v.staffGlow = {2.6f, 1.6f, 0.4f, 0.0f};
         }
-        if (is("healer")) { // white, with a gold belt
+        if (is("cleric")) { // white, with a gold belt
             v.robe = true;
-            v.tunic = {0.78f, 0.76f, 0.7f, 1.0f};
+            v.tunic = {0.5f, 0.48f, 0.43f, 1.0f};
             v.cloth = {0.6f, 0.45f, 0.12f, 1.0f};
         }
         if (is("guildmaster")) { // plate under a violet cape, a staff crowned in gold light

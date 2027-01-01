@@ -1,0 +1,10 @@
+{
+    "id": "warrior_helm",
+    "name": "Ironsworn Helm",
+    "description": "A heavy iron helm with a red crest. There are dents in it. They are all older than you.",
+    "icon": "warrior_head",
+    "slot": "head",
+    "armour": 1,
+    "value": 80,
+    "outfit": "warrior"
+}

@@ -89,6 +89,56 @@ std::vector<Action> ParseActions(Reader& r, const json& o, const std::string& ke
     return out;
 }
 
+CharacterClass ParseClass(Reader& r, const json& o, const std::string& path)
+{
+    const std::string key = r.String(o, path, "class", true);
+    const CharacterClass kind = ClassFromKey(key);
+    if (kind == CharacterClass::None && !key.empty()) r.Error(path + ".class", "\"" + key + "\" isn't a class");
+    return kind;
+}
+
+std::vector<ItemReward> ParseItems(Reader& r, const json& list, const std::string& at)
+{
+    std::vector<ItemReward> items;
+    if (!list.is_array()) {
+        r.Error(at, "should be a list [ ... ]");
+        return items;
+    }
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        const std::string p = at + "[" + std::to_string(i) + "]";
+        if (!r.Object(list[i], p, {"item", "count"})) continue;
+        items.push_back({r.String(list[i], p, "item", true), static_cast<int>(r.Number(list[i], p, "count", 1, 1, 1000))});
+    }
+    return items;
+}
+
+// The trainers a quest can be handed in to, each teaching a class.
+std::vector<QuestPath> ParsePaths(Reader& r, const json& list)
+{
+    std::vector<QuestPath> paths;
+    if (!list.is_array() || list.empty()) {
+        r.Error("paths", "needs a list of at least one trainer");
+        return paths;
+    }
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        const std::string p = "paths[" + std::to_string(i) + "]";
+        const json& j = list[i];
+        if (!r.Object(j, p, {"trainer", "class", "items", "completedText", "dialogue"})) continue;
+        QuestPath path;
+        path.trainer = r.String(j, p, "trainer", true);
+        path.teaches = ParseClass(r, j, p);
+        if (j.contains("items")) path.itemRewards = ParseItems(r, j["items"], p + ".items");
+        path.completedText = r.String(j, p, "completedText", true);
+        path.pages = r.Strings(j, p, "dialogue", true);
+        for (const QuestPath& other : paths) {
+            if (other.trainer == path.trainer) r.Error(p + ".trainer", "already teaches another path");
+            if (other.teaches == path.teaches) r.Error(p + ".class", "is already taught by " + other.trainer);
+        }
+        paths.push_back(std::move(path));
+    }
+    return paths;
+}
+
 } // namespace
 
 bool ParseQuest(const std::string& text, const std::string& file, QuestDef& q, std::vector<std::string>& errors)
@@ -98,7 +148,7 @@ bool ParseQuest(const std::string& text, const std::string& file, QuestDef& q, s
     json o;
     if (!Parse(text, r, o)) return false;
     if (!r.Object(o, "", {"id", "title", "location", "giver", "turnIn", "requires", "description", "completedText", "objectives", "onAccept",
-                         "onComplete", "rewards", "dialogue"})) {
+                         "onComplete", "rewards", "paths", "dialogue"})) {
         return false;
     }
     q = {};
@@ -108,14 +158,21 @@ bool ParseQuest(const std::string& text, const std::string& file, QuestDef& q, s
     q.giver = r.String(o, "", "giver", true);
     if (o.contains("turnIn") && o["turnIn"].is_array()) q.turnIns = r.Strings(o, "", "turnIn", true);
     else if (std::string one = r.String(o, "", "turnIn", false); !one.empty()) q.turnIns = {std::move(one)};
+    if (o.contains("paths")) {
+        if (o.contains("turnIn")) r.Error("turnIn", "isn't needed: a quest with paths is handed in to their trainers");
+        q.paths = ParsePaths(r, o["paths"]);
+        q.turnIns.clear();
+        for (const QuestPath& p : q.paths) q.turnIns.push_back(p.trainer);
+    }
     if (q.turnIns.empty()) q.turnIns = {q.giver};
     q.turnIn = q.turnIns.front();
     q.description = r.String(o, "", "description", true);
     q.completedText = r.String(o, "", "completedText", true);
 
-    if (o.contains("requires") && r.Object(o["requires"], "requires", {"quests", "level"})) {
+    if (o.contains("requires") && r.Object(o["requires"], "requires", {"quests", "level", "class"})) {
         q.requiresQuests = r.Strings(o["requires"], "requires", "quests", false);
         q.requiresLevel = static_cast<int>(r.Number(o["requires"], "requires", "level", 1, 1, 1000));
+        if (o["requires"].contains("class")) q.requiresClass = ParseClass(r, o["requires"], "requires");
     }
 
     if (!o.contains("objectives") || !o["objectives"].is_array() || o["objectives"].empty()) {
@@ -150,8 +207,9 @@ bool ParseQuest(const std::string& text, const std::string& file, QuestDef& q, s
                 obj.type = ObjectiveDef::Type::WearItem;
                 obj.item = r.String(j, p, "item", true);
             } else if (type == "kill") {
-                r.Object(j, p, {"id", "type", "text", "area", "creature", "count"});
+                r.Object(j, p, {"id", "type", "text", "area", "creature", "count", "withSkills"});
                 obj.type = ObjectiveDef::Type::Kill;
+                obj.withSkills = r.Bool(j, p, "withSkills", false);
                 obj.creature = r.String(j, p, "creature", true);
                 obj.count = static_cast<int>(r.Number(j, p, "count", 1, 1, 1000));
             } else if (type == "lose_to") {
@@ -190,18 +248,7 @@ bool ParseQuest(const std::string& text, const std::string& file, QuestDef& q, s
     if (o.contains("rewards") && r.Object(o["rewards"], "rewards", {"xp", "items"})) {
         const json& rw = o["rewards"];
         q.xpReward = r.Number(rw, "rewards", "xp", 0, 0, 100'000'000);
-        if (rw.contains("items")) {
-            if (!rw["items"].is_array()) {
-                r.Error("rewards.items", "should be a list [ ... ]");
-            } else {
-                for (std::size_t i = 0; i < rw["items"].size(); ++i) {
-                    const std::string p = "rewards.items[" + std::to_string(i) + "]";
-                    const json& j = rw["items"][i];
-                    if (!r.Object(j, p, {"item", "count"})) continue;
-                    q.itemRewards.push_back({r.String(j, p, "item", true), static_cast<int>(r.Number(j, p, "count", 1, 1, 1000))});
-                }
-            }
-        }
+        if (rw.contains("items")) q.itemRewards = ParseItems(r, rw["items"], "rewards.items");
     }
 
     if (!o.contains("dialogue")) {
@@ -210,7 +257,7 @@ bool ParseQuest(const std::string& text, const std::string& file, QuestDef& q, s
         const json& d = o["dialogue"];
         q.offer = r.Strings(d, "dialogue", "offer", true);
         q.active = r.Strings(d, "dialogue", "active", false);
-        q.turnInPages = r.Strings(d, "dialogue", "turnIn", true);
+        q.turnInPages = r.Strings(d, "dialogue", "turnIn", q.paths.empty()); // trainers each have their own words
         q.complete = r.Strings(d, "dialogue", "complete", false);
         if (d.contains("questions")) {
             if (!d["questions"].is_array()) {

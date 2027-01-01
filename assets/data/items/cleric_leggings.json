@@ -1,0 +1,10 @@
+{
+    "id": "cleric_leggings",
+    "name": "Lightkeeper Leggings",
+    "description": "Soft linen leggings, made for long nights on hard floors.",
+    "icon": "cleric_legs",
+    "slot": "legs",
+    "armour": 1,
+    "value": 80,
+    "outfit": "cleric"
+}

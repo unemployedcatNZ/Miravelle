@@ -1,5 +1,7 @@
 #include "Icons.h"
 
+#include "ClassIcons.h"
+
 namespace mv {
 
 namespace {
@@ -413,6 +415,13 @@ void DrawItemIcon(Canvas& canvas, ItemIcon icon, glm::vec2 center, float size)
     case ItemIcon::NecroBoots: NecroBoots(canvas, center, size); break;
     case ItemIcon::NecroShroud: NecroShroud(canvas, center, size); break;
     case ItemIcon::BoneStaff: BoneStaff(canvas, center, size); break;
+    case ItemIcon::Outfits:
+    default:
+        if (const int i = static_cast<int>(icon) - static_cast<int>(ItemIcon::Outfits); i >= 0) { // see OutfitIcon
+            constexpr int kPieces = static_cast<int>(OutfitPiece::Count);
+            DrawOutfitIcon(canvas, static_cast<game::CharacterClass>(i / kPieces), static_cast<OutfitPiece>(i % kPieces), center, size);
+        }
+        break;
     }
 }
 
@@ -440,6 +449,8 @@ void DrawSpellIcon(Canvas& canvas, const std::string& spell, glm::vec2 center, f
             const float x = 0.24f + 0.06f * static_cast<float>(i);
             canvas.Rect(p + glm::vec2(x - 0.02f, -0.06f - 0.04f * static_cast<float>(i % 2)) * s, p + glm::vec2(x + 0.02f, 0.24f) * s, kBone, 0.02f * s, 1.0f, kOutline);
         }
+    } else {
+        DrawClassSpellIcon(canvas, spell, center, size);
     }
 }
 

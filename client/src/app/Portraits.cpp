@@ -25,15 +25,7 @@ void MiravelleClient::RenderPortrait()
         m_portraitModel.emplace(LookFor(game::Appearance::Unpack(look)));
         m_portraitLook = look;
     }
-    m_portraitModel->SetHoldingAxe(game::HoldingAxe(m_character));
-    m_portraitModel->SetHoldingPickaxe(game::HoldingPickaxe(m_character));
-    m_portraitModel->SetHoldingSword(m_character.gear.In(EquipSlot::MainHand) == "stone_sword");
-    {
-        const game::ShownGear gear = game::UnpackGear(game::PackGear(m_character));
-        m_portraitModel->SetWearing(gear.helmet, gear.platebody, gear.platelegs);
-        m_portraitModel->SetWearingCloak(gear.cloak);
-        m_portraitModel->SetNecroGear(gear.robes, gear.hood, gear.boneStaff);
-    }
+    m_portraitModel->Dress(game::GearShown(m_character));
     m_portraitModel->Animate(0.0f, true, 1.0f / 60.0f);
 
     // Standing alone at the origin, facing the camera (yaw 0 faces +Z), lit like the island but without its fog.

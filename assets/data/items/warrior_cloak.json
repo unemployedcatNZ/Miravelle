@@ -1,0 +1,10 @@
+{
+    "id": "warrior_cloak",
+    "name": "Ironsworn Cloak",
+    "description": "A short red cloak, the hem singed.",
+    "icon": "warrior_back",
+    "slot": "back",
+    "armour": 1,
+    "value": 80,
+    "outfit": "warrior"
+}

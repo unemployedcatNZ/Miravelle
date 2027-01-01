@@ -1,6 +1,7 @@
 #include "SaveJournal.h"
 
 #include "miravelle/shared/Log.h"
+#include "miravelle/shared/game/StoryPhases.h"
 #include "miravelle/shared/net/ByteStream.h"
 
 #include <sodium.h>
@@ -23,18 +24,23 @@ fs::path File(std::int64_t id)
     return std::to_string(id) + ".save";
 }
 
+// What each layout starts with. The first had no class of its own: Necromancer was the only one there was.
+constexpr const char* kLayouts[] = {"Miravelle-1", "Miravelle-2"};
+constexpr int kNewestLayout = 2;
+
 // Version independently of the network protocol. Keep full objective counts,
 // stable content IDs and exact slot positions, including empty slots.
-Bytes EncodeSnapshot(const store::SavedCharacter& s)
+Bytes EncodeSnapshot(const store::SavedCharacter& s, int layout = kNewestLayout)
 {
     net::ByteWriter w;
-    w.PutString("Miravelle-1");
+    w.PutString(kLayouts[layout - 1]);
     w.Put(s.id);
     w.PutString(s.session);
     w.Put(s.sequence);
     w.PutVec3(*s.position);
     w.Put(s.yaw);
     const auto& c = s.character;
+    if (layout >= 2) w.PutString(game::ClassKey(c.characterClass));
     w.Put(c.experience.Total());
     w.Put(c.coins);
     for (const auto& slot : c.bag.Slots()) {
@@ -80,7 +86,9 @@ bool DecodeSnapshot(const Bytes& bytes, store::SavedCharacter& s)
     crypto_hash_sha256(digest, bytes.data(), size);
     if (sodium_memcmp(digest, bytes.data() + size, sizeof digest)) return false;
     net::ByteReader r({bytes.data(), size});
-    if (r.GetString(32) != "Miravelle-1") return false;
+    const auto named = std::ranges::find(kLayouts, r.GetString(32));
+    if (named == std::end(kLayouts)) return false;
+    const int layout = static_cast<int>(named - std::begin(kLayouts)) + 1;
     s.id = r.Get<std::int64_t>();
     s.session = r.GetString(36);
     s.sequence = r.Get<std::int64_t>();
@@ -89,6 +97,7 @@ bool DecodeSnapshot(const Bytes& bytes, store::SavedCharacter& s)
     if (s.id <= 0 || s.session.size() != 36 || s.sequence <= 0 || !std::isfinite(s.yaw) ||
         !std::isfinite(s.position->x) || !std::isfinite(s.position->y) || !std::isfinite(s.position->z)) return false;
     auto& c = s.character;
+    if (layout >= 2) c.characterClass = game::ClassFromKey(r.GetString(32));
     c.experience = Experience(r.Get<std::int64_t>());
     c.coins = r.Get<std::int64_t>();
     for (int i = 0; i < Inventory::kSlots; ++i) c.bag.SetSlot(i, {r.GetString(65535), r.Get<int>()});
@@ -118,8 +127,9 @@ bool DecodeSnapshot(const Bytes& bytes, store::SavedCharacter& s)
         }
         c.quests.Restore(id, stage, done, progress, order, ids);
     }
+    if (layout < 2 && c.quests.Stage(game::kPathQuest) == QuestStage::Complete) c.characterClass = game::CharacterClass::Necromancer;
     // Refuse incompatible content instead of silently losing any progress.
-    return r.Ok() && r.AtEnd() && EncodeSnapshot(s) == bytes;
+    return r.Ok() && r.AtEnd() && EncodeSnapshot(s, layout) == bytes;
 }
 
 } // namespace

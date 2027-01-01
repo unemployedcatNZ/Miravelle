@@ -1,0 +1,68 @@
+{
+    "id": "the_last_ward",
+    "title": "The Last Ward",
+    "location": "Greymarsh Hospital",
+    "giver": "mirela",
+    "requires": {
+        "quests": [
+            "choosing_a_path"
+        ],
+        "class": "cleric"
+    },
+    "description": "The patients of Greymarsh Hospital never left it. Nobody came to tell them they could go. Mirela has sent me to the abandoned ward, off the Western Road, to give eight of its Ghosts their rest with Cleansing Light.",
+    "completedText": "I walked the last ward of Greymarsh Hospital and sent eight of its Ghosts to their rest. Mirela has crossed their names off a very old list.",
+    "objectives": [
+        {
+            "id": "step_1",
+            "type": "kill",
+            "creature": "ghost",
+            "count": 8,
+            "withSkills": true,
+            "text": "Use your skills to give 8 Ghosts their rest at Greymarsh Hospital.",
+            "area": {
+                "x": 1806,
+                "z": 226,
+                "radius": 28
+            }
+        },
+        {
+            "id": "step_2",
+            "type": "turn_in",
+            "text": "Report back to Mirela by the pool."
+        }
+    ],
+    "rewards": {
+        "xp": 900,
+        "items": [
+            {
+                "item": "coins",
+                "count": 175
+            }
+        ]
+    },
+    "dialogue": {
+        "offer": [
+            "There, that's much better. Clean gloves, and a lantern that never goes out. You'll be glad of it. Welcome to the path, Cleric.",
+            "I've a house call for you. It's a long way, and it's late. About sixty years late.",
+            "There was a fever at Greymarsh. The hospital took everyone in, and then the healers fell ill too, and then nobody came any more. The patients are still waiting for the morning round.",
+            "Take the Western Road out of Kingsreach, on past Widow's Fork, as far as Physician's Turn. The lane there runs north, and the hospital's at the end of it.",
+            "They won't know you. They're frightened, and they'll lash out; the sick often do. Cleansing Light will set them free. Mending Light is for you, and please do use it.",
+            "Eight of them, to begin with. Be kind. You're the first Cleric they've seen in a lifetime."
+        ],
+        "active": [
+            "Greymarsh Hospital: the Western Road, then the lane north from Physician's Turn. Eight of them, by the skills I taught you. And look after yourself, that's an order."
+        ],
+        "turnIn": [
+            "You're back. Sit down. Let me see your hands. ...Cold, but they'll do.",
+            "@you: Eight of them, Mirela. They're at rest.",
+            "Did they say anything?",
+            "@you: One asked if it was morning.",
+            "...And what did you tell them?",
+            "@you: I said yes.",
+            "Oh, well done. That's the whole of it, you know. Anybody can learn the light. Well done, Cleric."
+        ],
+        "complete": [
+            "I've a list of everyone who was at Greymarsh. It's shorter now. Thank you."
+        ]
+    }
+}

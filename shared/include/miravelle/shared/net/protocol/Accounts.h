@@ -2,6 +2,7 @@
 
 // Accounts and characters, with the login server.
 
+#include "miravelle/shared/game/Gear.h"
 #include "miravelle/shared/net/protocol/Common.h"
 
 #include <cstdint>
@@ -23,7 +24,7 @@ struct CharacterInfo {
     std::string name;
     std::uint8_t appearance = 0;
     std::uint16_t level = 1;
-    std::uint8_t gear = 0; // what they're wearing and holding (game::PackGear)
+    game::PackedGear gear = 0; // what they're wearing and holding (game::PackGear)
 };
 
 struct CharacterList {

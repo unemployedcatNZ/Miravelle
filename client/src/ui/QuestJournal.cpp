@@ -3,6 +3,7 @@
 #include "Theme.h"
 
 #include "miravelle/shared/game/Content.h"
+#include "miravelle/shared/game/QuestProgress.h"
 
 #include <algorithm>
 #include <functional>
@@ -150,8 +151,9 @@ bool QuestJournal::HandleWheel(glm::vec2 p, float steps)
     return true;
 }
 
-void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 mouse, const QuestLog& quests)
+void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 mouse, const game::Character& reader)
 {
+    const QuestLog& quests = reader.quests;
     if (!m_open) {
         return;
     }
@@ -311,7 +313,8 @@ void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
     }
     y += 22 * s;
 
-    const std::string& story = done && !q->completedText.empty() ? q->completedText : q->description;
+    const std::string finished = done ? game::CompletedStory(reader, q->id) : std::string();
+    const std::string& story = finished.empty() ? q->description : finished;
     for (const std::string& line : WrapText(*m_bodyFont, story, rw)) {
         canvas.Text(*m_bodyFont, {rx, y}, line, kTextDim);
         y += m_bodyFont->LineHeight() * 1.3f;

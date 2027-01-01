@@ -81,7 +81,7 @@ For an account character, the world writes a `.removal` file in the database-spe
 
 ## Mainland weather
 
-Protocol 36 sends a forecast and the time of day on world entry, reconnect and each weather change. The mainland is always clear unless an administrator asks for something else. Weather affects presentation only. Velthymyr retains its story lighting. For a local preview, launch the client with `--offline --weather storm` on the mainland. Multiplayer ignores the preview flag.
+Since protocol 36 the world sends a forecast and the time of day on world entry, reconnect and each weather change. The mainland is always clear unless an administrator asks for something else. Weather affects presentation only. Velthymyr retains its story lighting. For a local preview, launch the client with `--offline --weather storm` on the mainland. Multiplayer ignores the preview flag.
 
 Administrators can press Enter and type `/weather help` even before unlocking general chat. Commands and replies are private. The server logs changes with the administrator's name. An override affects everyone on the mainland, including players who join later.
 
@@ -109,7 +109,7 @@ For planned maintenance on Windows, run the [world stop command](DATABASE_OUTAGE
 
 PostgreSQL restarts preserve reservations. A newly started world takes exclusive ownership, processes its local save journal and then clears abandoned reservations. Do not start a replacement while the old world is recovering from an outage. A replaced world cannot resume writing to the database.
 
-**Upgrade together to protocol 36.** Deploy the client, both servers, gameplay definitions and world exports together. The world checks collision, trees, rocks and gameplay rules before accepting a login or reconnect. Display text and artwork can differ. If refused, press Esc to return to character selection, install the matching build and restart. For development, run `./scripts/build.ps1 -CheckWorld` to check the exports. Developer sessions use the same compatibility check.
+**Upgrade together to protocol 37 and schema 15.** Deploy the client, both servers, gameplay definitions and world exports together. The schema adds each character's class. Characters who had already taken the Necromancer's path keep it. Save journals left by the previous build are still read. The world checks collision, trees, rocks and gameplay rules before accepting a login or reconnect. Display text and artwork can differ. If refused, press Esc to return to character selection, install the matching build and restart. For development, run `./scripts/build.ps1 -CheckWorld` to check the exports. Developer sessions use the same compatibility check.
 
 **Upgrading from before protocol 33.** Character selection now distinguishes an unavailable list from an empty account. Retry refreshes the list without repeating a create or delete. Deploy the client, both servers and quest files together. Back up the database before upgrading. The server reads positional quest progress from earlier versions and writes permanent objective IDs on the next save. Earlier servers cannot read the new format reliably. See [the quest guide](QUESTS.md#objectives).
 

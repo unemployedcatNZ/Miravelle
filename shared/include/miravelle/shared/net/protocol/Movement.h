@@ -7,6 +7,7 @@
 #include "miravelle/shared/game/Content.h"
 #include "miravelle/shared/game/Cooking.h"
 #include "miravelle/shared/game/Fishing.h"
+#include "miravelle/shared/game/Gear.h"
 #include "miravelle/shared/game/Spells.h"
 #include "miravelle/shared/world/CharacterMotor.h"
 
@@ -53,7 +54,7 @@ struct EntityState {
     float speed = 0.0f; // horizontal, m/s, for the walk animation
     bool grounded = true;
     Action action = Action::None;
-    std::uint8_t gear = 0; // what they're wearing and holding, for others to see (game::PackGear)
+    game::PackedGear gear = 0; // what they're wearing and holding, for others to see (game::PackGear)
 };
 
 struct Snapshot {

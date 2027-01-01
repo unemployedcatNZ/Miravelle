@@ -1,0 +1,10 @@
+{
+    "id": "ranger_cloak",
+    "name": "Greenwood Cloak",
+    "description": "A cloak of greens and browns. Put it down in a wood and you may not find it again.",
+    "icon": "ranger_back",
+    "slot": "back",
+    "armour": 1,
+    "value": 80,
+    "outfit": "ranger"
+}

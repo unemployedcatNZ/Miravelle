@@ -1,0 +1,10 @@
+{
+    "id": "cleric_vestment",
+    "name": "Lightkeeper Vestment",
+    "description": "White and sea-green robes with a great many pockets, all of them full.",
+    "icon": "cleric_chest",
+    "slot": "chest",
+    "armour": 2,
+    "value": 80,
+    "outfit": "cleric"
+}

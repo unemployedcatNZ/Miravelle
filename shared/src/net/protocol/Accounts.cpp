@@ -69,7 +69,7 @@ bool Decode(std::span<const std::uint8_t> data, CharacterList& m)
         c.name = r.GetString(kMaxNameBytes);
         c.appearance = r.Get<std::uint8_t>();
         c.level = r.Get<std::uint16_t>();
-        c.gear = r.Get<std::uint8_t>();
+        c.gear = r.Get<game::PackedGear>();
     }
     return Finish(r);
 }

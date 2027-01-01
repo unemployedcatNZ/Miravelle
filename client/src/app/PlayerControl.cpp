@@ -150,16 +150,9 @@ void MiravelleClient::UpdatePlayer(float deltaSeconds)
         const float target = std::atan2(direction.x, direction.y);
         m_playerYaw += AngleDelta(m_playerYaw, target) * std::min(1.0f, deltaSeconds * 12.0f);
     }
-    m_playerModel.SetHoldingAxe(game::HoldingAxe(m_character));
-    m_playerModel.SetHoldingPickaxe(game::HoldingPickaxe(m_character));
-    m_playerModel.SetHoldingSword(m_character.gear.In(EquipSlot::MainHand) == "stone_sword");
-    m_playerModel.SetSwingingSword(m_choppingTree < 0 && m_character.gear.In(EquipSlot::MainHand) == "stone_sword"); // fighting with it
-    {
-        const game::ShownGear gear = game::UnpackGear(game::PackGear(m_character));
-        m_playerModel.SetWearing(gear.helmet, gear.platebody, gear.platelegs);
-        m_playerModel.SetWearingCloak(gear.cloak);
-        m_playerModel.SetNecroGear(gear.robes, gear.hood, gear.boneStaff);
-    }
+    const game::ShownGear gear = game::GearShown(m_character);
+    m_playerModel.Dress(gear);
+    m_playerModel.SetSwingingSword(m_choppingTree < 0 && (gear.hand == game::GearHand::Sword || gear.weapon != game::CharacterClass::None)); // fighting with it
     m_playerModel.SetTalking(m_dialogue->IsOpen() && m_dialogue->Speaking() && m_dialogue->CurrentTag() == "you");
     m_playerModel.Animate(speed, m_player.grounded, deltaSeconds);
     // Each axe or pickaxe blow as it lands.

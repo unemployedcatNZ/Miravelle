@@ -1,0 +1,10 @@
+{
+    "id": "bard_cap",
+    "name": "Songweaver Cap",
+    "description": "A soft wine-red cap with a long green feather that will not sit still.",
+    "icon": "bard_head",
+    "slot": "head",
+    "armour": 1,
+    "value": 80,
+    "outfit": "bard"
+}

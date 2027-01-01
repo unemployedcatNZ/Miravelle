@@ -76,6 +76,10 @@ void MiravelleClient::StartConversation(int npc)
     for (const Npc& other : m_npcs) names[other.id] = other.name;
     m_dialogue->SetNames(std::move(names));
     m_dialogue->Open(n.name, game::DialogueFor(m_character, n.id), game::QuestionsFor(m_character, n.id));
+    // Taking up a class is for good, so it's asked.
+    if (const auto offered = game::ClassOffered(m_character, n.id); offered != game::CharacterClass::None) {
+        m_dialogue->Offer(std::string("Become a ") + game::ClassName(offered));
+    }
     MV_INFO("Talking to {}", n.name);
 }
 
@@ -123,6 +127,15 @@ void MiravelleClient::UpdateNpcs(float deltaSeconds)
 
     LiveNpcs(deltaSeconds);
     UpdateChatter();
+    // --talk-to, now that the day has put them where they should be; then --ask.
+    if (const auto asked = std::ranges::find(m_npcs, m_options.talkTo, &Npc::id); !m_options.talkTo.empty() && asked != m_npcs.end()) {
+        m_options.talkTo.clear();
+        TalkTo(static_cast<int>(asked - m_npcs.begin()));
+    }
+    if (!m_options.ask.empty() && m_dialogue->IsOpen()) {
+        if (m_dialogue->Ask(m_options.ask)) m_dialogue->Advance(); // shown whole
+        m_options.ask.clear();
+    }
     m_dialogue->Update(deltaSeconds);
     // One conversation leading into the next: Kylia giving new orders as soon as you've reported, say.
     if (m_followUpNpc >= 0 && !m_dialogue->IsOpen()) {

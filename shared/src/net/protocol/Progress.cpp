@@ -66,6 +66,7 @@ std::vector<std::uint8_t> Encode(const Progress& m)
 {
     const game::Character& c = m.character;
     ByteWriter w = Begin(MessageType::Progress);
+    w.Put(c.characterClass);
     w.Put(c.experience.Total());
     w.Put(c.coins);
 
@@ -138,6 +139,8 @@ bool Decode(std::span<const std::uint8_t> data, Progress& m)
     ByteReader r(data);
     if (!Open(data, MessageType::Progress, r)) return false;
     game::Character c = game::NewCharacter();
+    c.characterClass = r.Get<game::CharacterClass>();
+    if (static_cast<int>(c.characterClass) >= game::kClassCount) return false;
     const auto xp = r.Get<std::int64_t>();
     if (xp < 0) return false;
     c.experience = Experience(xp);

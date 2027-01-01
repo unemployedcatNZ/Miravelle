@@ -1,0 +1,10 @@
+{
+    "id": "wizard_hat",
+    "name": "Starseer Hat",
+    "description": "A tall pointed hat of midnight blue, silver stars stitched round the brim.",
+    "icon": "wizard_head",
+    "slot": "head",
+    "armour": 1,
+    "value": 80,
+    "outfit": "wizard"
+}

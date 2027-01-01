@@ -1,0 +1,10 @@
+{
+    "id": "cleric_circlet",
+    "name": "Lightkeeper Circlet",
+    "description": "A plain gold circlet over a white veil, a drop of clear crystal at the brow.",
+    "icon": "cleric_head",
+    "slot": "head",
+    "armour": 1,
+    "value": 80,
+    "outfit": "cleric"
+}

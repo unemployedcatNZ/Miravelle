@@ -73,9 +73,13 @@ void CheckContent(const Content& content, std::vector<std::string>& errors)
         };
         checkActions(q.onAccept, "onAccept");
         checkActions(q.onComplete, "onComplete");
-        for (std::size_t i = 0; i < q.itemRewards.size(); ++i) {
-            if (!itemKnown(q.itemRewards[i].item)) error("rewards.items[" + std::to_string(i) + "].item", "there's no item called \"" + q.itemRewards[i].item + "\"");
-        }
+        const auto checkItems = [&](const std::vector<ItemReward>& items, const std::string& key) {
+            for (std::size_t i = 0; i < items.size(); ++i) {
+                if (!itemKnown(items[i].item)) error(key + "[" + std::to_string(i) + "].item", "there's no item called \"" + items[i].item + "\"");
+            }
+        };
+        checkItems(q.itemRewards, "rewards.items");
+        for (std::size_t i = 0; i < q.paths.size(); ++i) checkItems(q.paths[i].itemRewards, "paths[" + std::to_string(i) + "].items");
     }
     // A chain of requirements that loops back on itself means none of its quests can ever be offered.
     for (const QuestDef& q : content.quests) {

@@ -14,7 +14,7 @@
 // What a kill leaves behind: loot, quest credit, and food to eat afterwards.
 namespace mv::game {
 
-void CreditKill(Character& c, const std::string& creature, Events* own)
+void CreditKill(Character& c, const std::string& creature, Events* own, bool skilled)
 {
     for (const QuestDef& def : GetContent().quests) {
         if (c.quests.Stage(def.id) != QuestStage::Active) continue;
@@ -23,6 +23,10 @@ void CreditKill(Character& c, const std::string& creature, Events* own)
             const ObjectiveDef& o = def.objectives[i];
             if (o.type != ObjectiveDef::Type::Kill || o.creature != creature) continue;
             if (!quest || i >= quest->objectives.size() || quest->objectives[i].done) continue;
+            if (o.withSkills && !skilled) {
+                if (own) own->push_back({.type = EventType::Message, .text = "That one doesn't count: use the skills you were taught on them.", .warning = true});
+                continue;
+            }
             const int count = c.quests.CountUp(def.id, i);
             if (count >= o.count) c.quests.SetObjectiveDone(def.id, i, true);
             if (own && o.count > 1) {

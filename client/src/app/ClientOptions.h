@@ -56,6 +56,7 @@ struct ClientOptions {
     // Developer option: --chop (walks to the nearest tree in the grove and starts chopping)
     bool chop = false;
     bool fight = false; // attack the nearest creature
+    int castSlot = 0;   // --cast <1 or 2>: use the skill in this slot whenever it's ready (after --fight)
     bool loot = false;  // loot the first corpse we may (after --fight)
     std::string selectNpc; // select this NPC (by id), as a left click would
     std::string talkTo;    // --talk-to <npc id>: walk up to them and talk on start

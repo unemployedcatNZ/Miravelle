@@ -42,6 +42,18 @@ std::string TrackedObjective(const Character& c, const std::string& quest)
     return {};
 }
 
+std::string CompletedStory(const Character& c, const std::string& quest)
+{
+    const Quest* q = c.quests.Find(quest);
+    if (!q) return {};
+    if (const QuestDef* def = GetContent().FindQuest(quest)) {
+        for (const QuestPath& path : def->paths) {
+            if (path.teaches == c.characterClass) return path.completedText;
+        }
+    }
+    return q->completedText;
+}
+
 bool AbandonQuest(Character& c, const std::string& quest, Events& events)
 {
     const QuestDef* def = GetContent().FindQuest(quest);

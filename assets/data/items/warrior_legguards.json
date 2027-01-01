@@ -1,0 +1,10 @@
+{
+    "id": "warrior_legguards",
+    "name": "Ironsworn Legguards",
+    "description": "Iron plates over thick red wool.",
+    "icon": "warrior_legs",
+    "slot": "legs",
+    "armour": 1,
+    "value": 80,
+    "outfit": "warrior"
+}

@@ -57,6 +57,10 @@ struct Fighter {
     float globalCooldown = 0.0f;
     Spell queued = Spell::None;        // asked for; cast on the next update (where the world is known)
     std::uint32_t queuedTarget = 0;
+    int ward = 0;            // damage a shield of light will still soak up...
+    float wardLeft = 0.0f;   // ...for this much longer
+    float rallyPower = 0.0f; // hitting harder by this much...
+    float rallyLeft = 0.0f;  // ...for this much longer
 };
 
 struct Creature {
@@ -76,6 +80,8 @@ struct Creature {
     std::uint32_t foe = 0;  // who it's fighting
     float swing = 0.0f;
     float deadFor = 0.0f;
+    float held = 0.0f;           // rooted or frozen: can't move or strike for this much longer
+    std::uint32_t skilledBy = 0; // who last hurt it with a class skill (or their minion did)
     std::uint32_t looter = 0;   // dead: who killed it, and so may loot it
     std::vector<LootItem> loot; // dead: what's still on the corpse
     // A raised minion: fights for its owner (a Combatant id), never for anyone else, and crumbles in time.
@@ -136,8 +142,9 @@ private:
     void Kill(Creature& c, const CreatureDef& def, Combatant& killer, std::span<Combatant> players, std::mt19937& random, Events& world);
     // Damage from a character (or their minion): the creature dies, or turns on them.
     // `source`: what struck it, when it wasn't the character themselves (a minion's kind), for the sound of it.
+    // `skilled`: by way of a class skill, rather than a plain blow.
     void Hurt(Creature& c, const CreatureDef& def, int damage, Combatant& by, std::span<Combatant> players, std::mt19937& random, Events& world,
-        const std::string& source = {});
+        const std::string& source = {}, bool skilled = false);
     void CastQueued(Combatant& p, std::span<Combatant> players, std::mt19937& random, Events& world);
     void UpdateMinion(Creature& m, float dt, std::span<Combatant> players, std::mt19937& random, Events& world);
 
@@ -146,12 +153,16 @@ private:
     std::uint32_t m_nextId = 1;
 };
 
+// What a blow or a skill does in these hands, once any song they've been lifted by is counted.
+int Rallied(const Fighter& f, int damage);
+
 // Eats one of the food in a bag slot, giving back health. Raw food can't be eaten (it wants cooking), nor can
 // anything at full health. Explains why not otherwise.
 bool Eat(Character& c, Fighter& f, int bagSlot, Events& events);
 
 // Counts the kill toward "kill" objectives for this kind of creature, ticking them off once there are enough.
-// With `own`, says how many so far ("Killed 3/8 Goblin Raiders").
-void CreditKill(Character& c, const std::string& creature, Events* own = nullptr);
+// With `own`, says how many so far ("Killed 3/8 Goblin Raiders"). `skilled`: the character used their class skills on it,
+// which some quests ask for.
+void CreditKill(Character& c, const std::string& creature, Events* own = nullptr, bool skilled = true);
 
 } // namespace mv::game

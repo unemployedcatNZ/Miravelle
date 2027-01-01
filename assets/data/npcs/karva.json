@@ -16,6 +16,84 @@
             ]
         },
         {
+            "when": [
+                {
+                    "quest": "the_broken_oath",
+                    "is": "complete"
+                }
+            ],
+            "pages": [
+                "So. A Paladin. Tormund came back from the gate this morning whistling. I had to sit down.",
+                "He never told me what happened at Dawnwatch. Twenty years, and he never said. He's told me now.",
+                "You lifted something off him that I didn't know how to. Wear the sun with your head up, Paladin. The Guild's proud to have you."
+            ]
+        },
+        {
+            "when": [
+                {
+                    "quest": "a_song_out_of_tune",
+                    "is": "complete"
+                }
+            ],
+            "pages": [
+                "So. A Bard. Lyra has been composing since you got back. At all hours. I blame you entirely.",
+                "No one else here could have walked into that theatre. Aldwin would have hit it. Elowen would have taken notes.",
+                "You gave them an ending. Keep your strings in tune, Bard. The Guild's proud to have you."
+            ]
+        },
+        {
+            "when": [
+                {
+                    "quest": "steel_at_vesperrath",
+                    "is": "complete"
+                }
+            ],
+            "pages": [
+                "So. A Warrior. Aldwin says your guard is a disgrace and he'd have you at his back tomorrow. I've never heard him say either half of that before.",
+                "The Western Road's open again. The carters think the vampires moved out.",
+                "Let them think so. Carry that sword with your head up, Warrior. The Guild's proud to have you."
+            ]
+        },
+        {
+            "when": [
+                {
+                    "quest": "thieves_in_the_crags",
+                    "is": "complete"
+                }
+            ],
+            "pages": [
+                "So. A Ranger. I didn't see you come in. I'm going to assume that was on purpose.",
+                "The pedlars are using the East Avenue again. One of them has new shoes. Brown ones. He's very pleased.",
+                "Nobody will thank you for it, because nobody will know. I know. Go quietly, Ranger. The Guild's proud to have you."
+            ]
+        },
+        {
+            "when": [
+                {
+                    "quest": "the_unfaithful",
+                    "is": "complete"
+                }
+            ],
+            "pages": [
+                "So. A Wizard. Elowen has told me about the crystals. At length. I understood the part about tea.",
+                "What I did understand is that something was growing under that graveyard, and now it isn't.",
+                "Keep your eyebrows, if you can. I never managed it. The Guild's proud to have you, Wizard."
+            ]
+        },
+        {
+            "when": [
+                {
+                    "quest": "the_last_ward",
+                    "is": "complete"
+                }
+            ],
+            "pages": [
+                "So. A Cleric. Mirela cried, and then she told me off for noticing. It was the good sort.",
+                "Everyone knew about Greymarsh. Everyone said somebody ought to do something. You went.",
+                "Look after the rest of them for me, Cleric. They're hopeless at it. The Guild's proud to have you."
+            ]
+        },
+        {
             "pages": [
                 "The guild has kept quiet for a long time. Quiet isn't the same as idle.",
                 "Talk to the others. Each of them walked a different road to get here, and each of them could teach you something."

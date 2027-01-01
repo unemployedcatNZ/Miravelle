@@ -1,6 +1,7 @@
 #pragma once
 #include "Layout.h"
 
+#include "miravelle/shared/game/Character.h"
 #include "miravelle/shared/game/Quest.h"
 
 #include "miravelle/engine/ui/Canvas.h"
@@ -39,7 +40,7 @@ public:
     bool HandleWheel(glm::vec2 pixel, float steps);
     bool Contains(glm::vec2 pixel) const;
 
-    void Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 mouse, const QuestLog& quests);
+    void Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 mouse, const game::Character& reader);
 
 private:
     enum class Tab { Active, Completed };

@@ -1,0 +1,10 @@
+{
+    "id": "paladin_greaves",
+    "name": "Dawnguard Greaves",
+    "description": "Plated greaves, each knee worked with half a sun.",
+    "icon": "paladin_legs",
+    "slot": "legs",
+    "armour": 1,
+    "value": 80,
+    "outfit": "paladin"
+}

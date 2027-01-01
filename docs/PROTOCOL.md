@@ -1,6 +1,6 @@
 # Multiplayer protocol compatibility
 
-The client, login server and world server share [Protocol.h](../shared/include/miravelle/shared/net/Protocol.h). The game release number identifies a build. The separate `kProtocolVersion` determines whether peers can read each other's messages. Protocol 36 is the current wire format. It adds the world clock to the weather message, so that everyone sees the same hour and the same [people going about](ROUTINES.md#how-it-works).
+The client, login server and world server share [Protocol.h](../shared/include/miravelle/shared/net/Protocol.h). The game release number identifies a build. The separate `kProtocolVersion` determines whether peers can read each other's messages. Protocol 37 is the current wire format. It adds the character's class and every class's skills, with wider fields for the outfits people wear and for the state of each creature. Protocol 36 added the world clock to the weather message, so that everyone sees the same hour and the same [people going about](ROUTINES.md#how-it-works).
 
 ## When to raise the version
 

@@ -98,6 +98,8 @@ mv::ClientOptions ParseOptions(int argc, char* argv[])
             options.selectNpc = argv[++i];
         } else if (arg == "--fight") {
             options.fight = true;
+        } else if (arg == "--cast" && i + 1 < argc) {
+            options.castSlot = std::atoi(argv[++i]);
         } else if (arg == "--loot") {
             options.loot = true;
         } else if (arg == "--gate") {

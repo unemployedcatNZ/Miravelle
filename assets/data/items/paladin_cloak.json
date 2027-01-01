@@ -1,0 +1,10 @@
+{
+    "id": "paladin_cloak",
+    "name": "Dawnguard Cloak",
+    "description": "A white cloak hemmed in gold. Somebody has mended it, many times, with great care.",
+    "icon": "paladin_back",
+    "slot": "back",
+    "armour": 1,
+    "value": 80,
+    "outfit": "paladin"
+}

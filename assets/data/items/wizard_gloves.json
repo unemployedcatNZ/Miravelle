@@ -1,0 +1,10 @@
+{
+    "id": "wizard_gloves",
+    "name": "Starseer Gloves",
+    "description": "Thin blue gloves, slightly scorched. They were like that when Elowen got them.",
+    "icon": "wizard_hands",
+    "slot": "hands",
+    "armour": 1,
+    "value": 80,
+    "outfit": "wizard"
+}

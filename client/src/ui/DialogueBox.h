@@ -24,6 +24,9 @@ public:
     // `questions`: things to ask about, as buttons on the last page. Each answer is heard out, then it's back to the
     // last page (where the rest can still be asked).
     void Open(std::string speaker, std::vector<std::string> pages, std::vector<game::QuestQuestion> questions = {});
+    // Ends the conversation that's open in a choice: a button that says `accept`, pressed on purpose (no key does it),
+    // or one to think it over, which leaves it unfinished.
+    void Offer(std::string accept) { m_offer = std::move(accept); }
     void Close() { m_open = false; }
     bool IsOpen() const { return m_open; }
     // True once the last page has been read (not if the conversation was cut short).
@@ -49,8 +52,8 @@ public:
 
     // True if the pixel is over the panel (clicks there belong to the dialogue, not the world).
     bool Contains(glm::vec2 pixel) const;
-    // True if the pixel is over the Continue button.
-    bool ButtonContains(glm::vec2 pixel) const;
+    // A click on the panel: answers the choice, asks a question, or else moves on.
+    void Click(glm::vec2 pixel);
     // Asks the question whose button is under the pixel. True if there was one.
     bool AskAt(glm::vec2 pixel);
     void Scroll(float steps);
@@ -71,6 +74,7 @@ private:
     bool m_finished = false;
     std::string m_speaker;
     std::vector<std::string> m_pages;
+    std::string m_offer; // the choice at the end (none: just a farewell)
     std::size_t m_page = 0;
     float m_time = 0.0f; // since the page started
     bool m_revealed = false;
@@ -83,10 +87,12 @@ private:
     float m_bodyEnd = 0;
     std::vector<std::string> m_returnPages;  // while answering: the conversation to go back to (its last page)
     bool QuestionsShowing() const;
+    bool Offering() const; // the choice is on screen
     void AskIndex(std::size_t i);
 
     glm::ivec2 m_portraitSize{0};
     glm::vec2 m_panelMin{0.0f}, m_panelMax{0.0f}, m_buttonMin{0.0f}, m_buttonMax{0.0f};
+    ui::Bounds m_think; // "Let me think"
 };
 
 } // namespace mv

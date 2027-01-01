@@ -1,0 +1,67 @@
+{
+    "id": "the_unfaithful",
+    "title": "The Unfaithful",
+    "location": "Kingsreach Graveyard",
+    "giver": "elowen",
+    "requires": {
+        "quests": [
+            "choosing_a_path"
+        ],
+        "class": "wizard"
+    },
+    "description": "Acolytes who turned from the cathedral's light are working some slow, ugly magic among the graves of Kingsreach Graveyard. Elowen has sent me to put a stop to eight of them, with fire and frost.",
+    "completedText": "I found the Unfaithful Acolytes at their work in Kingsreach Graveyard and unpicked it, eight of them, with fire and frost. Elowen made tea.",
+    "objectives": [
+        {
+            "id": "step_1",
+            "type": "kill",
+            "creature": "unfaithful_acolyte",
+            "count": 8,
+            "withSkills": true,
+            "text": "Use your skills to defeat 8 Unfaithful Acolytes in Kingsreach Graveyard.",
+            "area": {
+                "x": 1120,
+                "z": 133,
+                "radius": 22
+            }
+        },
+        {
+            "id": "step_2",
+            "type": "turn_in",
+            "text": "Report back to Elowen among the crystals."
+        }
+    ],
+    "rewards": {
+        "xp": 900,
+        "items": [
+            {
+                "item": "coins",
+                "count": 175
+            }
+        ]
+    },
+    "dialogue": {
+        "offer": [
+            "Oh, very becoming. Don't worry about the hat, they all do that at first. The staff has emberglass in it, so do keep it away from curtains. Welcome to the path, Wizard.",
+            "Now, I have a small, nasty problem. The crystals have been humming flat for a fortnight, and I've finally worked out why.",
+            "There are acolytes in the graveyard at Kingsreach. They had a perfectly good cathedral next door, and they've turned their backs on it for something that whispers.",
+            "They're drawing on the ground there. Slowly, so nobody would notice. It's the rudest magic I have ever come across, and I was at school with Corvin.",
+            "You'll find them in the yard beside the cathedral, inside the city. Firebolt will interrupt them splendidly. If they crowd you, a Ring of Frost, and a few steps back.",
+            "Stop eight of them, dear, and I think the rest of it will come undone by itself."
+        ],
+        "active": [
+            "The graveyard at Kingsreach, beside the cathedral. Eight acolytes, by the spells I taught you. Fire first; frost if they're rude about it."
+        ],
+        "turnIn": [
+            "Listen. ...No, go on, really listen. They're humming in tune again!",
+            "@you: Eight of them. Whatever they were making, it's stopped.",
+            "Did they say what it was for?",
+            "@you: They said somebody was listening.",
+            "Did they. Well. I don't care for that at all, and I shall be thinking about it for some time.",
+            "But that's for me to fret over. You saw how the thing was put together, and you took it apart. That is precisely what a Wizard does. Tea?"
+        ],
+        "complete": [
+            "The crystals were humming your name this morning. Slightly mispronounced, but it's a start."
+        ]
+    }
+}

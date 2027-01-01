@@ -26,7 +26,7 @@ Each feature has a **status** and a **priority**.
 
 Miravelle is a playable online prototype. Players can create accounts and characters, explore Velthymyr and the mainland, complete quests, gather resources, fight creatures, use a bank and report problems to staff. The login server issues tickets and the world server runs gameplay.
 
-The [content index](CONTENT.md) lists 42 quest files, 121 NPC dialogue files, 29 item definitions and thirteen creature definitions. NPC placement and world geometry still live in C++. The mainland includes Brightwater, Whisperwood and Dreadmere. Eight residents in Dreadmere share stories of the town and its mysterious fiddler.
+The [content index](CONTENT.md) lists 48 quest files, 121 NPC dialogue files, 71 item definitions and thirteen creature definitions. NPC placement and world geometry still live in C++. The mainland includes Brightwater, Whisperwood and Dreadmere. Eight residents in Dreadmere share stories of the town and its mysterious fiddler.
 
 The [Windows CI workflow](../.github/workflows/tests.yml) exercises recovery, shutdown, restore, static analysis, UI screenshots and AddressSanitizer. Before distributing a build, repeat the [release checks](RELEASE.md) on the intended host and play through onboarding. Reputation and lasting player choices remain major design goals.
 
@@ -39,7 +39,7 @@ An MMORPG is only playable once many players share one world that the server con
 | Feature | Status | Priority | Notes |
 |---|---|---|---|
 | Client–server connection | ✅ Done | — | UDP through ENet, with reliable and unreliable channels. A connection that goes silent for 8 seconds counts as dropped. |
-| Message format | ✅ Done | — | [Protocol 36](PROTOCOL.md) includes the shared weather forecast and world clock. Deploy both servers, the client and matching data together. |
+| Message format | ✅ Done | — | [Protocol 37](PROTOCOL.md) includes the shared weather forecast, world clock and every class's skills and outfit. Deploy both servers, the client and matching data together. |
 | Authoritative server simulation | ✅ Done | — | See section 2.2. |
 | Server-side movement | ✅ Done | — | The server runs the same movement code as the client, on the island's solid shapes (`assets/world/velthymyr.collision`). It runs a player's movement only as fast as real time passes, so sending extra movement can't make them faster. |
 | Client prediction and correction | ✅ Done | — | Your character moves instantly. When the server answers, the client replays any moves the server hasn't confirmed yet, and smooths out small differences. |
@@ -81,14 +81,34 @@ The server handles combat, loot, equipment, banking, XP, quests, skills, gatheri
 | What levels give you | ✅ Done | — | Level affects health and damage. |
 | Health and death | ✅ Done | — | Health, combat damage and respawning. |
 | Character stats | 🟡 Partial | P0 | Health, mana and damage calculations exist. Balance needs playtesting. |
+| Classes | ✅ Done | P0 | Seven, each with two skills, an outfit and a quest of its own. See [Classes](#classes). |
 | Character sheet (equipment and stats window) | 🟡 Partial | P1 | The Character window (C) shows your name, level, experience, skills and gear. Stats will join it when they exist. |
+
+#### Classes
+
+Finishing *The Bladesworn's Challenge* opens *Choosing a Path*. Seven heroes of the Heroes' Guild in the Whisperwood each teach one
+class. The player can hear them all before choosing with a button on the trainer's last page. **The choice is permanent.**
+It teaches both skills, gives the outfit and opens that trainer's own quest: defeat eight foes with the new skills.
+A kill counts if the last thing to hurt the foe was one of the player's class skills (or a Necromancer's skeleton).
+
+| Class | Trainer | Skills | Quest | Where |
+|---|---|---|---|---|
+| Paladin | Tormund | Hammer of Dawn, Dawn's Aegis | The Broken Oath | Dawnwatch Abbey |
+| Bard | Lyra | Piercing Note, Song of Courage | A Song Out of Tune | Lastsong Theatre |
+| Warrior | Sir Aldwin | Crushing Blow, Sweeping Steel | Steel at Vesperrath | Castle Vesperrath |
+| Ranger | Hawke | Aimed Shot, Snaring Arrow | Thieves in the Crags | Rogues' Camp |
+| Wizard | Elowen | Firebolt, Ring of Frost | The Unfaithful | Kingsreach Graveyard |
+| Cleric | Mirela | Cleansing Light, Mending Light | The Last Ward | Greymarsh Hospital |
+| Necromancer | Morrigan | Shadow Blast, Raise Dead | Cleansing Thornfield | Thornfield Farm |
+
+What each skill does and costs is in [Spells.cpp](../shared/src/game/Spells.cpp).
 
 ### 4.2 Combat
 
 Auto-attack combat, decided by the server. Hovering over a creature shows a sword cursor. Left click selects it, and
 its frame (portrait, name, level, health) appears beside yours at the top of the screen. Right click attacks: you walk
 into reach and swing every 2.4 s, with damage numbers floating up. Creatures are data files (see docs/QUESTS.md).
-Dying sends you back to the start with full health; health comes back slowly out of combat. Abilities wait for classes.
+Dying sends you back to the start with full health; health comes back slowly out of combat. A class adds two skills to the action bar (see [Classes](#classes)).
 What a creature carried stays on its corpse until it comes back: only its killer can loot it. Clicking the corpse walks
 over and opens a loot window (click an item to take it, or Take all); with Auto loot on in Settings, everything is taken at once.
 Creature spawns can need a finished quest: the goblin war band south-west of the castle (they only fight back once
@@ -111,9 +131,9 @@ Thornfield Farm. The Players' Road turns off the trail to the Dreadwood just sou
 | Combat design (style, pacing, targeting) | ✅ Done | P0 |
 | Attacking, damage and hit feedback | ✅ Done | P0 |
 | Enemies and their behaviour (AI) | 🟡 Partial | P0 |
-| Abilities and cooldowns | ⬜ Not started | P0 |
+| Abilities and cooldowns | 🟡 Partial | P0 |
 | Loot drops | ✅ Done | P0 |
-| Combat animations and effects | ⬜ Not started | P1 |
+| Combat animations and effects | 🟡 Partial | P1 |
 | Player-versus-player rules, if any | ⬜ Not started | P2 |
 
 ### 4.3 Skills and gathering

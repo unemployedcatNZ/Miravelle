@@ -45,7 +45,7 @@ bool GetEntity(ByteReader& r, EntityState& e)
     const auto flags = r.Get<std::uint8_t>();
     e.grounded = (flags & 1) != 0;
     e.action = static_cast<Action>(flags >> 1);
-    e.gear = r.Get<std::uint8_t>();
+    e.gear = r.Get<game::PackedGear>();
     return Finite(e.position);
 }
 

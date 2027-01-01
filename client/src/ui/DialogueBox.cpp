@@ -70,6 +70,7 @@ void DialogueBox::Open(std::string speaker, std::vector<std::string> pages, std:
     m_pages = std::move(pages);
     m_questions = std::move(questions);
     m_asked.assign(m_questions.size(), false);
+    m_offer.clear();
     ResetLayout();
     m_returnPages.clear();
     m_page = 0;
@@ -106,6 +107,7 @@ void DialogueBox::Advance()
         m_content.Move(m_content.view.Height() * 0.85f);
         return;
     }
+    if (Offering()) return; // it wants an answer
     ResetLayout();
     MV_DEBUG("Dialogue with {}: page {} of {} done", m_speaker, m_page + 1, m_pages.size());
     if (++m_page >= m_pages.size()) {
@@ -124,6 +126,23 @@ void DialogueBox::Advance()
     }
     m_time = 0.0f;
     m_revealed = false;
+}
+
+bool DialogueBox::Offering() const
+{
+    return m_open && !m_offer.empty() && m_returnPages.empty() && m_page + 1 >= m_pages.size() && !Speaking() &&
+           m_content.offset + m_content.view.Height() + 1 >= m_bodyEnd;
+}
+
+void DialogueBox::Click(glm::vec2 p)
+{
+    if (Offering()) {
+        const bool accept = ui::Inside(p, m_buttonMin, m_buttonMax);
+        if (accept) m_finished = true;
+        if (accept || m_think.Contains(p)) m_open = false;
+        return;
+    }
+    if (!AskAt(p)) Advance();
 }
 
 bool DialogueBox::QuestionsShowing() const
@@ -193,11 +212,6 @@ bool DialogueBox::Speaking() const
 bool DialogueBox::Contains(glm::vec2 p) const
 {
     return m_open && p.x >= m_panelMin.x && p.y >= m_panelMin.y && p.x < m_panelMax.x && p.y < m_panelMax.y;
-}
-
-bool DialogueBox::ButtonContains(glm::vec2 p) const
-{
-    return m_open && p.x >= m_buttonMin.x && p.y >= m_buttonMin.y && p.x < m_buttonMax.x && p.y < m_buttonMax.y;
 }
 
 void DialogueBox::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 mouse, unsigned portrait)
@@ -302,12 +316,20 @@ void DialogueBox::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::v
     const bool last = m_page + 1 >= m_pages.size();
     const bool leaving = last && m_returnPages.empty();
     const bool more = m_content.offset + view.Height() + 1 < m_bodyEnd;
-    const std::string label = more ? "More" : !last ? "Continue" : leaving ? "Farewell" : "Back";
+    const bool offering = Offering();
+    const std::string label = more ? "More" : !last ? "Continue" : offering ? m_offer : leaving && m_offer.empty() ? "Farewell" : leaving ? "Continue" : "Back";
     const float bw = m_buttonFont->Measure(label) + 40.0f * s;
     m_buttonMax = pageMax - glm::vec2(18.0f * s, 12.0f * s);
     m_buttonMin = m_buttonMax - glm::vec2(bw, 36.0f * s);
     canvas.Line({textLeft, m_buttonMin.y - 9.0f * s}, {m_buttonMax.x, m_buttonMin.y - 9.0f * s}, s, kDivider);
     Button(canvas, *m_buttonFont, m_buttonMin, m_buttonMax, label, mouse, ButtonStyle::Primary, s);
+    m_think = {};
+    if (offering) {
+        const std::string later = "Let me think";
+        m_think.max = {m_buttonMin.x - 10.0f * s, m_buttonMax.y};
+        m_think.min = {m_think.max.x - m_buttonFont->Measure(later) - 36.0f * s, m_buttonMin.y};
+        Button(canvas, *m_buttonFont, m_think.min, m_think.max, later, mouse, ButtonStyle::Secondary, s);
+    }
 
     m_up = m_down = {};
     if (m_content.limit > 1) {
@@ -325,6 +347,11 @@ void DialogueBox::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::v
         const auto page = std::to_string(m_page + 1) + " / " + std::to_string(m_pages.size());
         x += TextMid(canvas, *m_buttonFont, x, cy, page, kAccent) + 22.0f * s;
         Stud(canvas, {x - 11.0f * s, cy}, 4.0f * s, kStar);
+    }
+    if (offering) { // no key accepts it
+        canvas.TextFit(*m_buttonFont, {x, cy - m_buttonFont->LineHeight() * 0.5f}, "This choice is for good.", kTextDim, m_think.min.x - 12.0f * s - x);
+        canvas.End();
+        return;
     }
     const float key = m_buttonFont->Measure("Space") + 16.0f * s;
     canvas.Rect({x, cy - 12 * s}, {x + key, cy + 12 * s}, kCard, 4 * s, s, kBorder);

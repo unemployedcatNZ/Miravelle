@@ -19,8 +19,8 @@ bool WorldBurned(const Character& c);
 
 // The King Across the Sea: once Joshua has sent you over, you're on the mainland (Miravelle) for good.
 inline constexpr const char* kMainlandQuest = "the_king_across_the_sea";
-// Finishing it makes you a Necromancer (see game::ClassOf): Morrigan teaches you, and dresses you in the robes.
-inline constexpr const char* kNecromancyQuest = "choosing_a_path";
+// Finishing it gives you a class: whichever one the trainer you hand it in to teaches (see QuestPath in Content.h).
+inline constexpr const char* kPathQuest = "choosing_a_path";
 bool OnMainland(const Character& c);
 // If the character is standing in the wrong land (on the island once they belong on the mainland, or the other way
 // round), where to put them instead: the stone circle on the mainland, or the island's spawn (`islandSpawn`).

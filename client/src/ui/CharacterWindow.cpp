@@ -230,9 +230,11 @@ void CharacterWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, gl
         if (stats.maxMana > 0) rows.push_back({"Mana", std::format("{} / {}", stats.mana, stats.maxMana)});
         rows.push_back({"Armour", std::to_string(game::Armour(c))});
         rows.push_back({"Melee", std::format("{} \xE2\x80\x93 {}", melee.x, melee.y)});
-        if (kind == game::CharacterClass::Necromancer) {
-            const glm::ivec2 spell = game::SpellDamage(c);
-            rows.push_back({"Shadow Blast", std::format("{} \xE2\x80\x93 {}", spell.x, spell.y)});
+        for (const game::Spell s : game::KnownSpells(c)) {
+            const game::SpellDef& spell = game::GetSpell(s);
+            if (spell.effect != game::SpellEffect::Strike && spell.effect != game::SpellEffect::Sweep) continue;
+            const glm::ivec2 damage = game::SpellDamage(c, spell);
+            rows.push_back({spell.name, std::format("{} \xE2\x80\x93 {}", damage.x, damage.y)});
         }
         // Three to a row, label above value, so they sit compactly.
         const float colW = (right - left) / 3.0f;

@@ -3,78 +3,300 @@
     "title": "Choosing a Path",
     "location": "The Heroes' Guild",
     "giver": "karva",
-    "turnIn": "morrigan",
     "requires": {
         "quests": [
             "the_bladesworns_challenge"
         ]
     },
-    "description": "Sir Aldwin has given me his blessing, and Karva says it's time I chose a path: every hero of the Guild follows one of its orders, and learns their craft from the hero who leads it. Morrigan the Necromancer, by the black tower, has asked to see me.",
-    "completedText": "I chose the path of the Necromancer. Morrigan taught me to hurl Shadow Blasts and to Raise the Dead to fight beside me, and dressed me in a Gravewarden's robes, with a bone staff to carry.",
+    "description": "Sir Aldwin has given me his blessing, and Karva says it's time I chose a path. Seven heroes lead the orders of the Guild, and each will teach me two skills of their own: Tormund (Paladin) and Sir Aldwin (Warrior) by the sparring ring, Lyra (Bard) by the campfire, Hawke (Ranger) at the archery butts, Elowen (Wizard) among the crystals, Mirela (Cleric) by the pool, and Morrigan (Necromancer) by the black tower. I can hear them all out before I decide. Once I've chosen, it's for good.",
+    "completedText": "I chose my path, and learned its first two skills from the hero who leads it.",
     "objectives": [
         {
-            "id": "step_1", "type": "turn_in",
-            "text": "Speak to Morrigan the Necromancer by the black tower, and choose your path."
+            "id": "step_1",
+            "type": "turn_in",
+            "text": "Choose your path: speak to any of the Guild's seven trainers."
         }
     ],
     "rewards": {
-        "xp": 500,
-        "items": [
-            {
-                "item": "necromancer_hood"
-            },
-            {
-                "item": "necromancer_robe"
-            },
-            {
-                "item": "necromancer_gloves"
-            },
-            {
-                "item": "necromancer_leggings"
-            },
-            {
-                "item": "necromancer_boots"
-            },
-            {
-                "item": "necromancer_shroud"
-            },
-            {
-                "item": "bone_staff"
-            }
-        ]
+        "xp": 500
     },
+    "paths": [
+        {
+            "trainer": "tormund",
+            "class": "paladin",
+            "items": [
+                {
+                    "item": "paladin_helm"
+                },
+                {
+                    "item": "paladin_breastplate"
+                },
+                {
+                    "item": "paladin_gauntlets"
+                },
+                {
+                    "item": "paladin_greaves"
+                },
+                {
+                    "item": "paladin_boots"
+                },
+                {
+                    "item": "paladin_cloak"
+                },
+                {
+                    "item": "dawnhammer"
+                }
+            ],
+            "completedText": "I chose the path of the Paladin. Tormund the Shieldwall taught me to call down the Hammer of Dawn and to stand behind Dawn's Aegis, and dressed me in the steel and white of the Dawnguard.",
+            "dialogue": [
+                "Ha! Karva's hero. Stand there a moment. Feet apart. No, don't brace, just stand. ...Good. You'd be surprised how many can't.",
+                "@you: Karva said I should choose a path.",
+                "Mine's the Paladin's. A warrior fights to win. A paladin fights so that somebody else doesn't have to. It's a different thing, and it's heavier.",
+                "I'd teach you two skills. The first is the Hammer of Dawn: you lift your hand, and the sun comes down on whatever's in front of you.",
+                "The second is Dawn's Aegis. A shield of light, all about you. It takes the blows so that you can keep standing. And we do keep standing.",
+                "It starts with an oath. I won't dress it up: keep it and it will carry you; break it and it will eat you hollow. I've seen both.",
+                "So. Will you walk the Paladin's path? Choose carefully. It's for good."
+            ]
+        },
+        {
+            "trainer": "lyra",
+            "class": "bard",
+            "items": [
+                {
+                    "item": "bard_cap"
+                },
+                {
+                    "item": "bard_doublet"
+                },
+                {
+                    "item": "bard_gloves"
+                },
+                {
+                    "item": "bard_hose"
+                },
+                {
+                    "item": "bard_boots"
+                },
+                {
+                    "item": "bard_cape"
+                },
+                {
+                    "item": "bard_lute"
+                }
+            ],
+            "completedText": "I chose the path of the Bard. Lyra taught me to strike a Piercing Note and to sing the Song of Courage, and dressed me as a Songweaver, with a silver-strung lute of my own.",
+            "dialogue": [
+                "Shh. Listen. ...There. Hear it? You walk in four-four. Most people do. Heroes, it turns out, are slightly off the beat.",
+                "@you: Karva said I should choose a path.",
+                "And you came to hear mine! Good. Everyone thinks a bard is what you have at the feast, after the heroes come home. Who do they think got them there?",
+                "I'd teach you two skills. The first is the Piercing Note. One true note, struck clean. It'll crack a wine glass across a room. It'll do rather worse to a villain.",
+                "The second is the Song of Courage. Sing it, and you and every friend who can hear will hit harder than they knew they could.",
+                "You'll need an ear, a good heart, and a complete lack of embarrassment. I can teach the first.",
+                "Well? Will you walk the Bard's path? Think about it properly. This is the one song you can't start again."
+            ]
+        },
+        {
+            "trainer": "sir_aldwin",
+            "class": "warrior",
+            "items": [
+                {
+                    "item": "warrior_helm"
+                },
+                {
+                    "item": "warrior_cuirass"
+                },
+                {
+                    "item": "warrior_gauntlets"
+                },
+                {
+                    "item": "warrior_legguards"
+                },
+                {
+                    "item": "warrior_boots"
+                },
+                {
+                    "item": "warrior_cloak"
+                },
+                {
+                    "item": "warrior_greatsword"
+                }
+            ],
+            "completedText": "I chose the path of the Warrior. Sir Aldwin the Bladesworn taught me the Crushing Blow and how to sweep steel in a full circle, and armed me as one of the Ironsworn, with a greatsword to carry.",
+            "dialogue": [
+                "You again. Still on your feet, I see. Good habit. Keep it up.",
+                "@you: Karva said I should choose a path.",
+                "Then here's mine, and it won't take long to explain. The Warrior's path. Steel, and the nerve to stand close enough to use it.",
+                "I'd teach you two skills. The first is the Crushing Blow. Up over the head, and down, with everything you have. You'll need to be within arm's reach. That's rather the point.",
+                "The second is Sweeping Steel. When there are too many of them, and they're all round you, you turn. Once, all the way, with the sword out. Then there are fewer.",
+                "No lights. No singing. You'll be hit more than the others, and you'll hit back harder than any of them.",
+                "So. Will you walk the Warrior's path? Take your time. There's no un-swearing it."
+            ]
+        },
+        {
+            "trainer": "hawke",
+            "class": "ranger",
+            "items": [
+                {
+                    "item": "ranger_hood"
+                },
+                {
+                    "item": "ranger_jerkin"
+                },
+                {
+                    "item": "ranger_bracers"
+                },
+                {
+                    "item": "ranger_leggings"
+                },
+                {
+                    "item": "ranger_boots"
+                },
+                {
+                    "item": "ranger_cloak"
+                },
+                {
+                    "item": "ranger_longbow"
+                }
+            ],
+            "completedText": "I chose the path of the Ranger. Hawke taught me to make an Aimed Shot and to loose a Snaring Arrow that roots a foe where they stand, and gave me Greenwood leathers and a longbow of yew.",
+            "dialogue": [
+                "You came round the side of the butts instead of across the front. That's half of what I'd have taught you, already.",
+                "@you: Karva said I should choose a path.",
+                "Mine's the Ranger's. You watch, and you wait, and when you do act, it's over. Most of it is the waiting.",
+                "I'd teach you two skills. The first is the Aimed Shot. Breathe out, and let it go. You'll reach further than anyone else in this Guild.",
+                "The second is the Snaring Arrow. There's a bit of the Whisperwood wound round the shaft. Whatever it hits stays put, and you get to be somewhere else.",
+                "It's quiet work. You'll be first in, and nobody will see you, and they'll sing about Aldwin.",
+                "Will you walk the Ranger's path? Think on it. You can't walk back along this one."
+            ]
+        },
+        {
+            "trainer": "elowen",
+            "class": "wizard",
+            "items": [
+                {
+                    "item": "wizard_hat"
+                },
+                {
+                    "item": "wizard_robe"
+                },
+                {
+                    "item": "wizard_gloves"
+                },
+                {
+                    "item": "wizard_leggings"
+                },
+                {
+                    "item": "wizard_boots"
+                },
+                {
+                    "item": "wizard_mantle"
+                },
+                {
+                    "item": "wizard_staff"
+                }
+            ],
+            "completedText": "I chose the path of the Wizard. Elowen the Archwizard taught me to throw Firebolts and to call up a Ring of Frost, and gave me a Starseer's robes, with a staff of emberglass.",
+            "dialogue": [
+                "Mind the third flagstone, dear. It's in the middle of being something else.",
+                "@you: Karva said I should choose a path.",
+                "And spellcraft is mine. People suppose a Wizard is someone with power. Really, a Wizard is someone who pays attention, and asks nicely.",
+                "I'd teach you two spells. The first is the Firebolt. Fire is very easily persuaded: it already wants to be over there. You simply agree with it.",
+                "The second is the Ring of Frost. Ask all the warmth around you to step outside for a moment, and everyone fighting you stops dead where they stand. Four seconds. It's longer than it sounds.",
+                "You'll read a great deal. You'll singe your eyebrows. One day you'll hear the crystals hum and know what they said.",
+                "Will you walk the Wizard's path? Do be sure. Some doors only open the one way."
+            ]
+        },
+        {
+            "trainer": "mirela",
+            "class": "cleric",
+            "items": [
+                {
+                    "item": "cleric_circlet"
+                },
+                {
+                    "item": "cleric_vestment"
+                },
+                {
+                    "item": "cleric_gloves"
+                },
+                {
+                    "item": "cleric_leggings"
+                },
+                {
+                    "item": "cleric_shoes"
+                },
+                {
+                    "item": "cleric_stole"
+                },
+                {
+                    "item": "cleric_staff"
+                }
+            ],
+            "completedText": "I chose the path of the Cleric. Mirela taught me to call down Cleansing Light on what shouldn't be there and Mending Light on those who should, and gave me a Lightkeeper's robes and a lantern staff.",
+            "dialogue": [
+                "Sit. No? Nothing broken? Well, that makes a change. What can I do for you?",
+                "@you: Karva said I should choose a path.",
+                "Oh! Then sit anyway. Mine is the healing hands. Everybody's glad of a Cleric and nobody thinks to be one, until the night there isn't one.",
+                "I'd teach you two skills. The first is Cleansing Light. Some things in this world are sicknesses, and they walk about. Light burns them out.",
+                "The second is Mending Light. It closes wounds, yours and those of every friend nearby. You will be very popular.",
+                "You'll see people on their worst days. You'll be tired. And sometimes someone will get up and walk home, because you were there.",
+                "Will you walk the Cleric's path? Be certain, now. It's a promise, and I hold people to those."
+            ]
+        },
+        {
+            "trainer": "morrigan",
+            "class": "necromancer",
+            "items": [
+                {
+                    "item": "necromancer_hood"
+                },
+                {
+                    "item": "necromancer_robe"
+                },
+                {
+                    "item": "necromancer_gloves"
+                },
+                {
+                    "item": "necromancer_leggings"
+                },
+                {
+                    "item": "necromancer_boots"
+                },
+                {
+                    "item": "necromancer_shroud"
+                },
+                {
+                    "item": "bone_staff"
+                }
+            ],
+            "completedText": "I chose the path of the Necromancer. Morrigan taught me to hurl Shadow Blasts and to Raise the Dead to fight beside me, and dressed me in a Gravewarden's robes, with a bone staff to carry.",
+            "dialogue": [
+                "Ah. Karva's hero. Come in, come in. Mind the skulls; they're friends of mine.",
+                "@you: Karva said I should choose a path.",
+                "I watched you in Aldwin's ring. Most people, when they fall, look at the sky. You looked at the ground. As if you were listening. That's the first thing a Necromancer learns. The dead are never silent. Only unheard.",
+                "We aren't what the stories say. We don't steal the dead. We borrow them, for a little while, with their blessing, and we give them back.",
+                "I'd teach you two spells. The first is Shadow Blast. Gather the dark in your hand, so, and let it go at whatever means you harm.",
+                "The second is Raise Dead. Call, and a skeleton will rise from the ground to fight beside you for a minute or so. Thank it when it goes. They like that.",
+                "Will you walk the Necromancer's path? Take as long as you need. It can't be undone, and the dead, at least, are patient."
+            ]
+        }
+    ],
     "dialogue": {
         "offer": [
             "Aldwin says you'll do. From Aldwin, that's very nearly a song and a parade.",
             "So. You've been tested, and you've been beaten, and you got back up. Now you need to become something.",
-            "Every hero in this Guild walks a path. Steel, spellcraft, the bow, the healing hands, the old songs, the wild places... each order has a hero who leads it, and each of them teaches those who follow.",
-            "In time you'll be able to go to any of them. But one has already been asking about you, which doesn't happen often.",
-            "Morrigan. Our necromancer. He's by the black tower, past the obelisk. Don't let the skulls put you off; he's the gentlest soul in the place.",
-            "Go and hear what he has to say. If it's the path for you, he'll teach you himself."
+            "Every hero in this Guild walks a path. Each has a hero who leads it, and any of the seven will take you on. Yes, I asked them. They argued over it.",
+            "For steel, there's Sir Aldwin, our Warrior, and Tormund, our Paladin, both by the sparring ring. Hawke the Ranger is at the archery butts.",
+            "Lyra the Bard will be wherever there's an audience; try the campfire. Elowen the Archwizard is over among the crystals. Mirela, our Cleric, is by the pool.",
+            "And Morrigan, our Necromancer, by the black tower. Don't let the skulls put you off; he's the gentlest soul in the place.",
+            "They don't stand about all day, mind. Around noon you'll find most of them at the tables in the hall, and some sit by the fire of an evening. Your map will show you.",
+            "Talk to one of them. Talk to all of them. Each will tell you what they'd teach you, and nobody will mind if you walk away to think.",
+            "But when you say yes, you've said it for good. So listen to all of it, and then listen to yourself."
         ],
         "active": [
-            "Morrigan's by the black tower, east of the court. Go on, he won't bite. The skeletons might, but he won't."
-        ],
-        "turnIn": [
-            "Ah. Karva's hero. Come in, come in. Mind the skulls; they're friends of mine.",
-            "@you: Karva said you'd been asking about me.",
-            "I have. I watched you in Aldwin's ring. Most people, when they fall, look at the sky. You looked at the ground. As if you were listening.",
-            "That's the first thing a necromancer learns. The dead are never silent. Only unheard.",
-            "We aren't what the stories say. We don't steal the dead. We borrow them, for a little while, with their blessing, and we give them back.",
-            "If you'll walk this path, I'll teach you two things today.",
-            "The first is Shadow Blast. Gather the dark in your hand, so, and let it go at whatever means you harm. It costs you a little of yourself, your mana. Rest, and it comes back.",
-            "The second is Raise Dead. Call, and a skeleton will rise from the ground to fight beside you for a minute or so. Thank it when it goes. They like that.",
-            "@you: I'll walk it.",
-            "Good. Then you'll need to look the part.",
-            "Hood, robe, gloves, leggings, boots, and a shroud. Gravewarden's colours. And this staff: the skull's an old friend of mine. He'll keep you right.",
-            "There. You'll find both casts on your action bar. Press one for Shadow Blast and two for Raise Dead.",
-            "Welcome to the path, Necromancer.",
-            "And now I'm afraid I need you. Out past the western stones, a long trail runs through the wood to Thornfield Farm.",
-            "It's burning. And the farmhands buried there aren't resting: something has dragged them up out of their graves, and they're walking the yard.",
-            "That isn't borrowing. That's theft. Speak to me again when you're ready, and I'll tell you what must be done."
-        ],
-        "complete": [
-            "The dead speak to those who listen. Keep listening."
+            "Tormund for a Paladin, Aldwin for a Warrior: the sparring ring. Hawke for a Ranger: the archery butts. Lyra for a Bard: the campfire.",
+            "Elowen for a Wizard: the crystals. Mirela for a Cleric: the pool. Morrigan for a Necromancer: the black tower.",
+            "If one's not at their post, try the hall at noon and the campfire after dark. Hear as many of them out as you like. It's only settled when you tell one of them yes."
         ]
     }
 }

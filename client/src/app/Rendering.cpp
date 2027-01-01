@@ -269,7 +269,7 @@ void MiravelleClient::OnRender()
         DrawSidePanels(view.width, view.height);
         m_lootWindow->Draw(*m_canvas, view.width, view.height, CursorPixels());
         DrawQuestLogHint(view.width, view.height);
-        m_journal->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_character.quests);
+        m_journal->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_character);
         m_menuBar->Find("settings")->active = m_settingsWindow->IsOpen();
         m_settingsWindow->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_settings);
         RenderDialoguePortrait();

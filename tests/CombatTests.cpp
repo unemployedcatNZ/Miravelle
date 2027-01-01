@@ -51,7 +51,7 @@ struct Fight {
 MV_TEST("Tab targeting orders nearby living foes, skips minions and wraps in both directions")
 {
     std::vector<targeting::Candidate> options;
-    const auto add = [&](std::uint32_t id, glm::vec2 offset, std::uint8_t flags = 0) {
+    const auto add = [&](std::uint32_t id, glm::vec2 offset, std::uint16_t flags = 0) {
         targeting::Consider(options, id, flags, offset, {1, 0});
     };
     add(1, {1, 0}, net::kCreatureDead);

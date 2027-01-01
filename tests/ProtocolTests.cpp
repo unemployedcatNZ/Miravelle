@@ -33,11 +33,11 @@ void Check(unsigned tag, const T& message, std::size_t size,
 
 std::string Text(std::size_t n) { return std::string(n, 'x'); }
 
-MV_TEST("Protocol 36 message tags, encoded sizes and framing for every packet")
+MV_TEST("Protocol 37 message tags, encoded sizes and framing for every packet")
 {
-    static_assert(kProtocolVersion == 36 && static_cast<unsigned>(MessageType::Last) == 60,
+    static_assert(kProtocolVersion == 37 && static_cast<unsigned>(MessageType::Last) == 60,
                   "Review the wire fixtures and add cases for new messages");
-    Check(1, Hello{36, Text(32), Text(80), 42, glm::vec2(1, 2), 1, Text(128), 7}, 277);
+    Check(1, Hello{37, Text(32), Text(80), 42, glm::vec2(1, 2), 1, Text(128), 7}, 277);
     Welcome welcome;
     welcome.name = Text(80);
     welcome.resumed = true;
@@ -50,8 +50,8 @@ MV_TEST("Protocol 36 message tags, encoded sizes and framing for every packet")
     Check(5, PlayerState{9, 8, {}, true}, 35);
     Snapshot snapshot{7, std::vector<EntityState>(48)};
     snapshot.entities.front().id = 17;
-    Check(6, snapshot, 6 + 48 * 21);
-    Check(7, EntityEnter{Text(80), 1, game::Role::Player, snapshot.entities.front()}, 106);
+    Check(6, snapshot, 6 + 48 * 24);
+    Check(7, EntityEnter{Text(80), 1, game::Role::Player, snapshot.entities.front()}, 109);
     Check(8, EntityLeave{17}, 5);
     Check(9, Goodbye{Text(512)}, 515);
     Check(10, FinishTalk{Text(64)}, 67);
@@ -66,7 +66,7 @@ MV_TEST("Protocol 36 message tags, encoded sizes and framing for every packet")
     progress.character.coins = 23;
     progress.character.bag.Add("logs", 1);
     // The number of skills, quests and objectives depends on the current game data.
-    std::size_t progressSize = 24 + 7 + 4;
+    std::size_t progressSize = 1 + 24 + 7 + 4;
     for (const auto& skill : progress.character.skills.All()) progressSize += 11 + skill.id.size();
     for (const auto& quest : progress.character.quests.All()) {
         progressSize += 11 + quest.id.size();
@@ -78,11 +78,11 @@ MV_TEST("Protocol 36 message tags, encoded sizes and framing for every packet")
     events.events.front().text = Text(512);
     Check(15, events, 2 + 255 * 34 + 512);
     Check(16, TreeStates{std::vector<std::uint32_t>(100000, 9)}, 400005);
-    Check(17, AccountRequest{36, true, Text(254), Text(128)}, 392);
+    Check(17, AccountRequest{37, true, Text(254), Text(128)}, 392);
     CharacterList list;
     list.ok = true;
     list.characters.resize(32, {8, Text(80), 1, 3, 5});
-    Check(18, list, 5 + 32 * 94);
+    Check(18, list, 5 + 32 * 97);
     Check(19, CreateCharacterRequest{Text(80), 1}, 84);
     Check(20, DeleteCharacterRequest{123}, 9);
     Check(21, PlayRequest{123}, 9);
@@ -97,7 +97,7 @@ MV_TEST("Protocol 36 message tags, encoded sizes and framing for every packet")
     creatures.cooldowns.resize(32, 1.25f);
     creatures.creatures.resize(500);
     creatures.creatures.front().kind = Text(64);
-    Check(29, creatures, 29 + 32 * 4 + 500 * 23 + 64);
+    Check(29, creatures, 41 + 32 * 4 + 500 * 24 + 64);
     Check(30, ChatSay{Text(800)}, 803);
     Check(31, ChatLine{ChatChannel::System, Text(64), Text(800)}, 870);
     Check(32, AbandonQuest{Text(64)}, 67);
@@ -148,14 +148,14 @@ void Fixture(const T& value, const Bytes& expected)
     MV_CHECK(Encode(decoded) == expected);
 }
 
-MV_TEST("Protocol 36 fixed bytes preserve field order, flags, lengths and little-endian values")
+MV_TEST("Protocol 37 fixed bytes preserve field order, flags, lengths and little-endian values")
 {
-    Fixture(AccountRequest{36, true, "a", "bc"}, {17, 36, 0, 0, 0, 1, 1, 0, 'a', 2, 0, 'b', 'c'});
+    Fixture(AccountRequest{37, true, "a", "bc"}, {17, 37, 0, 0, 0, 1, 1, 0, 'a', 2, 0, 'b', 'c'});
     Fixture(Reject{RejectReason::VersionMismatch, "old"}, {3, 1, 3, 0, 'o', 'l', 'd'});
     Fixture(BankDeposit{5, 0x01020304, 1}, {54, 5, 4, 3, 2, 1, 1});
     Fixture(TakeLoot{0x01020304, -1}, {47, 4, 3, 2, 1, 255, 255});
-    Fixture(Snapshot{9, {{7, {1, 0, -1}, 0, 2.5f, true, Action::Fighting, 3}}},
-            {6, 9, 0, 0, 0, 1, 7, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 0, 0, 0, 128, 191, 0, 0, 50, 5, 3});
+    Fixture(Snapshot{9, {{7, {1, 0, -1}, 0, 2.5f, true, Action::Fighting, 0x01020304}}},
+            {6, 9, 0, 0, 0, 1, 7, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 0, 0, 0, 128, 191, 0, 0, 50, 5, 4, 3, 2, 1});
 }
 
 template <class T>

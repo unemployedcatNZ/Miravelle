@@ -19,7 +19,7 @@ bool ParseItem(const std::string& text, const std::string& file, ItemDef& item, 
     json o;
     if (!Parse(text, r, o)) return false;
     if (!r.Object(o, "", {"id", "name", "description", "icon", "stackable", "slot", "damage", "armour", "heals", "currency", "tool",
-            "toolTier", "value", "legacyIds"})) {
+            "toolTier", "value", "outfit", "legacyIds"})) {
         return false;
     }
     item = {};
@@ -29,16 +29,13 @@ bool ParseItem(const std::string& text, const std::string& file, ItemDef& item, 
     item.description = r.String(o, "", "description", true);
     const std::string icon = r.String(o, "", "icon", true);
     if (!icon.empty() && !ParseItemIcon(icon, item.icon)) r.Error("icon", "\"" + icon + "\" isn't an icon the game can draw");
-    const auto flag = [&](const char* key) {
-        if (!o.contains(key)) return false;
-        if (!o[key].is_boolean()) {
-            r.Error(key, "should be true or false");
-            return false;
-        }
-        return o[key].get<bool>();
-    };
-    item.stackable = flag("stackable");
-    item.currency = flag("currency");
+    item.stackable = r.Bool(o, "", "stackable", false);
+    item.currency = r.Bool(o, "", "currency", false);
+    if (o.contains("outfit")) {
+        const std::string outfit = r.String(o, "", "outfit", true);
+        item.outfit = ClassFromKey(outfit);
+        if (item.outfit == CharacterClass::None && !outfit.empty()) r.Error("outfit", "\"" + outfit + "\" isn't a class");
+    }
     if (o.contains("slot")) {
         static const std::pair<const char*, EquipSlot> kSlots[] = {{"head", EquipSlot::Head}, {"chest", EquipSlot::Chest},
             {"hands", EquipSlot::Hands}, {"legs", EquipSlot::Legs}, {"feet", EquipSlot::Feet}, {"main_hand", EquipSlot::MainHand},
@@ -71,6 +68,7 @@ bool ParseItem(const std::string& text, const std::string& file, ItemDef& item, 
     }
     if (!o.contains("value")) r.Error("value", "is missing (what one is worth in coins, before the market moves it)");
     item.value = static_cast<int>(r.Number(o, "", "value", 0, 0, 2'000'000'000));
+    if (item.outfit != CharacterClass::None && !item.Equippable()) r.Error("outfit", "only means something with \"slot\"");
     if (item.currency && item.Equippable()) r.Error("currency", "coins can't also be worn");
     return r.Ok();
 }

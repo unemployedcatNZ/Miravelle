@@ -31,7 +31,7 @@ constexpr const char* kRoute[] = {
     "what_ysolde_knows", "the_hidden_guild", "something_dark",
     "preparing_for_battle", "shadows_in_the_hollow", "word_to_the_keeper",
     "before_the_throne", "the_heroes_request", "the_guilds_trial",
-    "the_bladesworns_challenge", "choosing_a_path", "cleansing_thornfield",
+    "the_bladesworns_challenge",
 };
 
 void Require(bool ok, const std::string& reason)
@@ -59,6 +59,7 @@ struct Journey {
     game::Character& c = saved.character;
     std::mt19937 random{35};
     std::string step = "character creation";
+    game::CharacterClass choosing = game::CharacterClass::None; // whose trainer to go to, at the end of Choosing a Path
 
     void Reload()
     {
@@ -127,7 +128,7 @@ struct Journey {
         return total;
     }
 
-    void Fight(const std::string& creature, bool sparring = false)
+    void Fight(const std::string& creature, bool sparring = false, bool skills = false)
     {
         const auto& spawns = game::TutorialSpawns();
         const auto it = std::find_if(spawns.begin(), spawns.end(), [&](const auto& s) { return s.creature == creature; });
@@ -146,8 +147,11 @@ struct Journey {
         Require(world.StartAttack(c, fighter, foe.id, own), "cannot attack " + creature);
         std::vector<game::CreatureWorld::Combatant> players(1);
         for (int i = 0; i < 4000 && fighter.target != 0; ++i) {
-            if (creature == "zombie" && fighter.globalCooldown <= 0 && fighter.mana >= game::GetSpell(game::Spell::ShadowBlast).mana)
-                Require(world.Cast(c, fighter, game::Spell::ShadowBlast, foe.id, own), "cannot cast Shadow Blast");
+            if (skills) {
+                const game::SpellDef& strike = game::GetSpell(game::KnownSpells(c).front());
+                if (fighter.globalCooldown <= 0 && fighter.cooldowns[static_cast<int>(strike.id)] <= 0 && fighter.mana >= strike.mana)
+                    Require(world.Cast(c, fighter, strike.id, foe.id, own), std::string("cannot use ") + strike.name);
+            }
             players[0] = {1, foe.position + glm::vec2(1, 0), &c, &fighter};
             world.Update(0.05f, players, random, everyone);
             Require(!players[0].died, "died fighting " + creature);
@@ -186,7 +190,7 @@ struct Journey {
         case Type::Kill:
         case Type::LoseTo:
             for (int i = 0; i < o.count; ++i) {
-                Fight(o.creature, o.type == Type::LoseTo);
+                Fight(o.creature, o.type == Type::LoseTo, o.withSkills);
                 if (i == 0 && o.count > 1) Reload();
             }
             break;
@@ -236,13 +240,18 @@ struct Journey {
 
     void HandIn(const game::QuestDef& q)
     {
-        const auto it = std::find_if(q.turnIns.begin(), q.turnIns.end(), [&](const auto& id) { return game::NpcPresent(c, id); });
+        // A quest with paths is handed in to whoever teaches the one they're after.
+        const auto path = std::find_if(q.paths.begin(), q.paths.end(), [&](const auto& p) { return p.teaches == choosing; });
+        const auto it = std::find_if(q.turnIns.begin(), q.turnIns.end(), [&](const auto& id) {
+            return game::NpcPresent(c, id) && (q.paths.empty() || (path != q.paths.end() && path->trainer == id));
+        });
         Require(it != q.turnIns.end(), "no available hand-in NPC, expected " + q.turnIn);
         const auto& npc = *it;
         Visit(npc);
         Reload();
         Require(game::NpcPresent(c, npc) && game::QuestMarkerFor(c, npc) == "?", "missing hand-in at " + npc);
-        Require(!q.turnInPages.empty() && game::DialogueFor(c, npc) == q.turnInPages, "wrong hand-in dialogue at " + npc);
+        const auto& pages = q.paths.empty() ? q.turnInPages : path->pages;
+        Require(!pages.empty() && game::DialogueFor(c, npc) == pages, "wrong hand-in dialogue at " + npc);
         const auto before = c;
         game::Events events;
         game::FinishConversation(c, npc, events);
@@ -265,9 +274,12 @@ struct Journey {
         for (const auto& r : q.itemRewards) check(r.item, r.count);
         for (const auto& a : q.onComplete)
             if (a.what == game::Action::Do::GiveItem) check(a.item, a.count);
-        if (q.id == game::kNecromancyQuest) {
-            for (const auto& r : q.itemRewards) Require(c.gear.Wearing(r.item), "not equipped: " + r.item);
-            Require(game::KnownSpells(c).size() >= 2, "missing necromancer spells");
+        if (!q.paths.empty()) {
+            for (const auto& r : path->itemRewards) {
+                check(r.item, r.count);
+                Require(c.gear.Wearing(r.item), "not equipped: " + r.item);
+            }
+            Require(game::ClassOf(c) == choosing && game::KnownSpells(c).size() == 2, "class or skills missing");
         }
         if (q.id == "preparing_for_battle") Wear("wardweave_cloak");
         if (q.id == game::kToolbeltQuest) Require(game::HasToolbelt(c), "toolbelt locked");
@@ -302,7 +314,7 @@ struct Journey {
 
 } // namespace
 
-MV_TEST("Main quest journey from a new character through Cleansing Thornfield survives database reloads")
+MV_TEST("Main quest journey from a new character through every class's own quest survives database reloads")
 {
     const auto connection = test::TestDatabase();
     if (!connection) throw test::Skip{};
@@ -314,11 +326,27 @@ MV_TEST("Main quest journey from a new character through Cleansing Thornfield su
     if (!saved || store::ClaimCharacter(db, id, &saved->session) != store::Admission::Claimed)
         return test::ReportFailure(__FILE__, __LINE__, "could not create and claim fresh character");
     Journey journey{db, std::move(*saved)};
-    for (const auto* quest : kRoute) {
+    const auto play = [&](const std::string& quest) {
         try {
             journey.Play(quest);
+            return true;
         } catch (const std::exception& e) {
-            return test::ReportFailure(__FILE__, __LINE__, std::format("blocked quest {} / {}: {}", quest, journey.step, e.what()));
+            test::ReportFailure(__FILE__, __LINE__, std::format("blocked quest {} ({}) / {}: {}", quest, game::ClassName(journey.choosing), journey.step, e.what()));
+            return false;
         }
+    };
+    for (const auto* quest : kRoute) {
+        if (!play(quest)) return;
+    }
+    // From here the road forks: each class in turn, from the same place.
+    const game::Character undecided = journey.c;
+    for (const auto& path : game::GetContent().FindQuest(game::kPathQuest)->paths) {
+        journey.c = undecided;
+        journey.choosing = path.teaches;
+        const auto& quests = game::GetContent().quests;
+        const auto own = std::find_if(quests.begin(), quests.end(), [&](const auto& q) { return q.requiresClass == path.teaches; });
+        MV_CHECK(own != quests.end());
+        if (own == quests.end() || !play(game::kPathQuest)) return;
+        if (!play(own->id)) return;
     }
 }

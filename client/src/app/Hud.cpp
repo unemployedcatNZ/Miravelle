@@ -258,6 +258,11 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
         // Only for whoever is under the cursor.
         if (m_settings.showNames && i == hovered) {
             m_canvas->TextHalo(*m_hudFont, {p.x - w * 0.5f, p.y - m_hudFont->LineHeight()}, n.name, color, {0.0f, 0.0f, 0.0f, 0.75f}, 1.6f);
+            // And what they teach, under it.
+            if (const auto taught = game::TrainerOf(n.id); taught != game::CharacterClass::None && m_plateFont) {
+                const std::string trainer = std::string(game::ClassName(taught)) + " trainer";
+                m_canvas->TextHalo(*m_plateFont, {p.x - m_plateFont->Measure(trainer) * 0.5f, p.y}, trainer, ui::kText, {0.0f, 0.0f, 0.0f, 0.75f}, 1.4f);
+            }
         }
         // Quest marker above the name, bobbing gently.
         if (const std::string marker = game::QuestMarkerFor(m_character, n.id); !marker.empty() && m_bannerTitleFont) {

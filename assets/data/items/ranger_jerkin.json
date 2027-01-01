@@ -1,0 +1,10 @@
+{
+    "id": "ranger_jerkin",
+    "name": "Greenwood Jerkin",
+    "description": "A leather jerkin dyed green, a quiver of grey-fletched arrows at the shoulder.",
+    "icon": "ranger_chest",
+    "slot": "chest",
+    "armour": 2,
+    "value": 80,
+    "outfit": "ranger"
+}

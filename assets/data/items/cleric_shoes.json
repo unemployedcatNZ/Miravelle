@@ -1,0 +1,10 @@
+{
+    "id": "cleric_shoes",
+    "name": "Lightkeeper Shoes",
+    "description": "Quiet shoes, so as not to wake anybody.",
+    "icon": "cleric_feet",
+    "slot": "feet",
+    "armour": 1,
+    "value": 80,
+    "outfit": "cleric"
+}

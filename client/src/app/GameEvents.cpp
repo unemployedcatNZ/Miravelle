@@ -109,27 +109,20 @@ void MiravelleClient::ApplyGameEvents(const game::Events& events)
                 const float d = glm::distance(e.position, glm::vec2(m_player.position.x, m_player.position.z));
                 if (d < 30.0f) m_sounds.Play(Sound::BoneHit, 1.0f - d / 40.0f);
             } else if (e.entity != 0 && (e.entity == m_attacking || e.entity == m_attackTarget)) {
-                m_sounds.Play(m_character.gear.In(EquipSlot::MainHand) == "stone_sword" ? Sound::HitStone : Sound::HitUnarmed);
+                const game::ShownGear gear = game::GearShown(m_character);
+                m_sounds.Play(gear.weapon == game::CharacterClass::Bard ? Sound::Strum
+                              : gear.hand == game::GearHand::Sword      ? Sound::HitStone
+                                                                        : Sound::HitUnarmed);
             }
             ShowCreatureHit(e);
             break;
         case game::EventType::CreatureDied:
             break; // the frame and the pig show it; the killer hears "You killed..."
-        case game::EventType::SpellCast: {
-            const glm::vec3 from(e.position.x, m_scene->collision->GroundHeight(e.position.x, e.position.y, 50.0f, 0.0f), e.position.y);
-            const float d = glm::distance(e.position, glm::vec2(m_player.position.x, m_player.position.z));
-            const float loud = std::clamp(1.0f - d / 40.0f, 0.0f, 1.0f);
-            if (loud > 0.0f) m_sounds.Play(e.count == static_cast<std::int32_t>(game::Spell::RaiseDead) ? Sound::RaiseDead : Sound::ShadowBlast, loud);
-            if (e.count == static_cast<std::int32_t>(game::Spell::ShadowBlast)) {
-                m_bolts.push_back({from + glm::vec3(0.0f, 1.3f, 0.0f), e.entity});
-            } else if (e.count == static_cast<std::int32_t>(game::Spell::RaiseDead)) {
-                // Where it rises: beside the caster (it isn't in view yet), in a green glow.
-                m_bursts.push_back({from + glm::vec3(1.2f, 0.4f, -0.6f), {0.4f, 2.2f, 0.7f}});
-                m_bursts.push_back({from + glm::vec3(1.2f, 1.0f, -0.6f), {0.4f, 2.2f, 0.7f}, 0.25f});
-            }
-            break;
-        }
+        case game::EventType::SpellCast: ShowSpell(e); break;
         case game::EventType::PlayerHurt:
+            // `count`: what a shield of light took of it.
+            if (e.count > 0) AddFloater(PlayerDrawPosition() + glm::vec3(0.0f, 2.1f, 0.0f), std::format("{} absorbed", e.count), {1.0f, 0.88f, 0.55f, 1.0f});
+            if (e.amount <= 0) break;
             AddFloater(PlayerDrawPosition() + glm::vec3(0.0f, 1.75f, 0.0f), "-" + std::to_string(e.amount), {0.98f, 0.38f, 0.32f, 1.0f});
             m_sounds.Play(Sound::Hurt);
             break;

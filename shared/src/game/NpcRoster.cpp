@@ -125,9 +125,9 @@ const Villager kGuildMembers[] = {
         {"sir_aldwin", "Sir Aldwin the Bladesworn", {20.0f, 6.0f}, 1.5708f, 40, 1.0f, "warrior beard"},
         {"brenna", "Brenna Ironhand", {28.0f, 6.0f}, -1.5708f, 38, 1.0f, "female warrior"},
         {"tormund", "Tormund the Shieldwall", {24.0f, 13.6f}, 3.1416f, 42, 1.0f, "warrior beard"},
-        {"elowen", "Elowen the Archmage", {-22.0f, 18.5f}, 3.1416f, 50, 1.0f, "female mage elder"},
-        {"fennick", "Fennick the Spellwright", {-28.5f, 10.0f}, 1.2490f, 33, 1.0f, "mage"},
-        {"corvin", "Corvin the Hedge Wizard", {-15.5f, 9.0f}, -1.1071f, 30, 1.0f, "mage beard"},
+        {"elowen", "Elowen the Archwizard", {-22.0f, 18.5f}, 3.1416f, 50, 1.0f, "female wizard elder"},
+        {"fennick", "Fennick the Spellwright", {-28.5f, 10.0f}, 1.2490f, 33, 1.0f, "wizard"},
+        {"corvin", "Corvin the Hedge Wizard", {-15.5f, 9.0f}, -1.1071f, 30, 1.0f, "wizard beard"},
         {"morrigan", "Morrigan the Necromancer", {29.5f, -11.0f}, 1.5708f, 45, 1.0f, "necromancer"},
         {"vex", "Vex the Bone-Caller", {31.0f, -15.5f}, 0.4636f, 36, 1.0f, "necromancer"},
         {"lyra", "Lyra the Bard", {-9.0f, 29.0f}, -2.3562f, 25, 1.0f, "female bard"},
@@ -135,7 +135,7 @@ const Villager kGuildMembers[] = {
         {"hawke", "Hawke the Ranger", {13.0f, 24.0f}, 1.5708f, 34, 1.0f, "ranger beard"},
         {"sylva", "Sylva of the Greenwood", {13.0f, 28.5f}, 1.7682f, 31, 1.0f, "female ranger"},
         {"oswald", "Oswald the Druid", {-8.5f, 6.0f}, 1.5708f, 40, 1.0f, "druid elder beard"},
-        {"mirela", "Mirela the Healer", {8.0f, 9.0f}, -1.8925f, 28, 1.0f, "female healer"},
+        {"mirela", "Mirela the Cleric", {8.0f, 9.0f}, -1.8925f, 28, 1.0f, "female cleric"},
 };
 
 // Dreadmere, relative to the well. The north road leads back to Thornfield.
@@ -145,7 +145,7 @@ const Villager kDreadmereFolk[] = {
         {"ida", "Ida the Laundress", {-2.8f, -1.4f}, 1.1500f, 6, 1.0f, "female headscarf apron"},
         {"ephraim", "Ephraim Bell", {-5.0f, 7.5f}, -2.0500f, 12, 1.0f, "elder beard"},
         {"dorrin", "Dorrin the Mason", {5.3f, -6.1f}, 1.9300f, 14, 1.0f, "beard apron"},
-        {"sister_verity", "Sister Verity", {-32.0f, -2.3f}, 0.5200f, 18, 1.0f, "female healer elder"},
+        {"sister_verity", "Sister Verity", {-32.0f, -2.3f}, 0.5200f, 18, 1.0f, "female cleric elder"},
         {"lark", "Lark the Courier", {26.5f, -1.9f}, -1.0200f, 11, 1.0f, "female ranger headscarf"},
         {"ansel", "Ansel the Town Scribe", {-2.1f, -43.0f}, 0.4500f, 16, 1.0f, "elder robe"},
 };
@@ -203,12 +203,12 @@ const std::vector<NpcDef>& TutorialNpcs()
             // the gate (RoyalCastle.cpp builds the castle around him).
             {"king_vedrick", "King Vedrick", mainland::kCastleHill + glm::vec2(0.0f, -6.5f), kPi, 55},
             // Queen Aveline, at the king's side, once he's sent for her.
-            {"queen_aveline", "Queen Aveline", mainland::kCastleHill + glm::vec2(2.4f, -6.2f), kPi, 48, 1.0f, "an_audience_with_the_queen", "", "", "female queen"},
+            {"queen_aveline", "Queen Aveline", mainland::kCastleHill + glm::vec2(2.4f, -6.2f), kPi, 48, 1.0f, "an_audience_with_the_queen", "", "", "", "female queen"},
         };
-        for (const Villager& v : kVillagers) list.push_back({v.id, v.name, mainland::kVillage + v.at, v.yaw, v.level, v.scale, "", "", "", v.look});
-        for (const Villager& v : kCitizens) list.push_back({v.id, v.name, mainland::kCity + v.at, v.yaw, v.level, v.scale, "", "", "", v.look});
-        for (const Villager& v : kGuildMembers) list.push_back({v.id, v.name, mainland::kGuild + v.at, v.yaw, v.level, v.scale, "", "", "", v.look});
-        for (const Villager& v : kDreadmereFolk) list.push_back({v.id, v.name, mainland::kDreadmere + v.at, v.yaw, v.level, v.scale, "", "", "", v.look});
+        for (const Villager& v : kVillagers) list.push_back({v.id, v.name, mainland::kVillage + v.at, v.yaw, v.level, v.scale, "", "", "", "", v.look});
+        for (const Villager& v : kCitizens) list.push_back({v.id, v.name, mainland::kCity + v.at, v.yaw, v.level, v.scale, "", "", "", "", v.look});
+        for (const Villager& v : kGuildMembers) list.push_back({v.id, v.name, mainland::kGuild + v.at, v.yaw, v.level, v.scale, "", "", "", "", v.look});
+        for (const Villager& v : kDreadmereFolk) list.push_back({v.id, v.name, mainland::kDreadmere + v.at, v.yaw, v.level, v.scale, "", "", "", "", v.look});
         // Sir Aldwin meets you in the sparring ring for his challenge (as a creature you fight), so he's away meanwhile.
         for (NpcDef& npc : list) {
             if (npc.id == "sir_aldwin") npc.awayDuring = "the_bladesworns_challenge";

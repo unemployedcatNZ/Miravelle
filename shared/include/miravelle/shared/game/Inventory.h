@@ -1,5 +1,7 @@
 #pragma once
 
+#include "miravelle/shared/game/Classes.h"
+
 #include <array>
 #include <cstdint>
 #include <string>
@@ -12,8 +14,17 @@ namespace mv {
 enum class ItemIcon {
     StoneAxe, Logs, RawPork, StonePickaxe, Stone, StoneBar, StoneHelmet, StoneChest, StoneLegs, StoneSword,
     Coins, Bread, Cheese, Carrot, Cabbage, RawPotato, CopperOre, TinOre, FishingRod, RawTrout, CookedTrout, Cloak,
-    NecroHood, NecroRobe, NecroGloves, NecroLegs, NecroBoots, NecroShroud, BoneStaff
+    NecroHood, NecroRobe, NecroGloves, NecroLegs, NecroBoots, NecroShroud, BoneStaff,
+    // The other classes' outfits, in their own colours (see OutfitIcon): CharacterClass::Paladin's head first.
+    Outfits
 };
+
+// The pieces of a class's outfit, as far as their pictures go.
+enum class OutfitPiece : std::uint8_t { Head, Chest, Hands, Legs, Feet, Back, Weapon, Count };
+constexpr ItemIcon OutfitIcon(game::CharacterClass kind, OutfitPiece piece)
+{
+    return static_cast<ItemIcon>(static_cast<int>(ItemIcon::Outfits) + static_cast<int>(kind) * static_cast<int>(OutfitPiece::Count) + static_cast<int>(piece));
+}
 
 // Where on the body a piece of gear goes. Count means "not something you wear or hold".
 enum class EquipSlot : std::uint8_t { Head, Chest, Hands, Legs, Feet, MainHand, OffHand, Back, Count };
@@ -38,6 +49,7 @@ struct ItemDef {
     bool currency = false;            // coins: kept in the coin pouch, never in the bag
     ToolKind tool = ToolKind::Count;  // a tool: goes on the toolbelt (Count: not a tool)
     int toolTier = 0;                 // better tools have higher tiers, and replace worse ones on the belt
+    game::CharacterClass outfit = game::CharacterClass::None; // part of this class's outfit: how it looks when worn or held
     int value = 0;                    // what one is worth, in coins, before the market moves it (see game::Market)
     // Retired IDs accepted only when reading saved characters. Gameplay uses id.
     std::vector<std::string> legacyIds;

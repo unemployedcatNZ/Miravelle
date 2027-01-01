@@ -1,0 +1,10 @@
+{
+    "id": "bard_boots",
+    "name": "Songweaver Boots",
+    "description": "Soft boots with a heel that keeps time.",
+    "icon": "bard_feet",
+    "slot": "feet",
+    "armour": 1,
+    "value": 80,
+    "outfit": "bard"
+}

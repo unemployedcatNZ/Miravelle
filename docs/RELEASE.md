@@ -28,7 +28,7 @@ The local test can still use system-installed DLLs. Repeat this check on a fresh
 1. Archive the previous client ZIP, server pair, matching data and world exports, and record the current database schema. Rehearse the new server pair on a restored copy first. Protocol equality alone does not ensure world or content compatibility.
 2. Pause admissions, stop login and use the [planned world shutdown](DATABASE_OUTAGES.md#planned-world-shutdown). Verify saves drained and resolve pending journal entries before proceeding. Take and verify a [pre-upgrade backup](BACKUPS.md) while writes are stopped.
 3. Deploy `MiravelleServer.exe`, `MiravelleLogin.exe`, the required runtime libraries and matching `assets/data` and `assets/world` from the same revision into a fresh private server directory. Preserve the service account, private `%APPDATA%\Miravelle\server.ini`, keys and journal. Keep one world per database.
-4. Start the matching servers with admissions restricted. Both validate and migrate the schema at startup. Verify the expected schema in `schema_version` (14 for this revision), protocol, world and login logs. Run the staging login and save check before reopening. Give testers the verified ZIP and login endpoint. Extract upgrades side by side and keep the old folder until verified.
+4. Start the matching servers with admissions restricted. Both validate and migrate the schema at startup. Verify the expected schema in `schema_version` (15 for this revision), protocol, world and login logs. Run the staging login and save check before reopening. Give testers the verified ZIP and login endpoint. Extract upgrades side by side and keep the old folder until verified.
 
 ## Roll back
 

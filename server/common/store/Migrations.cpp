@@ -185,6 +185,12 @@ const char* const kMigrations[] = {
     ALTER TABLE account_suspensions ADD COLUMN removal_id UUID UNIQUE REFERENCES cheat_log(removal_id);
     ALTER TABLE reports ADD COLUMN removal_id UUID UNIQUE REFERENCES cheat_log(removal_id);
     )sql",
+    // 15: a class of their own (game::ClassKey; empty without one). Until now the only one to choose was Necromancer.
+    R"sql(
+    ALTER TABLE characters ADD COLUMN class TEXT NOT NULL DEFAULT '';
+    UPDATE characters SET class = 'necromancer'
+        WHERE id IN (SELECT character_id FROM character_quests WHERE quest = 'choosing_a_path' AND stage = 2);
+    )sql",
 };
 
 constexpr int kNewest = static_cast<int>(std::size(kMigrations));
@@ -212,7 +218,8 @@ bool CheckLayout(Database& db, int version)
             (12,'world_generation','journal_id'), (12,'character_sessions','session_id'),
             (12,'character_sessions','saved_sequence'),
             (13,'account_suspensions','expires_at'), (13,'cheat_log','action'),
-            (14,'cheat_log','removal_id'), (14,'account_suspensions','removal_id'), (14,'reports','removal_id')
+            (14,'cheat_log','removal_id'), (14,'account_suspensions','removal_id'), (14,'reports','removal_id'),
+            (15,'characters','class')
         )
         SELECT relation || '.' || field FROM expected e
         WHERE (since <= $1::integer) <> EXISTS (

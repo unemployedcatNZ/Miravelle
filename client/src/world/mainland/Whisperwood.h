@@ -13,7 +13,7 @@ void Whisperwood(PropBuilder& b);
 
 // The Heroes' Guild in its clearing: a ring of rune-carved standing stones with a gate on the trail, a flagged court
 // about a pool with a great floating crystal, the guild hall (open-fronted, a dais and throne within, a spire crowned
-// with light), the mages' tower and their rune circle, the necromancers' black tower and obelisk, the warriors'
+// with light), the wizards' tower and their rune circle, the necromancers' black tower and obelisk, the warriors'
 // sparring ring, the archers' butts, and the bards' fire.
 void HeroesGuild(PropBuilder& b);
 

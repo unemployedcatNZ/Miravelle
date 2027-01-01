@@ -77,6 +77,7 @@ bool WriteCharacter(Database& db, const SavedCharacter& s, bool leaving, const S
             update += std::format(", {} = ${}", column, params.size());
         };
         if (!old || c.experience.Total() != old->experience.Total()) set("xp", Str(c.experience.Total()));
+        if (!old || c.characterClass != old->characterClass) set("class", game::ClassKey(c.characterClass));
         if (!old || c.coins != old->coins) set("coins", Str(c.coins));
         if (!previous || s.position != previous->position) {
             set("pos_x", s.position ? std::optional(Str(double{s.position->x})) : std::nullopt);

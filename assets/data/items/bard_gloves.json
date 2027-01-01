@@ -1,0 +1,10 @@
+{
+    "id": "bard_gloves",
+    "name": "Songweaver Gloves",
+    "description": "Fine gloves with the fingertips cut away, for playing.",
+    "icon": "bard_hands",
+    "slot": "hands",
+    "armour": 1,
+    "value": 80,
+    "outfit": "bard"
+}

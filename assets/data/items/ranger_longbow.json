@@ -1,0 +1,13 @@
+{
+    "id": "ranger_longbow",
+    "name": "Yew Longbow",
+    "description": "Tall, plain and very old. The grip fits every hand that has held it.",
+    "icon": "ranger_weapon",
+    "slot": "main_hand",
+    "damage": [
+        2,
+        4
+    ],
+    "value": 80,
+    "outfit": "ranger"
+}

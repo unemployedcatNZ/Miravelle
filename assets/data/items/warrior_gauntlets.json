@@ -1,0 +1,10 @@
+{
+    "id": "warrior_gauntlets",
+    "name": "Ironsworn Gauntlets",
+    "description": "Iron gauntlets. The palms have been worn smooth by other people's swords.",
+    "icon": "warrior_hands",
+    "slot": "hands",
+    "armour": 1,
+    "value": 80,
+    "outfit": "warrior"
+}

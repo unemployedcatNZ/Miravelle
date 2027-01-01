@@ -1,0 +1,13 @@
+{
+    "id": "dawnhammer",
+    "name": "Dawnhammer",
+    "description": "A war hammer with a sun on each face of its head. Tormund carried it out of Dawnwatch himself.",
+    "icon": "paladin_weapon",
+    "slot": "main_hand",
+    "damage": [
+        3,
+        6
+    ],
+    "value": 80,
+    "outfit": "paladin"
+}

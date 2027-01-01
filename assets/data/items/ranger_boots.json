@@ -1,0 +1,10 @@
+{
+    "id": "ranger_boots",
+    "name": "Greenwood Boots",
+    "description": "Supple boots. You could walk up to a deer in them, and Hawke has.",
+    "icon": "ranger_feet",
+    "slot": "feet",
+    "armour": 1,
+    "value": 80,
+    "outfit": "ranger"
+}

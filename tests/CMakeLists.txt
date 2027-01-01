@@ -32,6 +32,7 @@ add_executable(miravelle_tests
     ../client/src/world/Weather.cpp
     ContentTests.cpp
     CombatTests.cpp
+    ClassTests.cpp
     AccountScreenTests.cpp
     LoginTests.cpp
     StoreTests.cpp
@@ -69,6 +70,7 @@ add_executable(miravelle_ui_preview EXCLUDE_FROM_ALL
     ../client/src/ui/BagWindow.cpp
     ../client/src/ui/DialogueBox.cpp
     ../client/src/ui/Icons.cpp
+    ../client/src/ui/ClassIcons.cpp
     ../client/src/ui/QuestJournal.cpp
     ../client/src/ui/SettingsWindow.cpp
     ../client/src/ui/SidePanel.cpp

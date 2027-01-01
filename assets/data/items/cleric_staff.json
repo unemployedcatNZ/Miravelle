@@ -1,0 +1,13 @@
+{
+    "id": "cleric_staff",
+    "name": "Lantern Staff",
+    "description": "A white staff with a little golden lantern at its head. Nobody has ever had to light it.",
+    "icon": "cleric_weapon",
+    "slot": "main_hand",
+    "damage": [
+        2,
+        4
+    ],
+    "value": 80,
+    "outfit": "cleric"
+}

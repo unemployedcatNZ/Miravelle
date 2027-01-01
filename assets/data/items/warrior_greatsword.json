@@ -1,0 +1,13 @@
+{
+    "id": "warrior_greatsword",
+    "name": "Bladesworn Greatsword",
+    "description": "As long as you are tall, near enough. Sir Aldwin says you will grow into it.",
+    "icon": "warrior_weapon",
+    "slot": "main_hand",
+    "damage": [
+        4,
+        7
+    ],
+    "value": 80,
+    "outfit": "warrior"
+}

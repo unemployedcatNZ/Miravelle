@@ -132,13 +132,7 @@ void MiravelleClient::UpdateAccountScreens(float deltaSeconds)
     if (screen.HasPreview()) {
         SetPlayerLook(screen.PreviewLook());
         // Dressed as they were when last played.
-        const game::ShownGear gear = game::UnpackGear(screen.PreviewGear());
-        m_playerModel.SetWearing(gear.helmet, gear.platebody, gear.platelegs);
-        m_playerModel.SetWearingCloak(gear.cloak);
-        m_playerModel.SetNecroGear(gear.robes, gear.hood, gear.boneStaff);
-        m_playerModel.SetHoldingAxe(gear.hand == game::GearHand::Axe);
-        m_playerModel.SetHoldingPickaxe(gear.hand == game::GearHand::Pickaxe);
-        m_playerModel.SetHoldingSword(gear.hand == game::GearHand::Sword);
+        m_playerModel.Dress(game::UnpackGear(screen.PreviewGear()));
         m_playerModel.SetSwingingSword(false);
     }
     m_playerYaw = glm::radians(90.0f - m_scene->spawnYawDegrees) + 3.14159265f;

@@ -1,0 +1,10 @@
+{
+    "id": "bard_cape",
+    "name": "Songweaver Cape",
+    "description": "A short green cape that swirls whenever there is somebody watching.",
+    "icon": "bard_back",
+    "slot": "back",
+    "armour": 1,
+    "value": 80,
+    "outfit": "bard"
+}

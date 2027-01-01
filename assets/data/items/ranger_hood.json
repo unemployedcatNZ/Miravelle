@@ -1,0 +1,10 @@
+{
+    "id": "ranger_hood",
+    "name": "Greenwood Hood",
+    "description": "A deep green hood, the colour of moss in the rain.",
+    "icon": "ranger_head",
+    "slot": "head",
+    "armour": 1,
+    "value": 80,
+    "outfit": "ranger"
+}

@@ -1,0 +1,10 @@
+{
+    "id": "wizard_leggings",
+    "name": "Starseer Leggings",
+    "description": "Warm blue wool, for towers with draughts.",
+    "icon": "wizard_legs",
+    "slot": "legs",
+    "armour": 1,
+    "value": 80,
+    "outfit": "wizard"
+}

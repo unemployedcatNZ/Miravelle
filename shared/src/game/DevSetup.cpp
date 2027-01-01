@@ -29,6 +29,13 @@ void ApplyDevSetup(Character& c, const DevSetup& setup)
         collect(id);
         for (const std::string& r : before) c.quests.SetStage(r, QuestStage::Complete);
         c.quests.SetStage(id, stage);
+        // The class a quest is for; failing that, one that was chosen on the way here has to be something.
+        if (const QuestDef* def = GetContent().FindQuest(id); def && def->requiresClass != CharacterClass::None) c.characterClass = def->requiresClass;
+        for (const QuestDef& def : GetContent().quests) {
+            if (c.characterClass == CharacterClass::None && !def.paths.empty() && c.quests.Stage(def.id) == QuestStage::Complete) {
+                c.characterClass = def.paths.front().teaches;
+            }
+        }
         if (const QuestDef* def = GetContent().FindQuest(id); def && stage != QuestStage::NotStarted) {
             for (const Action& a : def->onAccept) {
                 if (a.what == Action::Do::UnlockSkill) {

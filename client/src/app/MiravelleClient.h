@@ -2,6 +2,7 @@
 
 #include "app/ClientOptions.h"
 #include "audio/Music.h"
+#include "app/SpellLooks.h"
 #include "audio/SoundEffects.h"
 #include "net/KnownServers.h"
 #include "net/LoginSession.h"
@@ -105,22 +106,27 @@ private:
         glm::vec2 target{0.0f}, shown{0.0f}; // reported, and drawn (easing toward it)
         float yaw = 0.0f, targetYaw = 0.0f;
         int health = 0;
-        std::uint8_t flags = 0;
+        std::uint16_t flags = 0;
+        bool brambles = false; // when held fast: by roots (or by ice)
         float size = 1.0f, stride = 0.0f, phase = 0.0f, tail = 0.0f, rooting = 0.0f, attack = 0.0f, dead = 0.0f;
         float plate = 0.0f; // the health bar over its head: 0 hidden, 1 shown (eases while in a fight)
     };
 
-    // Spells in flight and their effects: shadow bolts flying to their targets, and the glow where the dead rise.
+    // A strike on its way to its target, and the light that bursts and spreads from skills (see SpellEffects.cpp).
     struct Bolt {
         glm::vec3 from{0.0f};
         std::uint32_t target = 0;
+        game::Spell spell = game::Spell::None;
         float t = 0.0f;
     };
 
     struct Burst {
+        enum class Shape : std::uint8_t { Ball, Ring, Pillar };
         glm::vec3 at{0.0f};
-        glm::vec3 color{1.0f};
-        float t = 0.0f;
+        Glow glow = Glow::Shadow;
+        Shape shape = Shape::Ball;
+        float size = 1.0f; // across a ball or pillar; a ring's radius
+        float t = 0.0f;    // below 0: still to come
     };
 
     struct Floater {
@@ -398,6 +404,8 @@ private:
     void DrawUnitFrames(int screenWidth, int screenHeight);
 
     // SpellEffects.cpp
+    void ShowSpell(const game::Event& e);
+    bool BoltAt(const Bolt& bolt, float t, glm::vec3& at) const;
     void UpdateSpellEffects(float deltaSeconds);
     void AppendSpellDrawItems(std::vector<DrawItem>& items) const;
 
@@ -500,7 +508,9 @@ private:
     std::vector<Bolt> m_bolts;
 
     std::vector<Burst> m_bursts;
-    std::optional<Mesh> m_boltMesh, m_riseMesh; // shadow violet; grave green
+    std::optional<SpellMeshes> m_spellMeshes;
+    int m_ward = 0;                                // damage our shield of light will still soak up, as reported...
+    float m_wardLeft = 0.0f, m_rallyLeft = 0.0f;   // ...and the seconds left of it, and of a song that lifts us
     // The action bar along the bottom of the screen: one slot per spell, cast by clicking or with the number keys.
     static constexpr int kActionSlots = 8;
     glm::vec2 m_actionBarMin{0.0f};

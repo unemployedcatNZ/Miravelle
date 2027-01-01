@@ -9,7 +9,7 @@
 namespace mv::game {
 
 int MaxHealth(const Character& c);
-// Gear enchanted by the Guild's mages (Fennick, in "Preparing for Battle"): it stays with you, whatever you wear.
+// Gear enchanted by the Guild's wizards (Fennick, in "Preparing for Battle"): it stays with you, whatever you wear.
 bool Enchanted(const Character& c);
 // What the character is wearing adds up to this (see ItemDef::armour).
 int Armour(const Character& c);

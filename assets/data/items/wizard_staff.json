@@ -1,0 +1,13 @@
+{
+    "id": "wizard_staff",
+    "name": "Emberglass Staff",
+    "description": "A pale staff with a shard of burning glass at its head, never quite the same colour twice.",
+    "icon": "wizard_weapon",
+    "slot": "main_hand",
+    "damage": [
+        2,
+        4
+    ],
+    "value": 80,
+    "outfit": "wizard"
+}

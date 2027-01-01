@@ -1,0 +1,13 @@
+{
+    "id": "bard_lute",
+    "name": "Silverstring Lute",
+    "description": "A lute strung with silver. It has never gone out of tune, and it has never lost an argument.",
+    "icon": "bard_weapon",
+    "slot": "main_hand",
+    "damage": [
+        3,
+        6
+    ],
+    "value": 80,
+    "outfit": "bard"
+}

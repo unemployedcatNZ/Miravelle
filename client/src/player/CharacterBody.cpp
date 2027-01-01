@@ -1,6 +1,7 @@
 #include "player/CharacterModel.h"
 
 #include "player/CharacterJoints.h"
+#include "player/CharacterShapes.h"
 
 #include "miravelle/engine/render/MeshBuilder.h"
 
@@ -12,56 +13,6 @@
 
 // Sculpts a character: body, face, hair, clothes and kit.
 namespace mv {
-
-namespace {
-
-// A box stretched from a to b (sx by sz across).
-glm::mat4 Between(const glm::vec3& a, const glm::vec3& b, float sx, float sz)
-{
-    glm::vec3 y = b - a;
-    const float len = glm::length(y);
-    y /= len;
-    const glm::vec3 ref = std::abs(y.y) < 0.95f ? glm::vec3(0, 1, 0) : glm::vec3(1, 0, 0);
-    const glm::vec3 x = glm::normalize(glm::cross(ref, y));
-    const glm::vec3 z = glm::cross(x, y);
-    glm::mat4 m(1.0f);
-    m[0] = glm::vec4(x * sx, 0.0f);
-    m[1] = glm::vec4(y * len, 0.0f);
-    m[2] = glm::vec4(z * sz, 0.0f);
-    m[3] = glm::vec4((a + b) * 0.5f, 1.0f);
-    return m;
-}
-
-// Shapes, all as unit primitives placed and stretched: a rounded lump, a tapered limb, a box.
-void Lump(MeshBuilder& b, const glm::vec3& at, const glm::vec3& size, const glm::vec4& c, int rings = 5, int segments = 10)
-{
-    // Smooth and finely divided, for a soft, rounded look.
-    b.AddSmoothSphere(Transform(at, size), std::max(rings * 2, 8), std::max(segments * 2, 14), c);
-}
-
-// From `bottom` (radius rb across, depth db) up to `top` (scaled by k), along Y.
-void Limb(MeshBuilder& b, float y0, float y1, float width, float depth, float k, const glm::vec4& c, float x = 0.0f, float z = 0.0f, int segments = 10)
-{
-    b.AddTaper(Transform({x, (y0 + y1) * 0.5f, z}, {width, y1 - y0, depth}), std::max(segments * 2, 16), k, c);
-}
-
-// Soft stand-ins for boxes and cylinders: the same size, but rounded and smooth-shaded.
-void Soft(MeshBuilder& b, const glm::mat4& box, const glm::vec4& c)
-{
-    b.AddSmoothSphere(box * glm::scale(glm::mat4(1.0f), glm::vec3(1.12f)), 8, 14, c);
-}
-
-void Soft(MeshBuilder& b, const glm::vec3& at, const glm::vec3& size, const glm::vec4& c)
-{
-    Soft(b, Transform(at, size), c);
-}
-
-void SoftBand(MeshBuilder& b, const glm::mat4& cylinder, int segments, const glm::vec4& c)
-{
-    b.AddTaper(cylinder, std::max(segments * 2, 20), 1.0f, c);
-}
-
-} // namespace
 
 CharacterModel::CharacterModel(const CharacterAppearance& look)
 {
@@ -78,8 +29,9 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
     const float wide = look.female ? 0.86f : 1.0f;
     m_shoulderX = look.female ? 0.275f : 0.315f;
     m_hipX = look.female ? 0.105f : 0.11f;
+    m_build = {look.female, wide, m_shoulderX};
     // Torso, pivot at the hips. Faces +Z.
-    {
+    const auto sculptTorso = [&](bool pack) {
         MeshBuilder b;
         // Continuous fitted coat, with the darker folds painted into the waist and hem.
         const glm::vec4 piping = glm::mix(kTunic, brass, 0.68f);
@@ -101,7 +53,7 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         b.AddBox({0, 0.07f, 0.143f}, {0.104f, 0.075f, 0.018f}, brass);
         b.AddBox({0, 0.07f, 0.154f}, {0.072f, 0.048f, 0.01f}, kLeather);
         b.AddBox({0.022f, 0.07f, 0.16f}, {0.052f, 0.011f, 0.008f}, brass);
-        if (look.travelPack) {
+        if (pack) {
             // Folded sea-green scarf and enamel compass clasp.
             const glm::vec4 silk{0.025f, 0.23f, 0.235f, 1};
             b.AddProfile({{{0, 0.43f, 0.117f}, {0.06f, 0.044f}, shadow},
@@ -245,59 +197,15 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
             Soft(b, Transform({0.0f, 0.22f, -0.2f}, {0.5f * wide, 0.72f, 0.04f}, 0.0f, -0.05f), look.cloth);
             Soft(b, Transform({0.0f, -0.4f, -0.25f}, {0.56f * wide, 0.58f, 0.04f}, 0.0f, -0.12f), look.cloth * 0.92f);
         }
-        m_torso.emplace(b.Build());
-    }
+        return b.Build();
+    };
+    m_torso.emplace(sculptTorso(look.travelPack));
+    if (look.travelPack) m_torsoNoPack.emplace(sculptTorso(false));
     // A cloak worn over everything (the Wardweave Cloak): slate-blue, hemmed in violet, a gold clasp at the throat.
     {
         MeshBuilder b;
-        const glm::vec4 cloth{0.15f, 0.16f, 0.24f, 1.0f}, hem{0.5f, 0.2f, 0.7f, 1.0f};
-        SoftBand(b, Transform({0.0f, 0.6f, -0.04f}, {0.5f * wide, 0.1f, 0.3f}), 12, cloth * 0.85f); // over the shoulders
-        Soft(b, Transform({0.0f, 0.26f, -0.2f}, {0.58f * wide, 0.74f, 0.05f}, 0.0f, -0.06f), cloth);
-        Soft(b, Transform({0.0f, -0.36f, -0.27f}, {0.64f * wide, 0.62f, 0.05f}, 0.0f, -0.14f), cloth * 0.92f);
-        Soft(b, Transform({0.0f, -0.66f, -0.31f}, {0.62f * wide, 0.06f, 0.06f}, 0.0f, -0.14f), hem);
-        Lump(b, {0.0f, 0.57f, look.female ? 0.13f : 0.15f}, glm::vec3(0.06f), {0.8f, 0.62f, 0.2f, 1.0f}, 4, 8);
+        AddCloak(b, m_build, {0.15f, 0.16f, 0.24f, 1.0f}, {0.5f, 0.2f, 0.7f, 1.0f}, {0.8f, 0.62f, 0.2f, 1.0f});
         m_cloak.emplace(b.Build());
-    }
-    // The Gravewarden's robes, worn over everything else: black to the ankles, hemmed violet, bone beads down the front,
-    // a mantle over the shoulders with a little skull on each.
-    {
-        MeshBuilder b;
-        const glm::vec4 black{0.07f, 0.06f, 0.08f, 1.0f}, shade{0.045f, 0.04f, 0.055f, 1.0f}, trim{0.38f, 0.16f, 0.5f, 1.0f};
-        const glm::vec4 bone{0.82f, 0.79f, 0.68f, 1.0f};
-        Lump(b, {0.0f, 0.42f, 0.01f}, glm::vec3(0.53f * wide, 0.42f, 0.33f), black, 5, 12);
-        Limb(b, 0.08f, 0.34f, 0.45f * wide, 0.3f, 1.15f, black);
-        Limb(b, -0.88f, 0.12f, 0.62f * wide + 0.05f, 0.44f, 0.7f, black, 0.0f, 0.0f, 12);
-        Limb(b, -0.9f, -0.8f, 0.64f * wide + 0.06f, 0.46f, 0.97f, trim, 0.0f, 0.0f, 12);
-        SoftBand(b, Transform({0.0f, 0.08f, 0.0f}, {0.46f * wide + 0.03f, 0.06f, 0.32f}), 12, shade);
-        Soft(b, {0.0f, 0.36f, 0.17f}, {0.035f, 0.3f, 0.02f}, trim);
-        for (int i = 0; i < 3; ++i) Lump(b, {0.0f, 0.5f - 0.1f * static_cast<float>(i), 0.19f}, glm::vec3(0.035f), bone, 3, 8);
-        SoftBand(b, Transform({0.0f, 0.6f, -0.01f}, {0.52f * wide, 0.1f, 0.34f}), 12, shade);
-        for (const float s : {-1.0f, 1.0f}) Lump(b, {s * (m_shoulderX - 0.02f), 0.64f, 0.02f}, glm::vec3(0.08f, 0.075f, 0.08f), bone, 4, 8);
-        m_necroRobe.emplace(b.Build());
-    }
-    {
-        // Its hood (head space: the face is centred at y = 0.18), deep and drawn up, the face in shadow under it.
-        MeshBuilder b;
-        const glm::vec4 black{0.07f, 0.06f, 0.08f, 1.0f};
-        Lump(b, {0.0f, 0.3f, -0.07f}, {0.35f, 0.31f, 0.35f}, black, 5, 12);
-        Soft(b, Transform({0.0f, 0.04f, -0.2f}, {0.3f, 0.3f, 0.08f}, 0.0f, 0.2f), black);
-        b.AddTaper(Transform({0.0f, 0.6f, -0.2f}, {0.12f, 0.16f, 0.12f}, 0.0f, -0.7f), 14, 0.15f, black); // its point, falling back
-        m_necroHood.emplace(b.Build());
-    }
-    {
-        // A bone staff: black wood, bound with silver wire, a skull at the head with green light in its eyes.
-        MeshBuilder b;
-        const glm::vec4 wood{0.12f, 0.09f, 0.07f, 1.0f}, bone{0.84f, 0.81f, 0.7f, 1.0f}, silver{0.7f, 0.7f, 0.75f, 1.0f};
-        const glm::vec4 glow{0.5f, 2.4f, 0.8f, 0.0f};
-        b.AddBox({0, -0.55f, 0.06f}, {0.06f, 1.8f, 0.06f}, wood);
-        b.AddBox({0, 0.28f, 0.06f}, {0.08f, 0.06f, 0.08f}, silver);
-        Lump(b, {0.0f, 0.43f, 0.06f}, {0.13f, 0.12f, 0.14f}, bone, 4, 10);
-        Lump(b, {0.0f, 0.36f, 0.1f}, {0.08f, 0.05f, 0.08f}, bone, 3, 8); // jaw
-        for (const float s : {-1.0f, 1.0f}) b.AddBox({s * 0.035f, 0.44f, 0.18f}, {0.035f, 0.03f, 0.02f}, glow);
-        m_necroStaff.emplace(b.Build());
-        MeshBuilder orb;
-        orb.AddSmoothSphere(Transform({0.0f, -0.7f, 0.06f}, glm::vec3(0.17f)), 8, 12, {1.1f, 0.45f, 2.2f, 0.0f});
-        m_necroOrb.emplace(orb.Build());
     }
     // Head, pivot at the neck. The face looks along +Z, centred about y = 0.18.
     {
@@ -386,21 +294,7 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         if (look.hood) {
             // Drawn up over the head and falling to a slack point behind, open at the face, its edge rolled back.
             Lump(b, {0.0f, 0.355f, 0.005f}, {0.29f, 0.18f, 0.31f}, look.hair, 5, 14); // the hairline, under it
-            const glm::vec4 inside(glm::vec3(look.cloth) * 0.4f, 1.0f);
-            const auto hood = [](float u, float v) {
-                const float a = glm::pi<float>() + 0.95f - u * (glm::pi<float>() + 1.9f), up = std::max(0.0f, std::sin(a));
-                const float round = std::pow(std::max(0.0f, std::cos(v * glm::half_pi<float>())), 0.62f);
-                const float front = 0.075f + 0.045f * up, back = -0.29f;
-                return glm::vec3(std::cos(a) * 0.2f * round * (1.0f - 0.12f * up * up),
-                                 0.255f - 0.04f * v + std::sin(a) * 0.245f * round + 0.012f * up,
-                                 front + (back - front) * std::sin(v * glm::half_pi<float>()));
-            };
-            b.AddCloth(26, 12, hood, look.cloth, inside);
-            b.AddCloth(30, 8, [&](float u, float v) {
-                const glm::vec3 edge = hood(u, 0.0f), from = glm::normalize(edge - glm::vec3(0.0f, 0.25f, edge.z));
-                const float t = v * glm::two_pi<float>();
-                return edge + (from * std::cos(t) + glm::vec3(0.0f, 0.0f, std::sin(t))) * 0.017f;
-            }, glm::vec4(glm::vec3(look.cloth) * 1.25f, 1.0f), glm::vec4(glm::vec3(look.cloth) * 1.25f, 1.0f));
+            AddHood(b, look.cloth, glm::vec4(glm::vec3(look.cloth) * 1.25f, 1.0f));
         }
         if (look.mask) {
             const glm::vec4 scarf(glm::vec3(look.cloth) * 0.55f, 1.0f), fold(glm::vec3(look.cloth) * 0.4f, 1.0f);
@@ -496,10 +390,14 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         }
         m_mouth.emplace(b.Build());
     }
-    if (look.staff) {
+    {
+        // The light gathered in the hand of whoever casts a spell.
         MeshBuilder orb;
-        orb.AddSmoothSphere(Transform({0.0f, -0.7f, 0.02f}, glm::vec3(0.2f)), 8, 12, look.staffGlow);
+        if (look.staff) orb.AddSmoothSphere(Transform({0.0f, -0.7f, 0.02f}, glm::vec3(0.2f)), 8, 12, look.staffGlow);
+        else orb.AddSmoothSphere(Transform({0.0f, -0.7f, 0.06f}, glm::vec3(0.17f)), 8, 12, {1.1f, 0.45f, 2.2f, 0.0f});
         m_spellOrb.emplace(orb.Build());
+    }
+    if (look.staff) {
         // Held in the hand, standing on the ground: gnarled wood, bound near the top, a crystal in a cage of roots.
         MeshBuilder b;
         const glm::vec4 wood{0.20f, 0.13f, 0.07f, 1.0f};
@@ -662,41 +560,21 @@ CharacterModel::CharacterModel(const CharacterAppearance& look)
         m_sword.emplace(b.Build());
     }
     {
-        // Helmet (head space: the face is centred at y = 0.18): a rounded dome, cheek guards, a nasal, a crest.
         MeshBuilder b;
-        Lump(b, {0.0f, 0.27f, -0.01f}, {0.33f, 0.3f, 0.35f}, plate, 5, 12);
-        SoftBand(b, Transform({0.0f, 0.26f, -0.01f}, {0.34f, 0.04f, 0.36f}), 14, edge);  // brim
-        for (const float s : {-1.0f, 1.0f}) Soft(b, Transform({s * 0.15f, 0.13f, 0.03f}, {0.035f, 0.2f, 0.2f}, s * 0.15f), plate); // cheek guards
-        Soft(b, Transform({0.0f, 0.2f, -0.14f}, {0.3f, 0.18f, 0.05f}, 0.0f, 0.2f), plate);   // neck guard
-        Soft(b, {0.0f, 0.2f, 0.168f}, {0.035f, 0.14f, 0.02f}, edge);                          // nasal
-        Soft(b, {0.0f, 0.4f, -0.01f}, {0.035f, 0.06f, 0.3f}, edge);                           // crest
+        AddHelmet(b, plate, edge);
         m_helmet.emplace(b.Build());
     }
     {
-        // Platebody (torso space, over either build): a rounded breastplate, a ridge down it, lames, tassets, pauldrons.
         MeshBuilder b;
-        const float w = look.female ? 0.9f : 1.0f;
-        Lump(b, {0.0f, 0.42f, 0.01f}, glm::vec3(0.54f * w, 0.42f, 0.33f), plate, 5, 12);
-        Limb(b, 0.12f, 0.34f, 0.43f * w, 0.29f, 1.18f, plate * 0.95f);
-        Soft(b, {0.0f, 0.42f, 0.17f}, {0.03f, 0.36f, 0.02f}, edge);
-        for (int i = 0; i < 2; ++i) SoftBand(b, Transform({0.0f, 0.17f + 0.07f * i, 0.0f}, {0.44f * w, 0.025f, 0.3f}), 12, edge);
-        SoftBand(b, Transform({0.0f, 0.07f, 0.0f}, {0.46f * w, 0.07f, 0.31f}), 12, strap);
-        Limb(b, -0.2f, 0.05f, 0.5f * w, 0.33f, 0.88f, plate * 0.92f);
-        for (const float s : {-1.0f, 1.0f}) {
-            Lump(b, {s * (m_shoulderX - 0.03f), 0.57f, 0.0f}, glm::vec3(0.27f, 0.17f, 0.29f) * w, plate, 4, 10);
-            Lump(b, {s * (m_shoulderX - 0.02f), 0.5f, 0.0f}, glm::vec3(0.27f, 0.07f, 0.3f) * w, edge, 3, 10);
-        }
+        AddPlatebody(b, m_build, plate, edge, strap);
         m_platebody.emplace(b.Build());
     }
     {
-        // Platelegs (leg space: the hip at the origin): cuisses on the thigh; a poleyn and greave on the shin.
         MeshBuilder b;
-        Limb(b, kKneeY + 0.03f, -0.04f, 0.21f, 0.23f, 1.15f, plate);
-        Soft(b, {0.0f, -0.25f, 0.11f}, {0.025f, 0.32f, 0.02f}, edge);
+        AddCuisse(b, plate, edge);
         m_platelegs.emplace(b.Build());
         b = MeshBuilder{};
-        Lump(b, {0.0f, kKneeY, 0.03f}, {0.18f, 0.13f, 0.18f}, edge, 4, 8);
-        Limb(b, -0.66f, kKneeY - 0.05f, 0.17f, 0.18f, 1.1f, plate);
+        AddGreave(b, plate, edge);
         m_platelegsLower.emplace(b.Build());
     }
 }

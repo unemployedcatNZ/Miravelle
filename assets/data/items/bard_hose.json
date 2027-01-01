@@ -1,0 +1,10 @@
+{
+    "id": "bard_hose",
+    "name": "Songweaver Hose",
+    "description": "Bright gold hose, gartered in green.",
+    "icon": "bard_legs",
+    "slot": "legs",
+    "armour": 1,
+    "value": 80,
+    "outfit": "bard"
+}

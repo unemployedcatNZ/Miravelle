@@ -1,0 +1,10 @@
+{
+    "id": "bard_doublet",
+    "name": "Songweaver Doublet",
+    "description": "A slashed doublet in wine and gold, cut loose in the sleeves for playing.",
+    "icon": "bard_chest",
+    "slot": "chest",
+    "armour": 2,
+    "value": 80,
+    "outfit": "bard"
+}

@@ -1,0 +1,10 @@
+{
+    "id": "cleric_stole",
+    "name": "Lightkeeper Stole",
+    "description": "A sea-green stole, embroidered with every herb in the Guild's garden.",
+    "icon": "cleric_back",
+    "slot": "back",
+    "armour": 1,
+    "value": 80,
+    "outfit": "cleric"
+}

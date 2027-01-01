@@ -102,11 +102,11 @@ bool CreatureWorld::Cast(const Character& who, Fighter& f, Spell spell, std::uin
         return false;
     };
     const std::vector<Spell> known = KnownSpells(who);
-    if (std::find(known.begin(), known.end(), spell) == known.end()) return say("You don't know that spell.");
+    if (std::find(known.begin(), known.end(), spell) == known.end()) return say("You haven't learned that.");
     const SpellDef& def = GetSpell(spell);
     if (f.globalCooldown > 0.0f || f.cooldowns[static_cast<int>(spell)] > 0.0f) return say(std::string(def.name) + " isn't ready yet.");
     if (f.mana < def.mana) return say("Not enough mana.");
-    if (def.needsTarget) {
+    if (def.NeedsTarget()) {
         const Creature* c = Find(target);
         if (!c || !CanAttack(who, *c)) return say("You need a target for " + std::string(def.name) + ".");
     }

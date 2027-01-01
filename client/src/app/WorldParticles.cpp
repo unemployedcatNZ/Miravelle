@@ -246,13 +246,12 @@ void MiravelleClient::UpdateParticles(float dt)
         }
     }
 
-    // Shadow Blast: violet sparks shed along the bolt's flight. Every burst (its strike, or the dead rising) throws
-    // sparks out as it begins: violet for the blast, grave green for Raise Dead.
+    // Sparks shed along a strike's flight, and thrown out as each burst begins, in the skill's own colour. Where the
+    // dead rise, or someone's mended, they drift upward instead.
     for (const Bolt& bolt : m_bolts) {
-        const auto it = m_creatureViews.find(bolt.target);
-        if (it == m_creatureViews.end()) continue;
-        const glm::vec3 to = CreatureFeet(it->second) + glm::vec3(0.0f, CreatureHeight(it->second) * 0.6f, 0.0f);
-        const glm::vec3 at = glm::mix(bolt.from, to, bolt.t) + glm::vec3(0.0f, std::sin(bolt.t * 3.14159f) * 0.6f, 0.0f);
+        glm::vec3 at;
+        if (FlightOf(bolt.spell) == Flight::Blow || !BoltAt(bolt, bolt.t, at)) continue;
+        const glm::vec3 color = GlowColor(GlowOf(bolt.spell));
         for (int i = howMany(90.0f); i > 0; --i) {
             Particles::Spec s;
             s.position = at + glm::vec3(p.Random(-0.1f, 0.1f), p.Random(-0.1f, 0.1f), p.Random(-0.1f, 0.1f));
@@ -260,8 +259,8 @@ void MiravelleClient::UpdateParticles(float dt)
             s.life = p.Random(0.3f, 0.6f);
             s.startSize = 0.08f;
             s.endSize = 0.02f;
-            s.startColor = {1.8f, 0.6f, 3.2f, 1.0f};
-            s.endColor = {0.6f, 0.1f, 1.4f, 0.0f};
+            s.startColor = glm::vec4(color * 1.35f, 1.0f);
+            s.endColor = glm::vec4(color * 0.45f, 0.0f);
             s.drag = 2.0f;
             s.fadeIn = 0.01f;
             s.glow = true;
@@ -270,18 +269,25 @@ void MiravelleClient::UpdateParticles(float dt)
         }
     }
     for (const Burst& burst : m_bursts) {
-        if (burst.t > 0.12f) continue;
-        const bool grave = burst.color.g > burst.color.b;
+        if (burst.t < 0.0f || burst.t > 0.12f) continue;
+        const bool grave = burst.glow == Glow::Grave || burst.glow == Glow::Clear; // gentle, and rising
+        const glm::vec3 color = GlowColor(burst.glow);
         for (int i = howMany(grave ? 160.0f : 260.0f); i > 0; --i) {
             Particles::Spec s;
             const glm::vec3 d = glm::normalize(glm::vec3(p.Random(-1.0f, 1.0f), p.Random(grave ? 0.2f : -0.6f, 1.0f), p.Random(-1.0f, 1.0f)) + glm::vec3(0.0f, 0.001f, 0.0f));
             s.position = burst.at;
-            s.velocity = d * p.Random(1.0f, grave ? 2.2f : 3.6f);
+            if (burst.shape == Burst::Shape::Ring) {
+                // Flung out with the ring.
+                const float a = p.Random(0.0f, 6.2831853f);
+                s.velocity = glm::vec3(std::sin(a), 0.15f, std::cos(a)) * burst.size * p.Random(1.6f, 2.6f);
+            } else {
+                s.velocity = d * p.Random(1.0f, grave ? 2.2f : 3.6f);
+            }
             s.life = p.Random(0.5f, grave ? 1.6f : 0.9f);
             s.startSize = grave ? 0.1f : 0.09f;
             s.endSize = 0.02f;
-            s.startColor = grave ? glm::vec4(0.5f, 2.6f, 0.9f, 1.0f) : glm::vec4(2.0f, 0.7f, 3.4f, 1.0f);
-            s.endColor = grave ? glm::vec4(0.1f, 0.8f, 0.2f, 0.0f) : glm::vec4(0.6f, 0.1f, 1.4f, 0.0f);
+            s.startColor = glm::vec4(color * 1.35f, 1.0f);
+            s.endColor = glm::vec4(color * 0.4f, 0.0f);
             s.gravity = grave ? -0.8f : 1.5f;
             s.drag = 2.5f;
             s.flutter = grave ? 0.4f : 0.0f;

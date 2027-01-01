@@ -1,0 +1,10 @@
+{
+    "id": "paladin_gauntlets",
+    "name": "Dawnguard Gauntlets",
+    "description": "Steel gauntlets, gilt at the knuckles. Warm on the coldest mornings.",
+    "icon": "paladin_hands",
+    "slot": "hands",
+    "armour": 1,
+    "value": 80,
+    "outfit": "paladin"
+}

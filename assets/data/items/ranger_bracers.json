@@ -1,0 +1,10 @@
+{
+    "id": "ranger_bracers",
+    "name": "Greenwood Bracers",
+    "description": "Leather bracers, scored across by a great many bowstrings.",
+    "icon": "ranger_hands",
+    "slot": "hands",
+    "armour": 1,
+    "value": 80,
+    "outfit": "ranger"
+}

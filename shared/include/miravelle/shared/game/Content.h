@@ -12,6 +12,7 @@
 // file and field it's in, and a set of files with any problem is not used at all. The world server refuses to start
 // on a problem; a reload that finds one keeps the content it already had. See docs/QUESTS.md for the format.
 
+#include "miravelle/shared/game/Classes.h"
 #include "miravelle/shared/game/Inventory.h"
 #include "miravelle/shared/game/Quest.h"
 #include "miravelle/shared/game/Routines.h"
@@ -64,6 +65,7 @@ struct ObjectiveDef {
     std::string creature;
     std::string thing; // Examine: what to look at
     int count = 1;
+    bool withSkills = false; // Kill: only counts those you used your class skills on
     // Where it's done, shown on the maps while it's the objective being worked on (radius 0: nowhere in particular).
     glm::vec2 areaCenter{0.0f};
     float areaRadius = 0.0f;
@@ -80,6 +82,15 @@ struct QuestQuestion {
     std::vector<std::string> pages; // their answer
 };
 
+// One way of finishing a quest that asks you to choose a class: whom to hand it in to, and what comes of it.
+struct QuestPath {
+    std::string trainer; // NPC id
+    CharacterClass teaches = CharacterClass::None;
+    std::vector<ItemReward> itemRewards; // their order's outfit, put straight on
+    std::string completedText;           // the Quest Log's story, for those who chose it
+    std::vector<std::string> pages;      // what they say; on the last page you choose
+};
+
 struct QuestDef {
     std::string id;
     std::string title;
@@ -90,6 +101,7 @@ struct QuestDef {
     bool TurnsInTo(const std::string& npc) const { return std::find(turnIns.begin(), turnIns.end(), npc) != turnIns.end(); }
     std::vector<std::string> requiresQuests; // complete before it's offered
     int requiresLevel = 1;
+    CharacterClass requiresClass = CharacterClass::None; // only offered to this class (None: to anyone)
     std::string description;
     std::string completedText;
     std::vector<ObjectiveDef> objectives;
@@ -97,6 +109,12 @@ struct QuestDef {
     std::vector<Action> onComplete;
     std::int64_t xpReward = 0;
     std::vector<ItemReward> itemRewards;
+    std::vector<QuestPath> paths; // a choice of class: each trainer is someone to hand it in to (usually empty)
+    const QuestPath* PathWith(const std::string& npc) const
+    {
+        const auto it = std::find_if(paths.begin(), paths.end(), [&](const QuestPath& p) { return p.trainer == npc; });
+        return it != paths.end() ? &*it : nullptr;
+    }
     // Dialogue pages. Each is a plain line today; choices will come with Decisions.
     std::vector<std::string> offer;    // the giver, while it's on offer; hearing it out accepts the quest
     std::vector<QuestQuestion> questions; // asked on the offer's last page, before accepting

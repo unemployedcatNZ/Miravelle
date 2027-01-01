@@ -1,0 +1,10 @@
+{
+    "id": "paladin_helm",
+    "name": "Dawnguard Helm",
+    "description": "A bright steel helm with a rising sun beaten into the brow.",
+    "icon": "paladin_head",
+    "slot": "head",
+    "armour": 1,
+    "value": 80,
+    "outfit": "paladin"
+}

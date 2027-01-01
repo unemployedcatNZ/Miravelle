@@ -1,0 +1,10 @@
+{
+    "id": "warrior_cuirass",
+    "name": "Ironsworn Cuirass",
+    "description": "Dark iron plates riveted over red leather. It is as heavy as it looks.",
+    "icon": "warrior_chest",
+    "slot": "chest",
+    "armour": 2,
+    "value": 80,
+    "outfit": "warrior"
+}

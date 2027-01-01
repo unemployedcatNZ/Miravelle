@@ -8,7 +8,7 @@
     "requires": { "quests": ["what_ysolde_knows"] },
 
     "description": "Ysolde says the Heroes' Guild is still active, hidden deep in the Whisperwood south of the city. Its guildmaster is Karva. I'm to leave by the south gate and follow the old trail through the forest to its very end.",
-    "completedText": "At the end of the Whisperwood trail I found the Heroes' Guild, alive and hidden, full of warriors, mages, bards and stranger folk. Karva the Guildmaster was expecting me.",
+    "completedText": "At the end of the Whisperwood trail I found the Heroes' Guild, alive and hidden, full of warriors, wizards, bards and stranger folk. Karva the Guildmaster was expecting me.",
 
     "objectives": [
         { "id": "step_1", "type": "turn_in", "text": "Leave Kingsreach by the south gate, follow the trail through the Whisperwood, and find Karva the Guildmaster.", "area": { "x": 1150, "z": -641, "radius": 8 } }
@@ -31,7 +31,7 @@
             "Stop there, traveller. Few find their way down that trail, and fewer still on purpose.",
             "Ysolde sent you. I can see it on you: she always did send them half-told and in a hurry.",
             "I am Karva, guildmaster of the Heroes' Guild. Yes, it still stands. We stopped being a story people tell and became a secret people keep.",
-            "Warriors, mages, bards, rangers, healers. Even the necromancers, though the townsfolk would faint to hear it. There are many ways to be a hero, and we have room for all of them.",
+            "Warriors, wizards, bards, rangers, clerics. Even the necromancers, though the townsfolk would faint to hear it. There are many ways to be a hero, and we have room for all of them.",
             "Joshua's old friend Maud would tell you the same. And now you've walked the whole trail to hear it from me.",
             "Welcome to the Heroes' Guild. Look around. Talk to them. We'll have work for you soon enough."
         ]

@@ -18,7 +18,7 @@ namespace {
 std::optional<SavedCharacter> ReadCharacter(Database& db, std::int64_t characterId)
 {
     const std::string id = Str(characterId);
-    const Database::Result r = db.Exec("SELECT account_id, name, appearance, xp, pos_x, pos_y, pos_z, yaw, role, coins FROM characters WHERE id = $1", {id});
+    const Database::Result r = db.Exec("SELECT account_id, name, appearance, xp, pos_x, pos_y, pos_z, yaw, role, coins, class FROM characters WHERE id = $1", {id});
     if (r.Rows() != 1) return std::nullopt;
     SavedCharacter s;
     s.id = characterId;
@@ -32,6 +32,7 @@ std::optional<SavedCharacter> ReadCharacter(Database& db, std::int64_t character
     s.yaw = static_cast<float>(r.Real(0, 7));
     s.role = static_cast<game::Role>(std::clamp<std::int64_t>(r.Int(0, 8), 0, game::kHighestRole));
     s.character.coins = std::max<std::int64_t>(0, r.Int(0, 9));
+    s.character.characterClass = game::ClassFromKey(r.Text(0, 10));
 
     ItemCheck check{characterId, true, {}, {}};
     for (const auto& container : {bag, belt, bank, gear}) {

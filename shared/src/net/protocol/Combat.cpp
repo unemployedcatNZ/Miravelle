@@ -118,6 +118,9 @@ std::vector<std::uint8_t> Encode(const Creatures& m)
     w.Put(m.globalCooldown);
     const auto spells = PutCount<std::uint8_t, kMaxCooldowns>(w, m.cooldowns.size());
     for (std::size_t i = 0; i < spells; ++i) w.Put(m.cooldowns[i]);
+    w.Put(m.ward);
+    w.Put(m.wardLeft);
+    w.Put(m.rallyLeft);
     const auto count = PutCount<std::uint16_t, kMaxCreatures>(w, m.creatures.size());
     for (std::size_t i = 0; i < count; ++i) {
         const CreatureState& c = m.creatures[i];
@@ -146,6 +149,9 @@ bool Decode(std::span<const std::uint8_t> data, Creatures& m)
     if (spells > kMaxCooldowns) return false;
     m.cooldowns.resize(spells);
     for (float& cd : m.cooldowns) cd = r.Get<float>();
+    m.ward = r.Get<std::int32_t>();
+    m.wardLeft = r.Get<float>();
+    m.rallyLeft = r.Get<float>();
     const auto count = r.Get<std::uint16_t>();
     if (count > kMaxCreatures) return false;
     m.creatures.resize(count);
@@ -155,7 +161,7 @@ bool Decode(std::span<const std::uint8_t> data, Creatures& m)
         c.position = r.GetVec2();
         c.yaw = r.Get<float>();
         c.health = r.Get<std::int32_t>();
-        c.flags = r.Get<std::uint8_t>();
+        c.flags = r.Get<std::uint16_t>();
     }
     return Finish(r);
 }
@@ -171,6 +177,9 @@ Creatures CreaturesFor(const game::CreatureWorld& world, const game::Fighter& fi
     m.maxMana = fighter.maxMana;
     m.globalCooldown = fighter.globalCooldown;
     m.cooldowns.assign(std::begin(fighter.cooldowns), std::end(fighter.cooldowns));
+    m.ward = fighter.ward;
+    m.wardLeft = fighter.wardLeft;
+    m.rallyLeft = fighter.rallyLeft;
     for (const game::Creature& c : world.All()) {
         if (!world.CanSee(who, c)) continue;
         CreatureState s;
@@ -179,12 +188,13 @@ Creatures CreaturesFor(const game::CreatureWorld& world, const game::Fighter& fi
         s.position = c.position;
         s.yaw = c.yaw;
         s.health = c.health;
-        s.flags = static_cast<std::uint8_t>((c.moving ? kCreatureMoving : 0) | (c.rooting ? kCreatureRooting : 0) |
+        s.flags = static_cast<std::uint16_t>((c.moving ? kCreatureMoving : 0) | (c.rooting ? kCreatureRooting : 0) |
                                             (c.attacking ? kCreatureAttacking : 0) |
                                             (c.state == game::Creature::State::Dead ? kCreatureDead : 0) |
                                             (game::CreatureWorld::CanLoot(id, c) ? kCreatureLootable : 0) |
                                             (c.state == game::Creature::State::Fight || c.state == game::Creature::State::Flee ? kCreatureFighting : 0) |
-                                            (c.owner != 0 ? kCreatureMinion : 0) | (c.owner != 0 && c.owner == id ? kCreatureYours : 0));
+                                            (c.owner != 0 ? kCreatureMinion : 0) | (c.owner != 0 && c.owner == id ? kCreatureYours : 0) |
+                                            (c.held > 0.0f ? kCreatureHeld : 0));
         m.creatures.push_back(std::move(s));
     }
     return m;

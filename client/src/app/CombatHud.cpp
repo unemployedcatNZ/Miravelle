@@ -151,6 +151,17 @@ void MiravelleClient::DrawUnitFrames(int screenWidth, int screenHeight)
     const bool targeted = m_selectedNpc >= 0 || m_selectedPlayer != 0 || m_selected != 0;
     hud.Frame({cx - (targeted ? 282.0f + gap * 0.5f : 141.0f), top}, m_playerFramePortrait.Texture(), m_characterName.empty() ? "Traveller" : m_characterName,
         m_character.experience.Level(), m_health, m_maxHealth, false, false, m_mana, m_maxMana);
+    // Under it: a shield of light with what it'll still take, and a song that's lifting you.
+    glm::vec2 at(cx - (targeted ? 282.0f + gap * 0.5f : 141.0f) + 38.0f, top + 90.0f);
+    const auto boon = [&](const char* icon, const std::string& text) {
+        const float wide = 30.0f + m_hudFont->Measure(text) + 12.0f;
+        m_canvas->Rect(at, at + glm::vec2(wide, 26.0f), WithAlpha(kPanel, 0.9f), 5.0f, 1.0f, WithAlpha(kGold, 0.6f));
+        DrawSpellIcon(*m_canvas, icon, at + glm::vec2(15.0f, 13.0f), 20.0f);
+        m_canvas->Text(*m_hudFont, at + glm::vec2(30.0f, 13.0f - m_hudFont->LineHeight() * 0.5f), text, kText);
+        at.x += wide + 6.0f;
+    };
+    if (m_ward > 0 && m_wardLeft > 0.0f) boon("dawns_aegis", std::format("{}  \xC2\xB7  {}s", m_ward, static_cast<int>(std::ceil(m_wardLeft))));
+    if (m_rallyLeft > 0.0f) boon("song_of_courage", std::format("{}s", static_cast<int>(std::ceil(m_rallyLeft))));
     if (const auto it = m_creatureViews.find(m_selected); it != m_creatureViews.end()) {
         const CreatureView& v = it->second;
         const game::CreatureDef* def = game::GetContent().FindCreature(v.kind);

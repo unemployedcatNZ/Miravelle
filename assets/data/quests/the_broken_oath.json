@@ -1,0 +1,66 @@
+{
+    "id": "the_broken_oath",
+    "title": "The Broken Oath",
+    "location": "Dawnwatch Abbey",
+    "giver": "tormund",
+    "requires": {
+        "quests": [
+            "choosing_a_path"
+        ],
+        "class": "paladin"
+    },
+    "description": "Tormund once stood watch at Dawnwatch Abbey, on the east coast, with a whole company of paladins. They broke their oath, and it hollowed them out, and they hold the ruined church still. He has sent me to end the watch of eight of them with the Hammer of Dawn.",
+    "completedText": "I crossed the causeway to Dawnwatch Abbey and brought the dawn to eight of the Oathbroken. Tormund knew every one of their names.",
+    "objectives": [
+        {
+            "id": "step_1",
+            "type": "kill",
+            "creature": "oathbroken_paladin",
+            "count": 8,
+            "withSkills": true,
+            "text": "Use your skills to defeat 8 Oathbroken Paladins at Dawnwatch Abbey.",
+            "area": {
+                "x": 686,
+                "z": -128,
+                "radius": 28
+            }
+        },
+        {
+            "id": "step_2",
+            "type": "turn_in",
+            "text": "Report back to Tormund by the sparring ring."
+        }
+    ],
+    "rewards": {
+        "xp": 900,
+        "items": [
+            {
+                "item": "coins",
+                "count": 175
+            }
+        ]
+    },
+    "dialogue": {
+        "offer": [
+            "Look at you. It fits. The hammer's called Dawnhammer, and I carried it out of Dawnwatch myself, the last night there was anyone there to carry it out for. Welcome to the path, Paladin.",
+            "I'll tell you the rest, then. There were twelve of us at Dawnwatch Abbey, sworn to keep a light burning over the eastern sea. One bad winter, eleven of them let it go out.",
+            "I told you what a broken oath does. They're there yet. Standing in the church with no roof and no light, and nothing at all behind the visor.",
+            "From Kingsreach, leave by the East Avenue and take the Pilgrims' Road down to the lake. The causeway will bring you to the abbey gate.",
+            "Strike with the Hammer of Dawn: let them see the sun again. And put up your Aegis when they close in. They were good, once. They still fight like it.",
+            "Relieve eight of them of their watch. Then come and tell me it's done."
+        ],
+        "active": [
+            "Dawnwatch Abbey: the East Avenue out of Kingsreach, then the Pilgrims' Road. Eight of them, by the skills I taught you. They've stood there long enough."
+        ],
+        "turnIn": [
+            "You've been. I can see it. There's salt on your boots.",
+            "@you: Eight of them, Tormund. Their watch is over.",
+            "Corwin. Little Beth. Sergeant Hale, who taught me to hold a shield... No, don't tell me which. I'd sooner think it was all of them.",
+            "I've been the last one standing at Dawnwatch for twenty years. Today there are two of us.",
+            "Keep your oath, Paladin. And if it ever gets heavy, come and find me, and we'll carry it together."
+        ],
+        "complete": [
+            "Shield up, Paladin. The sun's still rising over Dawnwatch. I like to think they can see it."
+        ]
+    }
+}

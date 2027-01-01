@@ -10,6 +10,8 @@ If you received a tester ZIP, extract the complete folder before opening `Mirave
 4. Take *A Strong Back* from Kylia. Meet Carla in the Abandoned Village, then take *Logs for Carla*. Check the bag after gathering.
 5. Follow the journal to Chum and Father Joshua. Chat unlocks when you start *Speak Up*. Player reports unlock when you start *Keeping the Peace*.
 
+*Choosing a Path* comes at the Heroes' Guild in the Whisperwood, south of Kingsreach. Speak to any of the seven trainers, whose names show their class when you hover over them. Choosing is permanent and takes a click on the button, so **Space** won't do it by accident. Your two skills then appear on the action bar, and your trainer has a quest to try them on.
+
 Later, Tobin stands at the end of the jetty on the lake in the eastern woods. Fish from the open bank beside the jetty once you have learned the skill. For the full story order, see the [quest index](CONTENT.md#quests), which contains spoilers.
 
 ## Controls

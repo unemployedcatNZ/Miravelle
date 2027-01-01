@@ -1,0 +1,10 @@
+{
+    "id": "wizard_mantle",
+    "name": "Starseer Mantle",
+    "description": "A blue mantle that holds a little of the evening in its folds.",
+    "icon": "wizard_back",
+    "slot": "back",
+    "armour": 1,
+    "value": 80,
+    "outfit": "wizard"
+}

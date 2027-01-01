@@ -17,7 +17,60 @@ namespace {
 constexpr float kHipY = 0.95f;
 constexpr float kShoulderY = 1.47f;
 
+// An axe-blow's arm, a fraction `f` of the way through it: drawn back over the head, then brought down hard.
+float BlowPitch(float f)
+{
+    if (f < 0.55f) {
+        const float k = f / 0.55f;
+        return -1.3f - 1.6f * (k * k * (3.0f - 2.0f * k));
+    }
+    if (f < 0.7f) {
+        const float k = (f - 0.55f) / 0.15f;
+        return -2.9f + 1.8f * k * k;
+    }
+    return -1.1f - 0.2f * (f - 0.7f) / 0.3f;
+}
+
+const Mesh* Piece(const std::optional<Mesh>& mesh) { return mesh ? &*mesh : nullptr; }
+
 } // namespace
+
+const ClassOutfit* CharacterModel::Outfit(game::CharacterClass k)
+{
+    if (k == game::CharacterClass::None) return nullptr;
+    auto& outfit = m_outfits[static_cast<std::size_t>(k)];
+    if (!outfit) outfit = std::make_unique<ClassOutfit>(BuildOutfit(k, m_build));
+    return outfit.get();
+}
+
+void CharacterModel::Dress(const game::ShownGear& gear)
+{
+    SetWearing(gear.helmet, gear.platebody, gear.platelegs);
+    m_cloakOn = gear.cloak;
+    SetHoldingAxe(gear.hand == game::GearHand::Axe);
+    SetHoldingPickaxe(gear.hand == game::GearHand::Pickaxe);
+    SetHoldingSword(gear.hand == game::GearHand::Sword);
+
+    const ClassOutfit *head = Outfit(gear.head), *chest = Outfit(gear.chest), *legs = Outfit(gear.legs), *back = Outfit(gear.back),
+                      *weapon = Outfit(gear.weapon);
+    m_classHead = head ? Piece(head->head) : nullptr;
+    m_classChest = chest ? Piece(chest->chest) : nullptr;
+    m_classSleeve = chest ? Piece(chest->sleeve) : nullptr;
+    m_classGlove = chest ? Piece(chest->glove) : nullptr;
+    m_classLeg = legs ? Piece(legs->leg) : nullptr;
+    m_classShin = legs ? Piece(legs->shin) : nullptr;
+    m_classBack = back ? Piece(back->back) : nullptr;
+    m_classWeapon = weapon ? Piece(weapon->weapon) : nullptr;
+    m_classArrow = weapon ? Piece(weapon->arrow) : nullptr;
+    m_weaponStyle = StyleOf(gear.weapon);
+    m_classLight = weapon ? Piece(weapon->light) : nullptr;
+}
+
+void CharacterModel::StartCast(game::CharacterClass skillOf)
+{
+    if (const ClassOutfit* outfit = Outfit(skillOf)) m_classLight = Piece(outfit->light);
+    m_spellTime = 0.0f;
+}
 
 void CharacterModel::SetChopping(bool chopping)
 {
@@ -108,10 +161,12 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
     const float lean = 0.08f * m_stride * (m_strolling ? 0.4f : 1.0f) + 0.32f * m_cookBlend + pose.lean; // lean into the run, or over the fire
     const glm::mat4 hips = glm::translate(root, {0, kHipY, 0});
     const glm::mat4 torso = glm::rotate(glm::rotate(hips, pose.twist, glm::vec3(0, 1, 0)), lean, glm::vec3(1, 0, 0));
-    out.push_back({&*m_torso, glm::translate(torso, {0, idleBreath, 0})});
+    const bool noPack = (m_classChest || m_classBack) && m_torsoNoPack;
+    out.push_back({noPack ? &*m_torsoNoPack : &*m_torso, glm::translate(torso, {0, idleBreath, 0})});
     if (m_platebodyOn) out.push_back({&*m_platebody, glm::translate(torso, {0, idleBreath, 0})});
     if (m_cloakOn) out.push_back({&*m_cloak, glm::translate(torso, {0, idleBreath, 0})});
-    if (m_robesOn) out.push_back({&*m_necroRobe, glm::translate(torso, {0, idleBreath, 0})});
+    if (m_classChest) out.push_back({m_classChest, glm::translate(torso, {0, idleBreath, 0})});
+    if (m_classBack) out.push_back({m_classBack, glm::translate(torso, {0, idleBreath, 0})});
 
     const glm::mat4 neck = glm::translate(torso, {0, kNeckY - kHipY + idleBreath, 0});
     // A little nod and tilt while talking.
@@ -121,14 +176,29 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
     const glm::mat4 head = glm::rotate(glm::rotate(glm::rotate(glm::scale(neck, kHeadScale / kBody), turn, glm::vec3(0, 1, 0)),
         -lean * 0.7f + nod + pose.headPitch, glm::vec3(1, 0, 0)), tilt, glm::vec3(0, 0, 1));
     out.push_back({&*m_head, head});
-    if (m_hoodOn) out.push_back({&*m_necroHood, glm::scale(glm::translate(head, {0, 0.2f, 0}), glm::vec3(1.12f)) * glm::translate(glm::mat4(1.0f), {0, -0.2f, 0})});
-    if (m_helmetOn && !m_hoodOn) out.push_back({&*m_helmet, glm::scale(glm::translate(head, {0, 0.2f, 0}), glm::vec3(1.18f)) * glm::translate(glm::mat4(1.0f), {0, -0.2f, 0})});
+    if (m_classHead) out.push_back({m_classHead, glm::scale(glm::translate(head, {0, 0.2f, 0}), glm::vec3(1.14f)) * glm::translate(glm::mat4(1.0f), {0, -0.2f, 0})});
+    if (m_helmetOn) out.push_back({&*m_helmet, glm::scale(glm::translate(head, {0, 0.2f, 0}), glm::vec3(1.18f)) * glm::translate(glm::mat4(1.0f), {0, -0.2f, 0})});
     out.push_back({&*m_eyes, glm::scale(glm::translate(head, {0, 0.2f, 0}), {1.0f, m_blink > 0.0f ? 0.12f : 1.0f, 1.0f})});
     out.push_back({&*m_mouth, glm::scale(glm::translate(head, {0, 0.112f, 0}), {1.0f - 0.2f * m_mouthOpen, 1.0f + 1.8f * m_mouthOpen, 1.0f})});
 
-    const Mesh* staff = m_staff ? &*m_staff : m_boneStaffOn ? &*m_necroStaff : nullptr;
-    const Mesh* orb = m_spellOrb ? &*m_spellOrb : &*m_necroOrb;
-    const float castK = m_spellTime < kSpellCastSeconds ? std::sin(glm::pi<float>() * m_spellTime / kSpellCastSeconds) : 0.0f;
+    // A staff or a bow is held upright in the left hand; a blade in the right.
+    const bool bow = m_classWeapon && m_weaponStyle == WeaponStyle::Bow, blade = m_classWeapon && m_weaponStyle == WeaponStyle::Blade,
+               instrument = m_classWeapon && m_weaponStyle == WeaponStyle::Instrument;
+    const Mesh* staff = m_staff ? &*m_staff : m_classWeapon && !blade && !instrument ? m_classWeapon : nullptr;
+    const Mesh* sword = blade ? m_classWeapon : &*m_sword;
+    const Mesh* orb = m_classLight ? m_classLight : &*m_spellOrb;
+    // Fighting with a staff or a bow, rather than felling a tree with the axe off the belt.
+    const bool staffFight = staff && (m_staff || m_swingSword);
+    const float castF = m_spellTime / kSpellCastSeconds;
+    const float castK = m_spellTime < kSpellCastSeconds ? std::sin(glm::pi<float>() * castF) : 0.0f;
+    // A bow drawn: for a skill, or over and over in a fight, each arrow away as a blow would land.
+    const float shots = bow && m_swingSword ? m_chopBlend : 0.0f;
+    const float aim = bow ? std::max(shots, std::min(1.0f, castK * 1.6f)) : 0.0f;
+    const float drawn = aim <= 0.0f ? 0.0f : castK > 0.0f ? std::clamp(castF / 0.5f, 0.0f, 1.0f) * (castF < 0.55f ? 1.0f : 0.0f)
+                                                         : std::clamp(m_chopCycle / 0.55f, 0.0f, 1.0f) * (m_chopCycle < 0.7f ? 1.0f : 0.0f);
+    // An instrument brought round and played, each stroke across the strings as a blow would land.
+    const float play = instrument ? std::max(m_swingSword ? m_chopBlend : 0.0f, std::min(1.0f, castK * 2.5f)) : 0.0f;
+    const float stroke = castK > 0.0f ? castF : m_chopCycle;
     std::array<glm::vec3, 2> hands{}; // where each hand is, for what's held in it
     for (int side = -1; side <= 1; side += 2) {
         const float s = static_cast<float>(side);
@@ -151,25 +221,39 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
             roll = glm::mix(roll, -s * 0.22f, m_cookBlend);
             elbow = glm::mix(elbow, 0.35f, m_cookBlend);
         }
-        if (m_chopBlend > 0.001f) {
-            // Both hands on the haft: draw back over the head, then bring it down hard.
-            const float f = m_chopCycle;
-            float chop;
-            if (f < 0.55f) {
-                const float k = f / 0.55f;
-                chop = -1.3f - 1.6f * (k * k * (3.0f - 2.0f * k));
-            } else if (f < 0.7f) {
-                const float k = (f - 0.55f) / 0.15f;
-                chop = -2.9f + 1.8f * k * k;
-            } else {
-                const float k = (f - 0.7f) / 0.3f;
-                chop = -1.1f - 0.2f * k;
+        if (m_chopBlend > 0.001f && staffFight && !bow) {
+            // The staff stays planted; the free hand draws back and throws, again and again.
+            const float f = m_chopCycle, thrust = f < 0.55f ? 0.0f : f < 0.7f ? (f - 0.55f) / 0.15f : 1.0f - (f - 0.7f) / 0.3f;
+            if (side < 0) {
+                pitch = glm::mix(pitch, -0.75f - 0.75f * thrust, m_chopBlend);
+                roll = glm::mix(roll, 0.12f, m_chopBlend);
+                elbow = glm::mix(elbow, 1.15f * (1.0f - thrust), m_chopBlend);
             }
-            pitch = glm::mix(pitch, chop, m_chopBlend);
+        } else if (m_chopBlend > 0.001f && shots <= 0.0f && !(instrument && m_swingSword)) {
+            // Both hands on the haft.
+            const float f = m_chopCycle;
+            pitch = glm::mix(pitch, BlowPitch(f), m_chopBlend);
             roll = glm::mix(roll, -s * 0.3f, m_chopBlend); // hands together
             elbow = glm::mix(elbow, f < 0.55f ? 0.5f * (f / 0.55f) : 0.1f, m_chopBlend); // cocked back, then straight through the blow
         }
-        if (side < 0 && castK > 0.0f) {
+        if (instrument && (play > 0.0f || castK > 0.0f)) {
+            // The left hand at the neck; the right lifted off the strings, then swept down over them.
+            const float sweep = stroke < 0.55f ? glm::smoothstep(0.0f, 0.55f, stroke) : 1.0f - glm::smoothstep(0.55f, 0.7f, stroke);
+            pitch = glm::mix(pitch, side > 0 ? -0.78f : -0.36f - 0.5f * sweep, play);
+            roll = glm::mix(roll, side > 0 ? 0.22f : 0.28f, play);
+            elbow = glm::mix(elbow, side > 0 ? 1.08f : 1.3f + 0.25f * sweep, play);
+        } else if (bow && aim > 0.0f) {
+            // The bow arm out straight ahead; the other hand on the string, drawn back to the cheek.
+            pitch = glm::mix(pitch, side > 0 ? -1.5f : -1.35f + 0.25f * drawn, aim);
+            roll = glm::mix(roll, side > 0 ? -0.12f : 0.3f - 0.45f * drawn, aim);
+            elbow = glm::mix(elbow, side > 0 ? 0.03f : 0.3f + 1.5f * drawn, aim);
+        } else if (side < 0 && castK > 0.0f && blade) {
+            // A skill with a blade: one great blow.
+            const float k = std::min(1.0f, castK * 2.0f);
+            pitch = glm::mix(pitch, BlowPitch(castF), k);
+            roll = glm::mix(roll, 0.15f, k);
+            elbow = glm::mix(elbow, castF < 0.55f ? 0.6f * castF / 0.55f : 0.1f, k);
+        } else if (side < 0 && castK > 0.0f) {
             // Casting: the free hand thrust out toward the target.
             pitch = glm::mix(pitch, -1.45f, castK);
             roll = glm::mix(roll, 0.12f, castK);
@@ -195,11 +279,13 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
             elbow = 0.1f;
         }
         if (side > 0 && m_fishing) elbow = std::min(elbow, 0.12f); // the rod held out straight
-        if (side > 0 && staff && !m_fishing && m_cookBlend < 0.5f) elbow = 0.5f; // the staff held upright before them
+        if (side > 0 && staff && !m_fishing && m_cookBlend < 0.5f) elbow = glm::mix(0.5f, 0.03f, aim); // the staff held upright before them
         // The forearm turns about the elbow; everything held in the hand goes with it (its frame is the arm's when straight).
         const glm::mat4 forearm = glm::translate(glm::rotate(glm::translate(arm, {0.0f, kElbowY, 0.0f}), -elbow, glm::vec3(1, 0, 0)), {0.0f, -kElbowY, 0.0f});
         out.push_back({&*m_arm, arm});
         out.push_back({&*m_forearm, forearm});
+        if (m_classSleeve) out.push_back({m_classSleeve, arm});
+        if (m_classGlove) out.push_back({m_classGlove, forearm});
         const glm::mat4& hand = forearm;
         hands[side < 0 ? 0 : 1] = glm::vec3(hand * glm::vec4(0.0f, -0.66f, 0.02f, 1.0f));
         if (side > 0 && m_cookBlend > 0.5f) {
@@ -207,24 +293,30 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
             // The fish near the stick's end, turned slowly round it so it cooks on every side.
             const glm::mat4 fish = glm::rotate(glm::translate(hand, {0.0f, -1.3f, 0.0f}), m_cookTime * 2.2f, glm::vec3(0, 1, 0));
             out.push_back({&*m_spitFish, fish});
+        } else if (side < 0 && bow && aim > 0.0f) {
+            // Only the string, in this hand.
+        } else if (side < 0 && play > 0.0f) {
+            // On the strings.
         } else if (side < 0 && castK > 0.25f) {
-            out.push_back({orb, hand}); // the spell gathered in the hand
-        } else if (side < 0 && m_chopBlend > 0.5f && staff) {
+            out.push_back({blade ? sword : orb, hand}); // the blade raised, or the spell gathered in the hand
+        } else if (side < 0 && m_chopBlend > 0.5f && staffFight) {
             // A staff-bearer casts with the free hand: a ball of light gathers in it as it comes down.
             out.push_back({orb, hand});
         } else if (side < 0 && m_chopBlend > 0.5f && !m_bareHanded) {
-            out.push_back({m_swingPickaxe ? &*m_pickaxe : m_swingSword ? &*m_sword : &*m_axe, hand});
+            out.push_back({m_swingPickaxe ? &*m_pickaxe : m_swingSword ? sword : &*m_axe, hand});
         } else if (side > 0 && m_fishing && m_rod) {
             out.push_back({&*m_rod, hand});
             if (m_castTime >= kCastSeconds * 0.6f) out.push_back({&*m_line, hand}); // the float's in the water
         } else if (side > 0 && staff) {
-            // Upright, whatever the forearm's angle: turned back by the elbow's bend.
+            // Upright, whatever the forearm's angle: turned back by the elbow's bend (and a bow by its arm's rise, as it's aimed).
             const glm::vec3 grip(0.0f, -0.62f, 0.0f);
-            out.push_back({staff, glm::translate(glm::rotate(glm::translate(hand, grip), elbow, glm::vec3(1, 0, 0)), -grip)});
+            const glm::mat4 upright = glm::translate(glm::rotate(glm::translate(hand, grip), elbow - pitch * aim, glm::vec3(1, 0, 0)), -grip);
+            out.push_back({staff, upright});
+            if (drawn > 0.0f && m_classArrow) out.push_back({m_classArrow, glm::translate(upright, {0.0f, 0.0f, 0.25f - 0.22f * drawn})});
         } else if (side < 0 && (m_holdingAxe || m_holdingPickaxe || m_holdingSword)) {
             // Turned about the hand so the head hangs down beside the leg.
             const glm::vec3 grip(0.0f, -0.62f, 0.0f);
-            out.push_back({m_holdingPickaxe ? &*m_pickaxe : m_holdingSword ? &*m_sword : &*m_axe,
+            out.push_back({m_holdingPickaxe ? &*m_pickaxe : m_holdingSword ? sword : &*m_axe,
                 glm::translate(glm::rotate(glm::translate(hand, grip), glm::half_pi<float>() + elbow, glm::vec3(1, 0, 0)), -grip)});
         }
 
@@ -245,6 +337,20 @@ void CharacterModel::AppendDrawItems(const glm::vec3& feet, float yaw, std::vect
         if (m_platelegsOn) {
             out.push_back({&*m_platelegs, leg});
             out.push_back({&*m_platelegsLower, shin});
+        }
+        if (m_classLeg) out.push_back({m_classLeg, leg});
+        if (m_classShin) out.push_back({m_classShin, shin});
+    }
+    if (instrument) {
+        if (play > 0.35f) {
+            out.push_back({m_classWeapon, glm::rotate(glm::translate(torso, {-0.04f, 0.2f, 0.29f}), 0.38f, glm::vec3(0, 0, 1))});
+            // A note leaps from it at each stroke.
+            if (const float away = (stroke - 0.55f) / 0.45f; away > 0.0f && m_classLight) {
+                const glm::vec3 at(0.05f + 0.12f * std::sin(away * 6.0f), 0.3f + 0.45f * away, 0.45f + 0.9f * away);
+                out.push_back({m_classLight, glm::translate(glm::scale(glm::translate(torso, at), glm::vec3(1.0f - 0.7f * away)), {0.0f, 0.7f, 0.0f})});
+            }
+        } else { // slung on the back, its neck over the shoulder
+            out.push_back({m_classWeapon, glm::rotate(glm::rotate(glm::translate(torso, {-0.07f, 0.16f, -0.3f}), -2.04f, glm::vec3(0, 0, 1)), glm::pi<float>(), glm::vec3(0, 1, 0))});
         }
     }
     if (!portrait) {

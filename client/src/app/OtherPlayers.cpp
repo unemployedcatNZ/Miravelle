@@ -28,13 +28,9 @@ void MiravelleClient::UpdateRemoteCharacters(float deltaSeconds)
         remote.snapshots.Sample(renderTime, character.shown);
         // What they're wearing and holding, as the server says.
         const game::ShownGear gear = game::UnpackGear(character.shown.gear);
-        character.model->SetWearing(gear.helmet, gear.platebody, gear.platelegs);
-        character.model->SetWearingCloak(gear.cloak);
-        character.model->SetNecroGear(gear.robes, gear.hood, gear.boneStaff);
-        character.model->SetHoldingAxe(gear.hand == game::GearHand::Axe);
-        character.model->SetHoldingPickaxe(gear.hand == game::GearHand::Pickaxe);
-        character.model->SetHoldingSword(gear.hand == game::GearHand::Sword);
-        character.model->SetSwingingSword(character.shown.action == net::Action::Fighting && gear.hand == game::GearHand::Sword);
+        character.model->Dress(gear);
+        const bool armed = gear.hand == game::GearHand::Sword || gear.weapon != game::CharacterClass::None;
+        character.model->SetSwingingSword(character.shown.action == net::Action::Fighting && armed);
         character.model->SetSwingingPickaxe(character.shown.action == net::Action::Mining);
         character.model->SetChopping(character.shown.action != net::Action::None && character.shown.action != net::Action::Fishing &&
                                          character.shown.action != net::Action::Cooking);

@@ -70,6 +70,15 @@ void MiravelleClient::UpdateCombatTargets(float dt)
     }
     if (m_choppingTree < 0) m_playerModel.SetChopping(m_swinging && (m_attackTarget != 0 || m_attacking != 0));
 
+    // --cast: this skill, over and over.
+    if (const int slot = m_options.castSlot - 1; slot >= 0 && m_attacking != 0 && m_globalCooldown <= 0.0f) {
+        const auto spells = game::KnownSpells(m_character);
+        if (slot < static_cast<int>(spells.size())) {
+            const auto k = static_cast<std::size_t>(spells[static_cast<std::size_t>(slot)]);
+            if (k >= m_spellCooldowns.size() || m_spellCooldowns[k] <= 0.0f) CastSlot(slot);
+        }
+    }
+
     // --loot: as soon as there's a corpse of ours with something on it.
     if (m_options.loot && m_lootTarget == 0 && !m_lootWindow->IsOpen()) {
         for (const auto& [id, v] : m_creatureViews) {
@@ -147,11 +156,11 @@ void MiravelleClient::CastSlot(int slot)
         ApplyGameEvents(e);
     };
     std::uint32_t target = 0;
-    if (def.needsTarget) {
+    if (def.NeedsTarget()) {
         target = m_selected != 0 ? m_selected : m_attacking;
         const auto it = m_creatureViews.find(target);
         if (it == m_creatureViews.end() || !targeting::Attackable(it->second.flags)) {
-            warn(std::string("Select something to cast ") + def.name + " at.");
+            warn(std::string("Select something to use ") + def.name + " on.");
             return;
         }
         // Turn to face it.
@@ -167,10 +176,10 @@ void MiravelleClient::CastSlot(int slot)
     const bool ready = m_globalCooldown <= 0.0f && (cd >= m_spellCooldowns.size() || m_spellCooldowns[cd] <= 0.0f) && m_mana >= def.mana;
     if (PlayingOffline()) {
         game::Events own;
-        if (m_offlineCreatures.Cast(m_character, m_fighter, spell, target, own)) m_playerModel.StartCast();
+        if (m_offlineCreatures.Cast(m_character, m_fighter, spell, target, own)) m_playerModel.StartCast(def.taughtTo);
         ApplyGameEvents(own);
     } else {
-        if (ready) m_playerModel.StartCast();
+        if (ready) m_playerModel.StartCast(def.taughtTo);
         m_net.CastSpell(static_cast<std::uint8_t>(spell), target);
     }
 }

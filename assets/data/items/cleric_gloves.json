@@ -1,0 +1,10 @@
+{
+    "id": "cleric_gloves",
+    "name": "Lightkeeper Gloves",
+    "description": "Clean white gloves. Mirela is very firm about the word clean.",
+    "icon": "cleric_hands",
+    "slot": "hands",
+    "armour": 1,
+    "value": 80,
+    "outfit": "cleric"
+}

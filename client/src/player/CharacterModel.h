@@ -1,13 +1,16 @@
 #pragma once
 
 #include "player/CharacterPoses.h"
+#include "player/ClassOutfits.h"
 
 #include "miravelle/engine/render/Mesh.h"
 #include "miravelle/engine/render/Renderer.h"
+#include "miravelle/shared/game/Gear.h"
 
 #include <glm/glm.hpp>
 
 #include <array>
+#include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -90,14 +93,15 @@ public:
     void SetCooking(bool cooking) { m_cooking = cooking; }
     // Stone gear: worn over the clothes, and a sword carried (and swung in a fight) instead of the axe.
     void SetWearing(bool helmet, bool platebody, bool platelegs) { m_helmetOn = helmet; m_platebodyOn = platebody; m_platelegsOn = platelegs; }
-    void SetWearingCloak(bool cloak) { m_cloakOn = cloak; }
-    // The Gravewarden's things (a Necromancer's): black robes to the ankles, a deep hood, a bone staff with a skull.
-    void SetNecroGear(bool robes, bool hood, bool staff) { m_robesOn = robes; m_hoodOn = hood; m_boneStaffOn = staff; }
-    // Casting a spell: the free hand thrust out, a ball of light gathered in it, for a moment.
-    void StartCast() { m_spellTime = 0.0f; }
+    // Everything a player wears and holds, plain or of a class.
+    void Dress(const game::ShownGear& gear);
+    // Using a skill, for a moment: a blade raised and brought down, a bow drawn, or the free hand thrust out with a
+    // ball of light gathered in it, in the colour of the class whose skill it is.
+    void StartCast(game::CharacterClass skillOf = game::CharacterClass::None);
     void CancelCast() { m_spellTime = 10.0f; }
     static constexpr float kSpellCastSeconds = 0.7f;
     void SetHoldingSword(bool holding) { m_holdingSword = holding; }
+    // Swings what's in hand (a sword, or a class's weapon in its own way) rather than an axe.
     void SetSwingingSword(bool sword) { m_swingSword = sword; }
     // What they're busy with (the pose for it), and what they're carrying as they walk.
     void SetDoing(game::Doing doing) { m_doing = doing; }
@@ -135,6 +139,7 @@ public:
 
 private:
     std::optional<Mesh> m_torso;
+    std::optional<Mesh> m_torsoNoPack; // the same without the traveller's pack, which a class's outfit has no room for
     std::optional<Mesh> m_head;
     std::optional<Mesh> m_arm, m_forearm; // upper arm; forearm and hand (bent at the elbow)
     std::optional<Mesh> m_leg, m_shin;    // thigh; shin and boot (bent at the knee)
@@ -144,11 +149,16 @@ private:
     std::optional<Mesh> m_pickaxe;
     std::optional<Mesh> m_sword, m_helmet, m_platebody, m_platelegs;
     std::optional<Mesh> m_staff; // only for those who carry one
-    std::optional<Mesh> m_spellOrb; // glowing in the free hand while a staff-bearer casts
+    std::optional<Mesh> m_spellOrb; // glowing in the free hand of whoever casts
     std::optional<Mesh> m_cloak;    // the Wardweave Cloak, when it's worn
     bool m_cloakOn = false;
-    std::optional<Mesh> m_necroRobe, m_necroHood, m_necroStaff, m_necroOrb;
-    bool m_robesOn = false, m_hoodOn = false, m_boneStaffOn = false;
+    // The outfits of the classes they've worn anything of, built as they're first needed.
+    const ClassOutfit* Outfit(game::CharacterClass k);
+    std::array<std::unique_ptr<ClassOutfit>, game::kClassCount> m_outfits;
+    Build m_build;
+    const Mesh *m_classHead = nullptr, *m_classChest = nullptr, *m_classLeg = nullptr, *m_classShin = nullptr, *m_classBack = nullptr, *m_classSleeve = nullptr, *m_classGlove = nullptr,
+               *m_classWeapon = nullptr, *m_classArrow = nullptr, *m_classLight = nullptr;
+    WeaponStyle m_weaponStyle = WeaponStyle::Staff; // how m_classWeapon is used
     float m_spellTime = 10.0f; // into the current spell (kSpellCastSeconds: done)
     std::optional<Mesh> m_rod;   // held out while fishing
     std::optional<Mesh> m_line;  // its line and float, once cast

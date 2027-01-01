@@ -161,7 +161,7 @@ void HeroesGuild(PropBuilder& b)
         }
     }
 
-    // The mages' tower: tall, pale, its roof steep and violet, a crystal floating over it; rune bands round it.
+    // The wizards' tower: tall, pale, its roof steep and violet, a crystal floating over it; rune bands round it.
     {
         const glm::vec3 g = P(-27.0f, -22.0f);
         b.Mesh().AddCylinder(Transform(g + glm::vec3(0.0f, 10.0f, 0.0f), {10.0f, 21.0f, 10.0f}), 16, pale);
@@ -176,7 +176,7 @@ void HeroesGuild(PropBuilder& b)
         }
         b.Mesh().AddBox(Transform(g + glm::vec3(0.0f, 1.4f, 5.0f), {1.6f, 2.8f, 0.2f}), Lit(glm::vec3(0.16f, 0.1f, 0.06f)));
     }
-    // The mages' rune circle on the lawn, crystals hanging over it.
+    // The wizards' rune circle on the lawn, crystals hanging over it.
     {
         const glm::vec3 c = P(-22.0f, 12.0f);
         for (int i = 0; i < 16; ++i) {

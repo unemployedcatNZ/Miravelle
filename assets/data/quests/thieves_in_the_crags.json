@@ -1,0 +1,67 @@
+{
+    "id": "thieves_in_the_crags",
+    "title": "Thieves in the Crags",
+    "location": "The Rogues' Camp",
+    "giver": "hawke",
+    "requires": {
+        "quests": [
+            "choosing_a_path"
+        ],
+        "class": "ranger"
+    },
+    "description": "A band of Rogues has made camp in the crags east of Kingsreach and is robbing everyone who uses the East Avenue. Hawke has sent me to find them and bring down eight with my bow.",
+    "completedText": "I followed the track up into the crags east of Kingsreach and brought down eight Rogues before most of them knew I was there. Hawke nodded. Twice.",
+    "objectives": [
+        {
+            "id": "step_1",
+            "type": "kill",
+            "creature": "rogue",
+            "count": 8,
+            "withSkills": true,
+            "text": "Use your skills to bring down 8 Rogues at the camp in the crags.",
+            "area": {
+                "x": 902,
+                "z": 33,
+                "radius": 26
+            }
+        },
+        {
+            "id": "step_2",
+            "type": "turn_in",
+            "text": "Report back to Hawke at the archery butts."
+        }
+    ],
+    "rewards": {
+        "xp": 900,
+        "items": [
+            {
+                "item": "coins",
+                "count": 175
+            }
+        ]
+    },
+    "dialogue": {
+        "offer": [
+            "That'll do. You're hard to look at already, and I mean that kindly. The bow's yew. She's older than both of us, so mind your manners. Welcome to the path, Ranger.",
+            "I've a track for you to follow. Sylva found it. Boot prints, ten pairs or so, going up into the crags east of Kingsreach. Heavy going up. Light coming down.",
+            "Rogues. They wait above the East Avenue, take what they like, and carry it up to their camp. Last week they took a pedlar's shoes. Who takes a man's shoes?",
+            "Go out by the East Avenue, right to the end, and take the track up into the rocks. The camp's in a hollow. Walk softly.",
+            "Aimed Shot from as far off as you can see them. When one gets close, a Snaring Arrow, and step back. Don't let them choose how near you are.",
+            "Eight should break them. And if you see a pair of brown shoes, bring them."
+        ],
+        "active": [
+            "The crags, east of Kingsreach, up from the end of the East Avenue. Eight of them, by the skills I taught you. Watch where you put your feet."
+        ],
+        "turnIn": [
+            "I heard you coming. ...About a hundred yards off. That's better than last time.",
+            "@you: Eight of them. The road's clear.",
+            "Did any of them see you first?",
+            "@you: One. The last one.",
+            "There's always one. Next time there won't be.",
+            "Sylva says the carts are running again. Nobody will know why. That's how you can tell it was done properly, Ranger."
+        ],
+        "complete": [
+            "Quiet on the East Avenue. That's you, that quiet. Good, isn't it?"
+        ]
+    }
+}

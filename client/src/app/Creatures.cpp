@@ -65,6 +65,9 @@ void MiravelleClient::ApplyCreatures(const net::Creatures& m)
     m_maxMana = m.maxMana;
     m_globalCooldown = m.globalCooldown;
     m_spellCooldowns = m.cooldowns;
+    m_ward = m.ward;
+    m_wardLeft = m.wardLeft;
+    m_rallyLeft = m.rallyLeft;
     m_attacking = m.target;
     m_swinging = m.swinging;
     std::map<std::uint32_t, CreatureView> next;

@@ -93,14 +93,15 @@ bool Pump(WorldServer& server, std::vector<TestClient*> clients, const std::func
     return false;
 }
 
-void Join(WorldServer& server, TestClient& client, std::uint16_t port, glm::vec2 spawn)
+void Join(WorldServer& server, TestClient& client, std::uint16_t port, glm::vec2 spawn,
+    std::chrono::milliseconds interval = std::chrono::milliseconds(3))
 {
     client.net.Connect("127.0.0.1", port);
-    Pump(server, {&client}, [&] { return client.net.IsConnected(); });
+    Pump(server, {&client}, [&] { return client.net.IsConnected(); }, 400, interval);
     net::Hello hello{.compatibility = server.Compatibility()};
     hello.spawn = spawn;
     client.net.Send(net::Channel::Reliable, net::Encode(hello));
-    Pump(server, {&client}, [&] { return client.Character().has_value(); });
+    Pump(server, {&client}, [&] { return client.Character().has_value(); }, 400, interval);
 }
 
 std::unique_ptr<CollisionWorld> Flat()
@@ -298,8 +299,11 @@ MV_TEST("An observer sees chopping stop on disconnect and resume only after a fr
     WorldServer server(config, Flat(), net::WorldRules{}, {{{3.0f, 0.0f, 0.0f}, 0.3f}});
     MV_CHECK(server.Start());
     TestClient cutter, watcher;
-    Join(server, cutter, config.port, {4.2f, 0.0f});
-    Join(server, watcher, config.port, {10.0f, 10.0f});
+    // One pace from joining to the disconnect, the server's own. Slowing down part way looks like
+    // a worsening connection, and the network library then drops snapshots for a few seconds.
+    const auto interval = std::chrono::milliseconds(1000 / config.tickRate);
+    Join(server, cutter, config.port, {4.2f, 0.0f}, interval);
+    Join(server, watcher, config.port, {10.0f, 10.0f}, interval);
     const auto welcome = cutter.All<net::Welcome>(net::MessageType::Welcome);
     MV_CHECK(welcome.size() == 1 && watcher.Character());
     if (welcome.size() != 1 || !watcher.Character()) return;
@@ -319,14 +323,11 @@ MV_TEST("An observer sees chopping stop on disconnect and resume only after a fr
     MV_CHECK(Pump(server, {&cutter, &watcher}, [&] {
         const auto c = cutter.Character();
         return c && game::HoldingAxe(*c);
-    }));
+    }, 400, interval));
     watcher.received.clear();
     cutter.net.Send(net::Channel::Reliable, net::Encode(net::StartChop{0}));
     // Drop before even the earliest possible blow, regardless of the random seed.
     const int firstBlow = static_cast<int>(game::kChopSeconds * game::kBlowFraction * config.tickRate);
-    // Pace the first swing in real time so the network pump has time to deliver
-    // the action on Debug builds without advancing the simulation past the blow.
-    const auto interval = std::chrono::milliseconds(1000 / config.tickRate);
     MV_CHECK(Pump(server, {&cutter, &watcher}, [&] { return observed(net::Action::Chopping); }, firstBlow / 2, interval));
     cutter.net.Disconnect();
     MV_CHECK(Pump(server, {&watcher}, [&] { return server.ConnectedCount() == 1; }, firstBlow / 2, interval));

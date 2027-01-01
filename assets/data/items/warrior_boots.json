@@ -1,0 +1,10 @@
+{
+    "id": "warrior_boots",
+    "name": "Ironsworn Boots",
+    "description": "Hobnailed boots. Nobody has ever been surprised by someone wearing them.",
+    "icon": "warrior_feet",
+    "slot": "feet",
+    "armour": 1,
+    "value": 80,
+    "outfit": "warrior"
+}

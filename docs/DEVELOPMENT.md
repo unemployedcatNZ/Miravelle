@@ -54,7 +54,7 @@ Run one example at a time. These commands use Debug and offline play. The full a
 | Set up progress | `--quest id active` or `--quest id complete`, `--xp amount`, `--item id count` |
 | Open a panel | `--map`, `--questlog`, `--bag`, `--character`, `--skills`, `--settings` |
 | Check sample UI | `--sample-characters` for a synthetic list or `--offline --staff` for sample reports |
-| Try an interaction | `--gate`, `--chop`, `--fight`, `--loot` |
+| Try an interaction | `--gate`, `--chop`, `--fight`, `--cast <slot>`, `--loot` |
 
 A staged quest also marks earlier prerequisites complete for inspection. Use a fresh character to verify actual prerequisites and rewards. The multiplayer world decides which requests to honour. The offline weather option cannot override its forecast.
 

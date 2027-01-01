@@ -1,3 +1,5 @@
+#include "CombatRolls.h"
+
 #include "miravelle/shared/game/Combat.h"
 
 #include "miravelle/shared/game/Character.h"
@@ -25,11 +27,6 @@ float AngleDelta(float from, float to)
     float d = std::fmod(to - from + kPi, 2.0f * kPi);
     if (d < 0.0f) d += 2.0f * kPi;
     return d - kPi;
-}
-
-int Roll(glm::ivec2 range, std::mt19937& random)
-{
-    return std::uniform_int_distribution<int>(range.x, std::max(range.x, range.y))(random);
 }
 
 } // namespace
@@ -90,6 +87,7 @@ void CreatureWorld::Kill(Creature& c, const CreatureDef& def, Combatant& killer,
     c.deadFor = 0.0f;
     c.health = 0;
     c.foe = 0;
+    c.held = 0.0f;
     c.moving = c.attacking = false;
     world.push_back({.type = EventType::CreatureDied, .text = def.name, .position = c.position, .entity = c.id});
 
@@ -108,7 +106,7 @@ void CreatureWorld::Kill(Creature& c, const CreatureDef& def, Combatant& killer,
             c.loot.push_back({drop.item, count});
         }
     }
-    CreditKill(ch, def.id, &own);
+    CreditKill(ch, def.id, &own, c.skilledBy == killer.id);
     UpdateObjectives(ch);
     for (Combatant& p : players) {
         if (p.fighter->target == c.id) StopAttack(*p.fighter);
@@ -116,8 +114,9 @@ void CreatureWorld::Kill(Creature& c, const CreatureDef& def, Combatant& killer,
 }
 
 void CreatureWorld::Hurt(Creature& c, const CreatureDef& def, int damage, Combatant& by, std::span<Combatant> players, std::mt19937& random, Events& world,
-    const std::string& source)
+    const std::string& source, bool skilled)
 {
+    if (skilled) c.skilledBy = by.id;
     c.health -= damage;
     world.push_back({.type = EventType::CreatureHit, .id = source, .amount = damage, .position = c.position, .entity = c.id});
     if (c.health <= 0) {
@@ -135,54 +134,6 @@ void CreatureWorld::Hurt(Creature& c, const CreatureDef& def, int damage, Combat
         c.state = Creature::State::Fight;
         c.foe = by.id;
         c.swing = 0.0f;
-    }
-}
-
-void CreatureWorld::CastQueued(Combatant& p, std::span<Combatant> players, std::mt19937& random, Events& world)
-{
-    Fighter& f = *p.fighter;
-    const Spell spell = f.queued;
-    f.queued = Spell::None;
-    const SpellDef& def = GetSpell(spell);
-    if (spell == Spell::None || f.globalCooldown > 0.0f || f.cooldowns[static_cast<int>(spell)] > 0.0f || f.mana < def.mana) return;
-    const auto spend = [&] {
-        f.mana -= def.mana;
-        f.globalCooldown = kGlobalCooldown;
-        f.cooldowns[static_cast<int>(spell)] = def.cooldown;
-    };
-
-    if (spell == Spell::ShadowBlast) {
-        Creature* c = FindMutable(f.queuedTarget);
-        const CreatureDef* cdef = c ? GetContent().FindCreature(c->kind) : nullptr;
-        if (!c || !cdef || !CanAttack(*p.character, *c)) return;
-        if (glm::distance(p.position, c->position) > def.range) {
-            p.own.push_back({.type = EventType::Message, .text = "Your target is too far away.", .warning = true});
-            return;
-        }
-        spend();
-        f.sinceCombat = 0.0f;
-        if (f.target == 0) f.target = c->id; // you're in the fight now
-        world.push_back({.type = EventType::SpellCast, .count = static_cast<std::int32_t>(spell), .position = p.position, .entity = c->id});
-        Hurt(*c, *cdef, Roll(SpellDamage(*p.character), random), p, players, random, world);
-        return;
-    }
-    if (spell == Spell::RaiseDead) {
-        // One at a time: an old one crumbles as the new one rises.
-        m_creatures.erase(std::remove_if(m_creatures.begin(), m_creatures.end(), [&](const Creature& m) { return m.owner == p.id; }), m_creatures.end());
-        spend();
-        Creature m;
-        m.id = m_nextId++;
-        m.kind = kMinionKind;
-        m.spawn = static_cast<std::size_t>(-1);
-        m.owner = p.id;
-        m.lifeLeft = kRiseSeconds;
-        m.position = m.goal = p.position + glm::vec2(1.2f, -0.6f);
-        m.state = Creature::State::Wander;
-        const CreatureDef* mdef = GetContent().FindCreature(kMinionKind);
-        m.health = mdef ? mdef->health : 1;
-        m_creatures.push_back(m);
-        world.push_back({.type = EventType::SpellCast, .count = static_cast<std::int32_t>(spell), .position = p.position, .entity = m.id});
-        p.own.push_back({.type = EventType::Message, .text = "A skeleton claws its way out of the ground to serve you."});
     }
 }
 
@@ -230,7 +181,7 @@ void CreatureWorld::UpdateMinion(Creature& m, float dt, std::span<Combatant> pla
     m.swing += dt;
     if (m.swing < def->attackSeconds) return;
     m.swing -= def->attackSeconds;
-    if (const CreatureDef* fdef = GetContent().FindCreature(foe->kind)) Hurt(*foe, *fdef, Roll({def->damageMin, def->damageMax}, random), *owner, players, random, world, m.kind);
+    if (const CreatureDef* fdef = GetContent().FindCreature(foe->kind)) Hurt(*foe, *fdef, Roll({def->damageMin, def->damageMax}, random), *owner, players, random, world, m.kind, true);
 }
 
 void CreatureWorld::Update(float dt, std::span<Combatant> players, std::mt19937& random, Events& world)
@@ -265,6 +216,9 @@ void CreatureWorld::Update(float dt, std::span<Combatant> players, std::mt19937&
             f.manaRegen = 0.0f;
         }
         f.globalCooldown = std::max(0.0f, f.globalCooldown - dt);
+        f.rallyLeft = std::max(0.0f, f.rallyLeft - dt);
+        f.wardLeft = std::max(0.0f, f.wardLeft - dt);
+        if (f.wardLeft <= 0.0f) f.ward = 0;
         for (float& cd : f.cooldowns) cd = std::max(0.0f, cd - dt);
         if (f.queued != Spell::None) CastQueued(p, players, random, world);
         if (f.target == 0) continue;
@@ -290,7 +244,7 @@ void CreatureWorld::Update(float dt, std::span<Combatant> players, std::mt19937&
         f.swing -= kPlayerAttackSeconds;
         f.sinceCombat = 0.0f;
 
-        Hurt(*c, *def, Roll(PlayerDamage(*p.character), random), p, players, random, world);
+        Hurt(*c, *def, Rallied(f, Roll(PlayerDamage(*p.character), random)), p, players, random, world);
         if (c->state == Creature::State::Fight && c->foe != p.id) { // you're the one hitting it
             c->foe = p.id;
             c->swing = 0.0f;
@@ -309,6 +263,10 @@ void CreatureWorld::Update(float dt, std::span<Combatant> players, std::mt19937&
         const CreatureSpawn& spawn = m_spawns[c.spawn];
         c.moving = false;
         c.attacking = false;
+        if (c.held > 0.0f && c.state != Creature::State::Dead) {
+            c.held -= dt; // stuck where it stands, and its blow with it
+            continue;
+        }
 
         switch (c.state) {
         case Creature::State::Dead:
@@ -318,7 +276,7 @@ void CreatureWorld::Update(float dt, std::span<Combatant> players, std::mt19937&
                 c.state = Creature::State::Wander;
                 c.health = def->health;
                 c.loot.clear(); // anything not looted goes with the old corpse
-                c.looter = 0;
+                c.looter = c.skilledBy = 0;
                 c.position = c.goal = RandomSpot(spawn, random);
                 c.wait = 1.0f;
                 c.deadFor = 0.0f;
@@ -346,7 +304,7 @@ void CreatureWorld::Update(float dt, std::span<Combatant> players, std::mt19937&
             const glm::vec2 nearest = foe ? spawn.Nearest(foe->position, true) : glm::vec2(0.0f);
             if (!foe || !CanSee(*foe->character, c) || glm::distance(foe->position, nearest) > 10.0f) {
                 c.state = Creature::State::Wander;
-                c.foe = 0;
+                c.foe = c.skilledBy = 0;
                 c.health = def->health;
                 c.goal = c.position;
                 break;
@@ -369,10 +327,13 @@ void CreatureWorld::Update(float dt, std::span<Combatant> players, std::mt19937&
 
             Fighter& f = *foe->fighter;
             // Armour takes the edge off: every 4 points stop 1 damage, but a blow always lands for at least 1.
-            const int damage = std::max(1, Roll({def->damageMin, def->damageMax}, random) - Armour(*foe->character) / 4);
+            int damage = std::max(1, Roll({def->damageMin, def->damageMax}, random) - Armour(*foe->character) / 4);
+            const int soaked = std::min(f.ward, damage); // a shield of light takes what it can first
+            f.ward -= soaked;
+            damage -= soaked;
             f.health -= damage;
             f.sinceCombat = 0.0f;
-            foe->own.push_back({.type = EventType::PlayerHurt, .text = def->name, .amount = damage, .entity = c.id});
+            foe->own.push_back({.type = EventType::PlayerHurt, .text = def->name, .amount = damage, .count = soaked, .entity = c.id});
             if (f.health <= 0 && def->spares) {
                 // A sparring partner: the fight's over and you've lost, but you're still standing (just).
                 f.health = 1;
@@ -394,6 +355,7 @@ void CreatureWorld::Update(float dt, std::span<Combatant> players, std::mt19937&
             } else if (f.health <= 0) {
                 foe->died = true;
                 f.health = f.maxHealth;
+                f.rallyLeft = 0.0f;
                 StopAttack(f);
                 foe->own.push_back({.type = EventType::PlayerDied, .text = def->name, .entity = c.id});
                 c.state = Creature::State::Wander;

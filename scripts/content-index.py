@@ -65,9 +65,13 @@ def render():
         q = quests[key]
         req = q.get("requires", {})
         needs = list(req.get("quests", []))
+        if req.get("class"):
+            needs.append(f"{req['class']} class")
         if req.get("level", 1) > 1:
             needs.append(f"level {req['level']}")
-        target = q.get("turnIn") or q["giver"]
+        # A quest with paths is handed in to any of their trainers, each teaching a class of their own.
+        paths = [f"{p['trainer']} ({p['class']})" for p in q.get("paths", [])]
+        target = paths or q.get("turnIn") or q["giver"]
         if isinstance(target, list):
             target = ", ".join(target)
         lines.append(row(link("quests", key), q["title"], q["location"], ", ".join(needs) or "—",

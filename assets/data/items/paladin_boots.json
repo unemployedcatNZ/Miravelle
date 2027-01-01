@@ -1,0 +1,10 @@
+{
+    "id": "paladin_boots",
+    "name": "Dawnguard Boots",
+    "description": "Steel-shod boots, made for standing your ground.",
+    "icon": "paladin_feet",
+    "slot": "feet",
+    "armour": 1,
+    "value": 80,
+    "outfit": "paladin"
+}

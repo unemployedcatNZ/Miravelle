@@ -13,15 +13,20 @@ std::uint64_t GameplayHash(const Content& data)
     const auto id = [&](const std::string& s) { h.Add(s); };
     const auto action = [&](const Action& a) { h.Fields(a.what, a.item, a.count, a.skill); };
     h.List(data.quests, [&](const QuestDef& q) {
-        h.Fields(q.id, q.giver, q.requiresLevel, q.xpReward);
+        h.Fields(q.id, q.giver, q.requiresLevel, q.requiresClass, q.xpReward);
         h.List(q.turnIns, id);
         h.List(q.requiresQuests, id);
         h.List(q.objectives, [&](const ObjectiveDef& o) {
-            h.Fields(o.id, o.type, o.item, o.creature, o.thing, o.count, o.areaCenter.x, o.areaCenter.y, o.areaRadius);
+            h.Fields(o.id, o.type, o.item, o.creature, o.thing, o.count, o.withSkills, o.areaCenter.x, o.areaCenter.y, o.areaRadius);
         });
         h.List(q.onAccept, action);
         h.List(q.onComplete, action);
-        h.List(q.itemRewards, [&](const ItemReward& r) { h.Fields(r.item, r.count); });
+        const auto reward = [&](const ItemReward& r) { h.Fields(r.item, r.count); };
+        h.List(q.itemRewards, reward);
+        h.List(q.paths, [&](const QuestPath& p) {
+            h.Fields(p.trainer, p.teaches);
+            h.List(p.itemRewards, reward);
+        });
     });
     h.List(data.Items(), [&](const ItemDef& i) {
         h.Fields(i.id, i.stackable, i.slot, i.damageMin, i.damageMax, i.armour, i.heals, i.currency, i.tool, i.toolTier, i.value);

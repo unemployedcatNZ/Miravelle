@@ -1,0 +1,10 @@
+{
+    "id": "paladin_breastplate",
+    "name": "Dawnguard Breastplate",
+    "description": "Polished steel over white cloth, a gold sun across the chest. It never seems to tarnish.",
+    "icon": "paladin_chest",
+    "slot": "chest",
+    "armour": 2,
+    "value": 80,
+    "outfit": "paladin"
+}

@@ -6,6 +6,7 @@
 
 #include "miravelle/shared/game/Accounts.h"
 #include "miravelle/shared/game/Game.h"
+#include "miravelle/shared/game/Gear.h"
 #include "miravelle/shared/net/Protocol.h"
 
 #include <glm/glm.hpp>
@@ -35,7 +36,7 @@ struct CharacterSummary {
     std::string name;
     game::Appearance appearance;
     int level = 1;
-    std::uint8_t gear = 0; // what they're wearing and holding, as game::PackGear has it (for the character select preview)
+    game::PackedGear gear = 0; // what they're wearing and holding, as game::PackGear has it (for the character select preview)
 };
 std::optional<std::vector<CharacterSummary>> ListCharacters(Database& db, std::int64_t accountId);
 
