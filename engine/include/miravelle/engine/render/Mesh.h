@@ -1,5 +1,7 @@
 #pragma once
 
+#include "miravelle/engine/render/MeshChunks.h"
+
 #include <glm/glm.hpp>
 
 #include <cstdint>
@@ -15,10 +17,10 @@ struct Vertex {
     glm::vec4 color;
 };
 
-// Geometry stored on the GPU, ready to draw.
+// Geometry stored on the GPU, ready to draw. A whole area's worth is split into chunks, and only those in view are drawn.
 class Mesh {
 public:
-    Mesh(const std::vector<Vertex>& vertices, const std::vector<std::uint32_t>& indices);
+    Mesh(const std::vector<Vertex>& vertices, std::vector<std::uint32_t> indices);
     ~Mesh();
 
     Mesh(Mesh&& other) noexcept;
@@ -26,7 +28,8 @@ public:
     Mesh(const Mesh&) = delete;
     Mesh& operator=(const Mesh&) = delete;
 
-    void Draw() const;
+    // `toClip` takes the mesh's own space to clip space.
+    void Draw(const glm::mat4& toClip) const;
 
     std::size_t IndexCount() const { return m_indexCount; }
 
@@ -37,6 +40,7 @@ private:
     unsigned m_vbo = 0;
     unsigned m_ebo = 0;
     std::size_t m_indexCount = 0;
+    std::vector<MeshChunk> m_chunks; // empty for a small mesh, always drawn whole
 };
 
 } // namespace mv

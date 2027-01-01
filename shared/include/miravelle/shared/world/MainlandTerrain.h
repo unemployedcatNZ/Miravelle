@@ -10,13 +10,14 @@
 //
 // Its heart is Kingsreach, King Vedrick's walled city: the castle on its hill in the middle, the old stones you arrive
 // through in a great square at the hill's foot, streets running out to four gates in a ring of high walls, and the
-// village of Brightwater, now a district of the city, in its eastern quarter.
+// village of Brightwater, now a district of the city, in its eastern quarter. The places outside it stand on headlands of
+// their own, and the wild country between (MainlandWilds.h) joins them all into one land.
 namespace mv::mainland {
 
 const glm::vec2 kCenter{1150.0f, 0.0f};
 constexpr float kHalfSize = 350.0f;   // the square of the mainland's first terrain, about kCenter
-constexpr float kLandRadius = 300.0f; // its coast, roughly (the Whisperwood reaches out further south)
-// The square the map covers: the whole mainland, the Whisperwood and the Dreadwood included, and its shallows.
+constexpr float kLandRadius = 300.0f; // how far that first land ran, roughly
+// The square the map covers: the whole mainland and its shallows.
 const glm::vec2 kMapCenter{1190.0f, -440.0f};
 constexpr float kMapHalfSize = 860.0f;
 // Anything east of this is the mainland's (the island's terrain stops well short of it).
@@ -133,9 +134,9 @@ inline constexpr glm::vec2 kHospitalLane[] = {{1798.0f, 58.0f}, {1822.0f, 88.0f}
 // Distance (m) to the middle of the lane; `along`: how far down it the nearest point is (0 at the turn, 1 at the doors).
 float HospitalLaneDistance(float x, float z, float* along = nullptr);
 
-// Dawnwatch Abbey: the fallen seat of an order of paladins, on a small island off the east coast, first in all the land to
-// see the sun. The Pilgrims' Road leaves the end of the East Avenue, comes down to the shore and crosses to it on a stone
-// causeway just clear of the water. The abbey's gate faces west (+X) down the road.
+// Dawnwatch Abbey: the fallen seat of an order of paladins, on the east coast, first in all the land to see the sun,
+// with a lake, the Dawnmere, before it. The Pilgrims' Road leaves the end of the East Avenue, comes down to the shore and
+// crosses to it on a stone causeway just clear of the water. The abbey's gate faces west (+X) down the road.
 const glm::vec2 kDawnwatch{690.0f, -128.0f};
 constexpr float kDawnwatchLevel = 5.0f;
 constexpr float kDawnwatchFlat = 53.0f;  // level out to here
@@ -148,7 +149,7 @@ inline constexpr glm::vec2 kPilgrimsRoad[] = {{950.0f, -40.0f}, {927.0f, -62.0f}
     {800.0f, -121.0f}, {762.0f, -128.0f}, {724.0f, -128.0f}};
 // Distance (m) to the middle of the road; `along`: how far down it the nearest point is (0 at the avenue, 1 at the gate).
 float PilgrimsRoadDistance(float x, float z, float* along = nullptr);
-// Distance (m) to the island's coast; negative out at sea.
+// Distance (m) to the edge of the abbey's own headland; negative beyond it.
 float DawnwatchCoast(float x, float z);
 
 // The Whisperwood: an old, deep forest on a broad headland south of the city, where the light goes strange. A trail
@@ -222,8 +223,11 @@ float Height(float x, float z);
 glm::vec4 Color(const glm::vec3& position, const glm::vec3& normal);
 // Distance (m) to the path.
 float PathDistance(float x, float z);
-// Distance (m) to the coast; negative out at sea.
+// Distance (m) to the coast; negative out at sea, and out on a lake.
 float CoastDistance(float x, float z);
+// The same without the wild country that joins the headlands up (MainlandWilds.h): the coast as it ran when they stood
+// apart. What was planted on them then goes by this, so that all of it stays where it was.
+float HeadlandCoastDistance(float x, float z);
 // The same without the Westmoor: the coast as it ran before that was raised. What grows on the main land is placed by
 // it, so that all of it stays where it was.
 float OldCoastDistance(float x, float z);

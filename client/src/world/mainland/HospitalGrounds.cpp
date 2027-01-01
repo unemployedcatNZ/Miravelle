@@ -207,7 +207,7 @@ void Marsh(PropBuilder& b)
 {
     const auto spot = [&](glm::vec2& p) {
         p = {b.R(1690.0f, 1925.0f), b.R(80.0f, 335.0f)};
-        return CoastDistance(p.x, p.y) > 7.0f && MoorCoastDistance(p.x, p.y) < 6.0f && HospitalLaneDistance(p.x, p.y) > 5.5f && !InGrounds(p, 3.0f);
+        return HeadlandCoastDistance(p.x, p.y) > 7.0f && MoorCoastDistance(p.x, p.y) < 6.0f && HospitalLaneDistance(p.x, p.y) > 5.5f && !InGrounds(p, 3.0f);
     };
     glm::vec2 p;
     for (int i = 0; i < 620; ++i) {

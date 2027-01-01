@@ -450,7 +450,7 @@ private:
     // the ruins stand where the buildings did.
     std::unique_ptr<TutorialCastleScene> m_burnedScene;
     bool m_showingBurned = false;
-    std::optional<Mesh> m_smokePuff;
+    std::optional<Mesh> m_smokePuff, m_steamPuff;
     // Miravelle, the mainland: built with the island (its shapes are in the same collision world, m_scene's).
     std::unique_ptr<TutorialCastleScene> m_mainland;
 

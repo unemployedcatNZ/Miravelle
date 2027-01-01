@@ -1,5 +1,6 @@
 #include "world/mainland/Whisperwood.h"
 
+#include "world/mainland/Wilds.h"
 #include "world/mainland/WoodParts.h"
 #include "world/props/BuildingParts.h"
 
@@ -74,14 +75,18 @@ void Dreadwood(PropBuilder& b)
         const float dread = DreadwoodAt(p.x, p.y);
         if (dread < 0.25f || !b.Chance(0.3f * dread) || MoorCoastDistance(p.x, p.y) < 7.0f) continue;
         if (TrailDistance(p.x, p.y) < 5.0f || !clearOfTown(p, 4.0f)) continue;
-        const float kind = b.R(0.0f, 1.0f);
-        if (kind < 0.35f) {
-            GnarledTree(b, p);
-        } else if (kind < 0.75f) {
-            b.PineTree(At(p), b.R(12.0f, 22.0f));
-        } else {
-            b.DeadTree(At(p));
-        }
+        const auto grow = [&] {
+            const float kind = b.R(0.0f, 1.0f);
+            if (kind < 0.35f) {
+                GnarledTree(b, p);
+            } else if (kind < 0.75f) {
+                b.PineTree(At(p), b.R(12.0f, 22.0f));
+            } else {
+                b.DeadTree(At(p));
+            }
+        };
+        if (wilds::Clears(p, 2.0f)) b.Hidden(grow); // cleared for the roads laid since, everything else left where it was
+        else grow();
     }
     // The floor: thorny undergrowth, grey stones, fallen trunks, pale toadstools, fog lying in the hollows, lone graves
     // with no names, and now and then a pair of eyes glinting red in the dark.
@@ -91,42 +96,46 @@ void Dreadwood(PropBuilder& b)
         const float dread = DreadwoodAt(p.x, p.y);
         if (dread < 0.3f || MoorCoastDistance(p.x, p.y) < 5.0f) continue;
         const float trail = TrailDistance(p.x, p.y);
-        const float roll = b.R(0.0f, 1.0f);
-        if (roll < 0.4f) {
-            if (trail > 3.0f) b.Bush(At(p), b.R(0.5f, 1.3f));
-        } else if (roll < 0.52f) {
-            if (trail > 4.0f) b.Rock(At(p, 0.2f), b.R(0.5f, 1.8f), 0.3f, true);
-        } else if (roll < 0.56f) {
-            if (trail > 6.0f) {
-                const float yaw = b.R(0.0f, kPi);
-                const glm::vec2 e = p + glm::vec2(std::cos(yaw), std::sin(yaw)) * b.R(4.0f, 9.0f);
-                if (TrailDistance(e.x, e.y) > 4.0f) b.Log(At(p, 0.35f), At(e, 0.35f), b.R(0.3f, 0.5f), Lit(glm::vec3(0.07f, 0.06f, 0.055f)), 7);
-            }
-        } else if (roll < 0.68f) {
-            if (trail > 2.5f) { // pale toadstools
-                for (int k = 0; k < 3; ++k) {
-                    const glm::vec3 g = At(p + glm::vec2(b.R(-0.5f, 0.5f), b.R(-0.5f, 0.5f)));
-                    const float h = b.R(0.1f, 0.35f);
-                    b.Mesh().AddCylinder(Transform(g + glm::vec3(0.0f, h * 0.5f, 0.0f), {0.06f, h, 0.06f}), 5, Lit(glm::vec3(0.5f, 0.48f, 0.42f)));
-                    b.Mesh().AddSphere(Transform(g + glm::vec3(0.0f, h, 0.0f), {0.3f, 0.12f, 0.3f}), 3, 6, Glow(glm::vec3(0.45f, 0.55f, 0.35f) * 0.5f));
+        const auto litter = [&] {
+            const float roll = b.R(0.0f, 1.0f);
+            if (roll < 0.4f) {
+                if (trail > 3.0f) b.Bush(At(p), b.R(0.5f, 1.3f));
+            } else if (roll < 0.52f) {
+                if (trail > 4.0f) b.Rock(At(p, 0.2f), b.R(0.5f, 1.8f), 0.3f, true);
+            } else if (roll < 0.56f) {
+                if (trail > 6.0f) {
+                    const float yaw = b.R(0.0f, kPi);
+                    const glm::vec2 e = p + glm::vec2(std::cos(yaw), std::sin(yaw)) * b.R(4.0f, 9.0f);
+                    if (TrailDistance(e.x, e.y) > 4.0f) b.Log(At(p, 0.35f), At(e, 0.35f), b.R(0.3f, 0.5f), Lit(glm::vec3(0.07f, 0.06f, 0.055f)), 7);
                 }
+            } else if (roll < 0.68f) {
+                if (trail > 2.5f) { // pale toadstools
+                    for (int k = 0; k < 3; ++k) {
+                        const glm::vec3 g = At(p + glm::vec2(b.R(-0.5f, 0.5f), b.R(-0.5f, 0.5f)));
+                        const float h = b.R(0.1f, 0.35f);
+                        b.Mesh().AddCylinder(Transform(g + glm::vec3(0.0f, h * 0.5f, 0.0f), {0.06f, h, 0.06f}), 5, Lit(glm::vec3(0.5f, 0.48f, 0.42f)));
+                        b.Mesh().AddSphere(Transform(g + glm::vec3(0.0f, h, 0.0f), {0.3f, 0.12f, 0.3f}), 3, 6, Glow(glm::vec3(0.45f, 0.55f, 0.35f) * 0.5f));
+                    }
+                }
+            } else if (roll < 0.8f) {
+                // Fog: low, faint banks of grey drifting between the trunks.
+                b.Mesh().AddSphere(Transform(At(p, b.R(0.2f, 0.8f)), glm::vec3(b.R(2.0f, 4.0f), b.R(0.25f, 0.5f), b.R(2.0f, 4.0f)), b.R(0.0f, kPi)), 3, 7,
+                    Glow(kFogGlow * 0.09f));
+            } else if (roll < 0.82f) {
+                if (trail > 8.0f) { // eyes in the dark
+                    const float yaw = b.R(0.0f, 2.0f * kPi);
+                    const glm::vec2 side(std::cos(yaw) * 0.14f, std::sin(yaw) * 0.14f);
+                    const float y = b.R(0.5f, 1.4f);
+                    for (const float s : {-1.0f, 1.0f}) b.Mesh().AddSphere(Transform(At(p + side * s, y), glm::vec3(0.06f)), 3, 5, Glow(glm::vec3(2.4f, 0.2f, 0.1f)));
+                }
+            } else if (roll < 0.835f) {
+                if (trail > 5.0f) b.Gravestone(At(p, -0.1f), b.R(0.0f, 2.0f * kPi));
+            } else {
+                b.GrassTuft(At(p));
             }
-        } else if (roll < 0.8f) {
-            // Fog: low, faint banks of grey drifting between the trunks.
-            b.Mesh().AddSphere(Transform(At(p, b.R(0.2f, 0.8f)), glm::vec3(b.R(2.0f, 4.0f), b.R(0.25f, 0.5f), b.R(2.0f, 4.0f)), b.R(0.0f, kPi)), 3, 7,
-                Glow(kFogGlow * 0.09f));
-        } else if (roll < 0.82f) {
-            if (trail > 8.0f) { // eyes in the dark
-                const float yaw = b.R(0.0f, 2.0f * kPi);
-                const glm::vec2 side(std::cos(yaw) * 0.14f, std::sin(yaw) * 0.14f);
-                const float y = b.R(0.5f, 1.4f);
-                for (const float s : {-1.0f, 1.0f}) b.Mesh().AddSphere(Transform(At(p + side * s, y), glm::vec3(0.06f)), 3, 5, Glow(glm::vec3(2.4f, 0.2f, 0.1f)));
-            }
-        } else if (roll < 0.835f) {
-            if (trail > 5.0f) b.Gravestone(At(p, -0.1f), b.R(0.0f, 2.0f * kPi));
-        } else {
-            b.GrassTuft(At(p));
-        }
+        };
+        if (wilds::Clears(p, 1.0f)) b.Hidden(litter);
+        else litter();
     }
     // Along the trail down from the farm: old lamp posts, few of them still lit, and dead stumps by the way.
     float along = 0.0f;

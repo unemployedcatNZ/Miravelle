@@ -13,6 +13,8 @@ add_library(miravelle_shared STATIC
     src/world/Pathfinder.cpp
     src/world/TutorialTerrain.cpp
     src/world/MainlandTerrain.cpp
+    src/world/MainlandWilds.cpp
+    src/world/MainlandWildsColor.cpp
     src/text/TextField.cpp
     src/text/TextSearch.cpp
     src/progression/Experience.cpp

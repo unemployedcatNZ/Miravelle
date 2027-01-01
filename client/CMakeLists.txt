@@ -96,6 +96,16 @@ add_executable(miravelle_client
     src/world/mainland/Lastsong.cpp
     src/world/mainland/LastsongTheatre.cpp
     src/world/mainland/LastsongStage.cpp
+    src/world/mainland/Wilds.cpp
+    src/world/mainland/DawnDowns.cpp
+    src/world/mainland/Emberwood.cpp
+    src/world/mainland/RedstoneReach.cpp
+    src/world/mainland/ToadstoolRing.cpp
+    src/world/mainland/SteamingSteps.cpp
+    src/world/mainland/Stormcrown.cpp
+    src/world/mainland/Silvermere.cpp
+    src/world/mainland/LavenderVale.cpp
+    src/world/mainland/GiantsOrgan.cpp
     src/world/DayNight.cpp
     src/ui/SkillsWindow.cpp
     src/ui/CharacterWindow.cpp

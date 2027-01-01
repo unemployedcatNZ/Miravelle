@@ -189,7 +189,7 @@ MV_TEST("Both lands come down to beaches you can walk on, and nobody wades out o
 
     // Walk out to sea from Velthymyr's north shore and Miravelle's east: stopped in the shallows, and able to come back.
     const MotorSettings motor;
-    for (const auto& [from, out] : {std::pair{glm::vec2(-60.0f, 80.0f), glm::vec2(0.0f, 1.0f)}, std::pair{glm::vec2(845.0f, -2.0f), glm::vec2(-1.0f, 0.0f)}}) {
+    for (const auto& [from, out] : {std::pair{glm::vec2(-60.0f, 80.0f), glm::vec2(0.0f, 1.0f)}, std::pair{glm::vec2(690.0f, 20.0f), glm::vec2(-1.0f, 0.0f)}}) {
         CharacterState state;
         state.position = {from.x, TerrainHeight(from.x, from.y), from.y};
         state.grounded = true;

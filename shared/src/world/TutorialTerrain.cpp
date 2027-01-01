@@ -138,7 +138,7 @@ glm::vec3 SpawnPoint()
     return {RoadCenterX(z), TerrainHeight(RoadCenterX(z), z), z};
 }
 
-float ShoreHeight(float land, float coast, float x, float z)
+float ShoreHeight(float land, float coast, float x, float z, float bluffs)
 {
     if (coast >= 2.0f) return land;
     constexpr float kDeep = kSeaLevel - 10.0f;
@@ -149,7 +149,7 @@ float ShoreHeight(float land, float coast, float x, float z)
     const float beach = std::max(kSeaLevel + (e + 20.0f) * 0.11f - std::max(-30.0f - e, 0.0f) * 0.3f, kDeep);
     const float gentle = glm::mix(land, beach, Smoothstep(2.0f, -11.0f, coast));
     // Bluffs: broken rock straight down into deep water.
-    const float bluff = std::max(Smoothstep(0.62f, 0.70f, Fbm(x * 0.011f - 31.0f, z * 0.011f + 23.0f, 2)), Smoothstep(13.0f, 19.0f, land));
+    const float bluff = bluffs * std::max(Smoothstep(0.62f, 0.70f, Fbm(x * 0.011f - 31.0f, z * 0.011f + 23.0f, 2)), Smoothstep(13.0f, 19.0f, land));
     if (bluff <= 0.0f) return gentle;
     const float broken = (Fbm(x * 0.16f, z * 0.16f, 3) - 0.5f) * 5.0f;
     const float steep = glm::mix(land, kSeaLevel - 5.0f, Smoothstep(1.0f, -10.0f, coast + broken * Smoothstep(1.5f, -2.0f, coast)));

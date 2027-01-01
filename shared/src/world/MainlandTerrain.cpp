@@ -1,79 +1,16 @@
 #include "miravelle/shared/world/MainlandTerrain.h"
 
+#include "miravelle/shared/world/MainlandWilds.h"
 #include "miravelle/shared/world/TutorialTerrain.h"
+#include "MainlandNoise.h"
 
 #include <algorithm>
 #include <cmath>
-#include <cstdint>
 #include <iterator>
 
 namespace mv::mainland {
 
 namespace {
-
-float Smoothstep(float edge0, float edge1, float x)
-{
-    const float t = std::clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
-    return t * t * (3.0f - 2.0f * t);
-}
-
-float Hash(int x, int z)
-{
-    std::uint32_t h = static_cast<std::uint32_t>(x) * 374761393u + static_cast<std::uint32_t>(z) * 668265263u + 977u;
-    h = (h ^ (h >> 13)) * 1274126177u;
-    h ^= h >> 16;
-    return static_cast<float>(h) / 4294967295.0f;
-}
-
-float ValueNoise(float x, float z)
-{
-    const float fx = std::floor(x), fz = std::floor(z);
-    const int ix = static_cast<int>(fx), iz = static_cast<int>(fz);
-    float tx = x - fx, tz = z - fz;
-    tx = tx * tx * (3.0f - 2.0f * tx);
-    tz = tz * tz * (3.0f - 2.0f * tz);
-    const float a = Hash(ix, iz) + (Hash(ix + 1, iz) - Hash(ix, iz)) * tx;
-    const float b = Hash(ix, iz + 1) + (Hash(ix + 1, iz + 1) - Hash(ix, iz + 1)) * tx;
-    return a + (b - a) * tz;
-}
-
-float Fbm(float x, float z, int octaves)
-{
-    float sum = 0.0f, amplitude = 0.5f, total = 0.0f;
-    for (int i = 0; i < octaves; ++i) {
-        sum += ValueNoise(x, z) * amplitude;
-        total += amplitude;
-        x = x * 2.03f + 17.0f;
-        z = z * 2.03f - 9.0f;
-        amplitude *= 0.5f;
-    }
-    return sum / total;
-}
-
-float SegmentDistance(glm::vec2 p, glm::vec2 a, glm::vec2 b)
-{
-    const glm::vec2 ab = b - a;
-    const float t = std::clamp(glm::dot(p - a, ab) / glm::dot(ab, ab), 0.0f, 1.0f);
-    return glm::distance(p, a + ab * t);
-}
-
-// Distance to a road through `points`; `along`: how far along it the nearest point is, 0 to 1.
-template <std::size_t N>
-float RoadDistance(const glm::vec2 (&points)[N], glm::vec2 p, float* along)
-{
-    float best = 1e9f, total = 0.0f, at = 0.0f;
-    for (std::size_t i = 0; i + 1 < N; ++i) {
-        const glm::vec2 a = points[i], ab = points[i + 1] - a;
-        const float len = glm::length(ab), t = std::clamp(glm::dot(p - a, ab) / (len * len), 0.0f, 1.0f);
-        if (const float d = glm::distance(p, a + ab * t); d < best) {
-            best = d;
-            at = total + t * len;
-        }
-        total += len;
-    }
-    if (along) *along = at / total;
-    return best;
-}
 
 // The Westmoor's coast (see kWesternRoad): land either side of both roads, and round the castle's crag.
 float WestmoorCoast(float x, float z)
@@ -140,6 +77,12 @@ float VampireBlight(float x, float z)
 }
 
 float CoastDistance(float x, float z)
+{
+    const float headland = HeadlandCoastDistance(x, z);
+    return headland > 30.0f ? headland : std::max(headland, WildsCoast(x, z));
+}
+
+float HeadlandCoastDistance(float x, float z)
 {
     const float moor = MoorCoastDistance(x, z);
     if (x < kDawnwatchEnd) return std::max(moor, DawnwatchCoast(x, z));
@@ -427,10 +370,11 @@ float Height(float x, float z)
         const float gentle = 4.2f + (Fbm(x * 0.012f, z * 0.012f, 2) - 0.5f) * 5.0f;
         h = glm::mix(h, gentle, (1.0f - Smoothstep(3.0f, 15.0f, pilgrims)) * Smoothstep(950.0f, 925.0f, x) * Smoothstep(kDawnwatchFlat, 100.0f, r));
     }
+    h = WildsHeight(h, x, z);
     // Down to the sea.
     const float coast = CoastDistance(x, z);
     h += (1.0f - Smoothstep(0.0f, 10.0f, coast)) * Smoothstep(-2.0f, 0.0f, coast) * (Fbm(x * 0.2f, z * 0.2f, 2) - 0.5f) * 3.0f;
-    h = tutorial::ShoreHeight(h, coast, x, z);
+    h = tutorial::ShoreHeight(h, coast, x, z, 1.0f - WildsLakeside(x, z));
     // The Pilgrims' Road coming down to the shore either side, and its causeway across, just clear of the water.
     if (pilgrims < 12.0f && coast < 26.0f) {
         const float rise = Smoothstep(-14.0f, 20.0f, coast);
@@ -593,12 +537,13 @@ glm::vec4 Color(const glm::vec3& p, const glm::vec3& normal)
             c = glm::mix(c, glm::vec3(0.15f, 0.15f, 0.16f) * (0.75f + 0.35f * n2) * (joint < 0.06f ? 0.55f : 1.0f), street);
         }
     }
+    c = WildsColor(c, p, slope);
     // The path: packed earth and pale gravel.
     const float path = 1.0f - Smoothstep(1.6f, 2.8f, std::min(PathDistance(p.x, p.z), VillageRoadDistance(p.x, p.z) - 0.6f));
     c = glm::mix(c, glm::vec3(0.28f, 0.22f, 0.14f) * (0.85f + 0.3f * n2), path);
     // Bare rock where it's steep: the bluffs and crags.
     const glm::vec3 rock = glm::mix(glm::vec3(0.30f, 0.28f, 0.25f), glm::vec3(0.115f, 0.108f, 0.12f), p.x > kWestmoorStart ? VampireBlight(p.x, p.z) : 0.0f);
-    c = glm::mix(c, rock * (0.8f + 0.3f * n1), Smoothstep(0.35f, 0.6f, slope));
+    c = glm::mix(c, WildsRock(rock, p) * (0.8f + 0.3f * n1), Smoothstep(0.35f, 0.6f, slope));
     if (p.y < tutorial::kSeaLevel + 4.5f) {
         const glm::vec3 shore = tutorial::ShoreColor(c, CoastDistance(p.x, p.z), p, slope);
         // The road stays a road across the sand.

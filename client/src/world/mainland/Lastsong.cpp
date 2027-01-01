@@ -1,6 +1,7 @@
 #include "world/mainland/Lastsong.h"
 
 #include "world/mainland/LastsongParts.h"
+#include "world/mainland/Wilds.h"
 
 #include "miravelle/shared/world/MainlandTerrain.h"
 
@@ -205,22 +206,26 @@ void Meadow(PropBuilder& b)
     for (int i = 0; i < 11000; ++i) {
         const glm::vec2 p(b.R(1455.0f, 1890.0f), b.R(-775.0f, -605.0f));
         const float road = PlayersRoadDistance(p.x, p.y), kind = b.R(0.0f, 1.0f);
-        if (CoastDistance(p.x, p.y) < 4.0f || MoorCoastDistance(p.x, p.y) > 5.0f || road < 2.8f || built(p, 0.0f)) continue;
+        if (HeadlandCoastDistance(p.x, p.y) < 4.0f || MoorCoastDistance(p.x, p.y) > 5.0f || road < 2.8f || built(p, 0.0f)) continue;
         if (glm::distance(p, {1623.0f, -680.5f}) < 4.0f) continue; // the broken wagon
-        const bool room = CoastDistance(p.x, p.y) > 8.0f && road > 8.5f && !built(p, 3.0f) && glm::distance(p, {1623.0f, -680.5f}) > 7.0f;
-        if (kind < 0.013f && room) b.BroadleafTree(At(p, -0.1f), b.R(5.5f, 9.0f));
-        else if (kind < 0.02f && room) b.PineTree(At(p, -0.1f), b.R(5.5f, 10.0f));
-        else if (kind < 0.05f && road > 4.5f) b.Bush(At(p), b.R(0.5f, 1.2f));
-        else if (kind < 0.062f && road > 5.0f) b.Rock(At(p, 0.1f), b.R(0.5f, 1.3f), 0.05f);
-        else if (kind < 0.25f) { // lilac and white bells on tall stems
-            const glm::vec3 g = At(p);
-            const glm::vec3 bell = b.Chance(0.6f) ? glm::vec3(0.46f, 0.28f, 0.62f) : glm::vec3(0.68f, 0.64f, 0.58f);
-            for (int k = 0; k < 3; ++k) {
-                const glm::vec3 foot = g + glm::vec3(b.R(-0.3f, 0.3f), 0.0f, b.R(-0.3f, 0.3f)), top = foot + glm::vec3(b.R(-0.08f, 0.08f), b.R(0.4f, 0.75f), b.R(-0.08f, 0.08f));
-                b.Beam(foot, top, 0.025f, Lit({0.11f, 0.17f, 0.05f}));
-                for (int j = 0; j < 3; ++j) b.Mesh().AddCone(Transform(glm::mix(foot, top, 1.0f - 0.2f * static_cast<float>(j)) + glm::vec3(0.05f * static_cast<float>(j - 1), -0.03f, 0.03f), {0.1f, 0.12f, 0.1f}), 6, Lit(bell * b.R(0.85f, 1.15f)));
-            }
-        } else b.GrassTuft(At(p));
+        const bool room = HeadlandCoastDistance(p.x, p.y) > 8.0f && road > 8.5f && !built(p, 3.0f) && glm::distance(p, {1623.0f, -680.5f}) > 7.0f;
+        const auto grow = [&] {
+            if (kind < 0.013f && room) b.BroadleafTree(At(p, -0.1f), b.R(5.5f, 9.0f));
+            else if (kind < 0.02f && room) b.PineTree(At(p, -0.1f), b.R(5.5f, 10.0f));
+            else if (kind < 0.05f && road > 4.5f) b.Bush(At(p), b.R(0.5f, 1.2f));
+            else if (kind < 0.062f && road > 5.0f) b.Rock(At(p, 0.1f), b.R(0.5f, 1.3f), 0.05f);
+            else if (kind < 0.25f) { // lilac and white bells on tall stems
+                const glm::vec3 g = At(p);
+                const glm::vec3 bell = b.Chance(0.6f) ? glm::vec3(0.46f, 0.28f, 0.62f) : glm::vec3(0.68f, 0.64f, 0.58f);
+                for (int k = 0; k < 3; ++k) {
+                    const glm::vec3 foot = g + glm::vec3(b.R(-0.3f, 0.3f), 0.0f, b.R(-0.3f, 0.3f)), top = foot + glm::vec3(b.R(-0.08f, 0.08f), b.R(0.4f, 0.75f), b.R(-0.08f, 0.08f));
+                    b.Beam(foot, top, 0.025f, Lit({0.11f, 0.17f, 0.05f}));
+                    for (int j = 0; j < 3; ++j) b.Mesh().AddCone(Transform(glm::mix(foot, top, 1.0f - 0.2f * static_cast<float>(j)) + glm::vec3(0.05f * static_cast<float>(j - 1), -0.03f, 0.03f), {0.1f, 0.12f, 0.1f}), 6, Lit(bell * b.R(0.85f, 1.15f)));
+                }
+            } else b.GrassTuft(At(p));
+        };
+        if (wilds::Clears(p, 1.0f)) b.Hidden(grow); // cleared for the roads laid since
+        else grow();
     }
 }
 

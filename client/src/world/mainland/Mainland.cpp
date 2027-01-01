@@ -7,10 +7,12 @@
 #include "world/mainland/RogueCamp.h"
 #include "world/mainland/Westmoor.h"
 #include "world/mainland/Whisperwood.h"
+#include "world/mainland/Wilds.h"
 #include "world/props/BuildingParts.h"
 
 #include "miravelle/shared/Log.h"
 #include "miravelle/shared/world/MainlandTerrain.h"
+#include "miravelle/shared/world/MainlandWilds.h"
 #include "miravelle/shared/world/TutorialTerrain.h"
 
 #include <glm/gtc/constants.hpp>
@@ -91,26 +93,10 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
     std::vector<FireLight> fires;
     PropBuilder b(lighting, fires, collision, 4242u);
 
-    b.Mesh().AddHeightGrid(kCenter - glm::vec2(kHalfSize), kCenter + glm::vec2(kHalfSize), 280, 280, tutorial::TerrainHeight, tutorial::TerrainColor);
-    // The Whisperwood's headland, south of that square (meeting it along its edge).
-    b.Mesh().AddHeightGrid({kWoods.x - 250.0f, kWoods.y - 250.0f}, {kWoods.x + 250.0f, kCenter.y - kHalfSize}, 200, 156, tutorial::TerrainHeight, tutorial::TerrainColor);
-    // The Gloamhollow's beach, east of that.
-    b.Mesh().AddHeightGrid({kWoods.x - 290.0f, kWoods.y - 250.0f}, {kWoods.x - 250.0f, kCenter.y - kHalfSize}, 16, 156, tutorial::TerrainHeight, tutorial::TerrainColor);
-    // Thornfield's headland, west of the Whisperwood's square (meeting it along its edge).
-    b.Mesh().AddHeightGrid({kWoods.x + 250.0f, kWoods.y - 250.0f}, {kFarm.x + 110.0f, kFarm.y + 114.0f}, 80, 132, tutorial::TerrainHeight, tutorial::TerrainColor);
-    // The Dreadwood's great headland, south of those two (meeting them along their edges), and its north-west corner
-    // beside Thornfield's.
-    b.Mesh().AddHeightGrid({kDreadwood.x - 290.0f, kDreadwood.y - 290.0f}, {kDreadwood.x + 290.0f, kWoods.y - 250.0f}, 232, 192, tutorial::TerrainHeight, tutorial::TerrainColor);
-    b.Mesh().AddHeightGrid({kFarm.x + 110.0f, kWoods.y - 250.0f}, {kDreadwood.x + 290.0f, kFarm.y + 114.0f}, 72, 98, tutorial::TerrainHeight, tutorial::TerrainColor);
-    // The Westmoor, west of the first square (meeting it along its edge).
-    b.Mesh().AddHeightGrid({kCenter.x + kHalfSize, kCenter.y - 420.0f}, {kCenter.x + 850.0f, kCenter.y + 180.0f}, 200, 240, tutorial::TerrainHeight, tutorial::TerrainColor);
-    // Greymarsh, north of that.
-    b.Mesh().AddHeightGrid({kCenter.x + 530.0f, kCenter.y + 180.0f}, {kCenter.x + 790.0f, kCenter.y + 360.0f}, 104, 72, tutorial::TerrainHeight, tutorial::TerrainColor);
-    // Dawnwatch's island, east of the first square (meeting it along its edge).
-    b.Mesh().AddHeightGrid({kCenter.x - 580.0f, -245.0f}, {kCenter.x - kHalfSize, -10.0f}, 92, 94, tutorial::TerrainHeight, tutorial::TerrainColor);
-    // The Lastsong Theatre's headland, west of Thornfield's and the Dreadwood's (matching the rows of each).
-    b.Mesh().AddHeightGrid({kDreadwood.x + 290.0f, kWoods.y - 250.0f}, {kDreadwood.x + 480.0f, kFarm.y + 114.0f}, 76, 98, tutorial::TerrainHeight, tutorial::TerrainColor);
-    b.Mesh().AddHeightGrid({kDreadwood.x + 290.0f, kWoods.y - 250.0f - 32.0f * 515.0f / 192.0f}, {kDreadwood.x + 480.0f, kWoods.y - 250.0f}, 76, 32, tutorial::TerrainHeight, tutorial::TerrainColor);
+    // The ground, in squares of 2.5 m.
+    const glm::vec2 landMin(580.0f, -1260.0f), landMax(2000.0f, 420.0f);
+    const glm::ivec2 cells((landMax - landMin) / 2.5f);
+    b.Mesh().AddHeightGrid(landMin, landMax, cells.x, cells.y, tutorial::TerrainHeight, tutorial::TerrainColor);
     b.Mesh().AddBox(glm::vec3(kCenter.x + 400.0f, tutorial::kSeaLevel - 1.0f, kCenter.y), glm::vec3(3200.0f, 2.0f, 2400.0f), OpenWater({0.025f, 0.07f, 0.1f}));
 
     StoneCircle(b, kArrival);
@@ -172,8 +158,8 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
                 b.BroadleafTree(base, b.R(6.0f, 10.0f));
             }
         };
-        // Cleared for the rogues' camp, the Western Road and the Pilgrims' Road, everything else left where it was.
-        if (rogues::Clears(p, 2.0f) || westmoor::Clears(p, 2.0f) || dawnwatch::Clears(p, 2.0f)) b.Hidden(grow);
+        // Cleared for the rogues' camp and the roads laid since, everything else left where it was.
+        if (rogues::Clears(p, 2.0f) || westmoor::Clears(p, 2.0f) || dawnwatch::Clears(p, 2.0f) || wilds::Clears(p, 2.0f)) b.Hidden(grow);
         else grow();
     }
     for (int i = 0; i < 1100; ++i) {
@@ -181,7 +167,7 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         const glm::vec2 p = kCenter + glm::vec2(std::cos(a), std::sin(a)) * d;
         if (!open(p, 0.0f)) continue;
         const auto bush = [&] { b.Bush({p.x, Ground(p.x, p.y), p.y}, b.R(0.6f, 1.4f)); };
-        if (rogues::Clears(p, 1.0f) || westmoor::Clears(p, 1.0f) || dawnwatch::Clears(p, 1.0f)) b.Hidden(bush);
+        if (rogues::Clears(p, 1.0f) || westmoor::Clears(p, 1.0f) || dawnwatch::Clears(p, 1.0f) || wilds::Clears(p, 1.0f)) b.Hidden(bush);
         else bush();
     }
     // Grass and flowers: in the meadows outside the walls, the gardens and verges within.
@@ -203,7 +189,7 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
                 b.GrassTuft(base);
             }
         };
-        if (rogues::Clears(p, -2.0f) || westmoor::Clears(p, 0.0f) || dawnwatch::Clears(p, 0.0f)) b.Hidden(tuft);
+        if (rogues::Clears(p, -2.0f) || westmoor::Clears(p, 0.0f) || dawnwatch::Clears(p, 0.0f) || wilds::Clears(p, 0.0f)) b.Hidden(tuft);
         else tuft();
     }
     // Last, so their random numbers move nothing else.
@@ -211,18 +197,18 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
     westmoor::Moor(b);
     westmoor::VampireCastle(b);
     greymarsh::Hospital(b);
-    b.Shore({795.0f, -1250.0f}, {1995.0f, 360.0f}, 60000, [](float x, float z) {
-        const glm::vec2 mouth = kRiverMouth[1] - kRiverMouth[0], p = glm::vec2(x, z) - kRiverMouth[0]; // the Silverrun's kept clear
-        if (glm::distance(p, mouth * glm::clamp(glm::dot(p, mouth) / glm::dot(mouth, mouth), 0.0f, 1.0f)) < kRiverHalfWidth + 3.0f) return 1e9f;
-        if (x < kDawnwatchFloor.x + 250.0f && PilgrimsRoadDistance(x, z) < 7.0f) return 1e9f; // and the Pilgrims' Road
-        return CoastDistance(x, z);
-    });
     // Each with random numbers of its own.
-    b.Apart(690u, [&] {
-        dawnwatch::Abbey(b);
-        b.Shore({575.0f, -240.0f}, {795.0f, -15.0f}, 5200, [](float x, float z) { return PilgrimsRoadDistance(x, z) < 7.0f ? 1e9f : CoastDistance(x, z); });
+    b.Apart(795u, [&] {
+        b.Shore(landMin, landMax, 110000, [](float x, float z) {
+            const glm::vec2 p(x, z), from = kRiverMouth[0], mouth = kRiverMouth[1] - from; // the Silverrun's kept clear
+            const float along = glm::clamp(glm::dot(p - from, mouth) / glm::dot(mouth, mouth), 0.0f, 1.0f);
+            if (glm::distance(p, from + mouth * along) < kRiverHalfWidth + 3.0f) return 1e9f;
+            return PilgrimsRoadDistance(x, z) < 7.0f ? 1e9f : CoastDistance(x, z); // and the causeway
+        });
     });
+    b.Apart(690u, [&] { dawnwatch::Abbey(b); });
     b.Apart(1810u, [&] { lastsong::Theatre(b); });
+    const std::vector<glm::vec3> steam = wilds::Build(b);
 
     const std::size_t triangles = b.Mesh().TriangleCount();
     MV_INFO("Mainland built: {} triangles, {} lights", triangles, lighting.pointLights.size());
@@ -231,6 +217,7 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
     scene.triangleCount = triangles;
     scene.mapTitle = "Miravelle";
     scene.smoke = smoke;
+    scene.steam = steam;
     scene.indoors.push_back({kVillage + kBankAt, kBankHalf - glm::vec2(0.6f), true}); // the bank's hall
     scene.landmarks = {
         {kCastleHill, MapIcon::Castle, "King Vedrick's Castle", true},
@@ -261,6 +248,15 @@ TutorialCastleScene BuildMainland(CollisionWorld& collision)
         {kLandsEnd, MapIcon::Camp, "Land's End"},
         {kDawnwatch, MapIcon::Chapel, "Dawnwatch Abbey", true},
         {kTheatre, MapIcon::Tavern, "The Lastsong Theatre", true},
+        {kDownTop, MapIcon::Camp, "The Dawn Downs"},
+        {kEmberwood, MapIcon::Camp, "The Emberwood"},
+        {kRedstone, MapIcon::Mine, "The Redstone Reach"},
+        {kToadstools, MapIcon::Camp, "The Toadstool Ring"},
+        {kSprings, MapIcon::Well, "The Steaming Steps"},
+        {kLookout, MapIcon::Mine, "The Stormcrown"},
+        {kSilvermere.center, MapIcon::Well, "Silvermere"},
+        {kLavenderFarm, MapIcon::Village, "The Lavender Vale"},
+        {kOrgan, MapIcon::Mine, "The Giant's Organ"},
     };
     return scene;
 }

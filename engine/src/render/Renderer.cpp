@@ -178,7 +178,7 @@ void Renderer::Render(const RenderView& view, const SceneLighting& lighting, con
     for (const DrawItem& item : items) {
         if (item.castsShadow && item.alpha >= 1.0f) {
             m_shadowShader->Set("uModel", item.transform);
-            item.mesh->Draw();
+            item.mesh->Draw(lightViewProj * item.transform);
         }
     }
 
@@ -283,7 +283,7 @@ void Renderer::Render(const RenderView& view, const SceneLighting& lighting, con
         }
         setMaterial(item);
         scene.Set("uModel", item.transform);
-        item.mesh->Draw();
+        item.mesh->Draw(viewProj * item.transform);
     }
 
     // See-through items last, blended over the scene. They don't write depth, and are pulled
@@ -300,7 +300,7 @@ void Renderer::Render(const RenderView& view, const SceneLighting& lighting, con
         setMaterial(item);
         scene.Set("uModel", item.transform);
         scene.Set("uAlpha", item.alpha);
-        item.mesh->Draw();
+        item.mesh->Draw(viewProj * item.transform);
     }
     glDisable(GL_POLYGON_OFFSET_FILL);
     glDepthMask(GL_TRUE);
@@ -355,7 +355,7 @@ void Renderer::Render(const RenderView& view, const SceneLighting& lighting, con
                 setMaterial(item);
                 scene.Set("uModel", item.transform);
                 scene.Set("uAlpha", item.alpha);
-                item.mesh->Draw();
+                item.mesh->Draw(viewProj * item.transform);
             }
         };
         glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);

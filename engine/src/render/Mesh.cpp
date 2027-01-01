@@ -7,9 +7,18 @@
 
 namespace mv {
 
-Mesh::Mesh(const std::vector<Vertex>& vertices, const std::vector<std::uint32_t>& indices)
+namespace {
+
+constexpr std::size_t kChunkedFrom = 600000; // indices: from here on a mesh is worth splitting up
+constexpr float kChunkSize = 48.0f;
+
+} // namespace
+
+Mesh::Mesh(const std::vector<Vertex>& vertices, std::vector<std::uint32_t> indices)
     : m_indexCount(indices.size())
 {
+    if (indices.size() >= kChunkedFrom) m_chunks = SplitIntoChunks(vertices, indices, kChunkSize);
+
     glCreateBuffers(1, &m_vbo);
     glNamedBufferStorage(m_vbo, static_cast<GLsizeiptr>(vertices.size() * sizeof(Vertex)), vertices.data(), 0);
 
@@ -43,6 +52,7 @@ Mesh::Mesh(Mesh&& other) noexcept
     , m_vbo(std::exchange(other.m_vbo, 0))
     , m_ebo(std::exchange(other.m_ebo, 0))
     , m_indexCount(std::exchange(other.m_indexCount, 0))
+    , m_chunks(std::move(other.m_chunks))
 {
 }
 
@@ -54,6 +64,7 @@ Mesh& Mesh::operator=(Mesh&& other) noexcept
         m_vbo = std::exchange(other.m_vbo, 0);
         m_ebo = std::exchange(other.m_ebo, 0);
         m_indexCount = std::exchange(other.m_indexCount, 0);
+        m_chunks = std::move(other.m_chunks);
     }
     return *this;
 }
@@ -66,10 +77,28 @@ void Mesh::Release()
     m_vao = m_vbo = m_ebo = 0;
 }
 
-void Mesh::Draw() const
+void Mesh::Draw(const glm::mat4& toClip) const
 {
     glBindVertexArray(m_vao);
-    glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(m_indexCount), GL_UNSIGNED_INT, nullptr);
+    if (m_chunks.empty()) {
+        glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(m_indexCount), GL_UNSIGNED_INT, nullptr);
+        return;
+    }
+    // The chunks in view, neighbours in the index list run together.
+    std::vector<GLsizei> counts;
+    std::vector<const void*> starts;
+    std::uint32_t end = 0;
+    for (const MeshChunk& chunk : m_chunks) {
+        if (!BoxInView(toClip, chunk.min, chunk.max)) continue;
+        if (!counts.empty() && chunk.firstIndex == end) {
+            counts.back() += static_cast<GLsizei>(chunk.indexCount);
+        } else {
+            counts.push_back(static_cast<GLsizei>(chunk.indexCount));
+            starts.push_back(reinterpret_cast<const void*>(static_cast<std::uintptr_t>(chunk.firstIndex) * sizeof(std::uint32_t)));
+        }
+        end = chunk.firstIndex + chunk.indexCount;
+    }
+    glMultiDrawElements(GL_TRIANGLES, counts.data(), GL_UNSIGNED_INT, starts.data(), static_cast<GLsizei>(counts.size()));
 }
 
 } // namespace mv

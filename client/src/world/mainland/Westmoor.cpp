@@ -2,6 +2,7 @@
 
 #include "world/mainland/Hospital.h"
 #include "world/mainland/WestmoorParts.h"
+#include "world/mainland/Wilds.h"
 #include "world/props/BuildingParts.h"
 
 #include "miravelle/shared/world/MainlandTerrain.h"
@@ -220,7 +221,7 @@ void Moor(PropBuilder& b)
     Coach(b, At({1697.5f, -86.0f}), 0.6f);
     for (int i = 0; i < 30; ++i) {
         const glm::vec2 p = glm::vec2(1716.0f, -92.0f) + glm::vec2(b.R(-14.0f, 14.0f), b.R(-12.0f, 10.0f));
-        if (VampireRoadDistance(p.x, p.y) < 6.0f || CoastDistance(p.x, p.y) < 8.0f) continue;
+        if (VampireRoadDistance(p.x, p.y) < 6.0f || HeadlandCoastDistance(p.x, p.y) < 8.0f) continue;
         b.Gravestone(At(p), b.R(-0.4f, 0.4f) + 0.4f);
     }
     for (const float z : {-190.0f, -204.0f, -218.0f}) {
@@ -249,14 +250,14 @@ void Moor(PropBuilder& b)
             if (b.Chance(0.33f)) b.DeadTree(At(p, -0.1f));
         } else if (b.Chance(grove * grove * 0.75f)) {
             const auto pine = [&] { b.PineTree(At(p), b.R(5.0f, 10.5f)); };
-            if (greymarsh::Clears(p, 2.0f)) b.Hidden(pine); // cleared for the hospital's lane, everything else left where it was
+            if (greymarsh::Clears(p, 2.0f) || wilds::Clears(p, 2.0f)) b.Hidden(pine); // cleared for the roads laid since, everything else left where it was
             else pine();
         }
     }
     for (int i = 0; i < 1300; ++i) {
         if (!spot(p)) continue;
         const float blight = VampireBlight(p.x, p.y), size = b.R(0.5f, 2.6f);
-        if (greymarsh::Clears(p, 1.0f)) {
+        if (greymarsh::Clears(p, 1.0f) || wilds::Clears(p, 1.0f)) {
             b.Hidden([&] {
                 if (b.Chance(blight > 0.3f ? 0.42f : 0.16f)) b.Rock(At(p, size * 0.12f), size, blight * 0.75f, false);
                 else if (blight < 0.2f && b.Chance(0.55f)) b.Bush(At(p), b.R(0.5f, 1.2f));
@@ -268,7 +269,7 @@ void Moor(PropBuilder& b)
         p = {b.R(1430.0f, 1960.0f), b.R(-200.0f, 140.0f)};
         if (MoorCoastDistance(p.x, p.y) < 4.0f || OldCoastDistance(p.x, p.y) > 4.0f || WesternRoadDistance(p.x, p.y) < 2.8f || VampireRoadDistance(p.x, p.y) < 2.6f) continue;
         if (VampireBlight(p.x, p.y) >= 0.35f) continue;
-        if (greymarsh::Clears(p, -0.5f)) b.Hidden([&] { b.GrassTuft(At(p)); });
+        if (greymarsh::Clears(p, -0.5f) || wilds::Clears(p, -0.5f)) b.Hidden([&] { b.GrassTuft(At(p)); });
         else b.GrassTuft(At(p));
     }
 }

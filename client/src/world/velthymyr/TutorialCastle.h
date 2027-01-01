@@ -51,6 +51,8 @@ struct TutorialCastleScene {
     std::vector<RockSpec> rocks;
     // Where smoke rises (only once it has burned).
     std::vector<glm::vec3> smoke;
+    // Where steam rises: the mainland's hot springs.
+    std::vector<glm::vec3> steam;
 };
 
 // burned: Velthymyr after the dragon's servants have been through it (The Hero Returns). The same shapes and trees,

@@ -27,9 +27,13 @@ void MiravelleClient::UpdateBurned()
     const Land land = WantedLand();
     if (land == m_land) return;
     if (!m_smokePuff) {
-        MeshBuilder puff;
-        puff.AddSphere(glm::mat4(1.0f), 5, 8, {0.06f, 0.05f, 0.05f, 1.0f});
-        m_smokePuff.emplace(puff.Build());
+        const auto puff = [](const glm::vec3& color) {
+            MeshBuilder ball;
+            ball.AddSphere(glm::mat4(1.0f), 5, 8, glm::vec4(color, 1.0f));
+            return ball.Build();
+        };
+        m_smokePuff.emplace(puff({0.06f, 0.05f, 0.05f}));
+        m_steamPuff.emplace(puff({0.72f, 0.74f, 0.76f}));
     }
     const bool burned = land == Land::Burned;
     if (burned && !m_burnedScene) {
@@ -113,6 +117,22 @@ void MiravelleClient::AppendSmokeDrawItems(std::vector<DrawItem>& items) const
             DrawItem puff{&*m_smokePuff, glm::scale(glm::translate(glm::mat4(1.0f), at), glm::vec3(2.5f + t * 9.0f))};
             puff.castsShadow = false;
             puff.alpha = 0.42f * (1.0f - t) * std::min(1.0f, t * 8.0f);
+            items.push_back(puff);
+        }
+    }
+    // Steam: a few pale puffs lifting off each hot spring nearby, soon gone.
+    constexpr int kWisps = 4;
+    constexpr float kSteamSeen = 160.0f;
+    for (std::size_t s = 0; s < Shown().steam.size(); ++s) {
+        const glm::vec3 base = Shown().steam[s];
+        if (glm::distance(base, m_player.position) > kSteamSeen) continue;
+        for (int k = 0; k < kWisps; ++k) {
+            const float t = std::fmod(m_time * 0.09f + static_cast<float>(k) / kWisps + static_cast<float>(s) * 0.29f, 1.0f);
+            const float turn = static_cast<float>(k) * 1.9f + static_cast<float>(s);
+            const glm::vec3 at = base + glm::vec3(std::cos(turn) * 2.5f + t * 2.0f, 0.3f + t * 6.0f, std::sin(turn) * 2.5f);
+            DrawItem puff{&*m_steamPuff, glm::scale(glm::translate(glm::mat4(1.0f), at), glm::vec3(1.6f + t * 3.4f))};
+            puff.castsShadow = false;
+            puff.alpha = 0.1f * (1.0f - t) * std::min(1.0f, t * 6.0f);
             items.push_back(puff);
         }
     }

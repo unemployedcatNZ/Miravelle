@@ -11,6 +11,7 @@ add_library(miravelle_engine STATIC
     src/render/Shader.cpp
     src/render/Mesh.cpp
     src/render/MeshBuilder.cpp
+    src/render/MeshChunks.cpp
     src/render/Renderer.cpp
     src/render/ParticleDrawing.cpp
     src/render/PostProcessing.cpp

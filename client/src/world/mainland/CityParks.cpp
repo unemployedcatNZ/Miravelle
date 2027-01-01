@@ -135,7 +135,7 @@ void River(PropBuilder& b, const glm::vec2* points, int count, float halfWidth, 
         const glm::vec2 dir = (c - a) / len, side(-dir.y, dir.x);
         for (float t = 0.0f; t < len; t += 2.0f) {
             const glm::vec2 p = a + dir * (t + 1.0f);
-            if (mainland::CoastDistance(p.x, p.y) < 4.0f) {
+            if (mainland::HeadlandCoastDistance(p.x, p.y) < 4.0f) {
                 if (fall < 0.0f) {
                     fall = 1.0f;
                     fallAt = p;

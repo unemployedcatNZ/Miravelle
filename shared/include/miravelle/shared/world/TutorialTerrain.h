@@ -11,7 +11,7 @@ constexpr float kSeaLevel = -3.2f;                 // just below the lowest of t
 constexpr float kWadeFloor = kSeaLevel - 0.75f;    // you can wade in until the bottom is this low, and no further
 constexpr float kDrownHeight = kSeaLevel - 1.4f;   // below this (having jumped off a bluff) the sea takes you
 // Raise this whenever the shape of the ground changes: a client and server with different ground refuse each other.
-constexpr unsigned kTerrainVersion = 4;
+constexpr unsigned kTerrainVersion = 5;
 constexpr float kWorldHalfSize = 420.0f; // the island's square (its terrain and map)
 // The whole world the collision shapes cover: the island, and the mainland far out to the east (MainlandTerrain.h).
 const glm::vec2 kWorldMin{-420.0f, -1260.0f};
@@ -90,7 +90,8 @@ float TerrainHeight(float x, float z);
 // How the land comes down to the sea, on both the island and the mainland. `coast` is the distance (m) to the edge of
 // the land proper, negative beyond it: past that edge a grassy bank runs down to a beach about 12 m wide, then shallows,
 // then deep water. Here and there, and wherever the land is high, it's a rocky bluff instead. `land` is the land's own height.
-float ShoreHeight(float land, float coast, float x, float z);
+// `bluffs`: how far it may break off in bluffs rather than run down in a beach, 0 to 1.
+float ShoreHeight(float land, float coast, float x, float z, float bluffs = 1.0f);
 // The ground's colour near the shore: sand on the beach, darker where it's wet, stones below the bluffs.
 glm::vec3 ShoreColor(const glm::vec3& land, float coast, const glm::vec3& position, float slope);
 glm::vec4 TerrainColor(const glm::vec3& position, const glm::vec3& normal);

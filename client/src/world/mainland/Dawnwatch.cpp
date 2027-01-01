@@ -64,7 +64,7 @@ void Road(PropBuilder& b)
         b.Collision().AddBox(f.P(0.0f, 1.2f, 0.0f), {2.0f, 2.8f, 0.3f}, f.yaw);
     }
     AlongRoad(16.0f, 21.0f, [&](glm::vec2 p, glm::vec2 dir, int i) {
-        const float coast = CoastDistance(p.x, p.y);
+        const float coast = HeadlandCoastDistance(p.x, p.y);
         if (glm::distance(p, kDawnwatch) < 42.0f || (coast < 12.0f && coast > -14.0f)) return;
         const float side = i % 2 == 0 ? 1.0f : -1.0f, off = coast < 0.0f ? kCausewayHalf - 0.35f : 3.9f;
         const glm::vec2 out = glm::vec2(-dir.y, dir.x) * side, at = p + out * off;
@@ -73,7 +73,7 @@ void Road(PropBuilder& b)
     // The causeway: paved, walled at the knee, faced with great blocks down into the water.
     const float level = tutorial::kSeaLevel + 1.5f;
     AlongRoad(0.0f, 1.9f, [&](glm::vec2 p, glm::vec2 dir, int i) {
-        if (CoastDistance(p.x, p.y) > -13.0f) return;
+        if (HeadlandCoastDistance(p.x, p.y) > -13.0f) return;
         const Frame f(b, {p.x, level, p.y}, std::atan2(dir.x, dir.y));
         f.Box(0.0f, -0.45f, 0.0f, {kCausewayHalf * 2.0f + 1.2f, 0.9f, 2.05f}, Lit(kStone * 0.7f));
         for (int k = 0; k < 4; ++k) {
@@ -95,7 +95,7 @@ void Road(PropBuilder& b)
             if (b.Chance(0.4f)) b.Rock(f.P(s * b.R(5.6f, 8.0f), -1.6f, b.R(-0.9f, 0.9f)), b.R(0.8f, 2.0f), 0.35f);
         }
     });
-    // Knights keep both ends of it: two on the shore, two on the island, and one of those has fallen.
+    // Knights keep both ends of it: two on the near shore, two on the abbey's, and one of those has fallen.
     for (const float s : {-1.0f, 1.0f}) {
         const glm::vec2 dir = glm::normalize(kPilgrimsRoad[4] - kPilgrimsRoad[3]), shore = glm::vec2(867.0f, -106.5f) + glm::vec2(-dir.y, dir.x) * s * 6.0f;
         Knight(b, At(shore, -0.1f), std::atan2(-dir.x, -dir.y), 3.6f, Fate::Whole);
@@ -380,7 +380,7 @@ void Yard(const Frame& f)
     }
 }
 
-// The island outside the walls: turf, a few trees the wind has left standing.
+// The ground outside the walls: turf, a few trees the wind has left standing.
 void Turf(PropBuilder& b)
 {
     for (int i = 0; i < 1900; ++i) {

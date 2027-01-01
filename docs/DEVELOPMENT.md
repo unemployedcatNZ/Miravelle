@@ -60,7 +60,7 @@ A staged quest also marks earlier prerequisites complete for inspection. Use a f
 
 ## Landmarks
 
-The coordinates below are **X, Z** reference points in [MainlandTerrain.h](../shared/include/miravelle/shared/world/MainlandTerrain.h). They describe the centres of areas. A centre may contain scenery. Use the free camera for close inspection.
+The coordinates below are **X, Z** reference points in [MainlandTerrain.h](../shared/include/miravelle/shared/world/MainlandTerrain.h) and, for the wild country between the settlements, [MainlandWilds.h](../shared/include/miravelle/shared/world/MainlandWilds.h). They describe the centres of areas. A centre may contain scenery. Use the free camera for close inspection.
 
 | Landmark | X | Z |
 |---|---:|---:|
@@ -69,6 +69,15 @@ The coordinates below are **X, Z** reference points in [MainlandTerrain.h](../sh
 | Heroes' Guild | 1150 | -615 |
 | Thornfield Farm | 1440 | -614 |
 | Dreadmere well | 1440 | -965 |
+| Top of the Dawn Downs | 762 | 62 |
+| Emberwood | 815 | -430 |
+| Redstone Reach | 1005 | -880 |
+| Toadstool Ring | 1632 | -790 |
+| Steaming Steps | 1832 | -940 |
+| Stormcrown lookout | 1750 | -505 |
+| Silvermere (the lake's middle) | 1432 | -345 |
+| Lavender Vale farmstead | 1594 | 200 |
+| Giant's Organ | 1908 | -150 |
 
 Start *The King Across the Sea* before previewing a mainland spawn. [WrongLand](../shared/src/game/StoryPhases.cpp) moves a character back to the region allowed by quest progress. From the farm, Dreadmere lies about 351 metres south along the same X coordinate.
 

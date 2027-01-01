@@ -88,7 +88,7 @@ void BuildCountryside(PropBuilder& b)
     for (int i = 0; i < 260; ++i) {
         const float a = b.R(0.0f, 2.0f * kPi), d = std::sqrt(b.R(0.0f, 1.0f)) * kCragsRadius;
         const glm::vec2 p = kCrags + glm::vec2(std::cos(a), std::sin(a)) * d;
-        if (CoastDistance(p.x, p.y) < 6.0f || StreetDistance(p.x, p.y) < 4.0f) continue;
+        if (HeadlandCoastDistance(p.x, p.y) < 6.0f || StreetDistance(p.x, p.y) < 4.0f) continue;
         const float size = b.R(0.8f, 1.0f) * (d < kCragsRadius * 0.6f ? b.R(1.5f, 4.5f) : b.R(0.6f, 2.0f));
         // The rogues have cleared their camp (hidden, not skipped, so everything after it stays where it was).
         const bool cleared = rogues::Clears(p, size * 0.6f);

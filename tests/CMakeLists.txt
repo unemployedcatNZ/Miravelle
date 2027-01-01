@@ -7,6 +7,7 @@ add_executable(miravelle_tests
     MeshBuilderTests.cpp
     LayoutTests.cpp
     PathfinderTests.cpp
+    WildsTests.cpp
     TextTests.cpp
     ExperienceTests.cpp
     ServerTimingTests.cpp

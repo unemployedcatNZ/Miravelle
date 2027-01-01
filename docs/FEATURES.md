@@ -101,8 +101,8 @@ Ten Vampires, once more the same in strength, walk the courtyard of Castle Vespe
 West Gate over the Westmoor to Land's End; at Widow's Fork, half way, a second road turns off and climbs to the castle.
 Ten Ghosts, the same again, drift about the ruined ward of Greymarsh Hospital. Its lane leaves the Western Road further
 on, at Physician's Turn, and runs north on the level.
-Ten Oathbroken Paladins, the same once more, hold the roofless church of Dawnwatch Abbey, a ruin on an island off the east
-coast. The Pilgrims' Road leaves the end of the East Avenue, beside the rogues' track, and crosses to it on a causeway.
+Ten Oathbroken Paladins, the same once more, hold the roofless church of Dawnwatch Abbey, a ruin on the east coast behind
+a lake, the Dawnmere. The Pilgrims' Road leaves the end of the East Avenue, beside the rogues' track, and crosses to it on a causeway.
 Ten Discordant Minstrels, the same again, walk the floor of the Lastsong Theatre, an open-air theatre on a headland west of
 Thornfield Farm. The Players' Road turns off the trail to the Dreadwood just south of the farm and runs out to it.
 
@@ -190,12 +190,26 @@ Miravelle's central idea is that **your decisions change how people react to you
 |---|---|---|---|
 | Starting island of Velthymyr | ✅ Done | — | Circular island with the war-torn castle, village, woods and beaches, with open ocean to the horizon. Tutorial only; players can never return. |
 | Leaving Velthymyr for the mainland | ✅ Done | — | Quest progression controls access to the mainland. |
-| The mainland | 🟡 Partial | P0 | Several settlements exist. More regions and encounters are planned. |
+| The mainland | 🟡 Partial | P0 | One broad land with several settlements, and wild country between them (see below). More encounters are planned. |
 | Zones and streaming | ⬜ Not started | P0 | Loading parts of a large world as you move; today the whole island is built at start-up. |
 | A level editor or world tools | ⬜ Not started | P0 | Places, props, NPCs and spawns are placed in code today. Designers need tools. |
 | Day and night | ✅ Done | P2 | A day lasts 48 minutes, the same hour for everyone. People [live by it](ROUTINES.md). |
 | Weather | ✅ Done | P2 | The mainland is always clear, by design. Rain, storms and fog appear only when an administrator asks for them. [Admin commands](OPERATIONS.md#mainland-weather) support timed overrides. |
 | Water you can swim in | ⬜ Not started | P2 | |
+
+The wild country between the mainland's settlements has roads and signposts through it, and sights to find, but no creatures or quests yet:
+
+| Country | Where | What's there |
+|---|---|---|
+| The Dawn Downs | North-east coast | Smooth chalk hills, a great sun cut into one of them, a shepherd's cottage |
+| The Emberwood | East, south of Dawnwatch | A forest where it's always autumn |
+| The Redstone Reach | South-east | Red mesas, rock arches over the road, a dragon's bones |
+| The Toadstool Ring | Between the Dreadwood and the Players' Road | Toadstools as big as houses |
+| The Steaming Steps | South-west | Hot springs, pool above pool |
+| The Stormcrown | West, north of the theatre | Snow-capped mountains, a stair up to a lookout |
+| Silvermere | West of the Whisperwood | A lake ringed with willows, an islet, a landing |
+| The Lavender Vale | North-west | Fields of lavender and sunflowers, a farmstead |
+| The Giant's Organ | West coast | Pipes of black basalt above the sea |
 
 ---
 

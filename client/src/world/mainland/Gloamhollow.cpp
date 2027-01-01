@@ -63,7 +63,7 @@ void Gloamhollow(PropBuilder& b)
     for (int i = 0; i < 70; ++i) {
         const float a = b.R(0.0f, 2.0f * kPi), d = b.R(kHollowRadius + 3.0f, kHollowRadius + 32.0f);
         const glm::vec2 p = H + glm::vec2(std::cos(a), std::sin(a)) * d;
-        if (TrailDistance(p.x, p.y) < 5.0f || CoastDistance(p.x, p.y) < 6.0f) continue;
+        if (TrailDistance(p.x, p.y) < 5.0f || HeadlandCoastDistance(p.x, p.y) < 6.0f) continue;
         const glm::vec3 g = At(p, -0.2f);
         const float h = b.R(5.0f, 10.0f), r = b.R(0.22f, 0.38f);
         const glm::vec3 top = g + glm::vec3(b.R(-0.8f, 0.8f), h, b.R(-0.8f, 0.8f));
