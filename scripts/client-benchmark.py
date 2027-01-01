@@ -13,6 +13,9 @@ SCENARIOS = {
     "mainland": ["--offline", "--quest", "the_king_across_the_sea", "complete", "--spawn", "1060", "-30"],
     "burned": ["--offline", "--quest", "the_hero_returns", "complete"],
     "transition": ["--offline", "--benchmark-transition"],
+    "logout": ["--offline", "--benchmark-logout"],
+    "waypoint": ["--offline", "--quest", "the_hero_returns", "complete",
+                 "--waypoint", "-7", "-65", "--moveto", "-7", "-65", "--map"],
 }
 
 
@@ -25,16 +28,32 @@ def describe(exe):
             "installed_bytes": sum(p.stat().st_size for p in files if p.is_file())}
 
 
+def check_land_setup(report, scenario):
+    marks, samples = report["marks_ms"], report["samples_ms"]
+    changes = {"transition": 2, "logout": 3}.get(scenario, 1)
+    for name in ("land_setup", "minimap_capture", "navigation_init", "map_heights"):
+        expected = min(changes, 2) if name == "map_heights" else changes
+        actual = samples.get(name, {}).get("count", 0)
+        if actual != expected:
+            raise ValueError(f"{scenario} expected {expected} {name} samples, got {actual}")
+    if scenario in ("burned", "waypoint") and not marks["loading_present"] < marks["burned_present"]:
+        raise ValueError("Expected the loading screen before first burn")
+    if scenario == "waypoint" and "waypoint_route" not in marks:
+        raise ValueError("Missing launch waypoint or route")
+
+
 def metrics(report, scenario):
     if report["version"] != 1 or not report["complete"]:
         raise ValueError("Client stopped before the benchmark completed")
     marks, samples = report["marks_ms"], report["samples_ms"]
-    screen = "mainland" if scenario == "transition" else scenario
+    screen = {"transition": "mainland", "logout": "menu", "waypoint": "burned"}.get(scenario, scenario)
     values = {"scene_ms": marks["scene_ready"], "present_ms": marks[screen + "_present"],
               "peak_MiB": report["peak_bytes"] / 2**20, "skipped_gpu": report["skipped_gpu_queries"]}
     if scenario != "menu":
         values["control_ms"] = marks["first_control"]
-    if scenario == "transition":
+    if scenario == "logout" and not marks["mainland_present"] < marks["menu_present"]:
+        raise ValueError("Expected logout after mainland arrival")
+    if scenario in ("transition", "logout"):
         if not marks["island_present"] < marks["transition_start"] <= marks["mainland_present"]:
             raise ValueError("Expected island, crossing and mainland in that order")
         values["transition_ms"] = marks["mainland_present"] - marks["transition_start"]
@@ -87,12 +106,16 @@ def main():
     parser.add_argument("--client", type=Path, default=Path("build/release/bin/Miravelle.exe"))
     parser.add_argument("--baseline", type=Path)
     parser.add_argument("--out", required=True, type=Path)
-    parser.add_argument("--scenarios", nargs="+", choices=SCENARIOS, default=list(SCENARIOS))
+    parser.add_argument("--scenarios", nargs="+", choices=SCENARIOS,
+                        default=["menu", "island", "mainland", "burned", "transition"])
+    parser.add_argument("--check-land-setup", action="store_true", help="verify candidate land setup counts")
     parser.add_argument("--repeats", type=int, default=10, help="additional runs after the first")
     parser.add_argument("--seconds", type=int, default=90)
     args = parser.parse_args()
     if args.repeats < 0 or not 2 <= args.seconds <= 600 or len(set(args.scenarios)) != len(args.scenarios):
         parser.error("Use unique scenarios, 2-600 seconds and nonnegative repeats")
+    if "logout" in args.scenarios and args.seconds < 3:
+        parser.error("Logout requires at least three seconds")
     builds = {"candidate": args.client.resolve()}
     if args.baseline:
         builds = {"baseline": args.baseline.resolve(), **builds}
@@ -109,6 +132,8 @@ def main():
                            "--benchmark-seconds", str(args.seconds)]
                 subprocess.run(command, cwd=work, check=True, timeout=args.seconds + 180)
                 data = json.loads((work / "client-profile.json").read_text(encoding="utf-8"))
+                if args.check_land_setup and label == "candidate":
+                    check_land_setup(data, scenario)
                 rows.append({"scenario": scenario, "build": label, "run": i,
                              "resolution": f"{data['width']}x{data['height']}", "metrics": metrics(data, scenario)})
                 if rows[-1]["metrics"]["route_ms"] + 1 < args.seconds * 1000:

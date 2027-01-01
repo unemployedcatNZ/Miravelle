@@ -8,7 +8,7 @@
 
 #include <glm/glm.hpp>
 
-#include <functional>
+#include <deque>
 #include <future>
 #include <memory>
 #include <optional>
@@ -27,7 +27,7 @@ namespace mv {
 // (or a search result's Waypoint button) marks a waypoint, which the minimap then points toward.
 class WorldMap {
 public:
-    using HeightFunction = std::function<float(float x, float z)>;
+    using HeightFunction = float (*)(float x, float z);
 
     // `assetsDirectory` holds fonts/ (with a trailing slash). Text is skipped if fonts are missing.
     explicit WorldMap(std::string assetsDirectory);
@@ -39,7 +39,7 @@ public:
     // The top-down image (from Minimap) and the world area it covers.
     void SetImage(unsigned texture, const glm::mat4& imageViewProjection, glm::vec2 worldMin, glm::vec2 worldMax);
     // Samples terrain heights on a background thread for coastlines, contours and hill shading.
-    // `height` must be safe to call from another thread.
+    // Cached by bounds and function. The sampler must be immutable and thread-safe.
     void SetTerrain(HeightFunction height, float seaLevel);
     void SetLandmarks(std::vector<MapLandmark> landmarks);
     // Quest givers ("!") and hand-ins ("?"), as on the minimap.
@@ -122,8 +122,14 @@ private:
     glm::mat4 m_imageViewProj{1.0f};
     glm::vec2 m_worldMin{-100.0f}, m_worldMax{100.0f};
 
-    std::future<std::vector<float>> m_heightJob;
-    unsigned m_heightTexture = 0;
+    struct Terrain {
+        glm::vec2 lo, hi;
+        HeightFunction height;
+        std::future<std::vector<float>> job;
+        unsigned texture = 0;
+    };
+    std::deque<Terrain> m_terrains; // stable addresses, one per distinct terrain (island and mainland)
+    Terrain* m_terrain = nullptr;
     int m_heightSize = 640;
     float m_seaLevel = 0.0f;
 

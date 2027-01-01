@@ -30,9 +30,10 @@ void MiravelleClient::OnRender()
     view.lightShafts = m_settings.lightShafts;
 
     // The first time this character sees Velthymyr burned, it has to be built: a few seconds behind a loading screen.
-    if (WantedLand() == Land::Burned && !m_burnedScene) {
+    const Land land = WantedLand();
+    if (land == Land::Burned && !m_burnedScene) {
         if (++m_burnLoadingFrames > 2) {
-            UpdateBurned(); // once the loading screen is up
+            ActivateLand(land); // once the loading screen is up
             m_burnLoadingFrames = 0;
         }
         profile::Frame("loading", view.width, view.height);
@@ -40,7 +41,7 @@ void MiravelleClient::OnRender()
         SaveShotIfDue(view.width, view.height);
         return;
     }
-    UpdateBurned();
+    ActivateLand(land);
     {
         // Near Thornfield's burning farm, its own music takes over.
         const bool thornfield = m_land == Land::Mainland &&
@@ -281,6 +282,7 @@ void MiravelleClient::OnRender()
         const char* screen = m_land == Land::Mainland ? "mainland" : m_land == Land::Burned ? "burned" : "island";
         if (m_inAccountScreens) screen = m_accountScreen->CurrentPage() == AccountScreen::Page::Characters ? "characters" : "menu";
         else if (WorldPaused()) screen = "connecting";
+        if (m_minimap->waypoint && !m_route.empty() && m_routeReachesGoal) profile::Mark("waypoint_route");
         profile::Frame(screen, view.width, view.height);
     }
     SaveShotIfDue(view.width, view.height);

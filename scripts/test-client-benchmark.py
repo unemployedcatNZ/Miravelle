@@ -11,6 +11,29 @@ benchmark = runpy.run_path(str(Path(__file__).with_name("client-benchmark.py")))
 
 
 class BenchmarkTest(unittest.TestCase):
+    def test_land_setup(self):
+        check = benchmark["check_land_setup"]
+        samples = {key: dict(count=1) for key in
+                   ("land_setup", "minimap_capture", "navigation_init", "map_heights")}
+        report = dict(samples_ms=samples, marks_ms=dict(loading_present=10, burned_present=20))
+        check(report, "burned")
+        with self.assertRaisesRegex(ValueError, "waypoint"):
+            check(report, "waypoint")
+        report["marks_ms"]["waypoint_route"] = 18
+        check(report, "waypoint")
+        for key in samples:
+            samples[key]["count"] = 2
+            with self.assertRaisesRegex(ValueError, key):
+                check(report, "island")
+            samples[key]["count"] = 1
+        for value in samples.values():
+            value["count"] = 2
+        check(report, "transition")
+        for key in samples:
+            if key != "map_heights":
+                samples[key]["count"] = 3
+        check(report, "logout")
+
     def test_paired_runner(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -160,8 +160,8 @@ private:
     Land WantedLand() const;
     TutorialCastleScene& Shown() { return m_land == Land::Mainland ? *m_mainland : m_showingBurned ? *m_burnedScene : *m_scene; }
     const TutorialCastleScene& Shown() const { return m_land == Land::Mainland ? *m_mainland : m_showingBurned ? *m_burnedScene : *m_scene; }
-    // Switches to the burned island (or back), as the character's story goes.
-    void UpdateBurned();
+    // Shows a land and sets up its map and routes, if it isn't the one shown already. Nothing else does either.
+    void ActivateLand(Land land);
     void AppendSmokeDrawItems(std::vector<DrawItem>& items) const;
     void DrawBurnLoading(int width, int height);
 

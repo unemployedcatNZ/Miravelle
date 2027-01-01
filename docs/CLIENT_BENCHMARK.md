@@ -37,6 +37,28 @@ The candidate met the island milestone. This comparison uses the interleaved bas
 
 All 11 candidate launches loaded the grid. The measured executable and asset footprint grew by 4,085,652 bytes. The grid itself accounts for 4,073,876 bytes installed and 1,933,727 bytes compressed in the test ZIP. In separate fixed-camera checks, a missing grid on the island and a corrupted grid at the mainland river both recovered by sampling in memory. The shoreline and river retained their foam. The [serial comparison](../tests/GroundHeightsTests.cpp) verified bitwise equality across all 1,018,451 samples.
 
+## Land setup for issue #61
+
+The [paired results](client-results-61.csv) compare the #60 Release executable with the single-setup build on the same machine at 1280 × 720, three seconds per launch. The table excludes pair 0 and reports the median of the next five launches per build.
+
+| Metric | Island | Mainland | First burn |
+|---|---:|---:|---:|
+| Map captures, height jobs and navigation grids, each | 2 → 1 | 2 → 1 | 2 → 1 |
+| Map height sampling, in the background | 865 → 430 ms | 2,101 → 1,735 ms | 891 → 479 ms |
+| Navigation setup | 28.7 → 11.4 ms | 63.5 → 47.8 ms | 28.7 → 12.3 ms |
+| First control | 11.11 → 11.24 s | 11.57 → 11.46 s | 12.88 → 13.00 s |
+| Peak working set | 2,107.4 → 2,107.1 MiB | 2,107.9 → 2,107.6 MiB | 2,107.6 → 2,107.0 MiB |
+
+The repeated work is gone, but startup is no faster: first control moved by about 1% either way, well inside the spread between launches. The saving is mostly background sampling, and mainland construction at over 7 seconds still dominates. Peak memory is set during that construction, so it doesn't change either.
+
+Run these checks against the candidate Release client. They add two scenarios to the usual five. The logout scenario crosses to the mainland after one second and calls the offline logout flow after two seconds. The waypoint scenario starts on the burned island with the map open, a waypoint and a movement request. It checks that a route to the goal and the minimap waypoint coexist after loading. A guest given a mainland quest with `--quest` still sets up three times, because a development server starts the guest on the island before applying the quest.
+
+```powershell
+python scripts/client-benchmark.py --out build/profile-land --seconds 4 --repeats 0 --check-land-setup --scenarios menu island mainland burned transition logout waypoint
+```
+
+The check expects one capture, terrain job and navigation grid per direct launch. Crossing requires two of each. Returning to the account screen requires a third capture and grid but reuses the island terrain. Only the active terrain can upload. The login screen can leave completed height samples pending until gameplay resumes. Compare first playable presentation for first burn because the loading screen appears after the scene-ready marker.
+
 ## Run it
 
 Use Windows, Python 3.10 or later and PowerShell from the repository root. Keep the client visible, leave the controls alone and close other graphics workloads. Each launch exits automatically. Choose a fresh output directory for each command.

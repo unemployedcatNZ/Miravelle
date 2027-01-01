@@ -55,11 +55,11 @@ Use bounded row jobs when the asset is missing or stale. Avoid oversubscribing t
 
 ### 2. Initialise each land once
 
-[OnStart](../client/src/app/MiravelleClient.cpp) captures the island minimap, starts a 640² height job and allocates a pathfinder. [The first render](../client/src/app/Rendering.cpp) then calls [UpdateBurned](../client/src/app/Lands.cpp) with the current land still set to `None`. That repeats all three steps. All six logs showed two minimap captures. The mainland run captured the island first.
+The original six traces showed two minimap captures per launch. Startup always prepared the island and the first render repeated setup for the selected land.
 
-Give one function ownership of initial map and navigation setup. Select the land after applying character phase, and initialise it before commands that need routing. Reuse the result while the land and relevant visual revision are unchanged. Preserve grass texture binding, landmarks, waypoints, route replanning and the burned-island variant. The [world map](../engine/src/ui/WorldMap.cpp) already samples asynchronously. Replacing its outstanding future can still wait for the old job. Coalesce duplicate requests and ignore outdated completions.
+[Issue #61](https://github.com/unemployedcatNZ/Miravelle/issues/61) moves map capture, grass binding, landmarks and navigation into [ActivateLand](../client/src/app/Lands.cpp). Startup selects the initial phase before routing. The first burned scene still waits for its loading screen, then plans any pending destination. A land change replaces the navigation grid and refreshes the map image. [WorldMap](../engine/src/ui/WorldMap.cpp) reuses the immutable 640² height samples across visual variants of the same terrain. Only the current terrain can upload or supply a texture.
 
-**Acceptance check.** Expect one initial capture, one height job and one pathfinder per required land. Exercise direct offline starts, account screen to mainland, logout, first burn, map opening and a waypoint supplied at launch. Do not skip a real phase change.
+See the [startup measurements and regression command](CLIENT_BENCHMARK.md#land-setup-for-issue-61).
 
 ### 3. Load the current region before distant scenery
 

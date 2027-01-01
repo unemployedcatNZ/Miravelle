@@ -44,6 +44,7 @@ void MiravelleClient::FaceSpawn()
 
 void MiravelleClient::UpdatePlayer(float deltaSeconds)
 {
+    if (m_land != WantedLand()) return; // never follow or discard a route on the wrong land
     const bool* keys = SDL_GetKeyboardState(nullptr);
 
     // Arrow keys orbit the camera: left/right turn, up/down tilt. (They pan the map while it's open, and move the caret while chatting.)

@@ -104,7 +104,8 @@ void WorldMap::DrawParchment(int screenWidth, int screenHeight, float playerYaw,
     m_shader->Set("uImageViewProj", m_imageViewProj);
     m_shader->Set("uImage", 0);
     m_shader->Set("uHeight", 1);
-    m_shader->Set("uHasHeight", m_heightTexture ? 1 : 0);
+    const unsigned heightTexture = m_terrain ? m_terrain->texture : 0;
+    m_shader->Set("uHasHeight", heightTexture ? 1 : 0);
     m_shader->Set("uHeightRect", glm::vec4(m_worldMin, m_worldMax));
     m_shader->Set("uSeaLevel", m_seaLevel);
 
@@ -147,7 +148,7 @@ void WorldMap::DrawParchment(int screenWidth, int screenHeight, float playerYaw,
     m_shader->Set("uIconCount", count);
 
     glBindTextureUnit(0, m_image);
-    glBindTextureUnit(1, m_heightTexture);
+    glBindTextureUnit(1, heightTexture);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, screenWidth, screenHeight);
     glDisable(GL_DEPTH_TEST);

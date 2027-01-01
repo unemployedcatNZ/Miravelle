@@ -111,16 +111,6 @@ void MiravelleClient::OnStart()
     }
 
     SpawnTrees();
-    // The minimap photographs the area once from above, trees and all.
-    m_minimap = std::make_unique<Minimap>();
-    std::vector<DrawItem> mapItems{{&m_scene->mesh, glm::mat4(1.0f)}};
-    for (const ChoppableTree& tree : m_trees) {
-        tree.AppendDrawItems(mapItems);
-    }
-    for (const MineableRock& rock : m_rocks) {
-        rock.AppendDrawItems(mapItems);
-    }
-    m_minimap->Capture(*m_renderer, m_scene->lighting, mapItems, glm::vec2(-tutorial::kWorldHalfSize), glm::vec2(tutorial::kWorldHalfSize));
     SpawnNpcs();
     m_gates = game::Gates(*m_scene->collision, game::TutorialGates());
     for (const game::GateDef& gate : game::TutorialGates()) m_gateModels.emplace_back(gate);
@@ -131,19 +121,9 @@ void MiravelleClient::OnStart()
         RequestQuit();
         return;
     }
-    profile::Span navigation("navigation_init");
-    m_pathfinder = std::make_unique<Pathfinder>(*m_scene->collision, m_motor, glm::vec2(-tutorial::kWorldHalfSize), glm::vec2(tutorial::kWorldHalfSize));
-    navigation.Finish();
-    m_minimap->landmarks = m_scene->landmarks;
-
-    // The full map (M) reuses the minimap's image of the area.
+    m_minimap = std::make_unique<Minimap>();
     m_canvas = std::make_unique<Canvas>();
     m_worldMap = std::make_unique<WorldMap>(AssetsDirectory());
-    m_worldMap->SetImage(m_minimap->MapTexture(), m_minimap->MapViewProjection(), glm::vec2(-tutorial::kWorldHalfSize),
-        glm::vec2(tutorial::kWorldHalfSize));
-    m_worldMap->SetTerrain(&tutorial::TerrainHeight, tutorial::kSeaLevel);
-    m_worldMap->SetLandmarks(m_scene->landmarks);
-    m_worldMap->SetTitle(m_scene->mapTitle);
     m_hudFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontMedium, 14.5f);
     m_dialogue = std::make_unique<DialogueBox>(AssetsDirectory());
     m_chat = std::make_unique<ChatBox>();
@@ -176,6 +156,17 @@ void MiravelleClient::OnStart()
         m_settings.Load(m_settingsPath);
     }
     ApplySettings();
+    // Developer shortcuts: applied here now, and sent to the server once we join (only --dev servers accept them).
+    for (const auto& [id, stage] : m_options.questStage) {
+        m_devSetup.quests.emplace_back(id, stage == "complete" ? QuestStage::Complete : QuestStage::Active);
+    }
+    m_devSetup.items = m_options.items;
+    m_devSetup.xp = m_options.startXp;
+    game::ApplyDevSetup(m_character, m_devSetup);
+
+    // Account screens always show the island. First burn waits for the loading screen in OnRender.
+    const Land initial = PlayingOffline() || m_options.guest ? WantedLand() : Land::Island;
+    if (initial != Land::Burned) ActivateLand(initial);
     profile::Mark("scene_ready");
     MV_INFO("Scene ready in {} ms", SDL_GetTicks() - start);
     Respawn();
@@ -193,13 +184,6 @@ void MiravelleClient::OnStart()
     if (m_options.openMap) {
         ToggleWorldMap();
     }
-    // Developer shortcuts: applied here now, and sent to the server once we join (only --dev servers accept them).
-    for (const auto& [id, stage] : m_options.questStage) {
-        m_devSetup.quests.emplace_back(id, stage == "complete" ? QuestStage::Complete : QuestStage::Active);
-    }
-    m_devSetup.items = m_options.items;
-    m_devSetup.xp = m_options.startXp;
-    game::ApplyDevSetup(m_character, m_devSetup);
     if (m_options.chop && GatherCount() > 0) {
         int nearest = 0;
         for (int i = 1; i < static_cast<int>(GatherCount()); ++i) {
@@ -300,7 +284,9 @@ void MiravelleClient::OnUpdate(float deltaSeconds)
     m_time += deltaSeconds;
     if (m_options.benchmarkSeconds && PlayingOffline()) {
         const double elapsed = profile::RouteSeconds();
-        if (m_options.benchmarkTransition && elapsed >= 1.0 && !game::OnMainland(m_character)) {
+        if (m_options.benchmarkLogout && elapsed >= 2.0 && !m_inAccountScreens) {
+            LogOutToCharacters();
+        } else if (m_options.benchmarkTransition && !m_inAccountScreens && elapsed >= 1.0 && !game::OnMainland(m_character)) {
             profile::Mark("transition_start");
             game::DevSetup setup;
             setup.quests.emplace_back(game::kMainlandQuest, QuestStage::Complete);

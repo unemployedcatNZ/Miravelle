@@ -18,6 +18,7 @@ struct ClientOptions {
     bool profileClient = false;
     int benchmarkSeconds = 0;
     bool benchmarkTransition = false;
+    bool benchmarkLogout = false;
     // Developer option: --camera x y z lookX lookY lookZ (starts in fly mode at that spot)
     std::optional<glm::vec3> cameraPosition;
     std::optional<glm::vec3> cameraLookAt;

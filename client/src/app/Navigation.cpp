@@ -36,6 +36,10 @@ void MiravelleClient::SetDestination(const glm::vec3& point, bool showMarker)
 void MiravelleClient::PlanRoute()
 {
     m_route.clear();
+    if (!m_pathfinder || m_land != WantedLand()) {
+        m_planning = false;
+        return; // ActivateLand retries the destination once the new grid is ready.
+    }
     m_replanTimer = 0.0f;
     m_stuckTimer = 0.0f;
     m_stuckCheckPosition = {m_player.position.x, m_player.position.z};

@@ -24,17 +24,16 @@ WorldMap::WorldMap(std::string assetsDirectory)
 
 WorldMap::~WorldMap()
 {
-    if (m_heightJob.valid()) {
-        m_heightJob.wait(); // the job reads the height function; don't let it outlive us
+    for (auto& terrain : m_terrains) {
+        if (terrain.job.valid()) terrain.job.wait();
+        if (terrain.texture) glDeleteTextures(1, &terrain.texture);
     }
     glDeleteVertexArrays(1, &m_vao);
-    if (m_heightTexture) {
-        glDeleteTextures(1, &m_heightTexture);
-    }
 }
 
 void WorldMap::SetImage(unsigned texture, const glm::mat4& imageViewProjection, glm::vec2 worldMin, glm::vec2 worldMax)
 {
+    m_terrain = nullptr;
     m_image = texture;
     m_imageViewProj = imageViewProjection;
     m_worldMin = worldMin;
@@ -46,7 +45,14 @@ void WorldMap::SetTerrain(HeightFunction height, float seaLevel)
     m_seaLevel = seaLevel;
     const int size = m_heightSize;
     const glm::vec2 lo = m_worldMin, hi = m_worldMax;
-    m_heightJob = std::async(std::launch::async, [height = std::move(height), size, lo, hi]() {
+    for (auto& terrain : m_terrains) {
+        if (terrain.lo == lo && terrain.hi == hi && terrain.height == height) {
+            m_terrain = &terrain;
+            return;
+        }
+    }
+    m_terrain = &m_terrains.emplace_back(Terrain{lo, hi, height, {}});
+    m_terrain->job = std::async(std::launch::async, [height, size, lo, hi]() {
         profile::Span sample("map_heights");
         std::vector<float> samples(static_cast<std::size_t>(size) * static_cast<std::size_t>(size));
         for (int z = 0; z < size; ++z) {
@@ -62,21 +68,22 @@ void WorldMap::SetTerrain(HeightFunction height, float seaLevel)
 
 void WorldMap::UpdateTerrainTexture()
 {
-    if (!m_heightJob.valid() || m_heightJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+    // Only the selected area can upload. Other jobs may finish in the background.
+    if (!m_terrain || !m_terrain->job.valid() || m_terrain->job.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
         return;
     }
     profile::Span upload("map_upload");
-    const std::vector<float> samples = m_heightJob.get();
-    if (m_heightTexture != 0) glDeleteTextures(1, &m_heightTexture); // an older area's
+    const std::vector<float> samples = m_terrain->job.get();
+    unsigned& texture = m_terrain->texture;
     const int levels = 1 + static_cast<int>(std::floor(std::log2(static_cast<float>(m_heightSize))));
-    glCreateTextures(GL_TEXTURE_2D, 1, &m_heightTexture);
-    glTextureStorage2D(m_heightTexture, levels, GL_R32F, m_heightSize, m_heightSize);
-    glTextureSubImage2D(m_heightTexture, 0, 0, 0, m_heightSize, m_heightSize, GL_RED, GL_FLOAT, samples.data());
-    glGenerateTextureMipmap(m_heightTexture);
-    glTextureParameteri(m_heightTexture, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glTextureParameteri(m_heightTexture, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTextureParameteri(m_heightTexture, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTextureParameteri(m_heightTexture, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glCreateTextures(GL_TEXTURE_2D, 1, &texture);
+    glTextureStorage2D(texture, levels, GL_R32F, m_heightSize, m_heightSize);
+    glTextureSubImage2D(texture, 0, 0, 0, m_heightSize, m_heightSize, GL_RED, GL_FLOAT, samples.data());
+    glGenerateTextureMipmap(texture);
+    glTextureParameteri(texture, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTextureParameteri(texture, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTextureParameteri(texture, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTextureParameteri(texture, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     MV_INFO("World map terrain ready ({}x{} heights)", m_heightSize, m_heightSize);
 }
 

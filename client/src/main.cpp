@@ -29,6 +29,9 @@ mv::ClientOptions ParseOptions(int argc, char* argv[])
         const std::string_view arg = argv[i];
         if (arg == "--profile-client") {
             options.profileClient = true;
+        } else if (arg == "--benchmark-logout") {
+            options.benchmarkLogout = true;
+            options.benchmarkTransition = true;
         } else if (arg == "--benchmark-transition") {
             options.benchmarkTransition = true;
         } else if (arg == "--benchmark-seconds") {
@@ -160,6 +163,8 @@ mv::ClientOptions ParseOptions(int argc, char* argv[])
             MV_WARN("Unknown argument '{}'", arg);
         }
     }
+    if (options.benchmarkLogout && options.benchmarkSeconds < 3)
+        throw std::invalid_argument("Benchmark logout requires at least three seconds");
     if (options.benchmarkTransition && (!options.offline || options.benchmarkSeconds < 2))
         throw std::invalid_argument("Benchmark transitions require offline play and at least two seconds");
     return options;

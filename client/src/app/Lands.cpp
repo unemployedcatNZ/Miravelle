@@ -23,9 +23,8 @@ MiravelleClient::Land MiravelleClient::WantedLand() const
     return game::WorldBurned(m_character) ? Land::Burned : Land::Island;
 }
 
-void MiravelleClient::UpdateBurned()
+void MiravelleClient::ActivateLand(Land land)
 {
-    const Land land = WantedLand();
     if (land == m_land) return;
     profile::Span change("land_setup");
     if (!m_smokePuff) {
@@ -71,9 +70,11 @@ void MiravelleClient::UpdateBurned()
     m_worldMap->SetTerrain(&tutorial::TerrainHeight, tutorial::kSeaLevel); // its coast and hills, over the new area
     m_worldMap->SetLandmarks(Shown().landmarks);
     m_worldMap->SetTitle(Shown().mapTitle);
+    if (m_worldMap->IsOpen()) m_worldMap->Open({m_player.position.x, m_player.position.z});
     m_route.clear();
     m_planning = false;
     profile::Span navigation("navigation_init");
+    m_pathfinder.reset(); // release the old grid before allocating the next one
     m_pathfinder = std::make_unique<Pathfinder>(*m_scene->collision, m_motor, mapMin, mapMax);
     navigation.Finish();
     if (m_destination) PlanRoute(); // somewhere to go already (set before the land was ready)
