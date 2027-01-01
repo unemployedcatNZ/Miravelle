@@ -226,7 +226,7 @@ Each kind of creature you can fight has a file in `assets/data/creatures/`. For 
 | `model` | Visual model. Supported names are `pig`, `goblin`, `dark_wizard`, `knight`, `zombie`, `skeleton`, `rogue`, `acolyte`, `vampire`, `ghost`, `oathbroken` and `minstrel`. |
 | `damage` | the least and most each of its blows does |
 | `attackSeconds` | the time between its blows |
-| `temper` | `passive` (runs away when hit), `defensive` (fights back, the default) or `hostile` (attacks anyone who comes within `aggroRange` metres, 6 by default) |
+| `temper` | `passive` (runs away when hit), `defensive` (fights back, the default) or `hostile` (attacks anyone who comes within `aggroRange` metres, 6 by default, but leaves them be for 4 seconds after they kill something, unless they strike first) |
 | `walkSpeed`, `runSpeed` | metres a second, pottering about and chasing or fleeing |
 | `xp` | given to whoever kills it |
 | `respawnSeconds` | how long until a new one turns up |

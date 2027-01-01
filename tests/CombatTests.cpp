@@ -214,6 +214,54 @@ MV_TEST("Rogues camp east of the castle, a match for Thornfield's dead, and set 
     }
 }
 
+MV_TEST("After a kill, the next hostile creature gives you a few seconds, unless you strike first")
+{
+    std::vector<std::string> errors;
+    MV_CHECK(game::LoadContent(MV_DATA_DIR, errors));
+    const glm::vec2 here(0.0f);
+    for (const bool strike : {false, true}) {
+        Fight f;
+        game::CreatureWorld::Prepare(f.character, f.fighter);
+        game::CreatureSpawn camp;
+        camp.creature = "rogue";
+        camp.center = here;
+        camp.halfSize = glm::vec2(1.0f); // all of them within reach
+        camp.count = 3;
+        f.world = {};
+        f.world.Populate({camp}, f.random);
+        const auto attacker = [&]() -> const game::Creature* {
+            for (const game::Creature& c : f.world.All()) {
+                if (c.state == game::Creature::State::Fight) return &c;
+            }
+            return nullptr;
+        };
+        f.Step(here);
+        MV_CHECK(attacker()); // nothing holds them back from a newcomer
+        if (!attacker()) return;
+        MV_CHECK(f.world.StartAttack(f.character, f.fighter, attacker()->id, f.own));
+        for (int i = 0; i < 20000 && !Has(f.everyone, game::EventType::CreatureDied); ++i) {
+            f.fighter.health = f.fighter.maxHealth; // sure to win
+            f.Step(here);
+        }
+        MV_CHECK(Has(f.everyone, game::EventType::CreatureDied) && !attacker());
+
+        if (strike) { // it fights back at once
+            const auto& all = f.world.All();
+            const auto next = std::find_if(all.begin(), all.end(), [](const auto& c) { return c.state != game::Creature::State::Dead; });
+            MV_CHECK(next != all.end() && f.world.StartAttack(f.character, f.fighter, next->id, f.own));
+            for (float t = 0.0f; t < game::kPlayerAttackSeconds + 0.2f; t += 0.05f) f.Step(here);
+            MV_CHECK(attacker() && f.fighter.breather > 0.0f);
+            continue;
+        }
+        for (float t = 0.0f; t < game::kBreatherSeconds - 0.2f; t += 0.05f) {
+            f.Step(here);
+            MV_CHECK(!attacker());
+        }
+        for (int i = 0; i < 10; ++i) f.Step(here);
+        MV_CHECK(attacker());
+    }
+}
+
 MV_TEST("Unfaithful Acolytes keep to Kingsreach Graveyard, fight among its graves, and leave the street alone")
 {
     std::vector<std::string> errors;

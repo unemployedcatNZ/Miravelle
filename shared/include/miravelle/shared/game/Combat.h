@@ -31,6 +31,7 @@ inline constexpr float kPlayerAttackSeconds = 2.4f;
 inline constexpr float kMeleeReach = 2.0f;        // centre to centre: close enough to hit (or be hit)
 inline constexpr float kGiveUpDistance = 30.0f;   // walking this far from your target stops the attack
 inline constexpr float kOutOfCombatSeconds = 6.0f; // then health starts to come back
+inline constexpr float kBreatherSeconds = 4.0f;    // after a kill, before anything else picks a fight with you
 inline constexpr float kCreatureRadius = 0.55f;
 inline constexpr float kLootReach = 2.6f; // how close you must stand to a corpse to loot it
 
@@ -49,6 +50,7 @@ struct Fighter {
     int maxHealth = 0;
     float sinceCombat = 1000.0f; // seconds since hitting or being hit
     float regen = 0.0f;
+    float breather = 0.0f;       // hostile creatures leave them be for this much longer, unless they strike first
     // Spells.
     int mana = 0;
     int maxMana = 0;

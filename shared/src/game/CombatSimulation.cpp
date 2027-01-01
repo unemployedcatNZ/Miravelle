@@ -93,6 +93,7 @@ void CreatureWorld::Kill(Creature& c, const CreatureDef& def, Combatant& killer,
 
     Character& ch = *killer.character;
     Events& own = killer.own;
+    killer.fighter->breather = kBreatherSeconds;
     if (!def.deathWords.empty()) own.push_back({.type = EventType::CreatureSays, .text = def.deathWords, .position = c.position, .entity = c.id});
     own.push_back({.type = EventType::Message, .text = "You killed the " + def.name + "."});
     GainExperience(ch, def.xp, "Killed a " + def.name, own);
@@ -198,6 +199,7 @@ void CreatureWorld::Update(float dt, std::span<Combatant> players, std::mt19937&
         Fighter& f = *p.fighter;
         Prepare(*p.character, f);
         f.sinceCombat += dt;
+        f.breather = std::max(0.0f, f.breather - dt);
         f.swinging = false;
         if (f.sinceCombat > kOutOfCombatSeconds && f.health < f.maxHealth) {
             // A full recovery takes about 20 seconds, whatever your level.
@@ -366,7 +368,7 @@ void CreatureWorld::Update(float dt, std::span<Combatant> players, std::mt19937&
         }
 
         case Creature::State::Wander:
-            // Hostile ones go for whoever comes too close.
+            // Hostile ones go for whoever comes too close, once they've had a moment to recover from their last kill.
             if (def->temper == CreatureDef::Temper::Hostile) {
                 // Some wait their turn: they leave alone anyone already in a fight (attacking, or being attacked).
                 const auto busy = [&](const Combatant& p) {
@@ -376,6 +378,7 @@ void CreatureWorld::Update(float dt, std::span<Combatant> players, std::mt19937&
                     });
                 };
                 for (Combatant& p : players) {
+                    if (p.fighter->breather > 0.0f) continue;
                     if (def->oneAtATime && busy(p)) continue;
                     if (!p.died && CanSee(*p.character, c) && glm::distance(p.position, c.position) < def->aggroRange) {
                         c.state = Creature::State::Fight;
