@@ -62,6 +62,7 @@ struct ClientOptions {
     std::string talkTo;    // --talk-to <npc id>: walk up to them and talk on start
     std::string ask;       // --ask "<question>": then ask them this (a question button's text)
     bool openReport = false; // --report: open the report window on start
+    bool editHud = false;
     bool openLogoutMenu = false; // --logout-menu: open the power button's menu on start
     bool sampleCharacters = false; // --sample-characters: show the character list with made-up characters (no login)
     bool openStaff = false;  // --staff: open the staff Reports window on start (offline: as an Admin, with made-up reports)

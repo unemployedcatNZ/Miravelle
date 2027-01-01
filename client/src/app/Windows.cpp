@@ -139,6 +139,9 @@ bool MiravelleClient::HandleSidePanelEvent(const SDL_Event& event)
         if (leftClick && panel->Contains(mouse)) {
             if (panel->CloseButtonContains(mouse)) {
                 panel->Close();
+            } else if (!m_bankWindow->IsOpen() && mouse.y < panel->Origin().y + 44) {
+                m_dragPanel = panel;
+                m_dragOffset = mouse - panel->Origin();
             } else if (panel == m_bagWindow.get()) {
                 // Clicking gear in the bag puts it on; clicking food eats it. With the bank open, it goes in the bank.
                 if (const auto slot = m_bagWindow->SlotAt(mouse, m_character.bag); slot && m_bankWindow->IsOpen()) {
@@ -163,8 +166,12 @@ bool MiravelleClient::HandleSidePanelEvent(const SDL_Event& event)
 
 void MiravelleClient::DrawSidePanels(int screenWidth, int screenHeight)
 {
-    // Just above the menu bar, right-aligned with it. The Character window sits to the left of the Bag or Skills.
-    const glm::vec2 anchor(m_menuBar->BarMax().x, m_menuBar->BarMin().y - 10.0f);
+    const glm::vec2 screen(screenWidth, screenHeight);
+    const glm::vec2 anchor = screen - glm::vec2(18, 88);
+    const auto place = [&](ui::Widget id, const SidePanel& panel, glm::vec2 corner) {
+        if (m_bankWindow->IsOpen()) return corner;
+        return m_settings.layout.Place(id, screen, corner - panel.Size(), panel.Size()).max;
+    };
     m_menuBar->Find("bag")->active = m_bagWindow->IsOpen();
     m_bagWindow->SetBanking(m_bankWindow->IsOpen());
     DepositFirstForTesting();
@@ -181,12 +188,12 @@ void MiravelleClient::DrawSidePanels(int screenWidth, int screenHeight)
     else if (m_skillsWindow->IsOpen()) characterAnchor.x -= m_skillsWindow->Size().x + 12.0f;
     // Drawn first, so the Bag's and Skills' tooltips (which open to their left) go over it.
     RenderPortrait();
-    m_characterWindow->Draw(*m_canvas, screenWidth, screenHeight, characterAnchor, CursorPixels(),
+    m_characterWindow->Draw(*m_canvas, screenWidth, screenHeight, place(ui::Widget::Character, *m_characterWindow, characterAnchor), CursorPixels(),
         m_characterName.empty() ? "Traveller" : m_characterName, m_character, m_portrait.Texture(), m_characterRole,
         CharacterStats{m_health, m_maxHealth, m_mana, m_maxMana});
     m_bankWindow->Draw(*m_canvas, screenWidth, screenHeight, bankAnchor, CursorPixels(), m_character.bank, m_time);
-    m_bagWindow->Draw(*m_canvas, screenWidth, screenHeight, anchor, CursorPixels(), m_character.bag, m_character.coins, m_time);
-    m_skillsWindow->Draw(*m_canvas, screenWidth, screenHeight, anchor, CursorPixels(), m_character.skills);
+    m_bagWindow->Draw(*m_canvas, screenWidth, screenHeight, place(ui::Widget::Bag, *m_bagWindow, anchor), CursorPixels(), m_character.bag, m_character.coins, m_time);
+    m_skillsWindow->Draw(*m_canvas, screenWidth, screenHeight, place(ui::Widget::Skills, *m_skillsWindow, anchor), CursorPixels(), m_character.skills);
 }
 
 } // namespace mv

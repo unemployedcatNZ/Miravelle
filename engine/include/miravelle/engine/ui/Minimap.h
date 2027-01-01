@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "miravelle/engine/render/Renderer.h"
 #include "miravelle/engine/render/Shader.h"
 
@@ -76,6 +78,7 @@ public:
     // If the screen pixel (top-left origin) is on the minimap, gives the world XZ under it.
     std::optional<glm::vec2> ScreenToWorld(glm::vec2 pixel, int screenWidth, int screenHeight, glm::vec2 playerXZ) const;
 
+    std::optional<glm::vec2> screenPosition;
     int sizePixels = 230;
     int marginPixels = 18;
     float viewRadius = 85.0f; // metres from the centre to the edge
@@ -91,8 +94,8 @@ public:
     static constexpr int kMaxQuestAreas = 8;
 
     // Where the minimap sits on screen (pixels, top-left origin), for drawing beside it.
-    glm::vec2 ScreenMin(int screenWidth) const { return {static_cast<float>(screenWidth - marginPixels - sizePixels), static_cast<float>(marginPixels)}; }
-    glm::vec2 ScreenMax(int screenWidth) const { return {static_cast<float>(screenWidth - marginPixels), static_cast<float>(marginPixels + sizePixels)}; }
+    glm::vec2 ScreenMin(int screenWidth) const { if (screenPosition) return *screenPosition; return {static_cast<float>(screenWidth - marginPixels - sizePixels), static_cast<float>(marginPixels)}; }
+    glm::vec2 ScreenMax(int screenWidth) const { return ScreenMin(screenWidth) + float(sizePixels); }
 
     glm::vec2 upDirection{0.0f, 1.0f}; // world XZ direction shown at the top of the map (camera forward)
 

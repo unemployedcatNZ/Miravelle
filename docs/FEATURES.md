@@ -283,10 +283,11 @@ The wild country between the mainland's settlements has roads and signposts thro
 | Target frame (what you've selected) | ⬜ Not started | P1 | |
 | Action bar for abilities | ⬜ Not started | P1 | |
 | Chat window | 🟡 Partial | P0 | Opens with the quest Speak Up. Enter or / to type, Enter to send, Esc to cancel. Lines carry the time they arrived, and what someone says shows in a bubble over their head for a few seconds. /s or /say speaks; /p, /party, /g and /guild answer that you are not in a party or guild (those come later). Everyone in the world hears each line; lines are cleaned, flood-limited and logged in the database (`chat_messages`). Nearby, private and channel chat to come. |
+| Custom HUD layout | ✅ Done | — | F2 edits eight HUD regions. Bag, skills and character windows have draggable headers. Positions persist across sessions and adapt to resizing. |
 | Interface scaling for different screen sizes | 🟡 Partial | P1 | Some windows scale; the HUD uses fixed sizes. |
 | Rebindable keys | ⬜ Not started | P1 | |
 | Accessibility (colourblind-friendly markers, text size, subtitles) | ⬜ Not started | P1 | |
-| Modern interface style | ✅ Done | — | One shared theme: dark glass panels with soft shadows, Inter for text, Cinzel for titles, and a gold accent. Covers every window, the HUD, the login screens, the minimap frame and the world map controls. |
+| Modern interface style | ✅ Done | — | Plum panels, copper trim, sage leaves, Inter text and Cinzel titles. Covers every window, the HUD, the login screens, the minimap frame and the world map controls. |
 
 ---
 

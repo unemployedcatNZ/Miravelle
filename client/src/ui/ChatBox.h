@@ -39,7 +39,8 @@ public:
     // A line the player has just sent, once.
     std::optional<std::string> TakeSent();
 
-    void Draw(Canvas& canvas, const Font& font, int screenWidth, int screenHeight, double time);
+    glm::vec2 Size(const Font& font) const;
+    void Draw(Canvas& canvas, const Font& font, glm::vec2 bottomLeft, double time);
     bool Contains(glm::vec2 pixel) const;
 
     static constexpr std::size_t kHistory = 60;

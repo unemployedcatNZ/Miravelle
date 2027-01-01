@@ -24,6 +24,7 @@ public:
     bool IsOpen() const { return m_open; }
     bool Contains(glm::vec2 p) const;
     bool CloseButtonContains(glm::vec2 p) const;
+    glm::vec2 Origin() const { return m_min; }
     glm::vec2 Size() const { return m_size; }
 
 protected:

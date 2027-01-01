@@ -45,7 +45,8 @@ public:
     glm::vec2 BarMin() const { return m_barMin; }
     glm::vec2 BarMax() const { return m_barMax; }
 
-    void Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 mouse, float time);
+    glm::vec2 Size() const;
+    void Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 mouse, float time, glm::vec2 origin);
 
 private:
     void DrawIcon(Canvas& canvas, Icon icon, glm::vec2 center, float size, bool lit);

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ui/HudLayout.h"
+
 #include <string>
 
 namespace mv {
@@ -24,6 +26,7 @@ struct GameSettings {
     bool invertTilt = false;
 
     // Interface
+    ui::HudLayout layout;
     bool rotateMinimap = true; // the minimap turns with the camera (otherwise north is always up)
     bool showNames = true;     // names above characters
     bool showQuestTracker = true;

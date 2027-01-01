@@ -29,9 +29,21 @@ Later, Tobin stands at the end of the jetty on the lake in the eastern woods. Fi
 | M / Q | World map / quest journal |
 | B / C / K | Bag / character and equipment / skills |
 | Enter / slash | Open chat or start a command when available |
+| F2 | Arrange the HUD in player view |
 | F1 | Toggle the free camera. Press again to return to the player. |
 
 During dialogue, **Space** or **Enter** advances the conversation. Scroll or use the up and down arrows to read long text. In the quest journal, scroll over the list or the selected quest to move them independently.
+
+## Arrange the interface
+
+Press **F2** in player view or choose **Settings > Edit HUD**. Drag the player, target, map and clock, quest tracker, chat, abilities, experience bar or menu. The outlines show where things will appear even if you have no target or active quest.
+
+- Hold **Space** to hide the editor controls and drag behind them.
+- Press **Tab** to select an overlapping element. Use the arrows to move one pixel or hold **Shift** for ten.
+- Right-click one element to reset it. **Reset all** also clears custom window positions when you save.
+- **Save**, **Enter** or **F2** applies the layout. **Cancel** or **Esc** discards the draft. The world keeps running while you edit.
+
+Outside the editor, drag the title bar of the bag, character or skills window. These changes save immediately. Banking temporarily keeps the windows together. Layouts are stored with your local game settings and shared across characters on this Windows profile.
 
 ## If the connection drops
 

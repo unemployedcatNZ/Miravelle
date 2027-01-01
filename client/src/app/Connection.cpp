@@ -79,6 +79,8 @@ void MiravelleClient::StartNetwork()
 
 void MiravelleClient::ClearWorldActions()
 {
+    m_editLayout.reset();
+    m_dragPanel = nullptr;
     GetWindow().SetMouseCaptured(false);
     SDL_SetCursor(SDL_GetDefaultCursor());
     m_cursorKind = 0;

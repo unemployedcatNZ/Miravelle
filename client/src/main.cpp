@@ -90,6 +90,8 @@ mv::ClientOptions ParseOptions(int argc, char* argv[])
             options.sampleCharacters = true;
         } else if (arg == "--logout-menu") {
             options.openLogoutMenu = true;
+        } else if (arg == "--edit-hud") {
+            options.editHud = true;
         } else if (arg == "--report") {
             options.openReport = true;
         } else if (arg == "--staff") {

@@ -48,7 +48,7 @@ void MiravelleClient::UpdatePlayer(float deltaSeconds)
     const bool* keys = SDL_GetKeyboardState(nullptr);
 
     // Arrow keys orbit the camera: left/right turn, up/down tilt. (They pan the map while it's open, and move the caret while chatting.)
-    if (!m_worldMap->IsOpen() && !m_chat->IsTyping()) {
+    if (!m_editLayout && !m_worldMap->IsOpen() && !m_chat->IsTyping()) {
         const float kTurnDegreesPerSecond = 110.0f * m_settings.turnSpeed;
         constexpr float kTiltDegreesPerSecond = 70.0f;
         float turn = 0.0f;

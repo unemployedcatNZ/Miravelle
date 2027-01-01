@@ -25,15 +25,15 @@ constexpr glm::vec4 kInkFaded{0.24f, 0.15f, 0.08f, 0.55f};
 constexpr glm::vec4 kRedInk{0.55f, 0.13f, 0.08f, 1.0f};
 constexpr glm::vec4 kPaperLight{0.97f, 0.92f, 0.8f, 1.0f};
 // The controls over the map: light frosted chips in the interface's minimal style.
-constexpr glm::vec4 kChip{0.975f, 0.97f, 0.96f, 0.94f};
-constexpr glm::vec4 kChipHover{0.92f, 0.91f, 0.89f, 0.97f};
-constexpr glm::vec4 kChipText{0.11f, 0.12f, 0.15f, 1.0f};
-constexpr glm::vec4 kChipDim{0.11f, 0.12f, 0.15f, 0.55f};
+constexpr glm::vec4 kChip{1.f, .944f, .856f, 0.94f};
+constexpr glm::vec4 kChipHover{.85f, .91f, .76f, 0.97f};
+constexpr glm::vec4 kChipText{.19f, .09f, .14f, 1.0f};
+constexpr glm::vec4 kChipDim{.19f, .09f, .14f, 0.55f};
 constexpr glm::vec4 kChipBorder{0.0f, 0.0f, 0.0f, 0.1f};
 constexpr glm::vec4 kChipShadow{0.1f, 0.06f, 0.02f, 0.18f};
-constexpr glm::vec4 kAccentGold{0.78f, 0.58f, 0.2f, 1.0f};
-constexpr glm::vec4 kFrame{0.06f, 0.068f, 0.09f, 0.97f};
-constexpr glm::vec4 kFrameBorder{1.0f, 1.0f, 1.0f, 0.08f};
+constexpr glm::vec4 kAccentGold{.89f, .58f, .41f, 1.0f};
+constexpr glm::vec4 kFrame{.14f, .098f, .137f, 0.97f};
+constexpr glm::vec4 kFrameBorder{.89f, .58f, .41f, .8f};
 
 // A pleasant round length for the scale bar, about `targetMetres` long.
 float NiceLength(float targetMetres)

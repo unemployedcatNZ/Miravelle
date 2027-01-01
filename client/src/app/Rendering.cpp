@@ -237,6 +237,15 @@ void MiravelleClient::OnRender()
     } else if (m_worldMap->IsOpen()) {
         m_worldMap->Draw(*m_canvas, view.width, view.height, m_playerYaw, destination, m_time);
     } else {
+        const glm::vec2 screen(view.width, view.height);
+        m_minimap->sizePixels = view.width < 860 ? 164 : 230;
+        if (m_options.editHud) {
+            m_options.editHud = false;
+            EditHud();
+        }
+        m_hud.Arrange(m_editLayout ? *m_editLayout : m_settings.layout, screen, m_menuBar->Size(),
+            float(m_minimap->sizePixels), m_hudFont ? m_chat->Size(*m_hudFont) : glm::vec2(440, 220), {320, 74});
+        m_minimap->screenPosition = m_hud[ui::Widget::Map].min;
         m_minimap->Draw(view.width, view.height, {m_player.position.x, m_player.position.z}, m_playerYaw, destination, m_time);
         DrawWaypointHud(view.width);
         DrawRemoteLabels(view.width, view.height);
@@ -255,7 +264,8 @@ void MiravelleClient::OnRender()
         DrawMessages(view.width, view.height);
         if (CanOpenChat() && m_hudFont && (!m_dialogue->IsOpen() || m_chat->IsTyping())) {
             m_canvas->Begin(view.width, view.height);
-            m_chat->Draw(*m_canvas, *m_hudFont, view.width, view.height, m_time);
+            const auto chat = m_hud[ui::Widget::Chat];
+            m_chat->Draw(*m_canvas, *m_hudFont, {chat.min.x, chat.max.y}, m_time);
             m_canvas->End();
         }
         m_menuBar->Find("quests")->active = m_journal->IsOpen();
@@ -264,9 +274,9 @@ void MiravelleClient::OnRender()
             if (glm::vec2 bMin, bMax; m_menuBar->ButtonRect("logout", bMin, bMax)) m_logoutMenu->Open(bMin, bMax);
         }
         if (MenuBar::Button* b = m_menuBar->Find("logout")) b->active = m_logoutMenu->IsOpen();
-        m_menuBar->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_time);
+        m_menuBar->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_time, m_hud[ui::Widget::Menu].min);
         m_logoutMenu->Draw(*m_canvas, view.width, view.height, CursorPixels());
-        DrawSidePanels(view.width, view.height);
+        if (!m_editLayout) DrawSidePanels(view.width, view.height);
         m_lootWindow->Draw(*m_canvas, view.width, view.height, CursorPixels());
         DrawQuestLogHint(view.width, view.height);
         m_journal->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_character);
@@ -277,6 +287,7 @@ void MiravelleClient::OnRender()
             m_dialogue->IsOpen() && m_talkingTo >= 0 ? m_dialoguePortrait.Texture() : 0u);
         m_reportWindow->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_time);
         m_staffWindow->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_time);
+        if (m_editLayout) DrawHudEdit(view.width, view.height);
     }
     if (profile::Enabled()) {
         const char* screen = m_land == Land::Mainland ? "mainland" : m_land == Land::Burned ? "burned" : "island";

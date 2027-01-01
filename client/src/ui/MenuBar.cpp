@@ -179,21 +179,23 @@ void MenuBar::DrawIcon(Canvas& canvas, Icon icon, glm::vec2 c, float size, bool 
     }
 }
 
-void MenuBar::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 mouse, float time)
+glm::vec2 MenuBar::Size() const
+{
+    return {static_cast<float>(m_buttons.size()) * (kButtonSize + kGap) + kGap, kButtonSize + 2 * kGap};
+}
+
+void MenuBar::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 mouse, float time, glm::vec2 origin)
 {
     if (m_buttons.empty() || !m_font || !m_keyFont || !m_badgeFont) {
         return;
     }
-    const float w = static_cast<float>(screenWidth), h = static_cast<float>(screenHeight);
-    const float count = static_cast<float>(m_buttons.size());
-    const float barWidth = count * kButtonSize + (count - 1.0f) * kGap + 2.0f * kGap;
-    const float barHeight = kButtonSize + 2.0f * kGap;
-    m_barMax = {w - kMargin, h - kMargin};
-    m_barMin = m_barMax - glm::vec2(barWidth, barHeight);
+    const float w = static_cast<float>(screenWidth);
+    m_barMin = origin;
+    m_barMax = origin + Size();
     m_rects.clear();
 
     canvas.Begin(screenWidth, screenHeight);
-    Panel(canvas, m_barMin, m_barMax, 1.0f, 14.0f);
+    Panel(canvas, m_barMin, m_barMax, 1.0f, 29.0f);
 
     const Button* hovered = nullptr;
     glm::vec2 hoveredMin{0.0f}, hoveredMax{0.0f};
@@ -215,12 +217,12 @@ void MenuBar::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 
             canvas.Shadow(min, max, WithAlpha(kAccent, 0.35f + 0.3f * pulse), 10.0f, 8.0f + 4.0f * pulse);
         }
         const bool lit = hover || b.active || b.highlighted;
-        canvas.Rect(min, max, kCard, 7.0f, 1.0f, lit ? kBorderStrong : kDivider);
+        canvas.Rect(min, max, kCard, 23.0f, 1.0f, lit ? kStar : kDivider);
         if (b.active) {
-            canvas.Rect(min, max, kAccentSoft, 10.0f);
+            canvas.Rect(min, max, kAccentSoft, 23.0f);
             canvas.Rect({min.x + kButtonSize * 0.35f, max.y - 3.0f}, {max.x - kButtonSize * 0.35f, max.y - 1.0f}, kAccent, 1.0f);
         } else if (hover || b.highlighted) {
-            canvas.Rect(min, max, kCardHover, 10.0f, b.highlighted ? 1.0f : 0.0f, WithAlpha(kAccent, 0.6f + 0.4f * pulse));
+            canvas.Rect(min, max, kCardHover, 23.0f, b.highlighted ? 1.0f : 0.0f, WithAlpha(kAccent, 0.6f + 0.4f * pulse));
         }
         const bool shortcut = !b.key.empty() && !b.count && !b.highlighted;
         DrawIcon(canvas, b.icon, (min + max) * 0.5f - glm::vec2(0, shortcut ? 6.0f : 0.0f), shortcut ? 39.0f : kButtonSize, lit);
@@ -252,7 +254,8 @@ void MenuBar::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 
         const float keyWidth = hasKey ? std::max(keySize, m_keyFont->Measure(hovered->key) + 10.0f) : 0.0f;
         const float tw = m_font->Measure(hovered->label) + (hasKey ? 10.0f + keyWidth : 0.0f);
         glm::vec2 tmin((hoveredMin.x + hoveredMax.x - tw) * 0.5f - 12.0f, hoveredMin.y - kGap - 18.0f - keySize);
-        tmin.x = std::min(tmin.x, w - kMargin - tw - 24.0f);
+        tmin.x = std::max(8.0f, std::min(tmin.x, w - kMargin - tw - 24.0f));
+        if (tmin.y < 8) tmin.y = hoveredMax.y + 10;
         const glm::vec2 tmax = tmin + glm::vec2(tw + 24.0f, keySize + 12.0f);
         canvas.Shadow(tmin, tmax, kShadow, 8.0f, 10.0f);
         canvas.Rect(tmin, tmax, kPanelSolid, 8.0f, 1.0f, kBorderStrong);

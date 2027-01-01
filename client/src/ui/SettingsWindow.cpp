@@ -129,6 +129,11 @@ bool SettingsWindow::HandleEvent(const SDL_Event& event, glm::vec2 mouse, GameSe
         if (event.button.button != SDL_BUTTON_LEFT || !Contains(mouse)) {
             return false;
         }
+        if (Inside(mouse, m_layoutMin, m_layoutMax)) {
+            m_layoutRequested = true;
+            Close();
+            return true;
+        }
         if (Inside(mouse, m_closeMin, m_closeMax) || Inside(mouse, m_doneMin, m_doneMax)) {
             Close();
             return true;
@@ -222,6 +227,9 @@ void SettingsWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm
     const float cb = 32.0f * s;
     m_closeMin = glm::vec2(m_panelMax.x - 20.0f * s - cb, m_panelMin.y + 22.0f * s);
     m_closeMax = m_closeMin + cb;
+    m_layoutMin = m_closeMin - glm::vec2(184 * s, 0);
+    m_layoutMax = m_closeMax - glm::vec2(48 * s, 0);
+    Button(canvas, *m_bodyFont, m_layoutMin, m_layoutMax, "Edit HUD   F2", mouse, ButtonStyle::Secondary, s);
     CloseButton(canvas, m_closeMin, m_closeMax, mouse, s);
 
     // The tabs, side by side.

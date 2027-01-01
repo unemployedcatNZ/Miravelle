@@ -218,16 +218,19 @@ bool ChatBox::Contains(glm::vec2 pixel) const
     return m_typing && ui::Inside(pixel, m_min, m_max);
 }
 
-void ChatBox::Draw(Canvas& canvas, const Font& font, int screenWidth, int screenHeight, double time)
+glm::vec2 ChatBox::Size(const Font& font) const
+{
+    return {kWidth, (font.LineHeight() + 3) * kShownLines + kPad + font.LineHeight() + 20};
+}
+
+void ChatBox::Draw(Canvas& canvas, const Font& font, glm::vec2 bottomLeft, double time)
 {
     using namespace ui;
-    (void)screenWidth;
     m_now = time;
     if (m_typing) m_openedAt = time;
     const float rowH = font.LineHeight() + 3.0f;
     const float inputH = font.LineHeight() + 14.0f;
-    const float left = 20.0f;
-    const float bottom = static_cast<float>(screenHeight) - 150.0f; // well above the experience bar, leaving room for an action bar
+    const float left = bottomLeft.x, bottom = bottomLeft.y;
     const float textW = kWidth - kPad * 2.0f;
 
     // Lay out the newest rows, newest at the bottom, each fading on its own when nobody is chatting.

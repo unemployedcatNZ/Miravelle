@@ -12,7 +12,7 @@
 
 namespace mv::ui {
 
-// The same celestial motifs appear on the account screen, portraits and window headers.
+// Wild rose and olive branch motifs for Miravelle.
 
 // Fonts (file names under assets/fonts/).
 inline constexpr const char* kFontRegular = "Inter.ttf";
@@ -20,32 +20,32 @@ inline constexpr const char* kFontMedium = "InterMedium.ttf";
 inline constexpr const char* kFontSemiBold = "InterSemiBold.ttf";
 inline constexpr const char* kFontDisplay = "Cinzel.ttf";
 
-// Ink, aged brass, moonlight and sea glass.
-inline const glm::vec4 kBackdrop{0.012f, 0.025f, 0.065f, 0.64f};
-inline const glm::vec4 kPanel{0.035f, 0.065f, 0.113f, 0.96f};
-inline const glm::vec4 kPanelSolid{0.04f, 0.078f, 0.128f, 1.0f};
-inline const glm::vec4 kRaised{0.082f, 0.16f, 0.215f, 0.98f};
-inline const glm::vec4 kBorder{0.52f, 0.69f, 0.76f, 0.32f};
-inline const glm::vec4 kBorderStrong{0.9f, 0.75f, 0.49f, 0.76f};
-inline const glm::vec4 kCard{0.012f, 0.032f, 0.073f, 0.58f};
-inline const glm::vec4 kCardHover{0.32f, 0.83f, 0.81f, 0.14f};
-inline const glm::vec4 kDivider{0.54f, 0.71f, 0.78f, 0.24f};
-inline const glm::vec4 kShadow{0.005f, 0.012f, 0.035f, 0.67f};
-inline const glm::vec4 kTrack{0.008f, 0.023f, 0.046f, 0.86f};
-inline const glm::vec4 kGold{0.87f, 0.72f, 0.44f, 1.0f};
-inline const glm::vec4 kGoldDark{0.37f, 0.27f, 0.15f, 1.0f};
-inline const glm::vec4 kStar{0.48f, 0.93f, 0.87f, 1.0f};
-inline const glm::vec4 kText{0.99f, 0.96f, 0.88f, 1.0f};
-inline const glm::vec4 kTextDim{0.78f, 0.85f, 0.88f, 1.0f};
-inline const glm::vec4 kTextFaint{0.59f, 0.69f, 0.75f, 1.0f};
-inline const glm::vec4 kOnAccent{0.042f, 0.072f, 0.1f, 1.0f};
-inline const glm::vec4 kAccent{0.98f, 0.82f, 0.54f, 1.0f};
-inline const glm::vec4 kAccentHover{1.0f, 0.93f, 0.72f, 1.0f};
-inline const glm::vec4 kAccentSoft{0.86f, 0.68f, 0.38f, 0.18f};
-inline const glm::vec4 kDanger{1.0f, 0.49f, 0.43f, 1.0f};
-inline const glm::vec4 kSuccess{0.51f, 0.88f, 0.65f, 1.0f};
-inline const glm::vec4 kInfo{0.58f, 0.82f, 1.0f, 1.0f};
-inline const glm::vec4 kCoin{1.0f, 0.84f, 0.48f, 1.0f};
+// Mulberry ink, fired copper, linen and sage.
+inline const glm::vec4 kBackdrop{0.082f, 0.051f, 0.090f, 0.64f};
+inline const glm::vec4 kPanel{0.141f, 0.098f, 0.137f, 0.96f};
+inline const glm::vec4 kPanelSolid{0.141f, 0.098f, 0.137f, 1.0f};
+inline const glm::vec4 kRaised{0.263f, 0.161f, 0.212f, 0.98f};
+inline const glm::vec4 kBorder{0.792f, 0.584f, 0.498f, 0.32f};
+inline const glm::vec4 kBorderStrong{0.890f, 0.608f, 0.475f, 0.76f};
+inline const glm::vec4 kCard{0.063f, 0.043f, 0.071f, 0.58f};
+inline const glm::vec4 kCardHover{0.675f, 0.780f, 0.565f, 0.14f};
+inline const glm::vec4 kDivider{0.831f, 0.667f, 0.596f, 0.24f};
+inline const glm::vec4 kShadow{0.055f, 0.024f, 0.063f, 0.67f};
+inline const glm::vec4 kTrack{0.071f, 0.051f, 0.075f, 0.86f};
+inline const glm::vec4 kGold{0.886f, 0.576f, 0.412f, 1.0f};
+inline const glm::vec4 kGoldDark{0.451f, 0.235f, 0.188f, 1.0f};
+inline const glm::vec4 kStar{0.741f, 0.867f, 0.647f, 1.0f};
+inline const glm::vec4 kText{1.000f, 0.953f, 0.871f, 1.0f};
+inline const glm::vec4 kTextDim{0.902f, 0.824f, 0.761f, 1.0f};
+inline const glm::vec4 kTextFaint{0.761f, 0.651f, 0.596f, 1.0f};
+inline const glm::vec4 kOnAccent{0.188f, 0.082f, 0.102f, 1.0f};
+inline const glm::vec4 kAccent{1.000f, 0.718f, 0.529f, 1.0f};
+inline const glm::vec4 kAccentHover{1.000f, 0.835f, 0.671f, 1.0f};
+inline const glm::vec4 kAccentSoft{0.929f, 0.573f, 0.396f, 0.18f};
+inline const glm::vec4 kDanger{1.000f, 0.537f, 0.486f, 1.0f};
+inline const glm::vec4 kSuccess{0.702f, 0.875f, 0.596f, 1.0f};
+inline const glm::vec4 kInfo{0.820f, 0.722f, 1.000f, 1.0f};
+inline const glm::vec4 kCoin{1.000f, 0.808f, 0.435f, 1.0f};
 
 inline bool Inside(glm::vec2 p, glm::vec2 min, glm::vec2 max)
 {
@@ -58,57 +58,64 @@ inline glm::vec4 WithAlpha(glm::vec4 c, float a)
     return c;
 }
 
-// A four-point star with a bright core.
+// A pointed leaf built from tapered strokes in local coordinates.
+inline void Leaf(Canvas& canvas, glm::vec2 base, glm::vec2 tip, glm::vec4 ink)
+{
+    const auto d = tip - base;
+    const float w = glm::length(d);
+    canvas.Line(base + .13f * d, base + .65f * d, .29f * w, ink);
+    canvas.Line(base + .42f * d, base + .84f * d, .18f * w, ink);
+    canvas.Line(base, tip, std::max(.8f, .075f * w), ink);
+}
+
+inline void Sprig(Canvas& canvas, glm::vec2 base, glm::vec2 end, glm::vec4 ink)
+{
+    const auto d = end - base;
+    const auto n = glm::vec2(-d.y, d.x);
+    canvas.Line(base, end, 1.2f, ink);
+    for (int i = 1; i <= 5; ++i) {
+        const auto p = base + d * (.15f * i);
+        Leaf(canvas, p, p + d * .16f + n * (i % 2 ? .14f : -.14f), ink);
+    }
+    Leaf(canvas, base + d * .8f, end + d * .08f, ink);
+}
+
 inline void Stud(Canvas& canvas, glm::vec2 c, float size, const glm::vec4& color = kGold)
 {
-    for (const glm::vec2 axis : {glm::vec2(0, 1), glm::vec2(0.76f, 0)}) {
-        canvas.Line(c - axis * size, c + axis * size, std::max(1.0f, size * 0.2f), color);
-    }
-    const float d = size * 0.31f;
-    canvas.Line(c - glm::vec2(d), c + glm::vec2(d), d * 1.9f, color);
+    for (float side : {-1.f, 1.f})
+        Leaf(canvas, c + glm::vec2(0, .72f * size), c + glm::vec2(side * .8f, -.48f) * size, color);
+    Leaf(canvas, c + glm::vec2(0, .5f * size), c - glm::vec2(0, size), color);
 }
 
 inline void Orbit(Canvas& canvas, glm::vec2 centre, float r, float width, glm::vec4 ink)
 {
-    canvas.Rect(centre - r, centre + r, glm::vec4(0.0f), r, width, ink);
+    canvas.Rect(centre - r, centre + r, glm::vec4(0), r, width, ink);
 }
 
-// An astrolabe with a crescent and a north star.
 inline void Emblem(Canvas& canvas, glm::vec2 c, float r)
 {
-    canvas.Shadow(c - r * 0.5f, c + r * 0.5f, WithAlpha(kStar, 0.18f), r * 0.5f, r);
-    Orbit(canvas, c, r, 1.25f, kBorderStrong);
-    Orbit(canvas, c, r * 0.82f, 1.0f, kBorder);
-    for (int i = 0; i < 32; ++i) {
-        const float a = i * 0.19634954f;
-        const glm::vec2 u(std::cos(a), std::sin(a));
-        canvas.Line(c + u * r * 0.88f, c + u * r * (i % 8 == 0 ? 1.2f : 0.96f), 1.25f, kGold);
-        if (i % 8 == 0) Stud(canvas, c + u * r, r * 0.15f, kAccent);
+    canvas.Rect(c - r, c + r, kPanelSolid, r, 1.4f, kGold);
+    for (int i = 0; i < 8; ++i) {
+        const float angle = i * .785398f;
+        const glm::vec2 ray(std::sin(angle), std::cos(angle));
+        Leaf(canvas, c + ray * (.25f * r), c + ray * (.88f * r), i % 2 ? kGold : kAccent);
     }
-    const auto moon = c + glm::vec2(-0.09f, 0.06f) * r;
-    canvas.Rect(moon - r * 0.58f, moon + r * 0.58f, kAccent, r);
-    const auto eclipse = moon + glm::vec2(0.21f, -0.16f) * r;
-    canvas.Rect(eclipse - r * 0.54f, eclipse + r * 0.54f, kPanelSolid, r);
-    Stud(canvas, eclipse, r * 0.42f, kStar);
+    canvas.Rect(c - r * .21f, c + r * .21f, kStar, r);
 }
 
 inline void Panel(Canvas& canvas, glm::vec2 min, glm::vec2 max, float scale = 1.0f, float radius = 14.0f)
 {
-    const float r = std::min(radius, 12.0f) * scale;
-    const glm::vec2 offset(0.0f, 6.0f * scale);
-    canvas.Shadow(min + offset, max + offset, kShadow, r, 19.0f * scale);
-    canvas.Gradient(min, max, kRaised, kPanel, r);
-    canvas.Rect(min, max, glm::vec4(0.0f), r, scale, kBorderStrong);
-    if (max.x - min.x > 190 * scale && max.y - min.y > 105 * scale) {
-        const glm::vec2 c((min.x + max.x) * 0.5f, min.y);
-        for (float sign : {-1.0f, 1.0f}) {
-            const auto x = glm::vec2(scale * sign, 0.0f);
-            canvas.Line(c + x * 10.0f, c + x * 56.0f, scale * 1.5f, kGold);
-            Stud(canvas, c + x * 16.0f, scale * 3.0f, kAccent);
-        }
-        canvas.Rect(c - 9.0f * scale, c + 9.0f * scale, kPanelSolid, 9.0f * scale, scale, kGold);
-        Stud(canvas, c, 6.0f * scale, kStar);
+    const float r = radius * scale;
+    canvas.Shadow(min, max + glm::vec2(0, 5 * scale), kShadow, r, 18 * scale);
+    canvas.Gradient(min, max, kRaised, kPanelSolid, r);
+    canvas.Rect(min, max, glm::vec4(0), r, scale, kBorderStrong);
+    if (max.y - min.y < 94 * scale || max.x - min.x < 230 * scale) return;
+    const glm::vec2 knot((min.x + max.x) * .5f, min.y);
+    for (float sign : {-1.f, 1.f}) {
+        Sprig(canvas, knot + glm::vec2(sign * 12, 0) * scale, knot + glm::vec2(sign * 62, -2) * scale, kGold);
     }
+    canvas.Rect(knot - 11 * scale, knot + 11 * scale, kPanelSolid, 11 * scale, scale, kGold);
+    Stud(canvas, knot, 7 * scale, kStar);
 }
 
 // Text vertically centred on `centreY`.
@@ -141,7 +148,7 @@ inline bool Button(Canvas& canvas, const Font& font, glm::vec2 min, glm::vec2 ma
     ButtonStyle style = ButtonStyle::Secondary, float scale = 1.0f, bool enabled = true)
 {
     const bool hover = enabled && Inside(mouse, min, max);
-    const float radius = 6.0f * scale;
+    const float radius = std::min(18.f * scale, (max.y - min.y) * .5f);
     glm::vec4 text = enabled ? kText : kTextFaint;
     if (style == ButtonStyle::Primary && enabled) {
         canvas.Shadow(min, max, WithAlpha(kGold, hover ? 0.4f : 0.14f), radius, 10.0f * scale);
@@ -153,7 +160,7 @@ inline bool Button(Canvas& canvas, const Font& font, glm::vec2 min, glm::vec2 ma
                 Stud(canvas, {x, (min.y + max.y) * 0.5f}, 5.0f * scale, kGoldDark);
         }
     } else if (style != ButtonStyle::Ghost || hover) {
-        canvas.Rect(min, max, hover ? kCardHover : kCard, radius, scale, hover ? kStar : kBorder);
+        canvas.Rect(min, max, hover ? kCardHover : kPanelSolid, radius, scale, hover ? kStar : kBorder);
         if (hover) text = kStar;
     }
     TextCentred(canvas, font, (min + max) * 0.5f, label, text);

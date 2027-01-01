@@ -163,8 +163,8 @@ void main()
     // Frame: a slim dark slate ring with a soft inner shade, a faint highlight, and a gold north marker.
     col *= mix(1.0, 0.7, smoothstep(0.8, 0.94, r)); // vignette into the ring
     float ring = smoothstep(0.94, 0.94 + pixel, r);
-    col = mix(col, vec3(0.035, 0.065, 0.113), ring);
-    vec3 brass = vec3(0.87, 0.72, 0.44);
+    col = mix(col, vec3(0.14, 0.098, 0.137), ring);
+    vec3 brass = vec3(0.89, 0.58, 0.41);
     float edges = min(abs(r - 0.94), abs(r - 0.99));
     col = mix(col, brass, (1.0 - smoothstep(0.0, 1.1 * pixel, edges)) * 0.8);
     if (r > 0.94) {
@@ -253,7 +253,8 @@ void Minimap::Capture(Renderer& renderer, SceneLighting lighting, const std::vec
 
 glm::vec2 Minimap::Origin(int screenWidth, int screenHeight) const
 {
-    return {static_cast<float>(screenWidth - marginPixels - sizePixels), static_cast<float>(screenHeight - marginPixels - sizePixels)};
+    const auto p = ScreenMin(screenWidth);
+    return {p.x, float(screenHeight - sizePixels) - p.y};
 }
 
 void Minimap::Draw(int screenWidth, int screenHeight, glm::vec2 playerXZ, float facingYaw, std::optional<glm::vec2> destination, float time)

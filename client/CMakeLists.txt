@@ -35,6 +35,7 @@ add_executable(miravelle_client
     src/app/Chat.cpp
     src/app/Reports.cpp
     src/app/Windows.cpp
+    src/app/HudEditor.cpp
     src/app/Items.cpp
     src/app/Bank.cpp
     src/app/Gathering.cpp

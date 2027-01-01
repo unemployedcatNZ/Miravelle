@@ -48,7 +48,8 @@ void LogoutMenu::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::ve
     const float width = 230.0f, pad = 8.0f;
     const float rowH = m_font->LineHeight() + m_smallFont->LineHeight() + 18.0f;
     const float height = pad * 2.0f + rowH * 2.0f + 1.0f;
-    m_max = {std::min(m_anchorMax.x, w - 18.0f), m_anchorMin.y - 16.0f};
+    m_max = {std::clamp(m_anchorMax.x, width + 8.0f, std::max(width + 8.0f, w - 8.0f)),
+        m_anchorMin.y >= height + 24 ? m_anchorMin.y - 16 : m_anchorMax.y + 16 + height};
     m_min = m_max - glm::vec2(width, height);
 
     canvas.Begin(screenWidth, screenHeight);

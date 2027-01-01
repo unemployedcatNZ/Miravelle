@@ -146,14 +146,10 @@ void MiravelleClient::DrawUnitFrames(int screenWidth, int screenHeight)
 
     const ui::Hud hud{*m_canvas, *m_hudFont, *m_bannerFont, m_plateFont.get()};
 
-    const float gap = 16.0f;
-    const float top = 18.0f;
-    const float cx = static_cast<float>(screenWidth) * 0.5f;
-    const bool targeted = m_selectedNpc >= 0 || m_selectedPlayer != 0 || m_selected != 0;
-    hud.Frame({cx - (targeted ? 282.0f + gap * 0.5f : 141.0f), top}, m_playerFramePortrait.Texture(), m_characterName.empty() ? "Traveller" : m_characterName,
+    hud.Frame(m_hud[ui::Widget::Player].min, m_playerFramePortrait.Texture(), m_characterName.empty() ? "Traveller" : m_characterName,
         m_character.experience.Level(), m_health, m_maxHealth, false, false, m_mana, m_maxMana);
     // Under it: a shield of light with what it'll still take, and a song that's lifting you.
-    glm::vec2 at(cx - (targeted ? 282.0f + gap * 0.5f : 141.0f) + 38.0f, top + 90.0f);
+    glm::vec2 at = m_hud[ui::Widget::Player].min + glm::vec2(38, 90);
     const auto boon = [&](const char* icon, const std::string& text) {
         const float wide = 30.0f + m_hudFont->Measure(text) + 12.0f;
         m_canvas->Rect(at, at + glm::vec2(wide, 26.0f), WithAlpha(kPanel, 0.9f), 5.0f, 1.0f, WithAlpha(kGold, 0.6f));
@@ -166,14 +162,14 @@ void MiravelleClient::DrawUnitFrames(int screenWidth, int screenHeight)
     if (const auto it = m_creatureViews.find(m_selected); it != m_creatureViews.end()) {
         const CreatureView& v = it->second;
         const game::CreatureDef* def = game::GetContent().FindCreature(v.kind);
-        hud.Frame({cx + gap * 0.5f, top}, m_targetPortrait.Texture(), def ? def->name : v.kind, def ? def->level : 1, v.health, def ? def->health : v.health,
+        hud.Frame(m_hud[ui::Widget::Target].min, m_targetPortrait.Texture(), def ? def->name : v.kind, def ? def->level : 1, v.health, def ? def->health : v.health,
             (v.flags & net::kCreatureDead) != 0, (v.flags & net::kCreatureFighting) != 0);
     } else if (m_selectedNpc >= 0 && m_selectedNpc < static_cast<int>(m_npcs.size())) {
         const Npc& n = m_npcs[static_cast<std::size_t>(m_selectedNpc)];
         const int health = NpcMaxHealth(n.level);
-        hud.Frame({cx + gap * 0.5f, top}, m_targetPortrait.Texture(), n.name, n.level, health, health, false, false);
+        hud.Frame(m_hud[ui::Widget::Target].min, m_targetPortrait.Texture(), n.name, n.level, health, health, false, false);
     } else if (const auto p = m_remoteCharacters.find(m_selectedPlayer); m_selectedPlayer != 0 && p != m_remoteCharacters.end()) {
-        hud.Frame({cx + gap * 0.5f, top}, 0, p->second.name, 0, 0, 0, false, false); // another player: their name (we don't know their health)
+        hud.Frame(m_hud[ui::Widget::Target].min, 0, p->second.name, 0, 0, 0, false, false); // another player: their name (we don't know their health)
     }
     m_canvas->End();
 }
@@ -196,11 +192,11 @@ void MiravelleClient::DrawActionBar(int screenWidth, int screenHeight)
         m_actionSlotSize = 0.0f;
         return;
     }
-    const float w = static_cast<float>(screenWidth), h = static_cast<float>(screenHeight);
+    const float w = static_cast<float>(screenWidth);
     m_actionSlotSize = 52.0f;
     m_actionSlotGap = 6.0f;
     const float total = kActionSlots * m_actionSlotSize + (kActionSlots - 1) * m_actionSlotGap;
-    m_actionBarMin = {std::round((w - total) * 0.5f), h - 72.0f - m_actionSlotSize};
+    m_actionBarMin = m_hud[ui::Widget::Actions].min + 10.0f;
     const glm::vec2 mouse = CursorPixels();
 
     m_canvas->Begin(screenWidth, screenHeight);
@@ -245,7 +241,7 @@ void MiravelleClient::DrawActionBar(int screenWidth, int screenHeight)
         for (const std::string& l : lines) tw = std::max(tw, m_hudFont->Measure(l));
         const glm::vec2 slot = m_actionBarMin + glm::vec2(static_cast<float>(hovered) * (m_actionSlotSize + m_actionSlotGap), 0.0f);
         const float th = m_bannerFont->LineHeight() + m_hudFont->LineHeight() * static_cast<float>(lines.size() + 2) + 34.0f;
-        const glm::vec2 tMin(std::clamp(slot.x + m_actionSlotSize * 0.5f - tw * 0.5f - 14.0f, 10.0f, w - tw - 38.0f), slot.y - 24.0f - th);
+        const glm::vec2 tMin(std::clamp(slot.x + m_actionSlotSize * 0.5f - tw * 0.5f - 14.0f, 10.0f, w - tw - 38.0f), slot.y < th + 32 ? slot.y + m_actionSlotSize + 18 : slot.y - 24.0f - th);
         const glm::vec2 tMax = tMin + glm::vec2(tw + 28.0f, th);
         Panel(*m_canvas, tMin, tMax, 1.0f, 6.0f);
         float y = tMin.y + 12.0f;

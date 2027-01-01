@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <sstream>
 #include <string>
 
 namespace mv {
@@ -68,7 +69,16 @@ void GameSettings::Load(const std::string& path)
         }
         const std::string key = Trim(line.substr(0, eq));
         const std::string value = Trim(line.substr(eq + 1));
-        if (key == "fullscreen") Read(value, fullscreen);
+        if (key.starts_with("hud_")) {
+            std::istringstream pair(value);
+            glm::vec2 p;
+            std::string extra;
+            if (!(pair >> p.x >> p.y) || pair >> extra || !std::isfinite(p.x) || !std::isfinite(p.y) ||
+                p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) continue;
+            for (std::size_t i = 0; i < ui::kLayoutKeys.size(); ++i)
+                if (key.substr(4) == ui::kLayoutKeys[i]) layout.positions[i] = p;
+        }
+        else if (key == "fullscreen") Read(value, fullscreen);
         else if (key == "vsync") Read(value, vsync);
         else if (key == "field_of_view") Read(value, fieldOfView, 60.0f, 100.0f);
         else if (key == "ambient_occlusion") Read(value, ambientOcclusion);
@@ -120,6 +130,11 @@ void GameSettings::Save(const std::string& path) const
          << "auto_loot = " << b(autoLoot) << "\n"
          << "music_volume = " << musicVolume << "\n"
          << "sound_volume = " << soundVolume << "\n";
+    file << "[layout]\n";
+    for (std::size_t i = 0; i < ui::kLayoutKeys.size(); ++i) {
+        if (const auto& pos = layout.positions[i])
+            file << "hud_" << ui::kLayoutKeys[i] << " = " << pos->x << ' ' << pos->y << '\n';
+    }
 }
 
 } // namespace mv

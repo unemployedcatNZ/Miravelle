@@ -260,7 +260,7 @@ void DialogueBox::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::v
     Panel(canvas, m_panelMin, m_panelMax, s, 16.0f);
     const glm::vec2 pageMax = m_panelMax - 8.0f * s;
 
-    // A miniature painted into the inner ring of an astrolabe.
+    // Frame the portrait with a laurel.
     const glm::vec2 centre(m_panelMin.x + frame * 0.5f + 26.0f * s, m_panelMin.y + height * 0.5f);
     const float radius = frame * 0.5f;
     m_portraitSize = glm::ivec2(static_cast<int>(frame));
@@ -269,8 +269,11 @@ void DialogueBox::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::v
     if (portrait) canvas.Image(faceMin, faceMax, portrait, {0, 1}, {1, 0}, glm::vec4(1.0f), radius);
     Orbit(canvas, centre, radius, 1.5f * s, Speaking() ? kStar : kAccent);
     Orbit(canvas, centre, radius + 6.0f * s, s, kBorderStrong);
-    for (const float sign : {-1.0f, 1.0f})
-        Stud(canvas, centre + glm::vec2(0, sign * (radius + 6.0f * s)), 9.0f * s, kAccent);
+    for (float side : {-1.f, 1.f}) {
+        const glm::vec2 unit(side * (radius + 7 * s), radius + 7 * s);
+        Sprig(canvas, centre + unit * glm::vec2(.1f, 1), centre + unit * glm::vec2(.77f, .7f), kStar);
+    }
+    Stud(canvas, centre + glm::vec2(0, radius + 6 * s), 9 * s, kAccent);
 
     // The speaker's name, with a short gold rule under it.
     const float textLeft = faceMax.x + 32.0f * s;

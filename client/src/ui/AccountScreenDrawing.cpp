@@ -68,7 +68,7 @@ void AccountScreen::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm:
     m_rowRects.clear();
 
     canvas.Begin(screenWidth, screenHeight);
-    // A chart of the night sky behind the account controls, fading into the live world.
+    // Frame the crest with paired olive branches against the live scene.
     const float panelWidth = 460.0f * s;
     const float panelHeight = (m_page == Page::Login ? 380.0f : m_page == Page::Characters ? 520.0f : 500.0f) * s;
     const auto panel = screen.Place({64 * s, (h - panelHeight) * 0.5f + 44 * s}, {panelWidth, panelHeight}, 12 * s);
@@ -77,38 +77,33 @@ void AccountScreen::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm:
     canvas.Gradient({0, 0}, {w * 0.74f, h}, kPanelSolid, WithAlpha(kPanel, 0.0f), 0.0f, true);
     canvas.Gradient({0, h * 0.6f}, {w, h}, WithAlpha(kPanel, 0.0f), WithAlpha(kPanel, 0.65f));
     const glm::vec2 pole(cx, panelMin.y - 109.0f * s);
-    for (float r : {238.0f, 246.0f, 342.0f})
-        Orbit(canvas, pole, r * s, s, WithAlpha(kGold, 0.17f));
-    for (int i = 1; i < 136; ++i) {
-        const glm::vec2 p(static_cast<float>((i * 389) % 670) * s, h * std::fmod(i * 0.618034f, 1.0f));
-        const float light = 0.55f + 0.28f * std::sin(time + i);
-        if (i % 11 == 0) Stud(canvas, p, 5.0f * s, WithAlpha(kStar, light));
-        else canvas.Rect(p - s, p + s, WithAlpha(kText, light), s);
-    }
-    for (float sign : {-1.0f, 1.0f}) {
-        auto last = pole + glm::vec2(sign * 48.0f * s, 0);
-        for (glm::vec2 point : {glm::vec2(71, 0), glm::vec2(114, -16), glm::vec2(156, 6), glm::vec2(185, 2), glm::vec2(224, 22)}) {
-            const auto at = pole + point * glm::vec2(sign * s, s);
-            canvas.Line(last, at, s, WithAlpha(kGold, 0.62f));
-            Stud(canvas, at, (point.x == 114 ? 7.0f : 4.0f) * s, kAccent);
-            last = at;
+    for (float side : {-1.f, 1.f}) {
+        const glm::vec2 unit(side * s, s);
+        Sprig(canvas, pole + unit * glm::vec2(38, 0), pole + unit * glm::vec2(124, -16), kStar);
+        Sprig(canvas, pole + unit * glm::vec2(120, -15), pole + unit * glm::vec2(193, -7), kGold);
+        for (int i = 0; i < 7; ++i) {
+            const auto stem = glm::vec2(cx + side * 268 * s, h * (i + .5f) / 7);
+            Sprig(canvas, stem, stem + unit * glm::vec2(42, -78), WithAlpha(kGold, .22f));
         }
     }
-    Emblem(canvas, pole, 32.0f * s);
+    Emblem(canvas, pole, 30 * s);
     const std::string title = "Miravelle";
     canvas.TextHalo(*m_titleFont, {cx - m_titleFont->Measure(title) * 0.5f, panelMin.y - 72.0f * s},
         title, kText, kShadow, 2.0f * s);
 
     if (HasPreview()) {
-        // A partial brass dial around the model. Keep its centre aligned with the preview lens.
+        // A pair of flowering boughs around the preview.
         const glm::vec2 centre(w * 0.68f, h * 0.5f);
         const float radius = std::min(h * 0.34f, w * 0.245f);
-        for (int i = -25; i <= 25; ++i) {
-            const float angle = i * 0.08726646f;
-            const glm::vec2 ray(std::sin(angle), -std::cos(angle));
-            const auto at = centre + ray * radius;
-            canvas.Line(at, at + ray * (i % 3 == 0 ? 11.0f : 5.0f) * s, 1.3f * s, kBorderStrong);
-            if (i % 9 == 0) Stud(canvas, at - ray * 12.0f * s, 7.0f * s, kAccent);
+        for (float side : {-1.f, 1.f}) {
+            auto start = centre + glm::vec2(.74f * side, .66f) * radius;
+            for (int i = 1; i <= 4; ++i) {
+                const float a = .72f - .36f * i;
+                auto end = centre + glm::vec2(std::cos(a) * side, std::sin(a)) * radius;
+                Sprig(canvas, start, end, WithAlpha(kStar, .65f));
+                start = end;
+            }
+            Stud(canvas, start, 10 * s, kAccent);
         }
         if (m_page == Page::Characters) {
             const auto& selected = m_characters[static_cast<std::size_t>(m_selected)];

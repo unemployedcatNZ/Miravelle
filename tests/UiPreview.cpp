@@ -3,6 +3,7 @@
 #include "ui/DialogueBox.h"
 #include "ui/Icons.h"
 #include "ui/Hud.h"
+#include "ui/HudLayout.h"
 #include "ui/MenuBar.h"
 #include "ui/Theme.h"
 #include "ui/QuestJournal.h"
@@ -72,12 +73,20 @@ void Capture(int w, int h)
     const Experience xp(2450);
     shot("hud", [&] {
         canvas.Begin(w, h);
-        hud.Frame({w * 0.5f - 290, 18}, 0, name, xp.Level(), 37, 60, false, false, 23, 40);
-        hud.Frame({w * 0.5f + 8, 18}, 0, "Dreadmere wolf", 9, 15, 30, false, true);
+        ui::HudGeometry boxes;
+        boxes.Arrange({}, {w,h}, menu.Size(), 230, {440,220}, {320,74});
+        hud.Frame(boxes[ui::Widget::Player].min, 0, name, xp.Level(), 37, 60, false, false, 23, 40);
+        hud.Frame(boxes[ui::Widget::Target].min, 0, "Dreadmere wolf", 9, 15, 30, false, true);
         canvas.End();
-        menu.Draw(canvas, w, h, {}, 0);
-        hud.ExperienceBar(w, h, menu.BarMin().x, {}, xp, xp.Level() + xp.Progress());
+        menu.Draw(canvas, w, h, {}, 0, boxes[ui::Widget::Menu].min);
+        hud.ExperienceBar(w, h, boxes[ui::Widget::Experience], {}, xp, xp.Level() + xp.Progress());
     });
+    // Hit testing must move with the bar, including when it leaves the bottom edge.
+    menu.Draw(canvas, w, h, {}, 0, {18, 18});
+    glm::vec2 buttonMin, buttonMax;
+    if (!menu.ButtonRect("settings", buttonMin, buttonMax) || buttonMin.y > 40 ||
+        menu.ButtonAt((buttonMin + buttonMax) * .5f) != "settings" || menu.Contains({w - 30, h - 30}))
+        throw std::runtime_error("Moved menu has stale hit boxes");
     DialogueBox dialogue(assets);
     std::vector<game::QuestQuestion> choices;
     for (int i = 0; i < 14; ++i)
@@ -194,6 +203,16 @@ void Capture(int w, int h)
     shot("settings", drawSettings);
     settings.ShowTab(1); // the longest
     shot("settings-graphics", drawSettings);
+    float top = 0;
+    while (top < h && !settings.Contains({w / 2, top})) ++top;
+    const float scale = ui::Viewport(w, h).Scale(820, 12);
+    SDL_Event click{};
+    click.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    click.button.button = SDL_BUTTON_LEFT;
+    GameSettings saved;
+    settings.HandleEvent(click, {w / 2 + 150 * scale, top + 38 * scale}, saved);
+    if (settings.IsOpen() || !settings.TakeLayoutRequest() || settings.TakeLayoutRequest())
+        throw std::runtime_error("Edit HUD did not open from settings");
 }
 } // namespace
 

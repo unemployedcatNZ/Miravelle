@@ -1,4 +1,6 @@
 #pragma once
+
+#include <utility>
 #include "Layout.h"
 
 #include "settings/GameSettings.h"
@@ -32,6 +34,7 @@ public:
     bool HandleEvent(const SDL_Event& event, glm::vec2 mouse, GameSettings& settings);
     // True once after any setting was changed.
     bool TakeChanged();
+    bool TakeLayoutRequest() { return std::exchange(m_layoutRequested, false); }
 
     void Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 mouse, const GameSettings& settings);
 
@@ -69,6 +72,8 @@ private:
     bool m_open = false;
     bool m_changed = false;
     int m_dragging = -1; // slider being dragged
+    bool m_layoutRequested = false;
+    glm::vec2 m_layoutMin{}, m_layoutMax{};
     glm::vec2 m_panelMin{0.0f}, m_panelMax{0.0f}, m_closeMin{0.0f}, m_closeMax{0.0f};
     glm::vec2 m_resetMin{0.0f}, m_resetMax{0.0f}, m_doneMin{0.0f}, m_doneMax{0.0f};
     glm::vec2 m_reportMin{0.0f}, m_reportMax{0.0f};

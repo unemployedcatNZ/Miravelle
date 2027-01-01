@@ -31,7 +31,7 @@ void MiravelleClient::DrawQuestLogHint(int screenWidth, int screenHeight)
     const float w = static_cast<float>(screenWidth), h = static_cast<float>(screenHeight);
 
     const std::string heading = "Your Quest Log";
-    const std::string before = "Press", middle = "or click the journal in the corner";
+    const std::string before = "Press", middle = "or click the journal icon";
     const std::string footer = "Your quests, and what to do next, are kept there.";
     const float keySize = m_hintFont->LineHeight() + 12.0f;
     const float lineWidth = m_hintFont->Measure(before) + 12.0f + keySize + 12.0f + m_hintFont->Measure(middle);
@@ -132,7 +132,7 @@ void MiravelleClient::DrawExperienceBar(int screenWidth, int screenHeight)
 {
     if (!m_hudFont || !m_bannerFont) return;
     const ui::Hud hud{*m_canvas, *m_hudFont, *m_bannerFont, m_plateFont.get()};
-    hud.ExperienceBar(screenWidth, screenHeight, m_menuBar->BarMin().x, CursorPixels(), m_character.experience, m_xpBarShown);
+    hud.ExperienceBar(screenWidth, screenHeight, m_hud[ui::Widget::Experience], CursorPixels(), m_character.experience, m_xpBarShown);
 }
 
 void MiravelleClient::DrawQuestHud(int screenWidth, int screenHeight)
@@ -143,15 +143,31 @@ void MiravelleClient::DrawQuestHud(int screenWidth, int screenHeight)
     }
     m_canvas->Begin(screenWidth, screenHeight);
 
-    // Tracker in the top left: each active quest and what to do next, on a soft dark card with a gold edge.
-    glm::vec2 at(54.0f, 30.0f);
-    for (const Quest& q : m_character.quests.All()) {
-        if (q.stage != QuestStage::Active || !m_settings.showQuestTracker) {
-            continue;
+    // Measure once so the full tracker stays anchored as objectives change.
+    struct Card {
+        const Quest& quest;
+        std::string objective;
+        float width;
+    };
+    std::vector<Card> cards;
+    const float h = m_bannerFont->LineHeight() + m_hudFont->LineHeight() + 4.0f;
+    glm::vec2 extent(270, 0);
+    if (m_settings.showQuestTracker) {
+        for (const Quest& q : m_character.quests.All()) {
+            if (q.stage != QuestStage::Active) continue;
+            auto text = game::TrackedObjective(m_character, q.id);
+            const float width = std::max(m_bannerFont->Measure(q.title), m_hudFont->Measure(text));
+            extent.x = std::max(extent.x, 52 + width);
+            extent.y += h + 32;
+            cards.push_back({q, std::move(text), width});
         }
-        const std::string objective = game::TrackedObjective(m_character, q.id);
-        const float w = std::max(m_bannerFont->Measure(q.title), m_hudFont->Measure(objective));
-        const float h = m_bannerFont->LineHeight() + m_hudFont->LineHeight() + 4.0f;
+    }
+    extent.y = std::max(74.f, extent.y);
+    auto& tracker = m_hud.boxes[Index(Widget::Quests)];
+    tracker = (m_editLayout ? *m_editLayout : m_settings.layout).Place(Widget::Quests,
+        glm::vec2(screenWidth, screenHeight), {20, 146}, extent);
+    glm::vec2 at = tracker.min + glm::vec2(36, 12);
+    for (const auto& [q, objective, w] : cards) {
         const glm::vec2 cMin = at - glm::vec2(36.0f, 12.0f), cMax = at + glm::vec2(w + 16.0f, h + 12.0f);
         m_canvas->Shadow(cMin, cMax, WithAlpha(kShadow, 0.6f), 10.0f, 12.0f);
         m_canvas->Gradient(cMin, cMax, kPanelSolid, WithAlpha(kPanel, 0.78f), 7.0f, true);
@@ -221,7 +237,7 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
     if (!m_hudFont) {
         return;
     }
-    const bool modal = m_reportWindow->IsOpen() || m_staffWindow->IsOpen();
+    const bool modal = m_editLayout.has_value() || m_dragPanel || m_reportWindow->IsOpen() || m_staffWindow->IsOpen();
     const int hovered = (modal || GetWindow().IsMouseCaptured() || m_dialogue->Contains(CursorPixels()) || m_menuBar->Contains(CursorPixels()) || m_journal->Contains(CursorPixels()) || m_settingsWindow->Contains(CursorPixels()) ||
                           m_bagWindow->Contains(CursorPixels()) || m_skillsWindow->Contains(CursorPixels()))
         ? -1

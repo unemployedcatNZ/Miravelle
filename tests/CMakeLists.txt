@@ -6,6 +6,7 @@ add_executable(miravelle_tests
     CharacterPersistenceTests.cpp
     MeshBuilderTests.cpp
     LayoutTests.cpp
+    ../client/src/settings/GameSettings.cpp
     PathfinderTests.cpp
     WildsTests.cpp
     GroundHeightsTests.cpp

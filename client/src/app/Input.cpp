@@ -30,6 +30,30 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
                 ui::Inside(CursorPixels(), m_returnMin, m_returnMax))) LogOutToCharacters();
         return;
     }
+    if (m_dragPanel) {
+        if (event.type == SDL_EVENT_MOUSE_MOTION) {
+            const auto id = m_dragPanel == m_bagWindow.get() ? ui::Widget::Bag :
+                m_dragPanel == m_skillsWindow.get() ? ui::Widget::Skills : ui::Widget::Character;
+            m_settings.layout.Move(id, glm::vec2(window.PixelWidth(), window.PixelHeight()),
+                CursorPixels() - m_dragOffset, m_dragPanel->Size());
+        }
+        if ((event.type == SDL_EVENT_MOUSE_BUTTON_UP && event.button.button == SDL_BUTTON_LEFT) ||
+            event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+            m_dragPanel = nullptr;
+            if (!m_settingsPath.empty()) m_settings.Save(m_settingsPath);
+        }
+        return;
+    }
+    if (m_editLayout) {
+        HandleHudEdit(event);
+        return;
+    }
+    if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F2 && !event.key.repeat &&
+        m_mode == CameraMode::Player && !m_chat->IsTyping() && !m_dialogue->IsOpen() &&
+        !m_reportWindow->IsOpen() && !m_staffWindow->IsOpen()) {
+        EditHud();
+        return;
+    }
     // While the map is open it gets first say over input.
     if (m_worldMap->IsOpen() && m_worldMap->HandleEvent(event, window.PixelScale())) {
         return;
@@ -88,9 +112,13 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
             return;
         }
     }
-    // The menu bar in the corner.
+    // Floating panels draw above the movable menu. Give their visible controls first refusal.
+    const auto cursor = CursorPixels();
+    const bool menuCovered = m_settingsWindow->Contains(cursor) || m_journal->Contains(cursor) ||
+        m_bagWindow->Contains(cursor) || m_bagWindow->MenuContains(cursor) || m_skillsWindow->Contains(cursor) ||
+        m_characterWindow->Contains(cursor) || m_lootWindow->Contains(cursor) || m_bankWindow->Contains(cursor);
     if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT && !m_worldMap->IsOpen() &&
-        m_menuBar->Contains(CursorPixels())) {
+        !menuCovered && m_menuBar->Contains(cursor)) {
         const std::string button = m_menuBar->ButtonAt(CursorPixels());
         if (button != "report") m_reportWindow->Close();
         if (button != "staff") m_staffWindow->Close();
@@ -123,6 +151,10 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
     // The Settings window takes clicks and drags on itself, and Esc closes it.
     if (m_settingsWindow->IsOpen()) {
         const bool used = m_settingsWindow->HandleEvent(event, CursorPixels(), m_settings);
+        if (m_settingsWindow->TakeLayoutRequest()) {
+            EditHud();
+            return;
+        }
         if (m_settingsWindow->TakeChanged()) {
             ApplySettings();
             m_settings.Save(m_settingsPath);

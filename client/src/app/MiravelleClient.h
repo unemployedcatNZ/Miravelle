@@ -577,6 +577,14 @@ private:
     std::unique_ptr<MenuBar> m_menuBar;
     std::unique_ptr<SettingsWindow> m_settingsWindow;
     GameSettings m_settings;
+    ui::HudGeometry m_hud;
+    std::optional<ui::HudLayout> m_editLayout;
+    int m_dragHud = -1, m_focusHud = 0;
+    glm::vec2 m_dragOffset{};
+    SidePanel* m_dragPanel = nullptr;
+    void EditHud();
+    void HandleHudEdit(const SDL_Event& event);
+    void DrawHudEdit(int width, int height);
     Music m_music;
     SoundEffects m_sounds;
     int m_chopsHeard = 0; // the player's axe or pickaxe blows already sounded

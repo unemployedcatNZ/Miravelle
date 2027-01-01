@@ -70,5 +70,7 @@ int CompareScreenshots()
         if (!Compare(name)) ++failures;
     }
     std::printf("Compared %zu UI screenshots, %d failures\n", names.size(), failures);
-    return names.size() == 36 && failures == 0 ? 0 : 1;
+    constexpr std::size_t expected = 17 * 3; // states per resolution, across the three software captures
+    if (names.size() != expected) std::fprintf(stderr, "Expected %zu UI screenshots, found %zu\n", expected, names.size());
+    return names.size() == expected && failures == 0 ? 0 : 1;
 }
