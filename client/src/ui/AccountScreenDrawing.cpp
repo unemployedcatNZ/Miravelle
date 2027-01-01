@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <utility>
 
 // Drawing the login and character screens.
 namespace mv {
@@ -180,14 +181,31 @@ void AccountScreen::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm:
         if (m_characters.empty() && !m_refreshFailed) {
             canvas.Text(*m_bodyFont, {left, y}, "You have no characters yet.", kTextFaint);
         }
+        // The list scrolls when there are more than fit above the buttons.
+        const float buttonsTop = pageMax.y - 30.0f * s - buttonHeight * 2.0f - 12.0f * s;
+        m_list.Arrange({{left, y}, {right, buttonsTop - 12.0f * s}}, rowHeight * static_cast<float>(m_characters.size()) - 8.0f * s);
+        if (std::exchange(m_showSelected, false)) {
+            const float rowTop = rowHeight * static_cast<float>(m_selected), rowBottom = rowTop + rowHeight - 8.0f * s;
+            m_list.Move(std::min(0.0f, rowTop - m_list.offset));
+            m_list.Move(std::max(0.0f, rowBottom - m_list.view.Height() - m_list.offset));
+        }
+        const float rowRight = right - (m_list.limit > 0 ? 14.0f * s : 0.0f); // room for the scroll bar
+        canvas.PushClip(m_list.view.min - glm::vec2(1.0f * s, 1.0f * s), m_list.view.max + glm::vec2(1.0f * s, 1.0f * s));
+        y -= m_list.offset;
         for (std::size_t i = 0; i < m_characters.size(); ++i) {
             const net::CharacterInfo& c = m_characters[i];
-            const glm::vec2 rMin(left, y), rMax(right, y + rowHeight - 8.0f * s);
+            const glm::vec2 rMin(left, y), rMax(rowRight, y + rowHeight - 8.0f * s);
+            const float shownTop = std::max(rMin.y, m_list.view.min.y), shownBottom = std::min(rMax.y, m_list.view.max.y);
+            y += rowHeight;
+            if (shownBottom <= shownTop) {
+                if (!m_refreshFailed) m_rowRects.push_back({});
+                continue;
+            }
             const bool selected = static_cast<int>(i) == m_selected;
-            const bool hover = Inside(mouse, {rMin.x, rMin.y, rMax.x, rMax.y});
+            const bool hover = m_list.view.Contains(mouse) && Inside(mouse, {rMin.x, rMin.y, rMax.x, rMax.y});
             canvas.Rect(rMin, rMax, selected ? kCardHover : (hover ? kCard : glm::vec4(0.0f)), 10.0f * s, 1.0f * s,
                 selected ? kStar : kBorder);
-            if (selected) Stud(canvas, {right - 22.0f * s, (rMin.y + rMax.y) * 0.5f}, 8.0f * s, kStar);
+            if (selected) Stud(canvas, {rowRight - 22.0f * s, (rMin.y + rMax.y) * 0.5f}, 8.0f * s, kStar);
             // Their face in a round frame on the left (their initial until it's drawn).
             const glm::vec2 ic(rMin.x + 32.0f * s, (rMin.y + rMax.y) * 0.5f);
             const float fr = 22.0f * s;
@@ -201,12 +219,16 @@ void AccountScreen::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm:
                 TextCentred(canvas, *m_headingFont, ic, c.name.substr(0, 1), selected ? kOnAccent : kTextDim);
             }
             const float textTop = (rMin.y + rMax.y) * 0.5f - (m_bodyFont->LineHeight() + m_smallFont->LineHeight() + 2.0f * s) * 0.5f;
-            canvas.TextFit(*m_bodyFont, {rMin.x + 66.0f * s, textTop}, c.name, kText, right - left - 102 * s);
+            canvas.TextFit(*m_bodyFont, {rMin.x + 66.0f * s, textTop}, c.name, kText, rowRight - left - 102 * s);
             canvas.Text(*m_smallFont, {rMin.x + 66.0f * s, textTop + 2.0f * s + m_bodyFont->LineHeight()}, std::format("Level {}", c.level), kTextFaint);
-            if (!m_refreshFailed) m_rowRects.push_back({rMin.x, rMin.y, rMax.x, rMax.y});
-            y += rowHeight;
+            if (!m_refreshFailed) m_rowRects.push_back({rMin.x, shownTop, rMax.x, shownBottom});
         }
-        y = pageMax.y - 30.0f * s - buttonHeight * 2.0f - 12.0f * s;
+        canvas.PopClip();
+        if (m_list.limit > 0) {
+            const auto thumb = m_list.Thumb(s);
+            canvas.Rect(thumb.min, thumb.max, kTextDim, 2.0f * s);
+        }
+        y = buttonsTop;
         const float half = (right - left - 14.0f * s) * 0.5f;
         const bool any = !m_refreshFailed && !m_characters.empty();
         DrawButton(canvas, {left, y}, {right, y + buttonHeight},

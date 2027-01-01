@@ -15,7 +15,7 @@ Run examples from the repository root after a [Debug build](SETUP.md). Use dispo
 | Client | `--offline` | Play without any server |
 | Login server | `--port <port>` | Listen on another UDP port (default 27400) |
 | Login server | `--world-host <host>`, `--world-port <port>` | Where to send players (default `127.0.0.1:27500`) |
-| Login server | `--set-role <character> <player\|mod\|admin>` | Make a character a Mod or Admin (or a player again), then stop. Takes effect the next time they enter the world |
+| Login server | `--set-role <account email> <player\|mod\|admin>` | Make an account a Mod or Admin (or a player again), with every character on it, then stop. Takes effect the next time they enter the world |
 | Server | `--port <port>` | Listen on another UDP port (default 27500) |
 | Server | `--max-players <n>` | Override the [100-character alpha cap](LOAD_TEST.md), including characters in reconnect grace |
 | Server | `--dev` | Developer server: lets guests in, and accepts the client's developer options (`--spawn`, `--quest`, `--item`, `--xp`) |

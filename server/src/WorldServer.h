@@ -202,6 +202,7 @@ private:
     private:
         WorldServer& m_server;
         void HandleChat(Player& player, const net::ChatSay& say);
+        bool TryTestCommand(Player& player, std::string_view text); // false: not one of these commands
         void Submit(Player& player, const net::SubmitReport& report);
         void Update(Player& player, const net::UpdateReport& report);
         void SendReports(std::uint32_t playerId);

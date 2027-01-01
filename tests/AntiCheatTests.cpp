@@ -7,8 +7,11 @@
 #include "SaveJournal.h"
 #include "WorldServer.h"
 
+#include "miravelle/shared/game/Content.h"
+#include "miravelle/shared/game/StoryPhases.h"
 #include "miravelle/shared/net/Protocol.h"
 #include "miravelle/shared/net/Transport.h"
+#include "miravelle/shared/world/MainlandTerrain.h"
 
 #include <chrono>
 #include <filesystem>
@@ -300,7 +303,7 @@ MV_TEST("Suspensions cover the whole account, respect staff ranks, and end")
     const auto [account, first] = make("cheat@example.com", "Sly Fox");
     const auto second = store::CreateCharacter(db, account, "Badger", {}).characterId;
     const auto [staffAccount, staff] = make("staff@example.com", "Brynn");
-    MV_CHECK(store::SetRole(db, "Brynn", game::Role::Mod));
+    MV_CHECK(store::SetRole(db, "staff@example.com", game::Role::Mod));
 
     const std::string held = store::IssueTicket(db, account, first);
     MV_CHECK(!held.empty() && store::Suspended(db, account) == "");
@@ -450,7 +453,7 @@ MV_TEST("Staff see cheats, deal with them from the chat box, and repeat offender
         const auto account = store::CreateAccount(db, name.substr(0, 3) + "@example.com", "a good password").accountId;
         who[name] = {account, store::CreateCharacter(db, account, name, {}).characterId};
     }
-    MV_CHECK(store::SetRole(db, "Aldric", game::Role::Admin) && store::SetRole(db, "Brynn", game::Role::Mod));
+    MV_CHECK(store::SetRole(db, "Ald@example.com", game::Role::Admin) && store::SetRole(db, "Bry@example.com", game::Role::Mod));
     const auto ticket = [&](const std::string& name) { return store::IssueTicket(db, who[name].first, who[name].second); };
 
     ServerConfig config;
@@ -483,6 +486,21 @@ MV_TEST("Staff see cheats, deal with them from the chat box, and repeat offender
     answered(mod, "/kick Nobody", "no one called Nobody");
     answered(mod, "/record Cora", "Nothing is recorded");
     MV_CHECK(world.ConnectedCount() == 3 && !cora.Heard("Cora"));
+
+    // An admin can jump ahead with their own character, and nobody else can.
+    answered(cora, "/level 20", "Only administrators");
+    answered(mod, "/choosepath", "Only administrators");
+    for (const std::string wrong : {"/level", "/level 0", "/level 101", "/level ten"}) answered(admin, wrong, "Which level?");
+    answered(admin, "/level 20", "You are now level 20");
+    const auto progress = [&] { return admin.Last<net::Progress>(net::MessageType::Progress); };
+    MV_CHECK(progress() && progress()->character.experience.Level() == 20);
+    answered(admin, "/choosepath", "Speak to any of the seven trainers");
+    MV_CHECK(progress() && progress()->character.experience.Level() == 20);
+    MV_CHECK(progress() && progress()->character.quests.Stage(game::kPathQuest) == QuestStage::Active);
+    MV_CHECK(Pump(tick, {&admin, &mod, &cora}, [&] {
+        const auto me = admin.Last<net::PlayerState>(net::MessageType::PlayerState);
+        return me && glm::distance(glm::vec2(me->state.position.x, me->state.position.z), mainland::kGuild) < 30.0f;
+    }));
 
     cora.received.clear();
     answered(mod, "/kick cora Take a break", "Removed Cora.");

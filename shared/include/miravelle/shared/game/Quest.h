@@ -73,6 +73,7 @@ public:
                 q.completedOrder = stage == QuestStage::Complete ? LastCompleted() + 1 : 0;
                 for (QuestObjective& o : q.objectives) {
                     o.done = stage == QuestStage::Complete;
+                    if (stage == QuestStage::NotStarted) o.progress = 0; // taken again, it counts from nothing
                 }
                 MV_INFO("Quest '{}' {}", q.title, stage == QuestStage::Active ? "started" : stage == QuestStage::Complete ? "complete" : "reset");
                 return true;

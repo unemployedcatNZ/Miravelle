@@ -13,7 +13,7 @@ inline constexpr std::size_t kMaxNameLength = 16;
 inline constexpr std::size_t kMinPasswordLength = 8;
 inline constexpr std::size_t kMaxPasswordLength = 128;
 inline constexpr std::size_t kMaxEmailLength = 254;
-inline constexpr int kMaxCharactersPerAccount = 4;
+inline constexpr int kMaxCharactersPerAccount = 10;
 
 // Why a character name isn't allowed, or empty if it is. Names are 3 to 16 letters, may have single spaces,
 // hyphens or apostrophes between letters, and can't be offensive or belong to someone in the story.

@@ -21,4 +21,10 @@ struct DevSetup {
 
 void ApplyDevSetup(Character& c, const DevSetup& setup);
 
+// Puts a character at Choosing a Path, as if they had played up to it: every quest before it is done, with the skills and
+// gear those give, and they are at least kPathLevel. Someone who already has a class gives it up, with its outfit and its
+// quest, so each class can be tried in turn.
+inline constexpr int kPathLevel = 10;
+void StartChoosingPath(Character& c);
+
 } // namespace mv::game

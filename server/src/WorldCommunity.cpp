@@ -13,7 +13,7 @@ void WorldServer::Community::HandleChat(Player& player, const net::ChatSay& say)
     const std::string text = game::CleanChat(say.text);
     if (text.empty()) return;
     // Staff dealing with trouble aren't made to wait between commands.
-    if (player.role != game::Role::Player && m_server.m_guard.TryCommand(player, text)) return;
+    if (player.role != game::Role::Player && (m_server.m_guard.TryCommand(player, text) || TryTestCommand(player, text))) return;
     player.chatTokens = std::min(kChatBurst, player.chatTokens + (m_server.m_time - player.chatRefilledAt) / kChatRefillSeconds);
     player.chatRefilledAt = m_server.m_time;
     if (player.chatTokens < 1.0) {
@@ -36,7 +36,7 @@ void WorldServer::Community::HandleChat(Player& player, const net::ChatSay& say)
         Tell(player, reply.text);
         return;
     }
-    if (m_server.m_guard.TryCommand(player, text)) return;
+    if (m_server.m_guard.TryCommand(player, text) || TryTestCommand(player, text)) return;
     if (!game::CanChat(player.character)) {
         Tell(player, "Complete Speak Up to use general chat.");
         return;

@@ -56,6 +56,7 @@ void AccountScreen::ShowCharacters(const std::vector<net::CharacterInfo>& charac
     m_lastClickRow = -1;
     m_characters = characters;
     m_selected = std::clamp(m_selected, 0, std::max(0, static_cast<int>(m_characters.size()) - 1));
+    m_showSelected = true;
     m_message = std::move(message);
     m_problem = problem;
     m_deleteId.reset();
@@ -130,6 +131,7 @@ void AccountScreen::SelectCharacter(int row)
 {
     if (row != m_selected) m_deleteId.reset();
     m_selected = row;
+    m_showSelected = true;
 }
 
 void AccountScreen::BeginCreation()
@@ -218,6 +220,7 @@ void AccountScreen::HandleEvent(const SDL_Event& event, glm::vec2 mouse)
     switch (event.type) {
     case SDL_EVENT_MOUSE_WHEEL:
         if (m_bodyFont && m_status.view.Contains(mouse)) m_status.Move(-event.wheel.y * m_bodyFont->LineHeight());
+        else if (m_page == Page::Characters && m_list.view.Contains(mouse)) m_list.Move(-event.wheel.y * 68.0f * m_fontScale);
         break;
     case SDL_EVENT_TEXT_INPUT:
         if (TextField* f = Focused()) f->Insert(event.text.text);

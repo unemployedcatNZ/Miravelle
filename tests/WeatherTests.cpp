@@ -86,7 +86,7 @@ MV_TEST("The world checks weather privileges, replies privately and synchronizes
     if (!test::ResetDatabase(db)) return test::ReportFailure(__FILE__, __LINE__, "weather database setup failed");
     const auto account = store::CreateAccount(db, "sky@example.invalid", "weather test password").accountId;
     const auto id = store::CreateCharacter(db, account, "Aldric", {}).characterId;
-    MV_CHECK(id && store::SetRole(db, "Aldric", game::Role::Admin));
+    MV_CHECK(id && store::SetRole(db, "sky@example.invalid", game::Role::Admin));
     ServerConfig config;
     config.port = 27656;
     config.loopbackOnly = config.allowGuests = true;

@@ -94,6 +94,8 @@ private:
     std::string m_message;
     std::string m_lastStatus;
     ui::ScrollArea m_status;
+    ui::ScrollArea m_list;      // the characters, when they don't all fit
+    bool m_showSelected = true; // scroll to the chosen one on the next draw
     bool m_problem = false;
     TextField m_email{static_cast<std::size_t>(game::kMaxEmailLength)};
     TextField m_password{static_cast<std::size_t>(game::kMaxPasswordLength)};
@@ -110,7 +112,7 @@ private:
     Action m_action;
     std::vector<Button> m_buttons;          // drawn this frame, for clicks
     std::vector<glm::vec4> m_fieldRects;    // min.xy, max.xy of each text field
-    std::vector<glm::vec4> m_rowRects;      // character rows
+    std::vector<glm::vec4> m_rowRects;      // character rows; empty where scrolled out of sight
 };
 
 } // namespace mv

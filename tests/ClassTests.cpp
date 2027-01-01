@@ -6,6 +6,7 @@
 #include "miravelle/shared/game/Combat.h"
 #include "miravelle/shared/game/Content.h"
 #include "miravelle/shared/game/Conversations.h"
+#include "miravelle/shared/game/DevSetup.h"
 #include "miravelle/shared/game/Gear.h"
 #include "miravelle/shared/game/Npcs.h"
 #include "miravelle/shared/game/QuestProgress.h"
@@ -159,6 +160,40 @@ MV_TEST("Choosing a Path has a trainer for every class, and each teaches two ski
         net::Progress back;
         MV_CHECK(net::Decode(net::Encode(net::Progress{c}), back) && game::ClassOf(back.character) == k);
     }
+}
+
+MV_TEST("The testing shortcut puts anyone at Choosing a Path, ready to choose, as often as they like")
+{
+    if (!LoadGame()) return;
+    const auto quests = [](const game::Character& c, QuestStage stage) {
+        return std::ranges::count_if(game::GetContent().quests, [&](const auto& q) { return c.quests.Stage(q.id) == stage; });
+    };
+    game::Character c = game::NewCharacter();
+    game::StartChoosingPath(c);
+    MV_CHECK(c.quests.Stage(game::kPathQuest) == QuestStage::Active && quests(c, QuestStage::Active) == 1);
+    MV_CHECK(c.quests.Stage("the_bladesworns_challenge") == QuestStage::Complete && game::OnMainland(c));
+    MV_CHECK(c.experience.Level() == game::kPathLevel && c.characterClass == CharacterClass::None);
+    MV_CHECK(game::HasAxe(c) && c.skills.Find("fishing")->unlocked && c.gear.Wearing("wardweave_cloak"));
+
+    // Each class can be chosen in turn: the last one's outfit and quest are gone, and everything else stays.
+    c.experience = Experience(experience::TotalForLevel(30));
+    for (const game::QuestPath& path : game::GetContent().FindQuest(game::kPathQuest)->paths) {
+        game::Events events;
+        game::FinishConversation(c, path.trainer, events);
+        MV_CHECK(c.characterClass == path.teaches);
+        for (const auto& reward : path.itemRewards) MV_CHECK(c.bag.Has(reward.item) || c.gear.Wearing(reward.item));
+        for (const auto& quest : game::GetContent().quests) {
+            if (quest.requiresClass == path.teaches) c.quests.SetStage(quest.id, QuestStage::Complete);
+        }
+        game::StartChoosingPath(c);
+        MV_CHECK(c.characterClass == CharacterClass::None && c.experience.Level() == 30);
+        MV_CHECK(quests(c, QuestStage::Active) == 1 && c.quests.Stage(game::kPathQuest) == QuestStage::Active);
+        for (const auto& reward : path.itemRewards) MV_CHECK(!c.bag.Has(reward.item) && !c.gear.Wearing(reward.item));
+        for (const auto& quest : game::GetContent().quests) {
+            if (quest.requiresClass != CharacterClass::None) MV_CHECK(c.quests.Stage(quest.id) == QuestStage::NotStarted);
+        }
+    }
+    MV_CHECK(c.bag.Count("stone_axe") <= 1 && c.bag.Count("stone_sword") <= 1);
 }
 
 MV_TEST("People come and go only with real quests, and the Guild's heroes look the part")

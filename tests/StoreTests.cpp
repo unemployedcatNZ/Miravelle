@@ -56,22 +56,24 @@ MV_TEST("Concurrent startup initializes and upgrades one schema without changing
     };
     migrateTogether();
     const auto current = login.Exec("SELECT version FROM schema_version");
-    MV_CHECK(current.Rows() == 1 && current.Int(0, 0) == 15);
+    MV_CHECK(current.Rows() == 1 && current.Int(0, 0) == 16);
     MV_CHECK(login.Exec("INSERT INTO accounts(email,email_key,password_hash) VALUES ('test','test','fixture')").Ok());
     // Recreate the layout before the session journal migration.
-    MV_CHECK(login.Exec("ALTER TABLE characters DROP COLUMN class; ALTER TABLE reports DROP COLUMN removal_id; DROP TABLE account_suspensions, cheat_log; "
+    MV_CHECK(login.Exec("ALTER TABLE accounts DROP COLUMN role; ALTER TABLE characters DROP COLUMN class, ADD COLUMN role SMALLINT NOT NULL DEFAULT 0; "
+                        "ALTER TABLE reports DROP COLUMN removal_id; DROP TABLE account_suspensions, cheat_log; "
                         "ALTER TABLE world_generation DROP COLUMN journal_id; "
                         "ALTER TABLE character_sessions DROP COLUMN session_id, DROP COLUMN saved_sequence; "
                         "UPDATE schema_version SET version=11").Ok());
     migrateTogether();
     const auto journal = login.Exec("SELECT journal_id FROM world_generation").Text(0, 0);
     MV_CHECK(!journal.empty() && store::Migrate(login));
-    MV_CHECK(login.Exec("SELECT version FROM schema_version").Int(0, 0) == 15);
+    MV_CHECK(login.Exec("SELECT version FROM schema_version").Int(0, 0) == 16);
     MV_CHECK(login.Exec("SELECT journal_id FROM world_generation").Text(0, 0) == journal);
     MV_CHECK(login.Exec("SELECT email FROM accounts").Text(0, 0) == "test");
     // Force the final version write to fail after step 11 has already run.
     // Both tables and the marker must roll back to the original version 10.
-    MV_CHECK(login.Exec("ALTER TABLE characters DROP COLUMN class; ALTER TABLE reports DROP COLUMN removal_id; DROP TABLE account_suspensions, cheat_log, character_sessions, world_generation; UPDATE schema_version SET version=10; "
+    MV_CHECK(login.Exec("ALTER TABLE accounts DROP COLUMN role; ALTER TABLE characters DROP COLUMN class, ADD COLUMN role SMALLINT NOT NULL DEFAULT 0; "
+                        "ALTER TABLE reports DROP COLUMN removal_id; DROP TABLE account_suspensions, cheat_log, character_sessions, world_generation; UPDATE schema_version SET version=10; "
                         "ALTER TABLE schema_version ADD CONSTRAINT stop_at_11 CHECK (version <= 11)").Ok());
     MV_CHECK(!store::Migrate(world));
     MV_CHECK(login.Exec("SELECT version FROM schema_version").Int(0, 0) == 10);
@@ -80,6 +82,42 @@ MV_TEST("Concurrent startup initializes and upgrades one schema without changing
     MV_CHECK(store::Migrate(login));
     MV_CHECK(login.Exec("SELECT email FROM accounts").Text(0, 0) == "test");
     MV_CHECK(login.Exec("DROP SCHEMA " + schema + " CASCADE").Ok());
+}
+
+MV_TEST("A staff position covers every character on an account, up to ten of them, and carries over from older databases")
+{
+    const auto connection = TestDatabase();
+    if (!connection) throw test::Skip{};
+    Database db(*connection);
+    MV_CHECK(ResetDatabase(db));
+    const auto staff = store::CreateAccount(db, "staff@example.com", "a good password").accountId;
+    const auto other = store::CreateAccount(db, "other@example.com", "a good password").accountId;
+    const auto first = store::CreateCharacter(db, staff, "Aldric", {}).characterId;
+    const auto stranger = store::CreateCharacter(db, other, "Cora", {}).characterId;
+
+    // As it was before: a position on one character.
+    MV_CHECK(db.Exec("ALTER TABLE accounts DROP COLUMN role; ALTER TABLE characters ADD COLUMN role SMALLINT NOT NULL DEFAULT 0; "
+                     "UPDATE schema_version SET version = 15").Ok());
+    const auto second = store::CreateCharacter(db, staff, "Brynn", {}).characterId;
+    MV_CHECK(db.Exec("UPDATE characters SET role = 2 WHERE id = $1", {std::to_string(second)}).Ok());
+    MV_CHECK(store::Migrate(db));
+    const auto role = [&](std::int64_t id) {
+        const auto c = store::LoadCharacter(db, id);
+        return c ? c->role : game::Role::Player;
+    };
+    MV_CHECK(role(first) == game::Role::Admin && role(second) == game::Role::Admin && role(stranger) == game::Role::Player);
+
+    // Characters made later have it too, and it goes from all of them at once.
+    MV_CHECK(game::kMaxCharactersPerAccount == 10);
+    std::int64_t last = 0;
+    for (const std::string name : {"Hero A", "Hero B", "Hero C", "Hero D", "Hero E", "Hero F", "Hero G", "Hero H"}) {
+        last = store::CreateCharacter(db, staff, name, {}).characterId;
+        MV_CHECK(last != 0);
+    }
+    MV_CHECK(role(last) == game::Role::Admin);
+    MV_CHECK(!store::CreateCharacter(db, staff, "Hero I", {}).characterId);
+    MV_CHECK(store::SetRole(db, "staff@example.com", game::Role::Player));
+    MV_CHECK(role(first) == game::Role::Player && role(last) == game::Role::Player);
 }
 
 MV_TEST("Startup refuses unsupported or missing schema metadata without repairing it")
@@ -104,7 +142,7 @@ MV_TEST("Startup refuses unsupported or missing schema metadata without repairin
     refused("UPDATE schema_version SET version=2147483647", "2147483647");
     refused("UPDATE schema_version SET version=-1", "-1");
     refused("UPDATE schema_version SET version=0", "0");
-    refused("UPDATE schema_version SET version=11", "11"); // layout is already version 15
+    refused("UPDATE schema_version SET version=11", "11"); // layout is already version 16
     refused("UPDATE schema_version SET version=13; INSERT INTO schema_version VALUES (13)", "13,13");
     refused("DELETE FROM schema_version", "empty");
     refused("ALTER TABLE schema_version ALTER COLUMN version TYPE text; INSERT INTO schema_version VALUES ('bad')", "bad");
@@ -168,10 +206,10 @@ MV_TEST("Accounts and characters are kept in the database")
     MV_CHECK(store::CreateCharacter(db, account.accountId, "Bryn", {}).characterId != 0);
     MV_CHECK(store::CreateCharacter(db, account.accountId, "Cadoc", {}).characterId != 0);
     MV_CHECK(store::CreateCharacter(db, account.accountId, "Dilys", {}).characterId != 0);
-    MV_CHECK(store::CreateCharacter(db, account.accountId, "Emrys", {}).characterId == 0); // only four
+    MV_CHECK(store::CreateCharacter(db, account.accountId, "Emrys", {}).characterId != 0);
     auto list = store::ListCharacters(db, account.accountId);
-    MV_CHECK(list && list->size() == 4);
-    if (!list || list->size() != 4) return;
+    MV_CHECK(list && list->size() == 5);
+    if (!list || list->size() != 5) return;
     MV_CHECK(list->front().name == "Aldric" && list->front().appearance.female && list->front().appearance.hair == 3);
 
     // Someone else can't touch them.
@@ -180,7 +218,7 @@ MV_TEST("Accounts and characters are kept in the database")
     MV_CHECK(store::IssueTicket(db, other.accountId, made.characterId).empty());
     MV_CHECK(store::DeleteCharacter(db, account.accountId, list->back().id) == store::DeleteResult::Deleted);
     list = store::ListCharacters(db, account.accountId);
-    MV_CHECK(list && list->size() == 3);
+    MV_CHECK(list && list->size() == 4);
 
     // Progress is saved and comes back.
     auto saved = store::LoadCharacter(db, made.characterId);
@@ -210,8 +248,11 @@ MV_TEST("Accounts and characters are kept in the database")
         else MV_CHECK(s.gear == 0);
     }
 
-    // Staff positions: kept with the character, and not undone by saving.
-    MV_CHECK(store::SetRole(db, "aldric", game::Role::Admin) && !store::SetRole(db, "nobody", game::Role::Mod));
+    // Staff positions: kept with the account, and not undone by saving a character.
+    MV_CHECK(!store::SetRole(db, "aldric", game::Role::Admin) && !store::SetRole(db, "nobody@example.com", game::Role::Mod));
+    MV_CHECK(store::LoadCharacter(db, made.characterId)->role == game::Role::Player);
+    const std::string email = db.Exec("SELECT upper(email) FROM accounts WHERE id = $1", {std::to_string(account.accountId)}).Text(0, 0);
+    MV_CHECK(store::SetRole(db, email, game::Role::Admin));
     MV_CHECK(store::SaveCharacter(db, *saved));
     MV_CHECK(store::LoadCharacter(db, made.characterId)->role == game::Role::Admin);
     MV_CHECK(game::ParseRole("MOD") == game::Role::Mod && !game::ParseRole("king"));

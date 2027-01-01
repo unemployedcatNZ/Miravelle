@@ -32,7 +32,7 @@ The advertised address is interpreted on the player's computer. The default `127
 
 ## Roles and reports
 
-Run `MiravelleLogin.exe --set-role <character> <player|mod|admin>` against the intended database. It performs the change and exits. Have the character leave and re-enter for the role to refresh. Use a separate test character for moderation checks and restore its ordinary role afterwards.
+Run `MiravelleLogin.exe --set-role <account email> <player|mod|admin>` against the intended database. It performs the change and exits. The position belongs to the account, so it covers every character on it, including ones made later. Have the player leave and re-enter for the role to refresh. Use a separate test account for moderation checks and restore its ordinary role afterwards.
 
 Players unlock reports during *Keeping the Peace*. Mods and admins can review reports, set a status and leave a staff note. Test with a regular character as well as a staff character. Keep reports and private logs out of public bug descriptions.
 
@@ -65,8 +65,10 @@ Mods and admins type these in the chat box. Replies are private, and each action
 | `/suspend <name> <30m, 12h or 7d> <reason>` | Mod, Admin | Suspend the account. Mods up to 7 days, admins up to 365. |
 | `/ban <name> <reason>` | Admin | Suspend the account for good |
 | `/unban <name>` | Admin | End any suspension |
+| `/level <1 to 100>` | Admin | Set your own character's level, up or down |
+| `/choosepath` | Admin | Put your own character at *Choosing a Path*: every quest before it done, at least level 10, and standing in the Guild's court. Gives up the class you have, with its outfit and quest, so each can be tried in turn |
 
-A suspension covers every character on the account, takes effect at once, and shows the player the reason. Nobody can act against staff of their own rank or higher. `/kick` checks the character. Suspensions check every character on the account.
+A suspension covers every character on the account, takes effect at once, and shows the player the reason. Nobody can act against staff of their own rank or higher. Positions belong to accounts.
 
 ### Recovering automatic removals
 
@@ -109,7 +111,7 @@ For planned maintenance on Windows, run the [world stop command](DATABASE_OUTAGE
 
 PostgreSQL restarts preserve reservations. A newly started world takes exclusive ownership, processes its local save journal and then clears abandoned reservations. Do not start a replacement while the old world is recovering from an outage. A replaced world cannot resume writing to the database.
 
-**Upgrade together to protocol 37 and schema 15.** Deploy the client, both servers, gameplay definitions and world exports together. The schema adds each character's class. Characters who had already taken the Necromancer's path keep it. Save journals left by the previous build are still read. The world checks collision, trees, rocks and gameplay rules before accepting a login or reconnect. Display text and artwork can differ. If refused, press Esc to return to character selection, install the matching build and restart. For development, run `./scripts/build.ps1 -CheckWorld` to check the exports. Developer sessions use the same compatibility check.
+**Upgrade together to protocol 37 and schema 16.** Deploy the client, both servers, gameplay definitions and world exports together. Schema 15 adds each character's class. Schema 16 moves staff positions from characters to accounts, each account keeping its highest. Characters who had already taken the Necromancer's path keep it. Save journals left by the previous build are still read. The world checks collision, trees, rocks and gameplay rules before accepting a login or reconnect. Display text and artwork can differ. If refused, press Esc to return to character selection, install the matching build and restart. For development, run `./scripts/build.ps1 -CheckWorld` to check the exports. Developer sessions use the same compatibility check.
 
 **Upgrading from before protocol 33.** Character selection now distinguishes an unavailable list from an empty account. Retry refreshes the list without repeating a create or delete. Deploy the client, both servers and quest files together. Back up the database before upgrading. The server reads positional quest progress from earlier versions and writes permanent objective IDs on the next save. Earlier servers cannot read the new format reliably. See [the quest guide](QUESTS.md#objectives).
 

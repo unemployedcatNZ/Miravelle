@@ -191,6 +191,12 @@ const char* const kMigrations[] = {
     UPDATE characters SET class = 'necromancer'
         WHERE id IN (SELECT character_id FROM character_quests WHERE quest = 'choosing_a_path' AND stage = 2);
     )sql",
+    // 16: staff positions belong to the account, and so to every character on it. Each account keeps its highest.
+    R"sql(
+    ALTER TABLE accounts ADD COLUMN role SMALLINT NOT NULL DEFAULT 0;
+    UPDATE accounts a SET role = (SELECT coalesce(max(role), 0) FROM characters WHERE account_id = a.id);
+    ALTER TABLE characters DROP COLUMN role;
+    )sql",
 };
 
 constexpr int kNewest = static_cast<int>(std::size(kMigrations));
@@ -219,10 +225,11 @@ bool CheckLayout(Database& db, int version)
             (12,'character_sessions','saved_sequence'),
             (13,'account_suspensions','expires_at'), (13,'cheat_log','action'),
             (14,'cheat_log','removal_id'), (14,'account_suspensions','removal_id'), (14,'reports','removal_id'),
-            (15,'characters','class')
+            (15,'characters','class'), (16,'accounts','role')
         )
         SELECT relation || '.' || field FROM expected e
-        WHERE (since <= $1::integer) <> EXISTS (
+        WHERE (since <= $1::integer AND NOT (field = 'role' AND since = 3 AND $1::integer >= 16)) -- step 16 moved it
+            <> EXISTS (
             SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid
             WHERE c.relnamespace = current_schema()::regnamespace AND c.relkind = 'r'
               AND c.relname = e.relation AND a.attname = e.field AND NOT a.attisdropped

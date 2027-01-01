@@ -63,7 +63,7 @@ The server handles combat, loot, equipment, banking, XP, quests, skills, gatheri
 | Database for characters | ✅ Done | — | PostgreSQL: experience, skills, bag, coins, quest progress and position. Reputation will join it when it exists. The servers update the tables themselves. |
 | Autosave and save on logout | ✅ Done | — | Every minute, on logout and on shutdown. Failed saves retry with capped backoff. The world recovers journaled snapshots before admitting players. |
 | Character creation | ✅ Done | — | Name, build, skin tone and hair colour, with a preview. |
-| Character selection and deletion | ✅ Done | — | Up to four characters per account. |
+| Character selection and deletion | ✅ Done | — | Up to ten characters per account. The list scrolls. |
 | Name rules and filtering | ✅ Done | — | Unique names of 3–16 letters; story characters' names and a starter list of offensive words are refused. The word list will need growing. |
 | Two-factor authentication | ⬜ Not started | P1 | Needs an email service (or an authenticator app) to be chosen first. |
 | Password reset and email verification | ⬜ Not started | P1 | Needs an email service to be chosen first. |
@@ -317,7 +317,7 @@ Pushes and pull requests run the [Windows checks](TESTING.md). Package the teste
 | Scheduled maintenance and graceful shutdown | 🟡 Partial | P0 | The [stop command](DATABASE_OUTAGES.md#planned-world-shutdown) drains saves and reports recovery needs. Maintenance scheduling remains open. |
 | [Load](LOAD_TEST.md) and [endurance](ENDURANCE.md) testing | ✅ Done | P0 | Loopback tests cover crowded and dispersed worlds. The alpha default is 100 characters including reconnect grace. Validate the actual host separately. |
 | Several worlds or a queue when full | ⬜ Not started | P1 | Run one authoritative world per database. |
-| [Staff tools](OPERATIONS.md#roles-and-reports) | 🟡 Partial | P0 | Mods and admins handle reports. Admins can also control weather. Broader account and character tools remain open. |
+| [Staff tools](OPERATIONS.md#roles-and-reports) | 🟡 Partial | P0 | Mods and admins handle reports. Admins can also control weather, and jump ahead with their own character for testing. Positions belong to the account. Broader account and character tools remain open. |
 
 Use [developer shortcuts](DEVELOPMENT.md) offline or on a private developer world. They are separate from staff privileges.
 

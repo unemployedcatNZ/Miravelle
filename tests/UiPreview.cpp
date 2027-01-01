@@ -50,6 +50,15 @@ void Capture(int w, int h)
     account.BeginDelete();
     shot("account", drawAccount);
     account.Back();
+    std::vector<net::CharacterInfo> full;
+    for (int i = 1; i <= game::kMaxCharactersPerAccount; ++i) full.push_back({i, "Hero " + std::string(1, static_cast<char>('A' + i - 1))});
+    account.ShowCharacters(full);
+    shot("characters-full", drawAccount);
+    SDL_Event down{};
+    down.type = SDL_EVENT_KEY_DOWN;
+    down.key.key = SDLK_DOWN;
+    for (std::size_t i = 1; i < full.size(); ++i) account.HandleEvent(down, {});
+    shot("characters-last", drawAccount);
     account.ShowCharacters({});
     account.BeginCreation();
     shot("create", drawAccount);

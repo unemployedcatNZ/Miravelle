@@ -101,8 +101,9 @@ std::optional<std::map<std::string, std::int32_t>> LoadPrices(Database& db);
 bool SavePrice(Database& db, const std::string& item, std::int32_t price);
 bool ClearPrice(Database& db, const std::string& item);
 
-// Makes a character a Mod, an Admin, or a player again. False if there's no character by that name.
-bool SetRole(Database& db, const std::string& characterName, game::Role role);
+// Makes an account a Mod, an Admin, or a player again, and so every character on it, now and later.
+// False if there's no account with that email.
+bool SetRole(Database& db, const std::string& email, game::Role role);
 
 // ---- Suspensions and the cheating record ----
 // Suspensions belong to the account, so they cover all its characters.
@@ -116,8 +117,8 @@ struct SuspendResult {
     std::string name;  // the character, spelled as they spell it
     std::string until; // empty: for good
 };
-// Suspends the account a character belongs to. `minutes`: 0 for good. Staff can't suspend an account that has a
-// character ranked as high as they are. Tickets it holds stop working.
+// Suspends the account a character belongs to. `minutes`: 0 for good. Staff can't suspend an account ranked
+// as high as their own. Tickets it holds stop working.
 SuspendResult Suspend(Database& db, const std::string& characterName, std::int64_t minutes, const std::string& reason,
     const std::string& staffName, game::Role staffRole);
 SuspendResult LiftSuspension(Database& db, const std::string& characterName, const std::string& staffName);

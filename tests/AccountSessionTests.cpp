@@ -37,8 +37,9 @@ MV_TEST("Ticket replacement and reconnect preserve chat and staff-only moderatio
     MV_CHECK(ResetDatabase(db));
     const auto account = store::CreateAccount(db, "community@example.com", "a good password").accountId;
     const auto id = store::CreateCharacter(db, account, "Aldric", {}).characterId;
-    const auto mod = store::CreateCharacter(db, account, "Brynn", {}).characterId;
-    MV_CHECK(store::SetRole(db, "Brynn", game::Role::Mod));
+    const auto modAccount = store::CreateAccount(db, "moderator@example.com", "a good password").accountId;
+    const auto mod = store::CreateCharacter(db, modAccount, "Brynn", {}).characterId;
+    MV_CHECK(store::SetRole(db, "moderator@example.com", game::Role::Mod));
     auto saved = store::LoadCharacter(db, id);
     MV_CHECK(saved);
     if (!saved) return;
@@ -62,7 +63,7 @@ MV_TEST("Ticket replacement and reconnect preserve chat and staff-only moderatio
         if (!client.Connect("127.0.0.1", config.port) || !Pump(tick, client, packets, [&] { return client.IsConnected(); }))
             return std::optional<net::Welcome>{};
         net::Hello hello{.resumeToken = token, .compatibility = world.Compatibility()};
-        if (!token) hello.ticket = store::IssueTicket(db, account, character);
+        if (!token) hello.ticket = store::IssueTicket(db, character == mod ? modAccount : account, character);
         client.Send(net::Channel::Reliable, net::Encode(hello));
         const auto welcome = [&] { return Last<net::Welcome>(packets, net::MessageType::Welcome); };
         Pump(tick, client, packets, [&] { return welcome().has_value(); });

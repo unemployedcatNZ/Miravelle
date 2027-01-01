@@ -18,10 +18,10 @@ const std::string kWhen = "to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH
 
 } // namespace
 
-bool SetRole(Database& db, const std::string& characterName, game::Role role)
+bool SetRole(Database& db, const std::string& email, game::Role role)
 {
-    const Database::Result r = db.Exec("UPDATE characters SET role = $2 WHERE name_key = lower($1) RETURNING id",
-        {game::TidyName(characterName), Str(std::int64_t{static_cast<int>(role)})});
+    const Database::Result r = db.Exec("UPDATE accounts SET role = $2 WHERE email_key = lower($1) RETURNING id",
+        {email, Str(std::int64_t{static_cast<int>(role)})});
     return r.Ok() && r.Rows() == 1;
 }
 
@@ -43,14 +43,14 @@ namespace {
 
 struct Owner {
     SuspendResult result;
-    std::int64_t highestRole = 0; // of any of the account's characters
+    std::int64_t role = 0;
 };
 
 Owner FindOwner(Database& db, const std::string& characterName)
 {
     Owner owner;
-    const Database::Result r = db.Exec("SELECT c.account_id, c.name, (SELECT max(role) FROM characters WHERE account_id = c.account_id) "
-        "FROM characters c WHERE name_key = lower($1)", {game::TidyName(characterName)});
+    const Database::Result r = db.Exec("SELECT c.account_id, c.name, a.role "
+        "FROM characters c JOIN accounts a ON a.id = c.account_id WHERE name_key = lower($1)", {game::TidyName(characterName)});
     if (!r.Ok()) return owner;
     if (!r.Rows()) {
         owner.result.status = SuspendResult::Status::NoSuchCharacter;
@@ -58,7 +58,7 @@ Owner FindOwner(Database& db, const std::string& characterName)
     }
     owner.result.accountId = r.Int(0, 0);
     owner.result.name = r.Text(0, 1);
-    owner.highestRole = r.Int(0, 2);
+    owner.role = r.Int(0, 2);
     return owner;
 }
 
@@ -69,7 +69,7 @@ SuspendResult Suspend(Database& db, const std::string& characterName, std::int64
 {
     Owner owner = FindOwner(db, characterName);
     if (!owner.result.accountId) return owner.result;
-    if (owner.highestRole >= static_cast<std::int64_t>(staffRole)) {
+    if (owner.role >= static_cast<std::int64_t>(staffRole)) {
         owner.result.status = SuspendResult::Status::NotAllowed;
         return owner.result;
     }

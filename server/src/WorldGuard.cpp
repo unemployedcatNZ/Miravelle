@@ -203,7 +203,10 @@ bool WorldServer::Guard::TryCommand(Player& player, std::string_view text)
     if (command == "/staff") {
         tell("/kick <name> [reason]. /record <name>: what the anti-cheat and staff have noted. "
              "/suspend <name> <30m, 12h or 7d> <reason>.");
-        if (player.role == game::Role::Admin) tell("/ban <name> <reason>: suspends for good. /unban <name>: ends any suspension.");
+        if (player.role == game::Role::Admin) {
+            tell("/ban <name> <reason>: suspends for good. /unban <name>: ends any suspension.");
+            tell("For testing, on yourself: /level <1 to 100>. /choosepath: to the Guild, ready to choose a class.");
+        }
         tell("Put a name with spaces in \"quotes\".");
         return true;
     }

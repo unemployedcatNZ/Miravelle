@@ -18,7 +18,8 @@ namespace {
 std::optional<SavedCharacter> ReadCharacter(Database& db, std::int64_t characterId)
 {
     const std::string id = Str(characterId);
-    const Database::Result r = db.Exec("SELECT account_id, name, appearance, xp, pos_x, pos_y, pos_z, yaw, role, coins, class FROM characters WHERE id = $1", {id});
+    const Database::Result r = db.Exec("SELECT account_id, name, appearance, xp, pos_x, pos_y, pos_z, yaw, "
+        "(SELECT role FROM accounts WHERE id = account_id), coins, class FROM characters WHERE id = $1", {id});
     if (r.Rows() != 1) return std::nullopt;
     SavedCharacter s;
     s.id = characterId;
