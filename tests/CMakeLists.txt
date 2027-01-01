@@ -40,6 +40,8 @@ add_executable(miravelle_tests
     DatabaseOutageChecks.cpp
     BackupCheck.cpp
     AntiCheatTests.cpp
+    ChatBoxTests.cpp
+    ../client/src/ui/ChatBox.cpp
     ../client/src/ui/AccountScreen.cpp
     ../client/src/ui/AccountScreenDrawing.cpp
 )

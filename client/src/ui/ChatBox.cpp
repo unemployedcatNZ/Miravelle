@@ -127,7 +127,8 @@ void ChatBox::Submit(const std::string& typed)
     const std::string rest = space == std::string::npos ? std::string() : typed.substr(space + 1);
     if (command == "weather") {
         m_sent = "/weather " + Lower(rest); // permission and interpretation belong to the world server
-    } else if (command == "staff" || command == "kick" || command == "suspend" || command == "ban" || command == "unban" || command == "record") {
+    } else if (command == "staff" || command == "kick" || command == "suspend" || command == "ban" || command == "unban" || command == "record" ||
+               command == "level" || command == "choosepath") {
         m_sent = "/" + command + " " + rest; // likewise: the server decides who may
     } else if (command == "s" || command == "say") {
         if (!rest.empty()) m_sent = rest;
