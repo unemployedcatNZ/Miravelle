@@ -1,3 +1,4 @@
+#include "miravelle/engine/ClientProfile.h"
 #include "app/MiravelleClient.h"
 #include "Diagnostics.h"
 
@@ -8,6 +9,8 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h> // lets SDL provide the correct entry point on each platform
 
+#include <charconv>
+#include <stdexcept>
 #include <cstdlib>
 #include <exception>
 #include <string>
@@ -24,7 +27,19 @@ mv::ClientOptions ParseOptions(int argc, char* argv[])
     mv::ClientOptions options;
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg = argv[i];
-        if (arg == "--camera" && i + 6 < argc) {
+        if (arg == "--profile-client") {
+            options.profileClient = true;
+        } else if (arg == "--benchmark-transition") {
+            options.benchmarkTransition = true;
+        } else if (arg == "--benchmark-seconds") {
+            if (++i >= argc) throw std::invalid_argument("Missing benchmark duration");
+            const std::string_view value = argv[i];
+            const auto end = value.data() + value.size();
+            const auto parsed = std::from_chars(value.data(), end, options.benchmarkSeconds);
+            if (parsed.ec != std::errc{} || parsed.ptr != end || options.benchmarkSeconds < 1 || options.benchmarkSeconds > 600)
+                throw std::invalid_argument("Benchmark duration must be 1 to 600 seconds");
+            options.profileClient = true;
+        } else if (arg == "--camera" && i + 6 < argc) {
             float v[6];
             for (float& value : v) {
                 value = std::strtof(argv[++i], nullptr);
@@ -145,6 +160,8 @@ mv::ClientOptions ParseOptions(int argc, char* argv[])
             MV_WARN("Unknown argument '{}'", arg);
         }
     }
+    if (options.benchmarkTransition && (!options.offline || options.benchmarkSeconds < 2))
+        throw std::invalid_argument("Benchmark transitions require offline play and at least two seconds");
     return options;
 }
 
@@ -152,6 +169,7 @@ mv::ClientOptions ParseOptions(int argc, char* argv[])
 
 int main(int argc, char* argv[])
 {
+    const auto entry = mv::profile::Clock::now();
     auto& diagnostics = mv::Diagnostics::Client();
     // Export before opening logs or initializing graphics, even if the game cannot start.
     if (argc >= 2 && std::string_view(argv[1]) == "--export-diagnostics") {
@@ -171,18 +189,25 @@ int main(int argc, char* argv[])
     // Anything that escapes the game (a shader that won't compile, no usable graphics driver) ends here: it's logged and
     // shown in a message box, so the player sees why the game closed instead of it just vanishing.
     int exitCode = 0;
-    bool exporting = false;
+    bool unattended = true;
     try {
         const auto options = ParseOptions(argc, argv);
-        exporting = !options.exportCollision.empty() || options.packageSmoke;
-        if (!exporting && !diagnostics.Start(mv::Diagnostics::Directory())) MV_WARN("Client diagnostics unavailable");
-        mv::MiravelleClient client(options);
-        exitCode = client.Run();
+        if (options.profileClient) mv::profile::Start(entry, options.benchmarkSeconds);
+        unattended = !options.exportCollision.empty() || options.packageSmoke || options.benchmarkSeconds != 0;
+        if (!unattended && !diagnostics.Start(mv::Diagnostics::Directory())) MV_WARN("Client diagnostics unavailable");
+        {
+            mv::MiravelleClient client(options);
+            exitCode = client.Run();
+        }
+        if (!mv::profile::Save()) {
+            MV_ERROR("Cannot write client-profile.json");
+            exitCode = 1;
+        }
         diagnostics.Finish(exitCode == 0);
     } catch (const std::exception& e) {
         MV_FATAL("Fatal error: {}", e.what());
         diagnostics.Finish(false, e.what());
-        if (!exporting) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Miravelle", e.what(), nullptr);
+        if (!unattended) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Miravelle", e.what(), nullptr);
         exitCode = 1;
     }
 

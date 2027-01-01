@@ -1,4 +1,5 @@
 #define STB_IMAGE_WRITE_IMPLEMENTATION
+#include "miravelle/engine/ClientProfile.h"
 #include "app/MiravelleClient.h"
 
 #include "ui/Theme.h"
@@ -34,6 +35,7 @@ void MiravelleClient::OnRender()
             UpdateBurned(); // once the loading screen is up
             m_burnLoadingFrames = 0;
         }
+        profile::Frame("loading", view.width, view.height);
         DrawBurnLoading(view.width, view.height);
         SaveShotIfDue(view.width, view.height);
         return;
@@ -274,6 +276,12 @@ void MiravelleClient::OnRender()
             m_dialogue->IsOpen() && m_talkingTo >= 0 ? m_dialoguePortrait.Texture() : 0u);
         m_reportWindow->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_time);
         m_staffWindow->Draw(*m_canvas, view.width, view.height, CursorPixels(), m_time);
+    }
+    if (profile::Enabled()) {
+        const char* screen = m_land == Land::Mainland ? "mainland" : m_land == Land::Burned ? "burned" : "island";
+        if (m_inAccountScreens) screen = m_accountScreen->CurrentPage() == AccountScreen::Page::Characters ? "characters" : "menu";
+        else if (WorldPaused()) screen = "connecting";
+        profile::Frame(screen, view.width, view.height);
     }
     SaveShotIfDue(view.width, view.height);
 }

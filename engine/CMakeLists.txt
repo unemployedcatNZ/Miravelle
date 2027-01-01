@@ -1,3 +1,4 @@
+find_package(nlohmann_json CONFIG REQUIRED)
 find_package(SDL3 CONFIG REQUIRED)
 find_package(glad CONFIG REQUIRED)
 find_package(glm CONFIG REQUIRED)
@@ -5,6 +6,7 @@ find_package(Stb REQUIRED)
 
 add_library(miravelle_engine STATIC
     src/Application.cpp
+    src/ClientProfile.cpp
     src/Window.cpp
     src/FlyCamera.cpp
     src/OrbitCamera.cpp
@@ -34,6 +36,7 @@ target_link_libraries(miravelle_engine
         glm::glm
     PRIVATE
         SDL3::SDL3
+        nlohmann_json::nlohmann_json
 )
 target_compile_definitions(miravelle_engine PUBLIC
     GLM_FORCE_SILENT_WARNINGS

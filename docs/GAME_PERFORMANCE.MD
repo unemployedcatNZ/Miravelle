@@ -99,6 +99,8 @@ The [endurance study](ENDURANCE.md) recorded 100-player crowded tick p95 of 67.9
 
 ## How to verify improvements
 
+Use the [client benchmark](CLIENT_BENCHMARK.md) for new measurements. Its monotonic clock begins at client entry and includes the first presented gameplay frame. Keep the historical log and screenshot measurements below separate.
+
 Use the same Release build settings, driver, resolution, graphics preset, time of day and camera route. Launch from a separate working directory per run to retain each client log. These are the arguments used with `Miravelle.exe` for the three primary scenarios.
 
 ```text

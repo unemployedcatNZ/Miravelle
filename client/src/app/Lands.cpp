@@ -1,3 +1,4 @@
+#include "miravelle/engine/ClientProfile.h"
 #include "app/MiravelleClient.h"
 
 #include "miravelle/shared/Log.h"
@@ -26,6 +27,7 @@ void MiravelleClient::UpdateBurned()
 {
     const Land land = WantedLand();
     if (land == m_land) return;
+    profile::Span change("land_setup");
     if (!m_smokePuff) {
         const auto puff = [](const glm::vec3& color) {
             MeshBuilder ball;
@@ -71,7 +73,9 @@ void MiravelleClient::UpdateBurned()
     m_worldMap->SetTitle(Shown().mapTitle);
     m_route.clear();
     m_planning = false;
+    profile::Span navigation("navigation_init");
     m_pathfinder = std::make_unique<Pathfinder>(*m_scene->collision, m_motor, mapMin, mapMax);
+    navigation.Finish();
     if (m_destination) PlanRoute(); // somewhere to go already (set before the land was ready)
 }
 

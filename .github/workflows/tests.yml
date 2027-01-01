@@ -30,6 +30,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Verify client benchmark comparisons
+        run: python scripts/test-client-benchmark.py
       - name: Check project sources with Clang-Tidy
         shell: pwsh
         run: ./scripts/static-analysis.ps1

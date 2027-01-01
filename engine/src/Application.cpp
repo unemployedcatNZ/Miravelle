@@ -1,4 +1,5 @@
 #include "miravelle/engine/Application.h"
+#include "miravelle/engine/ClientProfile.h"
 
 #include "miravelle/shared/Log.h"
 
@@ -38,11 +39,23 @@ int Application::Run()
         // Clamp huge gaps (e.g. after dragging the window or hitting a breakpoint)
         delta = std::min(delta, 0.25);
 
-        OnUpdate(static_cast<float>(delta));
-        OnRender();
-        m_window->SwapBuffers();
+        if (profile::Enabled()) {
+            profile::Span update("update");
+            OnUpdate(static_cast<float>(delta));
+            update.Finish();
+            profile::BeginRender();
+            OnRender();
+            profile::EndRender();
+            m_window->SwapBuffers();
+            if (profile::Presented()) RequestQuit();
+        } else {
+            OnUpdate(static_cast<float>(delta));
+            OnRender();
+            m_window->SwapBuffers();
+        }
     }
 
+    if (profile::Enabled()) profile::ReleaseQueries();
     OnShutdown();
     MV_INFO("Main loop ended");
     return 0;

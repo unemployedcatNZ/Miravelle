@@ -1,3 +1,4 @@
+#include "miravelle/engine/ClientProfile.h"
 #include "miravelle/engine/ui/Minimap.h"
 
 #include "MapSymbols.h"
@@ -220,6 +221,7 @@ Minimap::~Minimap()
 
 void Minimap::Capture(Renderer& renderer, SceneLighting lighting, const std::vector<DrawItem>& items, glm::vec2 worldMin, glm::vec2 worldMax)
 {
+    profile::Span capture("minimap_capture");
     const glm::vec2 center = (worldMin + worldMax) * 0.5f;
     const glm::vec2 half = (worldMax - worldMin) * 0.5f;
 

@@ -12,6 +12,7 @@ Run PowerShell from the repository root. Use the same preset for the build and i
 | Terrain, NPC positions or resource placement | `./scripts/build.ps1 -CheckWorld` | [Regenerate both exports](DEVELOPMENT.md#world-exports) and try joining |
 | Object lifetime, concurrency or memory use | [Static analysis](#static-analysis) and [AddressSanitizer](#addresssanitizer) | Exercise a reload during login |
 | Server timing or scale | [Short load test](LOAD_TEST.md) | [Endurance](ENDURANCE.md) and [monitoring](MONITORING.md) |
+| Client startup, rendering or memory | [Client benchmark](CLIENT_BENCHMARK.md) | Check first control and travel alongside scene readiness |
 | Public tester build | [Release checklist](RELEASE.md) | Separate clean-PC check |
 
 ## Full suite

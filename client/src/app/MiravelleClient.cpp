@@ -1,6 +1,9 @@
+#include "miravelle/engine/ClientProfile.h"
 #include "app/MiravelleClient.h"
 
 #include "Diagnostics.h"
+#include "miravelle/shared/game/StoryPhases.h"
+#include "miravelle/shared/world/MainlandTerrain.h"
 #include "ui/Theme.h"
 
 #include "miravelle/shared/Log.h"
@@ -56,6 +59,7 @@ MiravelleClient::~MiravelleClient() = default;
 
 void MiravelleClient::OnStart()
 {
+    profile::Mark("window_ready");
     Diagnostics::Client().Graphics(reinterpret_cast<const char*>(glGetString(GL_VERSION)),
         reinterpret_cast<const char*>(glGetString(GL_RENDERER)), reinterpret_cast<const char*>(glGetString(GL_VENDOR)));
     if (m_options.offline) {
@@ -82,10 +86,16 @@ void MiravelleClient::OnStart()
     m_renderer = std::make_unique<Renderer>();
     Diagnostics::Client().Record(Diagnostics::Event::BuildingWorld);
 
+    profile::Mark("renderer_ready");
     const Uint64 start = SDL_GetTicks();
+    profile::Span island("island_build");
     m_scene = std::make_unique<TutorialCastleScene>(BuildTutorialCastle());
+    island.Finish();
+    profile::Span mainlandBuild("mainland_build");
     m_mainland = std::make_unique<TutorialCastleScene>(BuildMainland(*m_scene->collision));
+    mainlandBuild.Finish();
     {
+        profile::Span ground("ground_sampling");
         // The lie of the land under all the water, so the renderer can foam it where it runs shallow at a shore.
         constexpr float kStep = 2.0f;
         const glm::vec2 min = tutorial::kWorldMin, max = tutorial::kWorldMax;
@@ -97,6 +107,8 @@ void MiravelleClient::OnStart()
                     tutorial::TerrainHeight(min.x + static_cast<float>(x) * kStep, min.y + static_cast<float>(z) * kStep);
             }
         }
+        ground.Finish();
+        profile::Span upload("ground_upload");
         m_renderer->SetGroundHeights(heights, w, d, min, min + glm::vec2(static_cast<float>(w - 1), static_cast<float>(d - 1)) * kStep);
     }
 
@@ -121,7 +133,9 @@ void MiravelleClient::OnStart()
         RequestQuit();
         return;
     }
+    profile::Span navigation("navigation_init");
     m_pathfinder = std::make_unique<Pathfinder>(*m_scene->collision, m_motor, glm::vec2(-tutorial::kWorldHalfSize), glm::vec2(tutorial::kWorldHalfSize));
+    navigation.Finish();
     m_minimap->landmarks = m_scene->landmarks;
 
     // The full map (M) reuses the minimap's image of the area.
@@ -159,11 +173,12 @@ void MiravelleClient::OnStart()
         const auto it = m_characterFaces.find(look);
         return it == m_characterFaces.end() ? 0u : it->second->Texture();
     });
-    if (!m_options.packageSmoke) {
+    if (!m_options.packageSmoke && !m_options.benchmarkSeconds) {
         m_settingsPath = GameSettings::DefaultPath();
         m_settings.Load(m_settingsPath);
     }
     ApplySettings();
+    profile::Mark("scene_ready");
     MV_INFO("Scene ready in {} ms", SDL_GetTicks() - start);
     Respawn();
     if (m_options.spawn) {
@@ -285,6 +300,20 @@ void MiravelleClient::ReloadContentIfChanged()
 void MiravelleClient::OnUpdate(float deltaSeconds)
 {
     m_time += deltaSeconds;
+    if (m_options.benchmarkSeconds && PlayingOffline()) {
+        const double elapsed = profile::RouteSeconds();
+        if (m_options.benchmarkTransition && elapsed >= 1.0 && !game::OnMainland(m_character)) {
+            profile::Mark("transition_start");
+            game::DevSetup setup;
+            setup.quests.emplace_back(game::kMainlandQuest, QuestStage::Complete);
+            game::ApplyDevSetup(m_character, setup);
+            const auto p = mainland::kArrival;
+            m_player.position = {p.x, tutorial::TerrainHeight(p.x, p.y), p.y};
+            FaceSpawn();
+        }
+        if (elapsed > 0) profile::Mark("scripted_camera");
+        m_orbitCamera.SetYawDegrees(static_cast<float>(elapsed * 12.0));
+    }
     if (!m_inAccountScreens && !PlayingOffline()) {
         m_login.Poll(LocalClock()); // keep character selection available during a world outage
         UpdateNetwork(deltaSeconds);

@@ -1,3 +1,4 @@
+#include "miravelle/engine/ClientProfile.h"
 #include "app/MiravelleClient.h"
 
 #include "ui/Theme.h"
@@ -155,6 +156,7 @@ void MiravelleClient::UpdateNetwork(float deltaSeconds)
     }
 
     if (events.welcome) {
+        profile::Mark("world_admission");
         const net::Welcome& welcome = *events.welcome;
         // The server decides where we are.
         if (glm::distance(welcome.state.position, m_player.position) > 0.5f) {

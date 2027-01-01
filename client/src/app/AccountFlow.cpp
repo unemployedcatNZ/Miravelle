@@ -1,3 +1,4 @@
+#include "miravelle/engine/ClientProfile.h"
 #include "app/MiravelleClient.h"
 
 #include "player/Looks.h"
@@ -49,6 +50,7 @@ void MiravelleClient::UpdateAccountScreens(float deltaSeconds)
     AccountScreen& screen = *m_accountScreen;
     using Type = AccountScreen::Action::Type;
     const AccountScreen::Action action = screen.TakeAction();
+    if (action.type != Type::None) profile::Mark("first_input");
     switch (action.type) {
     case Type::LogIn:
     case Type::CreateAccount:
@@ -65,6 +67,7 @@ void MiravelleClient::UpdateAccountScreens(float deltaSeconds)
         else screen.ShowLogin("Connection lost. Please log in again.", true);
         break;
     case Type::Play:
+        profile::Mark("character_selected");
         m_login.Play(action.id);
         break;
     case Type::LogOut:
@@ -99,6 +102,7 @@ void MiravelleClient::UpdateAccountScreens(float deltaSeconds)
                 for (const net::CharacterInfo& c : list.characters) {
                     if (game::TidyName(m_options.playName) == c.name) {
                         screen.SetBusy(true);
+                        profile::Mark("character_selected");
                         m_login.Play(c.id);
                     }
                 }

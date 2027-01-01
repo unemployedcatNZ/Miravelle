@@ -1,3 +1,4 @@
+#include "miravelle/engine/ClientProfile.h"
 #include "miravelle/engine/render/Mesh.h"
 
 #include <glad/glad.h>
@@ -17,7 +18,11 @@ constexpr float kChunkSize = 48.0f;
 Mesh::Mesh(const std::vector<Vertex>& vertices, std::vector<std::uint32_t> indices)
     : m_indexCount(indices.size())
 {
-    if (indices.size() >= kChunkedFrom) m_chunks = SplitIntoChunks(vertices, indices, kChunkSize);
+    if (indices.size() >= kChunkedFrom) {
+        profile::Span split("chunk_split");
+        m_chunks = SplitIntoChunks(vertices, indices, kChunkSize);
+    }
+    profile::Span upload("mesh_upload");
 
     glCreateBuffers(1, &m_vbo);
     glNamedBufferStorage(m_vbo, static_cast<GLsizeiptr>(vertices.size() * sizeof(Vertex)), vertices.data(), 0);

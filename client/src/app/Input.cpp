@@ -1,3 +1,4 @@
+#include "miravelle/engine/ClientProfile.h"
 #include "app/MiravelleClient.h"
 
 #include "ui/Theme.h"
@@ -16,6 +17,8 @@ namespace mv {
 void MiravelleClient::OnEvent(const SDL_Event& event)
 {
     Window& window = GetWindow();
+    if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_TEXT_INPUT)
+        profile::Mark("first_input_received");
     // Before the world, the account screens take everything.
     if (m_inAccountScreens) {
         m_accountScreen->HandleEvent(event, CursorPixels());
@@ -153,11 +156,13 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
     switch (event.type) {
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         if (event.button.button == SDL_BUTTON_RIGHT) {
+            profile::Mark("first_input");
             m_rightDownPixel = CursorPixels(); // a click (not a drag) attacks whatever is under it
             m_rightDragged = 0.0f;
             window.SetMouseCaptured(true); // turn the camera while held
             m_snappingNorth = false;
         } else if (event.button.button == SDL_BUTTON_LEFT && m_mode == CameraMode::Player) {
+            profile::Mark("first_input");
             const glm::vec2 pixel = CursorPixels();
             if (const int slot = ActionSlotAt(pixel); slot >= 0) {
                 CastSlot(slot);
@@ -249,6 +254,7 @@ void MiravelleClient::OnEvent(const SDL_Event& event)
         } else if (event.key.key >= SDLK_1 && event.key.key < SDLK_1 + kActionSlots && !event.key.repeat && m_mode == CameraMode::Player) {
             CastSlot(static_cast<int>(event.key.key - SDLK_1)); // the action bar
         } else if (event.key.key == SDLK_SPACE && !event.key.repeat) {
+            profile::Mark("first_input");
             m_jumpQueued = true;
         } else if (event.key.key == SDLK_M && !event.key.repeat) {
             if (m_journal->IsOpen()) {

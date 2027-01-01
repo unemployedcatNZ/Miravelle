@@ -1,3 +1,4 @@
+#include "miravelle/engine/ClientProfile.h"
 #include "app/MiravelleClient.h"
 
 #include "app/ClientHelpers.h"
@@ -69,6 +70,7 @@ void MiravelleClient::UpdatePlayer(float deltaSeconds)
             }
         }
         if (turn != 0.0f || tilt != 0.0f) {
+            profile::Mark("first_input");
             const float toPixels = deltaSeconds / m_orbitCamera.mouseSensitivity;
             m_orbitCamera.Look(turn * kTurnDegreesPerSecond * toPixels, tilt * kTiltDegreesPerSecond * toPixels * (m_settings.invertTilt ? -1.0f : 1.0f));
         }

@@ -1,3 +1,4 @@
+#include "miravelle/engine/ClientProfile.h"
 #include "miravelle/engine/ui/WorldMap.h"
 
 #include "MapSymbols.h"
@@ -46,6 +47,7 @@ void WorldMap::SetTerrain(HeightFunction height, float seaLevel)
     const int size = m_heightSize;
     const glm::vec2 lo = m_worldMin, hi = m_worldMax;
     m_heightJob = std::async(std::launch::async, [height = std::move(height), size, lo, hi]() {
+        profile::Span sample("map_heights");
         std::vector<float> samples(static_cast<std::size_t>(size) * static_cast<std::size_t>(size));
         for (int z = 0; z < size; ++z) {
             for (int x = 0; x < size; ++x) {
@@ -63,6 +65,7 @@ void WorldMap::UpdateTerrainTexture()
     if (!m_heightJob.valid() || m_heightJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
         return;
     }
+    profile::Span upload("map_upload");
     const std::vector<float> samples = m_heightJob.get();
     if (m_heightTexture != 0) glDeleteTextures(1, &m_heightTexture); // an older area's
     const int levels = 1 + static_cast<int>(std::floor(std::log2(static_cast<float>(m_heightSize))));
