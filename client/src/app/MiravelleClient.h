@@ -14,6 +14,8 @@
 #include "player/WaypointMarker.h"
 #include "settings/GameSettings.h"
 #include "ui/AccountScreen.h"
+#include "ui/Art.h"
+#include "ui/LoadingScreen.h"
 #include "ui/BagWindow.h"
 #include "ui/BankWindow.h"
 #include "ui/CharacterWindow.h"
@@ -169,6 +171,8 @@ private:
     // Shows a land and sets up its map and routes, if it isn't the one shown already. Nothing else does either.
     void ActivateLand(Land land);
     void AppendSmokeDrawItems(std::vector<DrawItem>& items) const;
+    // Moves the loading screen on to `progress` (0 to 1), and says what's being done next.
+    void ShowLoading(float progress, const std::string& doing);
     void DrawBurnLoading(int width, int height);
 
     // Picking.cpp
@@ -468,6 +472,9 @@ private:
     int m_burnLoadingFrames = 0;
     std::unique_ptr<Minimap> m_minimap;
     std::unique_ptr<Canvas> m_canvas;
+    std::unique_ptr<ui::Art> m_art;
+    std::unique_ptr<ui::LoadingScreen> m_loadingScreen;
+    float m_loadingShown = 0.0f;
     std::unique_ptr<WorldMap> m_worldMap;
     std::unique_ptr<Font> m_hudFont; // small text beside the minimap
     std::unique_ptr<DialogueBox> m_dialogue;

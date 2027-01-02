@@ -8,6 +8,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
 #include <format>
 
 namespace mv {
@@ -17,6 +18,7 @@ using namespace ui;
 namespace {
 
 constexpr float kSlot = 52.0f;
+constexpr float kGearWidth = 296.0f; // the left side: what you wear. The right side has the stats.
 
 // Where each slot sits around the figure: x is a column (0 left, 1 right), y a row.
 glm::vec2 SlotPlace(EquipSlot slot)
@@ -38,7 +40,7 @@ glm::vec2 SlotPlace(EquipSlot slot)
 } // namespace
 
 CharacterWindow::CharacterWindow(const std::string& assetsDirectory)
-    : SidePanel(assetsDirectory, "Character", {330.0f, 710.0f})
+    : SidePanel(assetsDirectory, "Character", {590.0f, 600.0f}, kRuby, "menu_character")
 {
 }
 
@@ -109,11 +111,15 @@ void CharacterWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, gl
 
     // Name and level.
     const float nameW = canvas.Text(*m_titleFont, {left, y}, name.empty() ? "Traveller" : name, kText);
+    float after = left + nameW + 12.0f;
+    if (c.characterClass != game::CharacterClass::None) {
+        after += 12.0f + canvas.Text(*m_bodyFont, {after, y + m_titleFont->LineHeight() - m_bodyFont->LineHeight() - 1.0f}, game::ClassName(c.characterClass), kAccent);
+    }
     if (role != game::Role::Player) {
-        // A small pill after the name: red for Admin, green for Mod.
+        // A small pill after that: red for Admin, green for Mod.
         const std::string badge = game::RoleName(role);
         const glm::vec4 colour = role == game::Role::Admin ? kDanger : kSuccess;
-        const glm::vec2 bMin(left + nameW + 10.0f, y + 3.0f);
+        const glm::vec2 bMin(after, y + 3.0f);
         const glm::vec2 bMax = bMin + glm::vec2(m_smallFont->Measure(badge) + 16.0f, m_smallFont->LineHeight() + 4.0f);
         canvas.Rect(bMin, bMax, WithAlpha(colour, 0.18f), (bMax.y - bMin.y) * 0.5f, 1.0f, WithAlpha(colour, 0.6f));
         canvas.Text(*m_smallFont, bMin + glm::vec2(8.0f, 2.0f), badge, colour);
@@ -127,35 +133,35 @@ void CharacterWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, gl
     // Experience toward the next level.
     const glm::vec2 barMin(left, y), barMax(right, y + 10.0f);
     ProgressBar(canvas, barMin, barMax - glm::vec2(0.0f, 4.0f), c.experience.Progress());
-    y += 14.0f;
+    y += 16.0f;
     const std::string xp = c.experience.IsMaxLevel()
         ? std::format("{} XP  \xC2\xB7  the highest level", c.experience.Total())
         : std::format("{} / {} XP to level {}", c.experience.IntoLevel(), c.experience.LevelSize(), c.experience.Level() + 1);
     canvas.Text(*m_smallFont, {left, y}, xp, kTextDim);
-    y += m_smallFont->LineHeight() + 4.0f;
-    canvas.Text(*m_smallFont, {left, y}, std::format("{} XP earned in all", c.experience.Total()), kTextFaint);
-    if (c.characterClass != game::CharacterClass::None) {
-        const std::string kind = game::ClassName(c.characterClass);
-        canvas.Text(*m_smallFont, {right - m_smallFont->Measure(kind), y}, kind, kAccent);
+    if (!c.experience.IsMaxLevel()) {
+        const std::string total = std::format("{} XP earned in all", c.experience.Total());
+        canvas.Text(*m_smallFont, {right - m_smallFont->Measure(total), y}, total, kTextFaint);
     }
     y += m_smallFont->LineHeight() + 12.0f;
+    const float columnsTop = y, gearRight = left + kGearWidth, statsLeft = gearRight + 28.0f;
+    canvas.Rect({gearRight + 13.5f, y + 4.0f}, {gearRight + 14.5f, pageMax.y - 14.0f}, kDivider);
 
-    const auto section = [&](const std::string& title) {
-        canvas.Text(*m_smallFont, {left, y}, title, kTextFaint);
-        const float lx = left + m_smallFont->Measure(title) + 10.0f;
+    const auto section = [&](const std::string& title, float from, float to) {
+        canvas.Text(*m_smallFont, {from, y}, title, kTextFaint);
+        const float lx = from + m_smallFont->Measure(title) + 10.0f;
         const float ly = y + m_smallFont->LineHeight() * 0.55f;
-        canvas.Rect({lx, ly}, {right, ly + 1.0f}, kDivider);
+        canvas.Rect({lx, ly}, {to, ly + 1.0f}, kDivider);
         y += m_smallFont->LineHeight() + 10.0f;
     };
 
     // Equipment: slots in two columns either side of a figure.
-    section("EQUIPMENT");
+    section("EQUIPMENT", left, gearRight);
     const float rowStep = kSlot + m_smallFont->LineHeight() + 6.0f;
-    const float figureX = (left + right) * 0.5f;
+    const float figureX = (left + gearRight) * 0.5f;
     {
         // The character, between the two columns of slots: drag to turn them.
         m_portraitMin = glm::vec2(left + kSlot + 10.0f, y);
-        m_portraitMax = glm::vec2(right - kSlot - 10.0f, y + 4.0f * rowStep - 8.0f);
+        m_portraitMax = glm::vec2(gearRight - kSlot - 10.0f, y + 4.0f * rowStep - 8.0f);
         m_portraitSize = glm::ivec2(m_portraitMax - m_portraitMin);
         canvas.Rect(m_portraitMin - 1.0f, m_portraitMax + 1.0f, {0.0f, 0.0f, 0.0f, 0.25f}, 10.0f, 1.0f, kBorder);
         if (portrait) {
@@ -173,14 +179,14 @@ void CharacterWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, gl
     for (int i = 0; i < kEquipSlots; ++i) {
         const auto slot = static_cast<EquipSlot>(i);
         const glm::vec2 place = SlotPlace(slot);
-        const glm::vec2 min(place.x == 0 ? left : right - kSlot, y + place.y * rowStep);
+        const glm::vec2 min(place.x == 0 ? left : gearRight - kSlot, y + place.y * rowStep);
         const glm::vec2 max = min + kSlot;
         const std::string& id = c.gear.In(slot);
         const ItemDef* item = id.empty() ? nullptr : FindItem(id);
         const bool hover = item && Inside(mouse, min, max);
-        canvas.Rect(min, max, hover ? kCardHover : kCard, 8.0f, 1.0f, item ? (hover ? kBorderStrong : WithAlpha(kAccent, 0.45f)) : kBorder);
+        Slot(canvas, min, max, item != nullptr, hover);
         if (item) {
-            DrawItemIcon(canvas, item->icon, (min + max) * 0.5f + glm::vec2(0.0f, 2.0f), kSlot * 1.05f);
+            DrawItemIcon(canvas, item->icon, (min + max) * 0.5f, kSlot * 0.84f);
         }
         const std::string label = EquipSlotName(slot);
         const float labelW = m_smallFont->Measure(label);
@@ -198,8 +204,8 @@ void CharacterWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, gl
     m_toolFilled.fill(false);
     std::string action = "Click to take it off";
     if (game::HasToolbelt(c)) {
-        section("TOOLBELT");
-        const float gap = (right - left - kToolKinds * kSlot) / static_cast<float>(kToolKinds - 1);
+        section("TOOLBELT", left, gearRight);
+        const float gap = (gearRight - left - kToolKinds * kSlot) / static_cast<float>(kToolKinds - 1);
         for (int i = 0; i < kToolKinds; ++i) {
             const auto kind = static_cast<ToolKind>(i);
             const glm::vec2 min(left + static_cast<float>(i) * (kSlot + gap), y);
@@ -207,8 +213,8 @@ void CharacterWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, gl
             const std::string& id = c.belt.In(kind);
             const ItemDef* item = id.empty() ? nullptr : FindItem(id);
             const bool hover = item && Inside(mouse, min, max);
-            canvas.Rect(min, max, hover ? kCardHover : kCard, 8.0f, 1.0f, item ? (hover ? kBorderStrong : WithAlpha(kAccent, 0.45f)) : kBorder);
-            if (item) DrawItemIcon(canvas, item->icon, (min + max) * 0.5f + glm::vec2(0.0f, 2.0f), kSlot * 1.05f);
+            Slot(canvas, min, max, item != nullptr, hover);
+            if (item) DrawItemIcon(canvas, item->icon, (min + max) * 0.5f, kSlot * 0.84f);
             const std::string label = ToolKindName(kind);
             const float labelW = m_smallFont->Measure(label);
             canvas.Text(*m_smallFont, {(min.x + max.x - labelW) * 0.5f, max.y + 2.0f}, label, item ? kTextDim : kTextFaint);
@@ -223,51 +229,52 @@ void CharacterWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, gl
         y += rowStep + 4.0f;
     }
 
-    // Stats: the five the character is made of, then what they come to.
-    section("STATS");
+    // Stats, down the right: the five the character is made of, then what they come to.
+    y = columnsTop;
+    section("STATS", statsLeft, right);
     const game::Stats have = game::StatsOf(c);
     auto hoveredStat = game::Stat::Count;
     {
+        static constexpr std::array<const char*, game::kStatCount> kPictures{"stat_strength", "stat_agility", "stat_intellect", "stat_spirit", "stat_stamina"};
         const game::Stats own = game::BaseStats(c.characterClass, c.experience.Level());
-        const float step = (right - left) / static_cast<float>(game::kStatCount);
-        const float tall = m_smallFont->LineHeight() + m_bodyFont->LineHeight();
+        constexpr float kRow = 36.0f;
         for (int i = 0; i < game::kStatCount; ++i) {
             const auto stat = static_cast<game::Stat>(i);
-            const glm::vec2 at(left + step * static_cast<float>(i), y);
-            const bool hover = Inside(mouse, at, at + glm::vec2(step, tall));
-            canvas.Text(*m_smallFont, at, game::StatName(stat), hover ? kText : kTextFaint);
-            canvas.Text(*m_bodyFont, at + glm::vec2(0.0f, m_smallFont->LineHeight()), std::to_string(have[stat]), have[stat] > own[stat] ? kSuccess : kText);
+            const glm::vec2 min(statsLeft, y), max(right, y + kRow - 3.0f);
+            const bool hover = Inside(mouse, min, max);
+            const float mid = (min.y + max.y) * 0.5f;
+            canvas.Rect(min, max, hover ? kCardHover : kCard, 6.0f);
+            DrawIcon(canvas, kPictures[static_cast<std::size_t>(i)], {min.x + 19.0f, mid}, 28.0f);
+            TextMid(canvas, *m_bodyFont, min.x + 42.0f, mid, game::StatName(stat), hover ? kText : kTextDim);
+            const std::string value = std::to_string(have[stat]);
+            TextMid(canvas, *m_headingFont, max.x - 10.0f - m_headingFont->Measure(value), mid, value, have[stat] > own[stat] ? kSuccess : kText);
             if (hover) {
                 hoveredStat = stat;
-                hoveredAt = at;
+                hoveredAt = min;
             }
+            y += kRow;
         }
-        y += tall + 6.0f;
+        y += 10.0f;
     }
+    section("IN A FIGHT", statsLeft, right);
     {
-        std::vector<std::pair<std::string, std::string>> rows{{"Health", std::format("{} / {}", stats.health, stats.maxHealth)}};
-        if (stats.maxMana > 0) rows.push_back({"Mana", std::format("{} / {}", stats.mana, stats.maxMana)});
-        rows.push_back({"Armour", std::to_string(game::Armour(c))});
-        rows.push_back({"Melee", game::RangeText(game::PlayerDamage(c))});
+        const auto row = [&](const std::string& what, const std::string& value, const glm::vec4& colour) {
+            canvas.Text(*m_bodyFont, {statsLeft + 4.0f, y}, what, kTextDim);
+            canvas.Text(*m_bodyFont, {right - 10.0f - m_bodyFont->Measure(value), y}, value, colour);
+            y += m_bodyFont->LineHeight() + 5.0f;
+        };
+        row("Health", std::format("{} / {}", stats.health, stats.maxHealth), kSuccess);
+        if (stats.maxMana > 0) row("Mana", std::format("{} / {}", stats.mana, stats.maxMana), kInfo);
+        row("Armour", std::to_string(game::Armour(c)), kText);
+        row("Melee", game::RangeText(game::PlayerDamage(c)), kText);
         for (const game::Spell s : game::KnownSpells(c)) {
             const game::SpellDef& spell = game::GetSpell(s);
-            rows.push_back({spell.name, game::RangeText(game::SpellAmount(c, spell))});
+            row(spell.name, game::RangeText(game::SpellAmount(c, spell)), kText);
         }
-        // Three to a row, label above value, so they sit compactly.
-        const float colW = (right - left) / 3.0f;
-        for (std::size_t i = 0; i < rows.size(); ++i) {
-            const float x = left + colW * static_cast<float>(i % 3);
-            canvas.Text(*m_smallFont, {x, y}, rows[i].first, kTextFaint);
-            canvas.Text(*m_bodyFont, {x, y + m_smallFont->LineHeight()}, rows[i].second,
-                rows[i].first == "Mana" ? glm::vec4(0.5f, 0.68f, 1.0f, 1.0f) : kText);
-            if (i % 3 == 2 || i + 1 == rows.size()) y += m_smallFont->LineHeight() + m_bodyFont->LineHeight() + 6.0f;
-        }
-        y += 6.0f;
     }
 
-    const std::string hint = "Click your gear to put it in your Bag.";
-    const float hw = m_smallFont->Measure(hint);
-    canvas.Text(*m_smallFont, {(pageMin.x + pageMax.x - hw) * 0.5f, pageMax.y - 8.0f - m_smallFont->LineHeight()}, hint, kTextFaint);
+    const std::string hint = "Click gear to put it in your Bag";
+    TextCentred(canvas, *m_smallFont, {(statsLeft + right) * 0.5f, pageMax.y - 20.0f}, hint, kTextFaint);
 
     // Tooltip to the left of the panel: a piece of gear, or what a stat is for.
     if (hovered || hoveredStat != game::Stat::Count) {
@@ -294,8 +301,7 @@ void CharacterWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, gl
         const float h = m_headingFont->LineHeight() + 26.0f + static_cast<float>(lines.size()) * m_smallFont->LineHeight();
         const glm::vec2 tmax(m_min.x - 10.0f, std::min(hoveredAt.y + h, static_cast<float>(screenHeight) - 10.0f));
         const glm::vec2 tmin = tmax - glm::vec2(width + 24.0f, h);
-        canvas.Shadow(tmin, tmax, kShadow, 10.0f, 12.0f);
-        canvas.Rect(tmin, tmax, kPanelSolid, 10.0f, 1.0f, kBorderStrong);
+        Panel(canvas, tmin, tmax);
         float ty = tmin.y + 10.0f;
         canvas.Text(*m_headingFont, {tmin.x + 12.0f, ty}, title, kText);
         ty += m_headingFont->LineHeight() + 6.0f;

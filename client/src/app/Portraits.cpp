@@ -44,7 +44,7 @@ void MiravelleClient::RenderPortrait()
     lighting.pointLights.clear();
     // A dark studio backdrop to match the interface.
     lighting.skyZenith = {0.035f, 0.04f, 0.055f};
-    lighting.skyHorizon = {0.2f, 0.17f, 0.15f};
+    lighting.skyHorizon = {0.075f, 0.035f, 0.045f};
     lighting.shadowCenter = glm::vec3(0.0f);
     lighting.shadowExtent = 4.0f;
     m_renderer->Render(view, lighting, items);

@@ -22,6 +22,7 @@ add_executable(miravelle_client
     src/app/MiravelleClient.cpp
     src/app/Rendering.cpp
     src/app/Lands.cpp
+    src/app/Loading.cpp
     src/app/Input.cpp
     src/app/Picking.cpp
     src/app/NpcCast.cpp
@@ -131,7 +132,9 @@ add_executable(miravelle_client
     src/ui/SkillsWindow.cpp
     src/ui/CharacterWindow.cpp
     src/ui/Icons.cpp
-    src/ui/ClassIcons.cpp
+    src/ui/Art.cpp
+    src/ui/Theme.cpp
+    src/ui/LoadingScreen.cpp
     src/world/objects/ChoppableTree.cpp
     src/world/objects/MineableRock.cpp
     src/world/velthymyr/Smelter.cpp

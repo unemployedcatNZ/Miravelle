@@ -11,8 +11,8 @@
 
 namespace mv {
 
-// Immediate-mode 2D drawing for interface elements: rounded rectangles (with optional borders)
-// and text. Coordinates are window pixels with the origin at the top left.
+// Immediate-mode 2D drawing for interface elements: rectangles with cut or round corners (and optional borders),
+// pictures and text. Coordinates are window pixels with the origin at the top left.
 // Calls between Begin and End are batched and drawn in order.
 class Canvas {
 public:
@@ -25,6 +25,7 @@ public:
     void Begin(int screenWidth, int screenHeight);
     void End();
 
+    // Corners are cut off square, like glass, by about `radius`. One of at least half the height makes round ends.
     void Rect(glm::vec2 min, glm::vec2 max, const glm::vec4& color, float radius = 0.0f, float borderWidth = 0.0f,
         const glm::vec4& borderColor = glm::vec4(0.0f));
 
@@ -40,6 +41,10 @@ public:
     // its rows run bottom to top. `radius` rounds the corners.
     void Image(glm::vec2 min, glm::vec2 max, unsigned texture, glm::vec2 uvMin = {0.0f, 0.0f}, glm::vec2 uvMax = {1.0f, 1.0f},
         const glm::vec4& tint = glm::vec4(1.0f), float radius = 0.0f);
+
+    // A picture that lights up piece by piece: the texture's alpha says when (0 first, 1 last), and `progress` from 0 to 1
+    // how far it's got. Pieces not yet lit are left dark.
+    void Reveal(glm::vec2 min, glm::vec2 max, unsigned texture, glm::vec2 uvMin, glm::vec2 uvMax, float progress);
 
     // Draws one line of UTF-8 text with its top-left corner at `topLeft` (top = font ascent).
     // Returns the width drawn.

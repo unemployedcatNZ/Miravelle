@@ -18,6 +18,7 @@ add_library(miravelle_engine STATIC
     src/render/ParticleDrawing.cpp
     src/render/PostProcessing.cpp
     src/render/RenderTarget.cpp
+    src/render/Picture.cpp
     src/ui/Canvas.cpp
     src/ui/Font.cpp
     src/ui/Minimap.cpp

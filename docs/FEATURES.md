@@ -182,7 +182,7 @@ Thornfield Farm. The Players' Road turns off the trail to the Dreadwood just sou
 | Bank or storage | ✅ Done | — | Server-controlled deposits, withdrawals and storage. |
 | Trading between players | ⬜ Not started | P1 | Must be done on the server to prevent duplication. |
 | Player market or auction house | ⬜ Not started | P2 | |
-| Painted item icons | ⬜ Not started | P1 | Icons are drawn from shapes for now. |
+| Painted item icons | ✅ Done | — | Every item, class outfit, skill and menu button has an icon in the stained glass style. |
 
 ### 4.5 Quests and story
 
@@ -287,7 +287,8 @@ The wild country between the mainland's settlements has roads and signposts thro
 | Interface scaling for different screen sizes | 🟡 Partial | P1 | Some windows scale; the HUD uses fixed sizes. |
 | Rebindable keys | ⬜ Not started | P1 | |
 | Accessibility (colourblind-friendly markers, text size, subtitles) | ⬜ Not started | P1 | |
-| Modern interface style | ✅ Done | — | Plum panels, copper trim, sage leaves, Inter text and Cinzel titles. Covers every window, the HUD, the login screens, the minimap frame and the world map controls. |
+| Stained glass interface | ✅ Done | — | Dark smoked glass held in lead, with a jewel colour and a fan window for each window. Almendra titles and Alegreya Sans text. Covers every window, the HUD, the login screens, the minimap and the world map. The art and its 106 icons are drawn by the scripts in `scripts/ui-art`. |
+| Loading screen | ✅ Done | — | A stained glass window of Miravelle that lights up pane by pane while the world is built. |
 
 ---
 

@@ -22,10 +22,10 @@ QuestJournal::QuestJournal(const std::string& assetsDirectory)
 void QuestJournal::LoadFonts(float scale)
 {
     const std::string dir = m_assets + "fonts/";
-    m_titleFont = Font::Load(dir + kFontDisplay, std::round(26.0f * scale));
-    m_headingFont = Font::Load(dir + kFontSemiBold, std::round(15.5f * scale));
-    m_bodyFont = Font::Load(dir + kFontRegular, std::round(16.0f * scale));
-    m_smallFont = Font::Load(dir + kFontRegular, std::round(13.5f * scale));
+    m_titleFont = Font::Load(dir + kFontDisplay, std::round(31.5f * scale));
+    m_headingFont = Font::Load(dir + kFontSemiBold, std::round(18.5f * scale));
+    m_bodyFont = Font::Load(dir + kFontRegular, std::round(19.0f * scale));
+    m_smallFont = Font::Load(dir + kFontRegular, std::round(16.5f * scale));
     m_fontScale = scale;
 }
 
@@ -174,11 +174,11 @@ void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
 
     canvas.Begin(screenWidth, screenHeight);
     canvas.Rect({0.0f, 0.0f}, {w, h}, kBackdrop);
-    Panel(canvas, m_panelMin, m_panelMax, s, 16.0f);
+    const bool crowned = WindowFrame(canvas, m_panelMin, m_panelMax, kCobalt, "menu_quests", s);
 
     // Header: title on the left, close button on the right, a hairline beneath.
-    Emblem(canvas, m_panelMin + glm::vec2(46, 42) * s, 19.0f * s);
-    Title(canvas, *m_titleFont, {m_panelMin.x + 86.0f * s, m_panelMin.y + 26.0f * s}, "Quest Log", s);
+    if (!crowned) DrawIcon(canvas, "menu_quests", m_panelMin + glm::vec2(48, 42) * s, 42.0f * s);
+    Title(canvas, *m_titleFont, {m_panelMin.x + (crowned ? 30.0f : 80.0f) * s, m_panelMin.y + 22.0f * s}, "Quest Log", s);
     const float cb = 32.0f * s;
     m_closeMin = glm::vec2(m_panelMax.x - 20.0f * s - cb, m_panelMin.y + 22.0f * s);
     m_closeMax = m_closeMin + cb;
@@ -208,7 +208,7 @@ void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
         m_tabMax[i] = m_tabMin[i] + glm::vec2(tabWidth, 36.0f * s);
         const bool hover = Inside(mouse, m_tabMin[i], m_tabMax[i]);
         if (selected) {
-            canvas.Rect(m_tabMin[i] + 3.0f * s, m_tabMax[i] - 3.0f * s, kCardHover, 7.0f * s, 1.0f * s, kBorder);
+            Pane(canvas, m_tabMin[i] + 2.0f * s, m_tabMax[i] - 2.0f * s, Shade(kCobalt, -0.25f), s, 8.0f);
         }
         TextCentred(canvas, *m_smallFont, (m_tabMin[i] + m_tabMax[i]) * 0.5f, label, selected ? kText : (hover ? kTextDim : kTextFaint));
     }
@@ -235,15 +235,12 @@ void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
         const bool selected = q->id == m_selected;
         const bool hover = Inside(mouse, row.min, row.max);
         if (selected || hover) {
-            canvas.Rect(row.min, row.max, selected ? kCardHover : kCard, 10.0f * s);
-        }
-        if (selected) {
-            canvas.Rect({row.min.x, row.min.y + 14.0f * s}, {row.min.x + 3.0f * s, row.max.y - 14.0f * s}, kAccent, 1.5f * s);
+            canvas.Rect(row.min, row.max, selected ? WithAlpha(kCobalt, 0.26f) : kCardHover, 10.0f * s, s, selected ? WithAlpha(Shade(kCobalt, 0.3f), 0.8f) : kBorder);
         }
         // A gold dot for a quest under way, a green one for one that's done.
         const glm::vec2 c(row.min.x + 20.0f * s, y + rowHeight * 0.5f);
-        const glm::vec4 dot = q->stage == QuestStage::Complete ? kSuccess : kAccent;
-        Stud(canvas, c, 8 * s, selected ? kStar : dot);
+        const glm::vec4 dot = q->stage == QuestStage::Complete ? kEmerald : kAmber;
+        Gem(canvas, c, (selected ? 12.0f : 10.0f) * s, dot);
         const float tx = row.min.x + 38.0f * s;
         const float tw = row.max.x - tx - 10.0f * s;
         canvas.TextFit(*m_headingFont, {tx, y + 11.0f * s}, q->title, selected ? kText : kTextDim, tw);
@@ -329,18 +326,9 @@ void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
     for (const QuestObjective& o : q->objectives) {
         const glm::vec2 box(rx + 9.0f * s, y + m_bodyFont->LineHeight() * 0.5f);
         if (o.done) {
-            canvas.Rect(box - 9.0f * s, box + 9.0f * s, kSuccess, 5.0f * s);
-            // A tick from two short strokes of dots.
-            for (int i = 0; i <= 4; ++i) {
-                const float f = static_cast<float>(i);
-                const glm::vec2 a = box + glm::vec2(-4.5f + f * 0.9f, f * 0.9f) * s;
-                canvas.Rect(a - 1.2f * s, a + 1.2f * s, kOnAccent, 1.2f * s);
-            }
-            for (int i = 0; i <= 7; ++i) {
-                const float f = static_cast<float>(i);
-                const glm::vec2 a = box + glm::vec2(-0.9f + f * 0.9f, 3.6f - f * 1.1f) * s;
-                canvas.Rect(a - 1.2f * s, a + 1.2f * s, kOnAccent, 1.2f * s);
-            }
+            Pane(canvas, box - 10.0f * s, box + 10.0f * s, kEmerald, s, 5.0f);
+            canvas.Line(box + glm::vec2(-5.0f, 0.0f) * s, box + glm::vec2(-1.5f, 4.0f) * s, 2.6f * s, glm::vec4(1.0f));
+            canvas.Line(box + glm::vec2(-2.0f, 4.5f) * s, box + glm::vec2(5.0f, -4.5f) * s, 2.6f * s, glm::vec4(1.0f));
         } else {
             canvas.Rect(box - 9.0f * s, box + 9.0f * s, glm::vec4(0.0f), 5.0f * s, 1.5f * s, kBorderStrong);
         }
@@ -358,7 +346,7 @@ void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
         const glm::vec2 cMin(rx, y), cMax(rx + std::min(rw, 260.0f * s), y + 48.0f * s);
         canvas.Rect(cMin, cMax, kCard, 10.0f * s, 1.0f * s, kBorder);
         const glm::vec2 c(cMin.x + 24.0f * s, (cMin.y + cMax.y) * 0.5f);
-        canvas.Rect(c - 7.0f * s, c + 7.0f * s, kAccent, 7.0f * s);
+        DrawIcon(canvas, "experience", c, 34.0f * s);
         const std::string reward = std::to_string(q->xpReward) + " experience" + (done ? " (received)" : "");
         canvas.TextFit(*m_bodyFont, {cMin.x + 44 * s, c.y - m_bodyFont->LineHeight() * 0.5f},
             reward, done ? kTextFaint : kText, cMax.x - cMin.x - 52 * s);
@@ -378,9 +366,7 @@ void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
         m_abandonMax = glm::vec2(rightMax.x - 28.0f * s, rightMax.y - 20.0f * s);
         m_abandonMin = m_abandonMax - bSize;
         const bool hover = m_confirming.empty() && Inside(mouse, m_abandonMin, m_abandonMax);
-        canvas.Rect(m_abandonMin, m_abandonMax, hover ? WithAlpha(kDanger, 0.16f) : kCard, 8.0f * s, 1.0f * s,
-            hover ? WithAlpha(kDanger, 0.6f) : kBorder);
-        TextCentred(canvas, *m_smallFont, (m_abandonMin + m_abandonMax) * 0.5f, label, hover ? kDanger : kTextDim);
+        Button(canvas, *m_smallFont, m_abandonMin, m_abandonMax, label, mouse, hover ? ButtonStyle::Danger : ButtonStyle::Secondary, s, m_confirming.empty());
     }
 
     // "Are you sure?" over the whole journal.
@@ -410,9 +396,7 @@ void QuestJournal::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
         m_yesMin = {cx + bw + 12.0f * s, cy};
         m_yesMax = m_yesMin + glm::vec2(bw, 40.0f * s);
         Button(canvas, *m_bodyFont, m_noMin, m_noMax, "Keep Quest", mouse, ButtonStyle::Secondary, s);
-        const bool yesHover = Inside(mouse, m_yesMin, m_yesMax);
-        canvas.Rect(m_yesMin, m_yesMax, yesHover ? WithAlpha(kDanger, 0.95f) : WithAlpha(kDanger, 0.75f), 8.0f * s);
-        TextCentred(canvas, *m_bodyFont, (m_yesMin + m_yesMax) * 0.5f, "Abandon", kOnAccent);
+        Button(canvas, *m_bodyFont, m_yesMin, m_yesMax, "Abandon", mouse, ButtonStyle::Danger, s);
     }
     canvas.End();
 }

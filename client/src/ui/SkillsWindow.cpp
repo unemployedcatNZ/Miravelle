@@ -10,7 +10,7 @@ namespace mv {
 using namespace ui;
 
 SkillsWindow::SkillsWindow(const std::string& assetsDirectory)
-    : SidePanel(assetsDirectory, "Skills", {300.0f, 420.0f})
+    : SidePanel(assetsDirectory, "Skills", {300.0f, 420.0f}, kAmber, "menu_skills")
 {
 }
 
@@ -40,8 +40,8 @@ void SkillsWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
         }
         canvas.Rect(min, max, hover ? kCardHover : kCard, 10.0f, 1.0f, hover ? kBorderStrong : kBorder);
         const glm::vec2 iconC(min.x + 32.0f, min.y + 35.0f);
-        canvas.Rect(iconC - 24.0f, iconC + 24.0f, kAccentSoft, 8.0f);
-        DrawSkillIcon(canvas, skill.id, iconC, 44.0f);
+        Slot(canvas, iconC - 25.0f, iconC + 25.0f, true, hover);
+        DrawIcon(canvas, skill.id, iconC, 42.0f);
 
         const float tx = min.x + 66.0f;
         canvas.Text(*m_headingFont, {tx, min.y + 10.0f}, skill.name, kText);
@@ -76,8 +76,7 @@ void SkillsWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
         const float h = m_headingFont->LineHeight() + 2.0f * m_smallFont->LineHeight() + 10.0f;
         const glm::vec2 tmax(m_min.x - 10.0f, std::clamp(mouse.y + h * 0.5f, h + 30.0f, static_cast<float>(screenHeight) - 10.0f));
         const glm::vec2 tmin = tmax - glm::vec2(w + 24.0f, h + 20.0f);
-        canvas.Shadow(tmin, tmax, kShadow, 10.0f, 12.0f);
-        canvas.Rect(tmin, tmax, kPanelSolid, 10.0f, 1.0f, kBorderStrong);
+        Panel(canvas, tmin, tmax);
         float ty = tmin.y + 10.0f;
         canvas.Text(*m_headingFont, {tmin.x + 12.0f, ty}, hovered->name, kText);
         ty += m_headingFont->LineHeight() + 4.0f;

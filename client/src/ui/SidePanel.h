@@ -16,7 +16,8 @@ namespace mv {
 // with it open, and clicks outside it go to the world as usual.
 class SidePanel {
 public:
-    SidePanel(const std::string& assetsDirectory, std::string title, glm::vec2 size);
+    // `glass` is the window's colour and `icon` its picture (see ui::WindowFrame).
+    SidePanel(const std::string& assetsDirectory, std::string title, glm::vec2 size, const glm::vec4& glass, std::string icon);
 
     void Open() { m_open = true; }
     void Close() { m_open = false; }
@@ -35,6 +36,8 @@ protected:
     std::unique_ptr<Font> m_titleFont, m_headingFont, m_bodyFont, m_smallFont;
     glm::vec2 m_size;
     std::string m_title;
+    glm::vec4 m_glass;
+    std::string m_icon;
     bool m_open = false;
     glm::vec2 m_min{0.0f}, m_max{0.0f}, m_closeMin{0.0f}, m_closeMax{0.0f};
 };

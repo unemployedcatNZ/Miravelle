@@ -22,10 +22,10 @@ ReportWindow::ReportWindow(const std::string& assetsDirectory)
 void ReportWindow::LoadFonts(float scale)
 {
     const std::string dir = m_assets + "fonts/";
-    m_titleFont = Font::Load(dir + kFontDisplay, std::round(22.0f * scale));
-    m_labelFont = Font::Load(dir + kFontSemiBold, std::round(13.0f * scale));
-    m_bodyFont = Font::Load(dir + kFontRegular, std::round(15.0f * scale));
-    m_buttonFont = Font::Load(dir + kFontMedium, std::round(14.5f * scale));
+    m_titleFont = Font::Load(dir + kFontDisplay, std::round(27.0f * scale));
+    m_labelFont = Font::Load(dir + kFontSemiBold, std::round(15.5f * scale));
+    m_bodyFont = Font::Load(dir + kFontRegular, std::round(18.0f * scale));
+    m_buttonFont = Font::Load(dir + kFontMedium, std::round(17.5f * scale));
     m_fontScale = scale;
 }
 
@@ -139,15 +139,12 @@ void ReportWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::
 
     canvas.Begin(screenWidth, screenHeight);
     canvas.Rect({0.0f, 0.0f}, {w, h}, kBackdrop);
-    Panel(canvas, m_min, m_max, s, 16.0f);
+    const bool crowned = WindowFrame(canvas, m_min, m_max, kRuby, "menu_report", s);
 
-    // Title, with the red ! beside it, and the close button.
+    // Title and close button.
     float y = m_min.y + pad - 4.0f * s;
-    const float bang = 11.0f * s;
-    const glm::vec2 bc(left + bang, y + m_titleFont->LineHeight() * 0.5f);
-    canvas.Rect(bc - bang, bc + bang, WithAlpha(kDanger, 0.18f), bang, 1.5f * s, kDanger);
-    TextCentred(canvas, *m_labelFont, bc, "!", kDanger);
-    Title(canvas, *m_titleFont, {left + bang * 2.0f + 12.0f * s, y}, "Report a Player", s);
+    if (!crowned) DrawIcon(canvas, "menu_report", {left + 15.0f * s, y + m_titleFont->LineHeight() * 0.5f}, 32.0f * s);
+    Title(canvas, *m_titleFont, {left + (crowned ? 0.0f : 40.0f) * s, y}, "Report a Player", s);
     m_closeMax = {m_max.x - 14.0f * s, m_min.y + 14.0f * s + 30.0f * s};
     m_closeMin = m_closeMax - glm::vec2(30.0f * s);
     m_closeMin.y = m_min.y + 14.0f * s;

@@ -2,7 +2,6 @@
 
 #include "app/ClientHelpers.h"
 #include "ui/Hud.h"
-#include "ui/Icons.h"
 #include "ui/Layout.h"
 #include "ui/Theme.h"
 
@@ -100,15 +99,22 @@ void MiravelleClient::DrawCreaturePlates(int screenWidth, int screenHeight)
         // The level, in a badge: red if it's well above yours, gold if about even, grey if far below.
         const int gapLevels = def->level - m_character.experience.Level();
         const glm::vec4 levelColor = gapLevels >= 3 ? glm::vec4(0.95f, 0.38f, 0.3f, 1.0f) : gapLevels <= -3 ? glm::vec4(0.65f, 0.65f, 0.62f, 1.0f) : kAccent;
-        m_canvas->Rect(pillMin, pillMax, WithAlpha(kPanel, 0.92f * a), 4.0f, 1.0f, WithAlpha(levelColor, 0.8f * a));
+        m_canvas->Rect(pillMin, pillMax, WithAlpha(kPanel, 0.92f * a), 5.0f, 1.0f, WithAlpha(levelColor, 0.8f * a));
         const std::string level = std::to_string(def->level);
         const float lw = m_plateFont->Measure(level);
         m_canvas->Text(*m_plateFont, {(pillMin.x + pillMax.x - lw) * 0.5f, p.y - m_plateFont->LineHeight() * 0.5f}, level, WithAlpha(levelColor, a));
 
         // The bar: what's left in red over a dark track, with the numbers on it.
         const float fill = std::clamp(static_cast<float>(v.health) / static_cast<float>(std::max(1, def->health)), 0.0f, 1.0f);
-        m_canvas->Rect(barMin, barMax, {0.06f, 0.05f, 0.05f, 0.85f * a}, 3.0f, 1.0f, {0.0f, 0.0f, 0.0f, 0.9f * a});
-        if (fill > 0.0f) m_canvas->Rect(barMin + glm::vec2(1.0f), {barMin.x + 1.0f + (barW - 2.0f) * fill, barMax.y - 1.0f}, {0.78f, 0.2f, 0.16f, a}, 2.5f);
+        m_canvas->Rect(barMin, barMax, WithAlpha(kLead, 0.9f * a), 4.0f, 1.0f, WithAlpha(kBorderStrong, a));
+        if (fill > 0.0f) {
+            const glm::vec4 ruby = WithAlpha(kRuby, a);
+            m_canvas->Gradient(barMin + 2.0f, {barMin.x + 2.0f + (barW - 4.0f) * fill, barMax.y - 2.0f}, Shade(ruby, 0.15f), Shade(ruby, -0.35f));
+        }
+        for (int i = 1; i < 6; ++i) { // the lead between its panes
+            const float x = barMin.x + barW * static_cast<float>(i) / 6.0f;
+            m_canvas->Rect({x - 0.75f, barMin.y + 1.0f}, {x + 0.75f, barMax.y - 1.0f}, WithAlpha(kLead, 0.8f * a));
+        }
         const std::string hp = std::format("{} / {}", std::max(0, v.health), def->health);
         const float hw = m_plateFont->Measure(hp);
         m_canvas->TextHalo(*m_plateFont, {(barMin.x + barMax.x - hw) * 0.5f, p.y - m_plateFont->LineHeight() * 0.5f}, hp, {1.0f, 0.97f, 0.92f, a},
@@ -152,8 +158,8 @@ void MiravelleClient::DrawUnitFrames(int screenWidth, int screenHeight)
     glm::vec2 at = m_hud[ui::Widget::Player].min + glm::vec2(38, 90);
     const auto boon = [&](const char* icon, const std::string& text) {
         const float wide = 30.0f + m_hudFont->Measure(text) + 12.0f;
-        m_canvas->Rect(at, at + glm::vec2(wide, 26.0f), WithAlpha(kPanel, 0.9f), 5.0f, 1.0f, WithAlpha(kGold, 0.6f));
-        DrawSpellIcon(*m_canvas, icon, at + glm::vec2(15.0f, 13.0f), 20.0f);
+        Panel(*m_canvas, at, at + glm::vec2(wide, 26.0f), 1.0f, 6.0f);
+        DrawIcon(*m_canvas, icon, at + glm::vec2(15.0f, 13.0f), 24.0f);
         m_canvas->Text(*m_hudFont, at + glm::vec2(30.0f, 13.0f - m_hudFont->LineHeight() * 0.5f), text, kText);
         at.x += wide + 6.0f;
     };
@@ -200,21 +206,22 @@ void MiravelleClient::DrawActionBar(int screenWidth, int screenHeight)
     const glm::vec2 mouse = CursorPixels();
 
     m_canvas->Begin(screenWidth, screenHeight);
-    Panel(*m_canvas, m_actionBarMin - glm::vec2(10.0f), m_actionBarMin + glm::vec2(total, m_actionSlotSize) + glm::vec2(10.0f), 1.0f, 6.0f);
+    Panel(*m_canvas, m_actionBarMin - glm::vec2(10.0f), m_actionBarMin + glm::vec2(total, m_actionSlotSize) + glm::vec2(10.0f));
     int hovered = -1;
     for (int i = 0; i < kActionSlots; ++i) {
         const glm::vec2 min = m_actionBarMin + glm::vec2(static_cast<float>(i) * (m_actionSlotSize + m_actionSlotGap), 0.0f);
         const glm::vec2 max = min + glm::vec2(m_actionSlotSize);
         const bool hover = Inside(mouse, min, max);
         const bool has = i < static_cast<int>(spells.size());
-        m_canvas->Rect(min, max, {0.04f, 0.03f, 0.025f, 0.95f}, 4.0f, 1.5f, hover && has ? kAccentHover : WithAlpha(kGold, has ? 0.75f : 0.3f));
+        Slot(*m_canvas, min, max, has, hover);
         if (has) {
             if (hover) hovered = i;
             const game::Spell spell = spells[static_cast<std::size_t>(i)];
             const game::SpellDef& def = game::GetSpell(spell);
-            DrawSpellIcon(*m_canvas, def.key, (min + max) * 0.5f, m_actionSlotSize * 0.82f);
+            DrawIcon(*m_canvas, def.key, (min + max) * 0.5f, m_actionSlotSize * 1.02f);
+            if (hover) m_canvas->Rect(min, max, {1.0f, 1.0f, 1.0f, 0.1f}, 8.0f, 2.0f, kAccentHover);
             // Not enough mana: washed blue. Cooling down: dark from the top, shrinking as it comes ready.
-            if (m_mana < def.mana) m_canvas->Rect(min + 2.0f, max - 2.0f, {0.05f, 0.1f, 0.35f, 0.55f}, 3.0f);
+            if (m_mana < def.mana) m_canvas->Rect(min + 2.0f, max - 2.0f, {0.05f, 0.1f, 0.35f, 0.62f}, 7.0f);
             const auto k = static_cast<std::size_t>(spell);
             const float own = k < m_spellCooldowns.size() ? m_spellCooldowns[k] : 0.0f;
             const bool ownLonger = own > m_globalCooldown;
@@ -222,7 +229,7 @@ void MiravelleClient::DrawActionBar(int screenWidth, int screenHeight)
             const float full = ownLonger ? def.cooldown : game::kGlobalCooldown;
             if (left > 0.0f && full > 0.0f) {
                 const float f = std::clamp(left / full, 0.0f, 1.0f);
-                m_canvas->Rect(min + 2.0f, {max.x - 2.0f, min.y + 2.0f + (m_actionSlotSize - 4.0f) * f}, {0.0f, 0.0f, 0.0f, 0.62f}, 3.0f);
+                m_canvas->Rect(min + 2.0f, {max.x - 2.0f, min.y + 2.0f + (m_actionSlotSize - 4.0f) * f}, {0.0f, 0.0f, 0.02f, 0.66f}, 0.0f);
                 if (left > 1.5f) TextCentred(*m_canvas, *m_bannerFont, (min + max) * 0.5f, std::format("{}", static_cast<int>(std::ceil(left))), kText);
             }
         }
@@ -243,7 +250,7 @@ void MiravelleClient::DrawActionBar(int screenWidth, int screenHeight)
         const float th = m_bannerFont->LineHeight() + m_hudFont->LineHeight() * static_cast<float>(lines.size() + 2) + 34.0f;
         const glm::vec2 tMin(std::clamp(slot.x + m_actionSlotSize * 0.5f - tw * 0.5f - 14.0f, 10.0f, w - tw - 38.0f), slot.y < th + 32 ? slot.y + m_actionSlotSize + 18 : slot.y - 24.0f - th);
         const glm::vec2 tMax = tMin + glm::vec2(tw + 28.0f, th);
-        Panel(*m_canvas, tMin, tMax, 1.0f, 6.0f);
+        Panel(*m_canvas, tMin, tMax);
         float y = tMin.y + 12.0f;
         m_canvas->Text(*m_bannerFont, {tMin.x + 14.0f, y}, def.name, kAccent);
         y += m_bannerFont->LineHeight() + 4.0f;

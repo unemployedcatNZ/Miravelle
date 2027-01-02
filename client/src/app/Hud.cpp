@@ -69,7 +69,7 @@ void MiravelleClient::DrawQuestLogHint(int screenWidth, int screenHeight)
     float y = min.y + 26.0f;
     TextCentred(*m_canvas, *m_hintTitleFont, {w * 0.5f, y + m_hintTitleFont->LineHeight() * 0.5f}, heading, WithAlpha(kText, a));
     y += m_hintTitleFont->LineHeight() + 6.0f;
-    m_canvas->Rect({w * 0.5f - 14.0f, y}, {w * 0.5f + 14.0f, y + 2.0f}, WithAlpha(kAccent, a), 1.0f);
+    GlassRule(*m_canvas, {w * 0.5f - 55.0f, y}, 110.0f);
     y += 18.0f;
 
     float x = w * 0.5f - lineWidth * 0.5f;
@@ -109,22 +109,8 @@ void MiravelleClient::DrawClock(int screenWidth)
     const float width = std::max(m_hudFont->Measure("12:00 PM"), m_hudFont->Measure(text)) + 54.0f;
     const float height = m_hudFont->LineHeight() + 19.0f;
     const glm::vec2 min(cx - width * 0.5f, top), max(cx + width * 0.5f, top + height);
-    Panel(*m_canvas, min, max, 1.0f, 12.0f);
-    const glm::vec2 icon(min.x + 21.0f, top + height * 0.5f);
-    if (day) {
-        const glm::vec4 gold{1.0f, 0.8f, 0.28f, 1.0f};
-        for (int i = 0; i < 8; ++i) { // rays
-            const float a = static_cast<float>(i) * 0.7854f + m_time * 0.3f;
-            const glm::vec2 p = icon + glm::vec2(std::cos(a), std::sin(a)) * 10.5f;
-            m_canvas->Rect(p - 1.8f, p + 1.8f, gold, 1.8f);
-        }
-        m_canvas->Rect(icon - 6.5f, icon + 6.5f, gold, 6.5f);
-    } else {
-        // A crescent: a pale disc with a panel-coloured disc over one side.
-        m_canvas->Rect(icon - 8.0f, icon + 8.0f, {0.86f, 0.88f, 1.0f, 1.0f}, 8.0f);
-        const glm::vec2 bite = icon + glm::vec2(4.5f, -3.0f);
-        m_canvas->Rect(bite - 7.5f, bite + 7.5f, glm::vec4(glm::vec3(kPanel), 1.0f), 7.5f);
-    }
+    Panel(*m_canvas, min, max);
+    DrawIcon(*m_canvas, day ? "sun" : "moon", {min.x + 21.0f, top + height * 0.5f}, 26.0f);
     TextCentred(*m_canvas, *m_hudFont, {cx + 14.0f, top + height * 0.5f}, text, kText);
 }
 
@@ -169,11 +155,9 @@ void MiravelleClient::DrawQuestHud(int screenWidth, int screenHeight)
     glm::vec2 at = tracker.min + glm::vec2(36, 12);
     for (const auto& [q, objective, w] : cards) {
         const glm::vec2 cMin = at - glm::vec2(36.0f, 12.0f), cMax = at + glm::vec2(w + 16.0f, h + 12.0f);
-        m_canvas->Shadow(cMin, cMax, WithAlpha(kShadow, 0.6f), 10.0f, 12.0f);
-        m_canvas->Gradient(cMin, cMax, kPanelSolid, WithAlpha(kPanel, 0.78f), 7.0f, true);
-        const glm::vec2 point(cMin.x + 18.0f, at.y + m_bannerFont->LineHeight() * 0.5f);
-        Stud(*m_canvas, point, 8.0f, kStar);
-        m_canvas->Line(point + glm::vec2(0, 11), {point.x, cMax.y - 12.0f}, 1.0f, kBorderStrong);
+        Panel(*m_canvas, cMin, cMax);
+        m_canvas->Gradient(cMin + 1.0f, {cMin.x + 90.0f, cMax.y - 1.0f}, WithAlpha(kCobalt, 0.30f), WithAlpha(kCobalt, 0.0f), 0.0f, true);
+        Gem(*m_canvas, {cMin.x + 18.0f, (cMin.y + cMax.y) * 0.5f}, 12.0f, kCobalt);
         m_canvas->Text(*m_bannerFont, at, q.title, kAccent);
         m_canvas->Text(*m_hudFont, at + glm::vec2(0.0f, m_bannerFont->LineHeight() + 4.0f), objective, kTextDim);
         at.y += h + 32.0f;
@@ -315,8 +299,7 @@ void MiravelleClient::DrawNpcLabels(int screenWidth, int screenHeight)
         const glm::vec2 at = CursorPixels() + glm::vec2(18.0f, 14.0f);
         const float w = m_hudFont->Measure(text);
         const glm::vec2 tMin = at - glm::vec2(10.0f, 5.0f), tMax = at + glm::vec2(w + 10.0f, m_hudFont->LineHeight() + 5.0f);
-        m_canvas->Shadow(tMin, tMax, ui::kShadow, 7.0f, 8.0f);
-        m_canvas->Rect(tMin, tMax, ui::kPanelSolid, 7.0f, 1.0f, ui::kBorderStrong);
+        ui::Panel(*m_canvas, tMin, tMax, 1.0f, 6.0f);
         m_canvas->Text(*m_hudFont, at, text, ui::kText);
     }
     m_canvas->End();

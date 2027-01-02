@@ -2,6 +2,7 @@
 #include "ui/BagWindow.h"
 #include "ui/DialogueBox.h"
 #include "ui/Icons.h"
+#include "ui/LoadingScreen.h"
 #include "ui/Hud.h"
 #include "ui/HudLayout.h"
 #include "ui/MenuBar.h"
@@ -35,11 +36,15 @@ void Capture(int w, int h)
         draw();
         std::vector<unsigned char> pixels(static_cast<std::size_t>(w) * h * 4);
         glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        for (std::size_t i = 3; i < pixels.size(); i += 4) pixels[i] = 255; // as it looks on screen
         const auto path = "ui-preview/" + std::to_string(w) + "-" + name + ".png";
         if (glGetError() != GL_NO_ERROR || !stbi_write_png(path.c_str(), w, h, 4, pixels.data(), w * 4))
             throw std::runtime_error(path);
     };
     const std::string assets = MV_PREVIEW_ASSETS;
+    const ui::Art art(assets);
+    ui::LoadingScreen loading(assets);
+    shot("loading", [&] { loading.Draw(canvas, w, h, 0.45f, 0.45f, "Miravelle", "Raising the towns of the mainland"); });
     const std::string name(20, 'W');
     const std::string message = "The road to Dreadmere is closed.\nAsk the guard for another route. " + std::string(120, 'W');
     AccountScreen account(assets);
@@ -149,7 +154,7 @@ void Capture(int w, int h)
             int column = static_cast<int>(OutfitPiece::Count);
             for (int i = 1; i < game::kSpellCount; ++i) {
                 const auto& spell = game::GetSpell(static_cast<game::Spell>(i));
-                if (spell.taughtTo == kind) DrawSpellIcon(canvas, spell.key, at(column++), cell * 0.8f);
+                if (spell.taughtTo == kind) ui::DrawIcon(canvas, spell.key, at(column++), cell * 0.8f);
             }
         }
         canvas.End();

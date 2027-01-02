@@ -10,10 +10,8 @@
 
 namespace mv {
 
-// Little pictures drawn from shapes (until there are painted icons): items in the bag and skills.
+// An item's picture by its name in the icon sheet. Spells and trades go by their own keys (ui::DrawIcon).
+std::string IconName(ItemIcon icon);
 void DrawItemIcon(Canvas& canvas, ItemIcon icon, glm::vec2 center, float size);
-void DrawSkillIcon(Canvas& canvas, const std::string& skill, glm::vec2 center, float size);
-// A spell on the action bar, by its key (game::SpellDef::key).
-void DrawSpellIcon(Canvas& canvas, const std::string& spell, glm::vec2 center, float size);
 
 } // namespace mv

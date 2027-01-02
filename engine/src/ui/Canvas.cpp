@@ -14,9 +14,10 @@ namespace mv {
 // the texture or the clip rectangle changes.
 //
 // One shader draws every kind of quad; the per-vertex `shape` value says which:
-//   shape.x <= -2   an image (shape.y its corner radius, shape.zw its half size; borderColor carries its UV range)
+//   shape.x == -3   a picture lighting up piece by piece (color.r is how far it's got; see Reveal)
+//   shape.x == -2   an image (shape.y its corner radius, shape.zw its half size; borderColor carries its UV range)
 //   shape.x == -1   a glyph of text (the atlas holds coverage in its red channel)
-//   shape.x >= 0    a rounded rectangle: shape.xy its half size, z the corner radius, w the border width
+//   shape.x >= 0    a rectangle with cut corners, or round ones if the radius reaches halfway: shape.xy its half size, z the corner radius, w the border width
 //                   (or, when w is negative, a soft shadow blurred by -w pixels)
 // Rectangles are drawn from their signed distance (negative inside, positive outside), which gives crisp anti-aliased
 // edges and corners at any size with no textures at all.
@@ -51,17 +52,37 @@ in vec4 vBorderColor;
 in vec4 vShape;
 uniform sampler2D uAtlas;
 out vec4 oColor;
+
+// How far outside a rectangle's edge: its corners round when `radius` is as big as they can be, otherwise cut at 45 degrees.
+float Edge(vec2 p, vec2 halfSize, float radius)
+{
+    float most = min(halfSize.x, halfSize.y);
+    p = abs(p);
+    if (radius < most - 0.6) {
+        vec2 q = p - halfSize;
+        return max(max(q.x, q.y), (q.x + q.y + radius * 0.75) * 0.7071);
+    }
+    vec2 q = p - halfSize + most;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - most;
+}
+
 void main()
 {
+    if (vShape.x < -2.5) { // lighting up
+        vec4 c = texture(uAtlas, vUV);
+        float since = vColor.r * 1.12 - c.a; // a pane flares as it lights, then settles
+        float lit = smoothstep(0.0, 0.05, since);
+        float flare = lit * (1.0 - smoothstep(0.05, 0.16, since)) * (1.0 - smoothstep(0.97, 1.0, vColor.r));
+        float grey = dot(c.rgb, vec3(0.3, 0.59, 0.11));
+        oColor = vec4(mix(mix(vec3(grey), c.rgb, 0.35) * 0.13, c.rgb * (1.0 + 0.22 * flare), lit), vColor.a);
+        return;
+    }
     if (vShape.x < -1.5) { // image, with corners rounded by vShape.y (border colour holds its UV range)
         vec4 c = texture(uAtlas, vUV) * vColor;
         if (vShape.y > 0.0) {
             vec2 t = (vUV - vBorderColor.xy) / (vBorderColor.zw - vBorderColor.xy);
             vec2 hs = vShape.zw;
-            vec2 local = (t - 0.5) * 2.0 * hs;
-            float radius = min(vShape.y, min(hs.x, hs.y));
-            vec2 q = abs(local) - hs + radius;
-            float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
+            float d = Edge((t - 0.5) * 2.0 * hs, hs, vShape.y);
             c.a *= clamp(0.5 - d, 0.0, 1.0);
         }
         oColor = c;
@@ -71,11 +92,8 @@ void main()
         oColor = vec4(vColor.rgb, vColor.a * texture(uAtlas, vUV).r);
         return;
     }
-    // Rounded rectangle, anti-aliased by its signed distance.
-    vec2 halfSize = vShape.xy;
-    float radius = min(vShape.z, min(halfSize.x, halfSize.y));
-    vec2 q = abs(vUV) - halfSize + radius;
-    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
+    // A rectangle, anti-aliased by its signed distance.
+    float d = Edge(vUV, vShape.xy, vShape.z);
     if (vShape.w < 0.0) { // soft shadow: blurred by -w pixels
         float blur = -vShape.w;
         oColor = vec4(vColor.rgb, vColor.a * (1.0 - smoothstep(-blur, blur, d)));
@@ -266,6 +284,12 @@ void Canvas::Image(glm::vec2 min, glm::vec2 max, unsigned texture, glm::vec2 uvM
     UseTexture(texture);
     const glm::vec2 half = (max - min) * 0.5f;
     Quad(min, max, uvMin, uvMax, tint, glm::vec4(uvMin, uvMax), glm::vec4(-2.0f, radius, half));
+}
+
+void Canvas::Reveal(glm::vec2 min, glm::vec2 max, unsigned texture, glm::vec2 uvMin, glm::vec2 uvMax, float progress)
+{
+    UseTexture(texture);
+    Quad(min, max, uvMin, uvMax, {progress, 0.0f, 0.0f, 1.0f}, glm::vec4(0.0f), glm::vec4(-3.0f, 0.0f, 0.0f, 0.0f));
 }
 
 float Canvas::Text(const Font& font, glm::vec2 topLeft, std::string_view utf8, const glm::vec4& color)

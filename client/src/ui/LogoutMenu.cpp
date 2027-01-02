@@ -10,8 +10,8 @@ using namespace ui;
 
 LogoutMenu::LogoutMenu(const std::string& assetsDirectory)
 {
-    m_font = Font::Load(assetsDirectory + "fonts/" + kFontMedium, 15.0f);
-    m_smallFont = Font::Load(assetsDirectory + "fonts/" + kFontRegular, 12.5f);
+    m_font = Font::Load(assetsDirectory + "fonts/" + kFontMedium, 18.0f);
+    m_smallFont = Font::Load(assetsDirectory + "fonts/" + kFontRegular, 15.0f);
 }
 
 void LogoutMenu::Open(glm::vec2 anchorMin, glm::vec2 anchorMax)
@@ -53,7 +53,7 @@ void LogoutMenu::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::ve
     m_min = m_max - glm::vec2(width, height);
 
     canvas.Begin(screenWidth, screenHeight);
-    Panel(canvas, m_min, m_max, 1.0f, 12.0f);
+    Panel(canvas, m_min, m_max);
 
     // Each choice: a name and a line saying what it does. Exit is red, as the final one.
     auto row = [&](float top, const char* name, const char* hint, const glm::vec4& colour, glm::vec2& outMin, glm::vec2& outMax) {

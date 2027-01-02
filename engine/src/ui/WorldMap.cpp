@@ -100,12 +100,12 @@ void WorldMap::SetLandmarks(std::vector<MapLandmark> landmarks)
 void WorldMap::LoadFonts(float scale)
 {
     const std::string dir = m_assets + "fonts/";
-    m_fonts.title = Font::Load(dir + "Cinzel.ttf", std::round(30.0f * scale));
-    m_fonts.heading = Font::Load(dir + "InterSemiBold.ttf", std::round(13.5f * scale));
-    m_fonts.major = Font::Load(dir + "Cinzel.ttf", std::round(19.0f * scale));
-    m_fonts.label = Font::Load(dir + "EBGaramond.ttf", std::round(18.0f * scale));
-    m_fonts.ui = Font::Load(dir + "InterMedium.ttf", std::round(15.0f * scale));
-    m_fonts.small = Font::Load(dir + "Inter.ttf", std::round(12.5f * scale));
+    m_fonts.title = Font::Load(dir + "Almendra.ttf", std::round(36.0f * scale));
+    m_fonts.heading = Font::Load(dir + "AlegreyaSansBold.ttf", std::round(16.5f * scale));
+    m_fonts.major = Font::Load(dir + "Almendra.ttf", std::round(24.0f * scale));
+    m_fonts.label = Font::Load(dir + "AlegreyaSansMedium.ttf", std::round(19.0f * scale));
+    m_fonts.ui = Font::Load(dir + "AlegreyaSansMedium.ttf", std::round(18.0f * scale));
+    m_fonts.small = Font::Load(dir + "AlegreyaSans.ttf", std::round(15.5f * scale));
     m_fontScale = scale;
 }
 

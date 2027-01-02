@@ -18,7 +18,7 @@ constexpr float kButton = 34.0f;
 } // namespace
 
 LootWindow::LootWindow(const std::string& assetsDirectory)
-    : SidePanel(assetsDirectory, "Loot", {kWidth, 120.0f})
+    : SidePanel(assetsDirectory, "Loot", {kWidth, 120.0f}, kAmber, "coins")
 {
 }
 
@@ -90,8 +90,8 @@ void LootWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::ve
         canvas.Rect(min, max, over ? kCardHover : kCard, 8.0f, 1.0f, over ? kBorderStrong : kBorder);
         // The picture in a little slot, then the name, and how many on the right.
         const glm::vec2 slotMin = min + glm::vec2(4.0f), slotMax = slotMin + glm::vec2(kRow - 12.0f);
-        canvas.Rect(slotMin, slotMax, kPanelSolid, 6.0f);
-        if (def) DrawItemIcon(canvas, def->icon, (slotMin + slotMax) * 0.5f + glm::vec2(0.0f, 1.0f), kRow - 10.0f);
+        Slot(canvas, slotMin, slotMax, true, over);
+        if (def) DrawItemIcon(canvas, def->icon, (slotMin + slotMax) * 0.5f, kRow - 16.0f);
         const float ty = (min.y + max.y - m_bodyFont->LineHeight()) * 0.5f;
         const std::string name = def ? def->name : item.item;
         canvas.Text(*m_bodyFont, {slotMax.x + 10.0f, ty}, name, def && def->currency ? kAccent : kText);
@@ -102,11 +102,7 @@ void LootWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::ve
         }
     }
 
-    const bool overButton = Inside(mouse, m_buttonMin, m_buttonMax);
-    canvas.Rect(m_buttonMin, m_buttonMax, overButton ? WithAlpha(kAccent, 0.32f) : WithAlpha(kAccent, 0.18f), 8.0f, 1.0f, WithAlpha(kAccent, overButton ? 0.9f : 0.55f));
-    const std::string label = "Take all";
-    const float lw = m_headingFont->Measure(label);
-    canvas.Text(*m_headingFont, {(m_buttonMin.x + m_buttonMax.x - lw) * 0.5f, (m_buttonMin.y + m_buttonMax.y - m_headingFont->LineHeight()) * 0.5f}, label, kText);
+    Button(canvas, *m_headingFont, m_buttonMin, m_buttonMax, "Take all", mouse, ButtonStyle::Primary);
     canvas.End();
 }
 

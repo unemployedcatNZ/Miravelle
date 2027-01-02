@@ -80,34 +80,6 @@ void MiravelleClient::ActivateLand(Land land)
     if (m_destination) PlanRoute(); // somewhere to go already (set before the land was ready)
 }
 
-void MiravelleClient::DrawBurnLoading(int width, int height)
-{
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glViewport(0, 0, width, height);
-    glClearColor(0.02f, 0.01f, 0.01f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    const glm::vec2 size(static_cast<float>(width), static_cast<float>(height));
-    m_canvas->Begin(width, height);
-    // Embers glowing up from the bottom of the dark.
-    m_canvas->Rect({0.0f, 0.0f}, size, {0.025f, 0.012f, 0.01f, 1.0f});
-    for (int i = 0; i < 14; ++i) {
-        const float k = static_cast<float>(i) / 14.0f;
-        m_canvas->Rect({0.0f, size.y * (0.55f + 0.45f * k)}, size, {0.32f, 0.07f, 0.02f, 0.06f});
-    }
-    if (m_bannerTitleFont && m_hudFont) {
-        const std::string title = "Velthymyr Burns";
-        const std::string line = "Smoke hangs over the island. The woods are still burning.";
-        const float tw = m_bannerTitleFont->Measure(title), lw = m_hudFont->Measure(line);
-        const float y = size.y * 0.42f;
-        m_canvas->TextHalo(*m_bannerTitleFont, {(size.x - tw) * 0.5f, y}, title, {0.93f, 0.55f, 0.3f, 1.0f}, {0.0f, 0.0f, 0.0f, 0.6f}, 2.0f);
-        m_canvas->Text(*m_hudFont, {(size.x - lw) * 0.5f, y + m_bannerTitleFont->LineHeight() + 12.0f}, line, {0.75f, 0.6f, 0.52f, 1.0f});
-        const std::string wait = "Loading\xE2\x80\xA6";
-        const float ww = m_hudFont->Measure(wait);
-        m_canvas->Text(*m_hudFont, {(size.x - ww) * 0.5f, size.y * 0.8f}, wait, {0.6f, 0.45f, 0.38f, 1.0f});
-    }
-    m_canvas->End();
-}
-
 void MiravelleClient::AppendSmokeDrawItems(std::vector<DrawItem>& items) const
 {
     if (!m_smokePuff) return;

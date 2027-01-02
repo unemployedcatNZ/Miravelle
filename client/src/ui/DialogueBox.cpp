@@ -58,9 +58,9 @@ DialogueBox::DialogueBox(const std::string& assetsDirectory)
 void DialogueBox::LoadFonts(float scale)
 {
     const std::string dir = m_assets + "fonts/";
-    m_nameFont = Font::Load(dir + kFontDisplay, std::round(20.0f * scale));
-    m_bodyFont = Font::Load(dir + "EBGaramond.ttf", std::round(23.0f * scale));
-    m_buttonFont = Font::Load(dir + kFontMedium, std::round(14.5f * scale));
+    m_nameFont = Font::Load(dir + kFontDisplay, std::round(24.5f * scale));
+    m_bodyFont = Font::Load(dir + kFontRegular, std::round(23.5f * scale));
+    m_buttonFont = Font::Load(dir + kFontMedium, std::round(17.5f * scale));
     m_fontScale = scale;
 }
 
@@ -230,8 +230,8 @@ void DialogueBox::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::v
     }
 
     const float width = std::min(900.0f * s, w - 40.0f * s);
-    const float frame = 138.0f * s;
-    const float textWidth = width - frame - 92.0f * s;
+    const float frame = 132.0f * s;
+    const float textWidth = width - frame - 104.0f * s;
     const auto lines = WrapText(*m_bodyFont, SplitSpeaker(m_pages[m_page]).second, textWidth);
     const float lineStep = m_bodyFont->LineHeight() * 1.08f;
     const float heading = 42 * s + m_nameFont->LineHeight();
@@ -257,26 +257,20 @@ void DialogueBox::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::v
     m_panelMax = m_panelMin + glm::vec2(width, height);
 
     canvas.Begin(screenWidth, screenHeight);
-    Panel(canvas, m_panelMin, m_panelMax, s, 16.0f);
+    WindowFrame(canvas, m_panelMin, m_panelMax, kAmber, {}, s);
     const glm::vec2 pageMax = m_panelMax - 8.0f * s;
 
-    // Frame the portrait with a laurel.
-    const glm::vec2 centre(m_panelMin.x + frame * 0.5f + 26.0f * s, m_panelMin.y + height * 0.5f);
+    // The portrait, in a ring of glass that lights up while they speak.
+    const glm::vec2 centre(m_panelMin.x + frame * 0.5f + 34.0f * s, m_panelMin.y + height * 0.5f);
     const float radius = frame * 0.5f;
     m_portraitSize = glm::ivec2(static_cast<int>(frame));
     const glm::vec2 faceMin = centre - radius, faceMax = centre + radius;
     canvas.Gradient(faceMin, faceMax, kTrack, kRaised, radius);
     if (portrait) canvas.Image(faceMin, faceMax, portrait, {0, 1}, {1, 0}, glm::vec4(1.0f), radius);
-    Orbit(canvas, centre, radius, 1.5f * s, Speaking() ? kStar : kAccent);
-    Orbit(canvas, centre, radius + 6.0f * s, s, kBorderStrong);
-    for (float side : {-1.f, 1.f}) {
-        const glm::vec2 unit(side * (radius + 7 * s), radius + 7 * s);
-        Sprig(canvas, centre + unit * glm::vec2(.1f, 1), centre + unit * glm::vec2(.77f, .7f), kStar);
-    }
-    Stud(canvas, centre + glm::vec2(0, radius + 6 * s), 9 * s, kAccent);
+    Ring(canvas, centre, radius * 0.9f, Speaking() ? Shade(kAmber, 0.15f) : Shade(kAmber, -0.25f));
 
     // The speaker's name, with a short gold rule under it.
-    const float textLeft = faceMax.x + 32.0f * s;
+    const float textLeft = faceMax.x + 38.0f * s;
     std::string name = m_speaker;
     if (const std::string tag = CurrentTag(); !tag.empty()) {
         const auto it = m_names.find(tag);
@@ -306,10 +300,10 @@ void DialogueBox::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::v
         if (visible.Height() <= 0) continue;
         m_questionRects[choice.index] = visible;
         const bool hover = visible.Contains(mouse);
-        canvas.Rect(row.min, row.max, hover ? kCardHover : kCard, 6 * s, s, hover ? kStar : kBorder);
+        canvas.Rect(row.min, row.max, hover ? WithAlpha(kAmber, 0.24f) : kCard, 7 * s, s, hover ? kAccent : kBorder);
         float cy = row.min.y + (choice.height - m_buttonFont->LineHeight() * static_cast<float>(choice.lines.size())) * 0.5f;
         for (const auto& line : choice.lines) {
-            canvas.Text(*m_buttonFont, {textLeft + 16 * s, cy}, line, hover ? kStar : kText);
+            canvas.Text(*m_buttonFont, {textLeft + 16 * s, cy}, line, hover ? kAccentHover : kText);
             cy += m_buttonFont->LineHeight();
         }
     }
@@ -349,7 +343,7 @@ void DialogueBox::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::v
     if (m_pages.size() > 1) {
         const auto page = std::to_string(m_page + 1) + " / " + std::to_string(m_pages.size());
         x += TextMid(canvas, *m_buttonFont, x, cy, page, kAccent) + 22.0f * s;
-        Stud(canvas, {x - 11.0f * s, cy}, 4.0f * s, kStar);
+        Gem(canvas, {x - 11.0f * s, cy}, 6.0f * s, kAmber);
     }
     if (offering) { // no key accepts it
         canvas.TextFit(*m_buttonFont, {x, cy - m_buttonFont->LineHeight() * 0.5f}, "This choice is for good.", kTextDim, m_think.min.x - 12.0f * s - x);

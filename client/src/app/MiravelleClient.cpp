@@ -84,17 +84,24 @@ void MiravelleClient::OnStart()
         m_contentWatcher = std::make_unique<game::ContentWatcher>(dir);
         m_character = game::NewCharacter();
     }
+    m_canvas = std::make_unique<Canvas>();
+    m_art = std::make_unique<ui::Art>(AssetsDirectory());
+    m_loadingScreen = std::make_unique<ui::LoadingScreen>(AssetsDirectory());
+    ShowLoading(0.04f, "Mixing the light");
     m_renderer = std::make_unique<Renderer>();
     Diagnostics::Client().Record(Diagnostics::Event::BuildingWorld);
 
     profile::Mark("renderer_ready");
     const Uint64 start = SDL_GetTicks();
+    ShowLoading(0.14f, "Raising the castle of Velthymyr");
     profile::Span island("island_build");
     m_scene = std::make_unique<TutorialCastleScene>(BuildTutorialCastle());
     island.Finish();
+    ShowLoading(0.36f, "Building the towns of the mainland");
     profile::Span mainlandBuild("mainland_build");
     m_mainland = std::make_unique<TutorialCastleScene>(BuildMainland(*m_scene->collision));
     mainlandBuild.Finish();
+    ShowLoading(0.66f, "Laying out the fields and woods");
     {
         profile::Span readGrid("ground_load");
         auto heights = ground::Read(std::filesystem::path(AssetsDirectory()) / "world/ground.heights");
@@ -111,6 +118,7 @@ void MiravelleClient::OnStart()
     }
 
     SpawnTrees();
+    ShowLoading(0.76f, "Waking the townsfolk");
     SpawnNpcs();
     m_gates = game::Gates(*m_scene->collision, game::TutorialGates());
     for (const game::GateDef& gate : game::TutorialGates()) m_gateModels.emplace_back(gate);
@@ -121,22 +129,22 @@ void MiravelleClient::OnStart()
         RequestQuit();
         return;
     }
+    ShowLoading(0.86f, "Sharpening the quills");
     m_minimap = std::make_unique<Minimap>();
-    m_canvas = std::make_unique<Canvas>();
     m_worldMap = std::make_unique<WorldMap>(AssetsDirectory());
-    m_hudFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontMedium, 14.5f);
+    m_hudFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontMedium, 17.5f);
     m_dialogue = std::make_unique<DialogueBox>(AssetsDirectory());
     m_chat = std::make_unique<ChatBox>();
-    m_bannerFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontSemiBold, 14.5f);
-    m_bannerTitleFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontDisplay, 36.0f);
-    m_floaterFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontSemiBold, 26.0f);
-    m_plateFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontSemiBold, 13.5f);
+    m_bannerFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontSemiBold, 17.5f);
+    m_bannerTitleFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontDisplay, 44.0f);
+    m_floaterFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontSemiBold, 31.5f);
+    m_plateFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontSemiBold, 16.5f);
     m_journal = std::make_unique<QuestJournal>(AssetsDirectory());
     m_reportWindow = std::make_unique<ReportWindow>(AssetsDirectory());
     m_staffWindow = std::make_unique<StaffReportsWindow>(AssetsDirectory());
-    m_keyFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontSemiBold, 15.0f);
-    m_hintTitleFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontDisplay, 26.0f);
-    m_hintFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontRegular, 18.0f);
+    m_keyFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontSemiBold, 18.0f);
+    m_hintTitleFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontDisplay, 31.5f);
+    m_hintFont = Font::Load(AssetsDirectory() + "fonts/" + ui::kFontRegular, 21.5f);
     m_menuBar = std::make_unique<MenuBar>(AssetsDirectory());
     m_logoutMenu = std::make_unique<LogoutMenu>(AssetsDirectory());
     m_bagWindow = std::make_unique<BagWindow>(AssetsDirectory());
@@ -166,7 +174,9 @@ void MiravelleClient::OnStart()
 
     // Account screens always show the island. First burn waits for the loading screen in OnRender.
     const Land initial = PlayingOffline() || m_options.guest ? WantedLand() : Land::Island;
+    ShowLoading(0.93f, "Drawing the maps");
     if (initial != Land::Burned) ActivateLand(initial);
+    ShowLoading(1.0f, "Ready");
     profile::Mark("scene_ready");
     MV_INFO("Scene ready in {} ms", SDL_GetTicks() - start);
     Respawn();

@@ -1,4 +1,3 @@
-#define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
 #include <stb_image.h>
 #include <stb_image_write.h>
@@ -70,7 +69,7 @@ int CompareScreenshots()
         if (!Compare(name)) ++failures;
     }
     std::printf("Compared %zu UI screenshots, %d failures\n", names.size(), failures);
-    constexpr std::size_t expected = 17 * 3; // states per resolution, across the three software captures
+    constexpr std::size_t expected = 18 * 3; // states per resolution, across the three software captures
     if (names.size() != expected) std::fprintf(stderr, "Expected %zu UI screenshots, found %zu\n", expected, names.size());
     return names.size() == expected && failures == 0 ? 0 : 1;
 }

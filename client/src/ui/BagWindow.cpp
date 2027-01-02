@@ -31,7 +31,7 @@ glm::vec2 SlotOrigin(glm::vec2 page, int slot)
 BagWindow::BagWindow(const std::string& assetsDirectory)
     : SidePanel(assetsDirectory, "Bag",
           {kColumns * kSlot + (kColumns - 1) * kGap + 2.0f * kPad + 16.0f,
-              (Inventory::kSlots / kColumns) * kSlot + (Inventory::kSlots / kColumns - 1) * kGap + 2.0f * kPad + 46.0f + 26.0f + kPouch})
+              (Inventory::kSlots / kColumns) * kSlot + (Inventory::kSlots / kColumns - 1) * kGap + 2.0f * kPad + 46.0f + 26.0f + kPouch}, kEmerald, "menu_bag")
 {
 }
 
@@ -121,13 +121,12 @@ void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec
 
         // Pulse a slot that just received something.
         const float flash = item && slot.item == m_flashItem ? std::max(0.0f, 1.0f - (time - m_flashTime) / 1.5f) : 0.0f;
-        if (item) canvas.Gradient(min, max, kRaised, kTrack, 6.0f);
-        canvas.Rect(min, max, hover && item ? kCardHover : item ? glm::vec4(0.0f) : kCard, 6.0f, 1.0f + 1.0f * flash,
-            flash > 0.0f ? WithAlpha(kAccent, 0.4f + 0.6f * flash) : (hover && item ? kStar : item ? kBorderStrong : kDivider));
+        Slot(canvas, min, max, item != nullptr, hover);
+        if (flash > 0.0f) canvas.Rect(min, max, WithAlpha(kAccent, 0.25f * flash), 8.0f, 2.0f, WithAlpha(kAccent, flash));
         if (!item) {
             continue;
         }
-        DrawItemIcon(canvas, item->icon, (min + max) * 0.5f + glm::vec2(0.0f, 2.0f), kSlot * 1.05f);
+        DrawItemIcon(canvas, item->icon, (min + max) * 0.5f , kSlot * 0.84f);
         if (item->stackable && slot.count > 1) {
             const std::string count = std::to_string(slot.count);
             const float cw = m_headingFont->Measure(count);
@@ -173,8 +172,7 @@ void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec
         m_menuBox = screen.Place(m_menuAt, {width, header + static_cast<float>(rows.size()) * kMenuRow + 8}, 8);
         const auto [min, max] = m_menuBox;
         m_hits.clear();
-        canvas.Shadow(min, max, kShadow, 10.0f, 12.0f);
-        canvas.Rect(min, max, kPanelSolid, 10.0f, 1.0f, kBorderStrong);
+        Panel(canvas, min, max);
         const ItemDef* def = FindItem(bag.Slots()[static_cast<std::size_t>(m_menuSlot)].item);
         canvas.TextFit(*m_headingFont, {min.x + 12, min.y + 8}, def ? def->name : "", kText, max.x - min.x - 24);
         const float top = min.y + m_headingFont->LineHeight() + 14.0f;
@@ -215,8 +213,7 @@ void BagWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec
         }
         const float height = fixed + static_cast<float>(lines.size()) * m_smallFont->LineHeight();
         const auto [tmin, tmax] = screen.Place({m_min.x - width - 34, hoveredAt.y}, {width + 24, height}, 10);
-        canvas.Shadow(tmin, tmax, kShadow, 10.0f, 12.0f);
-        canvas.Rect(tmin, tmax, kPanelSolid, 10.0f, 1.0f, kBorderStrong);
+        Panel(canvas, tmin, tmax);
         float y = tmin.y + 10.0f;
         canvas.TextFit(*m_headingFont, {tmin.x + 12.0f, y}, title, kText, width);
         y += m_headingFont->LineHeight() + 6.0f;

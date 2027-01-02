@@ -25,15 +25,37 @@ constexpr glm::vec4 kInkFaded{0.24f, 0.15f, 0.08f, 0.55f};
 constexpr glm::vec4 kRedInk{0.55f, 0.13f, 0.08f, 1.0f};
 constexpr glm::vec4 kPaperLight{0.97f, 0.92f, 0.8f, 1.0f};
 // The controls over the map: light frosted chips in the interface's minimal style.
-constexpr glm::vec4 kChip{1.f, .944f, .856f, 0.94f};
-constexpr glm::vec4 kChipHover{.85f, .91f, .76f, 0.97f};
-constexpr glm::vec4 kChipText{.19f, .09f, .14f, 1.0f};
-constexpr glm::vec4 kChipDim{.19f, .09f, .14f, 0.55f};
-constexpr glm::vec4 kChipBorder{0.0f, 0.0f, 0.0f, 0.1f};
-constexpr glm::vec4 kChipShadow{0.1f, 0.06f, 0.02f, 0.18f};
-constexpr glm::vec4 kAccentGold{.89f, .58f, .41f, 1.0f};
-constexpr glm::vec4 kFrame{.14f, .098f, .137f, 0.97f};
-constexpr glm::vec4 kFrameBorder{.89f, .58f, .41f, .8f};
+constexpr glm::vec4 kChip{0.090f, 0.102f, 0.129f, 0.95f};
+constexpr glm::vec4 kChipHover{0.235f, 0.263f, 0.322f, 0.97f};
+constexpr glm::vec4 kChipText{0.957f, 0.961f, 0.976f, 1.0f};
+constexpr glm::vec4 kChipDim{0.690f, 0.725f, 0.784f, 1.0f};
+constexpr glm::vec4 kChipBorder{0.66f, 0.72f, 0.81f, 0.62f};
+constexpr glm::vec4 kChipShadow{0.0f, 0.0f, 0.016f, 0.3f};
+constexpr glm::vec4 kAccentGold{1.0f, 0.800f, 0.380f, 1.0f};
+constexpr glm::vec4 kFrame{0.039f, 0.047f, 0.063f, 0.98f};
+constexpr glm::vec4 kFrameBorder{0.66f, 0.72f, 0.81f, 0.8f};
+
+// The frame's border of sea-coloured panes, between the panel's edge and the map's, with a gold one at each corner.
+void DrawFramePanes(Canvas& canvas, glm::vec2 outerMin, glm::vec2 outerMax, glm::vec2 innerMin, glm::vec2 innerMax, float scale)
+{
+    const float lead = 1.5f * scale, edge = 2.5f * scale;
+    const auto run = [&](bool across, float from, float to, float near, float far) {
+        const int count = std::max(1, static_cast<int>((to - from) / (54.0f * scale)));
+        const float step = (to - from) / static_cast<float>(count);
+        for (int i = 0; i < count; ++i) {
+            const float a = from + step * static_cast<float>(i) + lead, b = from + step * static_cast<float>(i + 1) - lead;
+            const float light = 0.72f + 0.14f * static_cast<float>((i * 7 + 3) % 5) * 0.5f;
+            const glm::vec4 glass(0.10f * light, 0.66f * light, 0.72f * light, 1.0f);
+            if (across) canvas.Rect({a, near}, {b, far}, glass);
+            else canvas.Rect({near, a}, {far, b}, glass);
+        }
+    };
+    const float corner = 14.0f * scale;
+    run(true, outerMin.x + corner, outerMax.x - corner, outerMin.y + edge, innerMin.y - lead);
+    run(true, outerMin.x + corner, outerMax.x - corner, innerMax.y + lead, outerMax.y - edge);
+    run(false, outerMin.y + corner, outerMax.y - corner, outerMin.x + edge, innerMin.x - lead);
+    run(false, outerMin.y + corner, outerMax.y - corner, innerMax.x + lead, outerMax.x - edge);
+}
 
 // A pleasant round length for the scale bar, about `targetMetres` long.
 float NiceLength(float targetMetres)
@@ -79,6 +101,7 @@ void WorldMap::Draw(Canvas& canvas, int screenWidth, int screenHeight, float pla
     canvas.Shadow(m_layout.panel.min + glm::vec2(0.0f, 6.0f), m_layout.panel.max + glm::vec2(0.0f, 6.0f), {0.0f, 0.0f, 0.0f, 0.45f},
         14.0f * m_layout.scale, 18.0f * m_layout.scale);
     canvas.Rect(m_layout.panel.min, m_layout.panel.max, kFrame, 14.0f * m_layout.scale, 1.0f * m_layout.scale, kFrameBorder);
+    DrawFramePanes(canvas, m_layout.panel.min, m_layout.panel.max, m_layout.map.min, m_layout.map.max, m_layout.scale);
     canvas.End();
 
     DrawParchment(screenWidth, screenHeight, playerYaw, destination, time);

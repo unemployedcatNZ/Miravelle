@@ -49,8 +49,6 @@ public:
     void Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::vec2 mouse, float time, glm::vec2 origin);
 
 private:
-    void DrawIcon(Canvas& canvas, Icon icon, glm::vec2 center, float size, bool lit);
-
     std::unique_ptr<Font> m_font, m_keyFont, m_badgeFont;
     std::vector<Button> m_buttons;
     std::vector<glm::vec4> m_rects; // min.xy, max.xy per button, from the last draw

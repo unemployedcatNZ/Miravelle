@@ -51,7 +51,7 @@ std::string Grouped(int count)
 
 BankWindow::BankWindow(const std::string& assetsDirectory)
     : SidePanel(assetsDirectory, "Bank of Brightwater",
-          {kGridW + 2.0f * kPad + 16.0f, 46.0f + kPad + kTabH + 12.0f + kGridH + 12.0f + kControls + kPad + 8.0f + 22.0f})
+          {kGridW + 2.0f * kPad + 16.0f, 46.0f + kPad + kTabH + 12.0f + kGridH + 12.0f + kControls + kPad + 8.0f + 22.0f}, kTeal, "coins")
 {
 }
 
@@ -237,7 +237,7 @@ void BankWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::ve
             if (!bank.At(i).item.empty()) first = FindItem(bank.At(i).item);
         }
         if (first) {
-            DrawItemIcon(canvas, first->icon, (min + max) * 0.5f, kTabH * 0.95f);
+            DrawItemIcon(canvas, first->icon, (min + max) * 0.5f, kTabH * 0.86f);
         } else {
             const std::string n = std::to_string(t + 1);
             canvas.Text(*m_headingFont, {(min.x + max.x - m_headingFont->Measure(n)) * 0.5f, (min.y + max.y - m_headingFont->LineHeight()) * 0.5f}, n,
@@ -258,10 +258,10 @@ void BankWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::ve
         const bool hover = Inside(mouse, min, max);
         const bool target = dragging >= 0 && hover && index != dragging;
         const float flash = item && slot.item == m_flashItem ? std::max(0.0f, 1.0f - (time - m_flashTime) / 1.5f) : 0.0f;
-        canvas.Rect(min, max, hover && (item || target) ? kCardHover : kCard, 7.0f, target ? 2.0f : 1.0f + flash,
-            target ? kAccent : (flash > 0.0f ? WithAlpha(kAccent, 0.4f + 0.6f * flash) : (hover && item ? kBorderStrong : kBorder)));
+        Slot(canvas, min, max, item != nullptr || target, hover);
+        if (target || flash > 0.0f) canvas.Rect(min, max, WithAlpha(kAccent, 0.2f), 8.0f, 2.0f, WithAlpha(kAccent, target ? 1.0f : flash));
         if (!item || index == dragging) continue;
-        DrawItemIcon(canvas, item->icon, (min + max) * 0.5f + glm::vec2(0.0f, 2.0f), kSlot * 1.05f);
+        DrawItemIcon(canvas, item->icon, (min + max) * 0.5f, kSlot * 0.84f);
         if (slot.count > 1) {
             const std::string count = Short(slot.count);
             canvas.TextHalo(*m_smallFont, {max.x - m_smallFont->Measure(count) - 5.0f, max.y - m_smallFont->LineHeight() - 2.0f}, count,
@@ -280,7 +280,8 @@ void BankWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::ve
         for (int i = 0; i < 4; ++i) {
             const glm::vec2 min(pageMin.x + kPad + 70.0f + static_cast<float>(i) * (kAmountW + 4.0f), top), max = min + glm::vec2(kAmountW, kControls);
             const bool active = kAmounts[i] == m_amount, hover = Inside(mouse, min, max);
-            canvas.Rect(min, max, active ? kAccent : (hover ? kCardHover : kCard), 7.0f, active ? 0.0f : 1.0f, kBorder);
+            if (active) Pane(canvas, min, max, kAmber);
+            else canvas.Rect(min, max, hover ? kCardHover : kCard, 7.0f, 1.0f, kBorder);
             const std::string label = kAmounts[i] == 0 ? "All" : std::to_string(kAmounts[i]);
             canvas.Text(*m_bodyFont, {(min.x + max.x - m_bodyFont->Measure(label)) * 0.5f, (min.y + max.y - m_bodyFont->LineHeight()) * 0.5f}, label,
                 active ? kOnAccent : kText);
@@ -308,8 +309,7 @@ void BankWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::ve
     // The right-click menu: Withdraw-1, -5, -10, -All.
     if (m_menuSlot >= 0) {
         const glm::vec2 min = m_menuAt, max = MenuMax();
-        canvas.Shadow(min, max, kShadow, 10.0f, 12.0f);
-        canvas.Rect(min, max, kPanelSolid, 10.0f, 1.0f, kBorderStrong);
+        Panel(canvas, min, max);
         const ItemDef* def = FindItem(bank.At(m_menuSlot).item);
         canvas.Text(*m_headingFont, {min.x + 12.0f, min.y + 8.0f}, def ? def->name : "", kText);
         const float top = min.y + m_headingFont->LineHeight() + 14.0f;
@@ -335,8 +335,7 @@ void BankWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm::ve
         tmin.x = std::min(tmin.x, static_cast<float>(screenWidth) - w - 8.0f);
         tmin.y = std::min(tmin.y, static_cast<float>(screenHeight) - h - 8.0f);
         const glm::vec2 tmax = tmin + glm::vec2(w, h);
-        canvas.Shadow(tmin, tmax, kShadow, 10.0f, 12.0f);
-        canvas.Rect(tmin, tmax, kPanelSolid, 10.0f, 1.0f, kBorderStrong);
+        Panel(canvas, tmin, tmax);
         float y = tmin.y + 10.0f;
         canvas.Text(*m_headingFont, {tmin.x + 12.0f, y}, title, kText);
         y += m_headingFont->LineHeight() + 2.0f;

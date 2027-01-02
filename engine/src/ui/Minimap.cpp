@@ -160,23 +160,26 @@ void main()
     col = mix(col, vec3(0.02), 1.0 - smoothstep(0.0, pixel, tri - 1.5 * pixel));
     col = mix(col, vec3(1.0, 0.86, 0.45), 1.0 - smoothstep(0.0, pixel, tri));
 
-    // Frame: a slim dark slate ring with a soft inner shade, a faint highlight, and a gold north marker.
-    col *= mix(1.0, 0.7, smoothstep(0.8, 0.94, r)); // vignette into the ring
-    float ring = smoothstep(0.94, 0.94 + pixel, r);
-    col = mix(col, vec3(0.14, 0.098, 0.137), ring);
-    vec3 brass = vec3(0.89, 0.58, 0.41);
-    float edges = min(abs(r - 0.94), abs(r - 0.99));
-    col = mix(col, brass, (1.0 - smoothstep(0.0, 1.1 * pixel, edges)) * 0.8);
-    if (r > 0.94) {
-        float bearing = atan(p.y, p.x) - atan(uUp.y, uRight.y);
-        float marks = abs(sin(bearing * 24.0));
-        float len = abs(sin(bearing * 4.0)) < 0.1 ? 0.04 : 0.02;
-        col = mix(col, brass, (1.0 - smoothstep(0.03, 0.21, marks)) * step(r, 0.94 + len));
+    // Frame: a ring of coloured glass in lead, its colours running round the rainbow.
+    col *= mix(1.0, 0.72, smoothstep(0.78, 0.9, r));
+    if (r > 0.9) {
+        float turn = atan(p.y, p.x) / 6.28318530718 * 36.0;
+        float k = floor(turn);
+        vec3 hue = clamp(abs(fract(k / 36.0 + vec3(0.02, 0.69, 0.36)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+        vec3 glass = mix(vec3(0.16), hue, 0.78) * (0.66 + 0.26 * fract(sin(k * 12.9898) * 43758.5453));
+        glass *= mix(0.72, 1.3, smoothstep(0.93, 0.985, r)) * (0.85 + 0.25 * p.y);
+        float side = abs(fract(turn) - 0.5);                       // 0.5 at the lead between two panes
+        float seam = (0.5 - side) / 36.0 * 6.28318530718 * r;      // distance from it
+        float leadLine = min(seam - 0.9 * pixel, min(r - 0.923, 0.981 - r));
+        col = mix(vec3(0.04, 0.047, 0.063), glass, smoothstep(0.0, pixel, leadLine));
+        float bright = min(abs(r - 0.911), abs(r - 0.991));
+        col = mix(col, vec3(0.6, 0.65, 0.72), (1.0 - smoothstep(0.3 * pixel, 1.3 * pixel, bright)) * 0.85);
     }
     vec2 n = normalize(vec2(uRight.y, uUp.y)); // where world north (+Z) is on the map
     vec2 nSide = vec2(n.y, -n.x);
-    float north = Triangle(p, n * 0.995, n * 0.945 - nSide * 0.04, n * 0.945 + nSide * 0.04);
-    col = mix(col, vec3(0.48, 0.93, 0.87), 1.0 - smoothstep(0.0, pixel, north));
+    float north = Triangle(p, n * 0.995, n * 0.885 - nSide * 0.055, n * 0.885 + nSide * 0.055);
+    col = mix(col, vec3(0.04, 0.047, 0.063), 1.0 - smoothstep(0.0, pixel, north - 2.0 * pixel));
+    col = mix(col, vec3(1.0, 0.97, 0.88), 1.0 - smoothstep(0.0, pixel, north));
 
     float alpha = 1.0 - smoothstep(1.0 - pixel, 1.0, r);
     oColor = vec4(col, alpha);

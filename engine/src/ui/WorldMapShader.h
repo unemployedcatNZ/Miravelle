@@ -119,7 +119,8 @@ void main()
             float sd = Symbol(int(uIcons[i].z + 0.5), u * 1.25, symbolColor);
             float a = 1.0 - smoothstep(0.0, 1.25 / radius, sd);
             int t = int(uIcons[i].z + 0.5);
-            if (t < 7 || t > 10) symbolColor = int(uIcons[i].z + 0.5) == 0 ? vec3(0.55, 0.13, 0.08) : vec3(0.24, 0.15, 0.08);
+            if (t <= 7) symbolColor = t == 0 ? vec3(1.0, 0.48, 0.42) : vec3(0.95, 0.87, 0.68); // light, to show on dark glass
+            if (t > 10) symbolColor = vec3(0.95, 0.87, 0.68);
             col = mix(col, symbolColor, a);
             alpha = max(alpha, a);
         }

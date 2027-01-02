@@ -64,9 +64,9 @@ SettingsWindow::SettingsWindow(const std::string& assetsDirectory)
 void SettingsWindow::LoadFonts(float scale)
 {
     const std::string dir = m_assets + "fonts/";
-    m_titleFont = Font::Load(dir + kFontDisplay, std::round(26.0f * scale));
-    m_tabFont = Font::Load(dir + kFontSemiBold, std::round(14.5f * scale));
-    m_bodyFont = Font::Load(dir + kFontRegular, std::round(16.0f * scale));
+    m_titleFont = Font::Load(dir + kFontDisplay, std::round(31.5f * scale));
+    m_tabFont = Font::Load(dir + kFontSemiBold, std::round(17.5f * scale));
+    m_bodyFont = Font::Load(dir + kFontRegular, std::round(19.0f * scale));
     m_fontScale = scale;
 }
 
@@ -216,12 +216,12 @@ void SettingsWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm
 
     canvas.Begin(screenWidth, screenHeight);
     canvas.Rect({0.0f, 0.0f}, {w, h}, kBackdrop);
-    Panel(canvas, m_panelMin, m_panelMax, s, 16.0f);
+    const bool crowned = WindowFrame(canvas, m_panelMin, m_panelMax, kAmethyst, "menu_settings", s);
 
     const float left = m_panelMin.x + 32.0f * s;
     const float right = m_panelMax.x - 32.0f * s;
-    Emblem(canvas, {left + 19 * s, m_panelMin.y + 42 * s}, 18 * s);
-    Title(canvas, *m_titleFont, {left + 55 * s, m_panelMin.y + 26.0f * s}, "Settings", s);
+    if (!crowned) DrawIcon(canvas, "menu_settings", {left + 20 * s, m_panelMin.y + 42 * s}, 42 * s);
+    Title(canvas, *m_titleFont, {left + (crowned ? 0.0f : 52.0f) * s, m_panelMin.y + 22.0f * s}, "Settings", s);
 
     // Close button.
     const float cb = 32.0f * s;
@@ -242,10 +242,10 @@ void SettingsWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm
         tab.hit.max = tab.hit.min + glm::vec2(tabWidth, kTabHeight * s);
         const bool selected = i == m_tab;
         if (selected) {
-            canvas.Rect(tab.hit.min + 3.0f * s, tab.hit.max - 3.0f * s, kCardHover, 7.0f * s, s, kAccent);
+            Pane(canvas, tab.hit.min + 2.0f * s, tab.hit.max - 2.0f * s, Shade(kAmethyst, -0.25f), s, 8.0f);
         }
         TextCentred(canvas, *m_tabFont, (tab.hit.min + tab.hit.max) * 0.5f, tab.name,
-            selected ? kAccent : tab.hit.Contains(mouse) ? kText : kTextDim);
+            selected ? glm::vec4(1.0f) : tab.hit.Contains(mouse) ? kText : kTextDim);
     }
 
     // Rows: a label on the left, its switch or slider on the right, a card behind the row under the mouse.
@@ -277,15 +277,9 @@ void SettingsWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight, glm
             item.controlMin = {item.controlMax.x - 200.0f * s, mid - 2.0f * s};
             item.hit = {{item.controlMin.x - 8 * s, y}, {item.controlMax.x + 8 * s, y + rowHeight}};
             const bool hover = static_cast<int>(i) == m_dragging || item.hit.Contains(mouse);
-            canvas.Rect(item.controlMin, item.controlMax, kTrack, 2.0f * s);
             const float kx = item.controlMin.x + f * (item.controlMax.x - item.controlMin.x);
-            canvas.Gradient(item.controlMin, {kx, item.controlMax.y}, kGold, kStar, 2.0f * s, true);
-            const float r = (hover ? 9.0f : 7.5f) * s;
-            if (hover) {
-                canvas.Rect(glm::vec2(kx, mid) - r - 5.0f * s, glm::vec2(kx, mid) + r + 5.0f * s, kAccentSoft, r + 5.0f * s);
-            }
-            canvas.Rect(glm::vec2(kx, mid) - r, glm::vec2(kx, mid) + r, kPanelSolid, r, s, kStar);
-            Stud(canvas, {kx, mid}, r * 0.74f, kStar);
+            GlassBar(canvas, item.controlMin - glm::vec2(0.0f, 2.0f * s), item.controlMax + glm::vec2(0.0f, 2.0f * s), f, kAmethyst, 10, s);
+            Gem(canvas, {kx, mid}, (hover ? 14.0f : 12.0f) * s, hover ? kAccentHover : kAmber);
             const std::string text = FormatValue(item, v);
             const float tw = m_bodyFont->Measure(text);
             TextMid(canvas, *m_bodyFont, right - tw, mid, text, kTextDim);

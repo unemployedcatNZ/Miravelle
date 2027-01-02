@@ -42,11 +42,11 @@ StaffReportsWindow::StaffReportsWindow(const std::string& assetsDirectory)
 void StaffReportsWindow::LoadFonts(float scale)
 {
     const std::string dir = m_assets + "fonts/";
-    m_titleFont = Font::Load(dir + kFontDisplay, std::round(22.0f * scale));
-    m_headingFont = Font::Load(dir + kFontSemiBold, std::round(16.0f * scale));
-    m_labelFont = Font::Load(dir + kFontSemiBold, std::round(12.5f * scale));
-    m_bodyFont = Font::Load(dir + kFontRegular, std::round(14.5f * scale));
-    m_buttonFont = Font::Load(dir + kFontMedium, std::round(14.0f * scale));
+    m_titleFont = Font::Load(dir + kFontDisplay, std::round(27.0f * scale));
+    m_headingFont = Font::Load(dir + kFontSemiBold, std::round(19.0f * scale));
+    m_labelFont = Font::Load(dir + kFontSemiBold, std::round(15.0f * scale));
+    m_bodyFont = Font::Load(dir + kFontRegular, std::round(17.5f * scale));
+    m_buttonFont = Font::Load(dir + kFontMedium, std::round(17.0f * scale));
     m_fontScale = scale;
 }
 
@@ -216,7 +216,7 @@ void StaffReportsWindow::Draw(Canvas& canvas, int screenWidth, int screenHeight,
 
     canvas.Begin(screenWidth, screenHeight);
     canvas.Rect({0.0f, 0.0f}, {w, h}, kBackdrop);
-    Panel(canvas, m_min, m_max, s, 16.0f);
+    WindowFrame(canvas, m_min, m_max, kCobalt, "menu_staff", s);
 
     // Title, a count of open ones, Refresh and close.
     Title(canvas, *m_titleFont, {m_min.x + pad, m_min.y + pad - 6.0f * s}, "Reports", s);

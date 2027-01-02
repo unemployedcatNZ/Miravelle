@@ -41,11 +41,12 @@ try {
         if ($dll -notmatch '^(msvcp|vcruntime|concrt)[\w.]+\.dll$') { continue }
         Copy-Item -LiteralPath "$($crt[0].FullName)/$dll" -Destination $stage
     }
-    $assets = git -C $root ls-files -- assets/data assets/fonts assets/icon/miravelle.bmp
+    $assets = git -C $root ls-files -- assets/data assets/fonts assets/ui assets/icon/miravelle.bmp
     if ($LASTEXITCODE -or !$assets) { throw 'Cannot list tracked client assets' }
     foreach ($path in $assets) {
         if ($path -cnotmatch '^assets/data/(quests|creatures|items|npcs|routes|routines)/[\w.-]+\.json$' -and
-            $path -cnotmatch '^assets/fonts/((Cinzel|EBGaramond|Inter)(\.ttf|-OFL\.txt)|Inter(Medium|SemiBold)\.ttf)$' -and
+            $path -cnotmatch '^assets/fonts/((Almendra|AlegreyaSans)(\.ttf|-OFL\.txt)|AlegreyaSans(Medium|Bold)\.ttf)$' -and
+            $path -cnotmatch '^assets/ui/((glass|quarry|icons|window-order)\.png|window\.jpg|icons\.txt)$' -and
             $path -cne 'assets/icon/miravelle.bmp') { throw "Review unexpected asset: $path" }
         [IO.Directory]::CreateDirectory((Split-Path "$stage/$path")) | Out-Null
         Copy-Item -LiteralPath "$root/$path" -Destination "$stage/$path"

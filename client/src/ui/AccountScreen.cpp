@@ -27,10 +27,10 @@ AccountScreen::AccountScreen(const std::string& assetsDirectory)
 void AccountScreen::LoadFonts(float scale)
 {
     const std::string dir = m_assets + "fonts/";
-    m_titleFont = Font::Load(dir + kFontDisplay, std::round(44.0f * scale));
-    m_headingFont = Font::Load(dir + kFontSemiBold, std::round(15.0f * scale));
-    m_bodyFont = Font::Load(dir + kFontRegular, std::round(16.5f * scale));
-    m_smallFont = Font::Load(dir + kFontMedium, std::round(13.0f * scale));
+    m_titleFont = Font::Load(dir + kFontDisplay, std::round(53.5f * scale));
+    m_headingFont = Font::Load(dir + kFontSemiBold, std::round(18.0f * scale));
+    m_bodyFont = Font::Load(dir + kFontRegular, std::round(19.5f * scale));
+    m_smallFont = Font::Load(dir + kFontMedium, std::round(15.5f * scale));
     m_fontScale = scale;
 }
 

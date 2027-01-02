@@ -100,7 +100,7 @@ void MiravelleClient::DrawHudEdit(int width, int height)
     for (int i = 0; i < int(m_hud.boxes.size()); ++i) {
         const auto& b = m_hud.boxes[i];
         const bool active = i == m_focusHud;
-        const auto ink = active ? kAccent : kStar;
+        const auto ink = active ? kAccent : kInfo;
         canvas.Rect(b.min, b.max, WithAlpha(ink, active ? .19f : .08f), 9, active ? 2.f : 1.f, ink);
         const auto mid = glm::round((b.min + b.max) * .5f);
         const glm::vec2 half(26 + m_hudFont->Measure(kHudLabels[i]) * .5f, 15);

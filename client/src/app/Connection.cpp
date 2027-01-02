@@ -312,10 +312,11 @@ void MiravelleClient::DrawConnectionStatus(int screenWidth, int screenHeight)
         const float line = m_hudFont->LineHeight();
         const glm::vec2 half(width * 0.5f, 76.0f + lines.size() * line * 0.5f);
         m_canvas->Begin(screenWidth, screenHeight);
-        m_canvas->Rect({0, 0}, centre * 2.0f, ui::kBackdrop);
-        ui::Panel(*m_canvas, centre - half, centre + half);
+        ui::DrawGreatWindow(*m_canvas, centre * 2.0f, 1.0f);
+        m_canvas->Rect({0, 0}, centre * 2.0f, ui::WithAlpha(ui::kBackdrop, 0.6f));
+        ui::WindowFrame(*m_canvas, centre - half, centre + half, ui::kCobalt, "sun");
         float y = centre.y - half.y + 34.0f;
-        ui::TextCentred(*m_canvas, *m_hudFont, {centre.x, y}, title, ui::kGold);
+        ui::TextCentred(*m_canvas, *m_hudFont, {centre.x, y}, title, ui::kAccent);
         y += 32.0f;
         for (const auto& row : lines) {
             ui::TextCentred(*m_canvas, *m_hudFont, {centre.x, y}, row, ui::kText);

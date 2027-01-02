@@ -4,14 +4,15 @@ namespace mv {
 
 using namespace ui;
 
-SidePanel::SidePanel(const std::string& assetsDirectory, std::string title, glm::vec2 size)
-    : m_size(size), m_title(std::move(title))
+SidePanel::SidePanel(const std::string& assetsDirectory, std::string title, glm::vec2 size, const glm::vec4& glass,
+    std::string icon)
+    : m_size(size), m_title(std::move(title)), m_glass(glass), m_icon(std::move(icon))
 {
     const std::string dir = assetsDirectory + "fonts/";
-    m_titleFont = Font::Load(dir + kFontDisplay, 18.0f);
-    m_headingFont = Font::Load(dir + kFontSemiBold, 15.0f);
-    m_bodyFont = Font::Load(dir + kFontRegular, 15.0f);
-    m_smallFont = Font::Load(dir + kFontRegular, 13.0f);
+    m_titleFont = Font::Load(dir + kFontDisplay, 22.0f);
+    m_headingFont = Font::Load(dir + kFontSemiBold, 18.0f);
+    m_bodyFont = Font::Load(dir + kFontRegular, 18.0f);
+    m_smallFont = Font::Load(dir + kFontRegular, 15.5f);
 }
 
 bool SidePanel::Contains(glm::vec2 p) const
@@ -28,16 +29,14 @@ void SidePanel::DrawFrame(Canvas& canvas, glm::vec2 anchor, glm::vec2 mouse, glm
 {
     m_max = anchor;
     m_min = anchor - m_size;
-    Panel(canvas, m_min, m_max);
+    const bool crowned = WindowFrame(canvas, m_min, m_max, m_glass, m_icon);
     pageMin = m_min + glm::vec2(8.0f, 46.0f);
     pageMax = m_max - 8.0f;
 
-    Emblem(canvas, m_min + glm::vec2(26.0f, 24.0f), 13.0f);
+    if (!crowned) DrawIcon(canvas, m_icon, m_min + glm::vec2(30.0f, 26.0f), 32.0f);
     if (m_titleFont) {
-        TextMid(canvas, *m_titleFont, m_min.x + 51.0f, m_min.y + 24.0f, m_title, kAccent);
+        TextCentred(canvas, *m_titleFont, {(m_min.x + m_max.x) * 0.5f, m_min.y + (crowned ? 29.0f : 25.0f)}, m_title, kText);
     }
-    canvas.Rect({m_min.x + 1.0f, m_min.y + 46.0f}, {m_max.x - 1.0f, m_min.y + 47.0f}, kDivider);
-    canvas.Gradient({m_min.x + 1.0f, m_min.y + 45.0f}, {m_max.x - 1.0f, m_min.y + 47.0f}, kGold, WithAlpha(kGold, 0.0f), 0.0f, true);
 
     m_closeMax = glm::vec2(m_max.x - 10.0f, m_min.y + 38.0f);
     m_closeMin = m_closeMax - 28.0f;
